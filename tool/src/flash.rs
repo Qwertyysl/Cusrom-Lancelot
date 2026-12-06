@@ -50,7 +50,7 @@ pub fn preflight(dev: &Dev, need_backup: bool) -> Result<Checks, String> {
             ui::ok(&format!("Bateri: {b}%"));
         }
         c.android = dev.prop("ro.build.version.release");
-        c.on_cusrom = !dev.prop("ro.cusrom.version").is_empty();
+        c.on_cusrom = is_cusrom(dev);
         let miui = dev.prop("ro.miui.ui.version.name");
         if c.on_cusrom {
             ui::ok(&format!("Sekarang guna CusROM {}", dev.prop("ro.cusrom.version")));
@@ -324,13 +324,27 @@ pub fn install(dev: &Dev) -> Result<(), String> {
     Ok(())
 }
 
+/// CusRom dikesan melalui beberapa tanda (prop lama/baharu atau app CusROM Services).
+fn is_cusrom(dev: &Dev) -> bool {
+    let ok = |v: String| !v.is_empty() && !v.contains("error") && !v.contains("not found");
+    ok(dev.prop("ro.cusrom.version")) || ok(dev.prop("ro.cusrom.name")) || ok(dev.prop("ro.cusrom.release"))
+        || dev.shell("pm path my.cusrom.battery").starts_with("package:")
+}
+
 pub fn update(dev: &Dev) -> Result<(), String> {
     ui::header("UPDATE CusROM (DATA KEKAL)");
     let total = 4;
     ui::step(1, total, "Semakan keselamatan");
     let c = preflight(dev, false)?;
     if !c.on_cusrom {
-        return Err("Phone belum guna CusROM. Guna 'Pasang ROM' (update hanya untuk CusROM ke CusROM).".into());
+        let miui = c.android == "12" || !dev.prop("ro.miui.ui.version.name").is_empty();
+        if miui && !c.in_recovery {
+            return Err("Phone masih guna MIUI. Guna 'Pasang ROM' (kali pertama) — update hanya untuk CusRom ke CusRom.".into());
+        }
+        ui::warn("Tool tak dapat sahkan CusRom secara automatik (phone dalam recovery, atau ROM lama).");
+        if !ui::yes("Phone ini MEMANG sudah guna CusRom? (update kekalkan data)", false) {
+            return Err("Dibatalkan. Jika phone belum guna CusRom, pilih 'Pasang ROM'.".into());
+        }
     }
     ui::step(2, total, "Dapatkan ROM & semak checksum");
     let rel = release::choose(dev.env, true)?;

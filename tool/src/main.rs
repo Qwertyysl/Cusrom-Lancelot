@@ -7,6 +7,7 @@ mod backup;
 mod cmd;
 mod device;
 mod diag;
+mod drivers;
 mod env;
 mod flash;
 mod perf;
@@ -64,6 +65,7 @@ const MENU: &str = "
    9. Pulih ke MIUI rasmi
    11. Analisa kelancaran (lag / tersekat) + pembaikan segera
    12. Daftar Play Protect (Play Store 'uncertified')
+   13. Semak & baiki driver USB (phone tak dikesan / banyak ADB dalam Device Manager)
    \x1b[1mLAIN\x1b[0m
    10. Info phone
    0. Keluar
@@ -111,6 +113,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "logs" => diag::run(dev),
         "smooth" => perf::run(dev),
         "play" => play::run(dev),
+        "drivers" => drivers::run(dev),
         _ => Err(format!("arahan tak dikenali: {a}")),
     }
 }
@@ -139,7 +142,7 @@ fn main() {
         println!("{MENU}");
         let act = match ui::ask("Pilih:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
-            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers",
             "0" => return,
             _ => continue,
         };

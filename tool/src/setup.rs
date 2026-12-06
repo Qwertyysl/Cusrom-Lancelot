@@ -128,6 +128,9 @@ pub fn fix_fastboot_driver(dev: &Dev) {
 }
 
 #[cfg(windows)]
+pub fn reinstall_usb_driver(dev: &Dev) -> Result<(), String> { install_usb_driver(dev) }
+
+#[cfg(windows)]
 fn install_usb_driver(dev: &Dev) -> Result<(), String> {
     let dir = dev.env.dir("bin");
     let z = dir.join("usb_driver.zip");

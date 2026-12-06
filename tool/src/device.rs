@@ -167,7 +167,10 @@ impl<'a> Dev<'a> {
     /// 'unauthorized' boleh jadi Android biasa ATAU recovery LineageOS (adb recovery juga
     /// lapor unauthorized). Tak boleh dibezakan melalui USB -> tanya pengguna.
     pub fn ask_if_recovery(&self) -> bool {
-        ui::yes("Skrin phone sekarang tunjuk menu RECOVERY LineageOS (Factory reset / Apply update ...)?", true)
+        ui::warn("Phone belum benarkan komputer ini (biasa berlaku pada PC/laptop baharu).");
+        println!("   Jika phone di skrin Android biasa: buka kunci skrin, tanda 'Always allow from this computer',");
+        println!("   kemudian tekan ALLOW. Jika tiada pop-up: cabut & sambung semula kabel.");
+        ui::yes("Phone sekarang di menu RECOVERY (Factory reset / Apply update)? [biasanya TIDAK]", false)
     }
 
     pub fn has_root(&self) -> bool {
