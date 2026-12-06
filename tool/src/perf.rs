@@ -163,8 +163,11 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     }
     fixes.push(("Papar peratus bateri di status bar",
         "content insert --uri content://lineagesettings/system --bind name:s:status_bar_show_battery_percent --bind value:s:2; settings put system status_bar_show_battery_percent 1".into()));
-    fixes.push(("[Eksperimen] Renderer Vulkan untuk app yang dibuka selepas ini (hilang selepas restart phone)",
-        "setprop debug.hwui.renderer skiavk".into()));
+    if renderer.trim() == "skiavk" {
+        // Driver Vulkan Mali G52 (r32p1) melukis bucu bulat/teks dengan salah -> kembalikan ke OpenGL
+        line("Renderer Vulkan aktif — punca butang PIN/keyboard nampak pelik. Kembalikan ke asal.".into());
+        fixes.push(("Kembalikan renderer UI ke asal (OpenGL)", "setprop debug.hwui.renderer skiagl".into()));
+    }
     fixes.push(("Compile SystemUI & launcher mod 'speed' (kurang tersekat bila skrol/tarik notifikasi)",
         format!("cmd package compile -m speed -f com.android.systemui; cmd package compile -m speed -f {launcher}")));
     if scales.iter().any(|s| s.trim() != "0.75") {

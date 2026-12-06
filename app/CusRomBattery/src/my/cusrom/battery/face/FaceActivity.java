@@ -217,7 +217,8 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
             if (cur != null) for (String s : cur.split(",")) if (!s.isEmpty() && !s.equals(me)) list.add(s);
             if (on) list.add(me);
             Settings.Secure.putString(cr, KEY_AGENTS, String.join(",", list));
-            Settings.Secure.putInt(cr, KEY_WAKE, on ? 1 : 0);
+            // Jangan imbas semasa skrin baru hidup (bersaing dengan proses bangun -> lag/menu power).
+            Settings.Secure.putInt(cr, KEY_WAKE, 0);
             Settings.Secure.putInt(cr, KEY_INTENT, on ? 1 : 0);
         } catch (Exception e) {
             Log.w(FaceTrustAgent.TAG, "tetapan sistem", e);

@@ -12,7 +12,7 @@ on:
         required: true
   push:
     branches: [main]
-    paths: ["repack/**", "kernel/**", "app/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -100,8 +100,10 @@ jobs:
           CUSROM_APP_KEYSTORE: ${{ secrets.CUSROM_APP_KEYSTORE }}
           CUSROM_APP_KEYPASS: ${{ secrets.CUSROM_APP_KEYPASS }}
         run: bash app/build.sh apk-out
+      - name: Bina overlay fon & bentuk ikon
+        run: bash overlays/build.sh apk-out/themes
       - uses: actions/upload-artifact@v4
-        with: { name: app, path: apk-out/CusRomBattery.apk }
+        with: { name: app, path: apk-out }
 
   rom:
     name: Repack ROM
@@ -137,7 +139,7 @@ jobs:
           fi
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/CusRomBattery.apk $K
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/CusRomBattery.apk --overlays app-out/themes $K
           rm -rf work
 
       - name: Nota release

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Bina APK overlay RRO (fon & bentuk ikon) dengan aapt2 + apksigner.
+# Guna: overlays/build.sh <folder-output>
+# Keluaran: <out>/overlay/<Nama>/<Nama>.apk, <out>/fonts/*.ttf, <out>/fonts_families.xml
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OUT="$(mkdir -p "$1" && cd "$1" && pwd)"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+JAR="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar"
+W="$(mktemp -d)"
+python3 -I "$HERE/gen.py" "$W/gen"
+
+KS="$W/ov.jks"; PASS="ov-$RANDOM$RANDOM"
+keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias ov \
+  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CusROM Overlay" >/dev/null 2>&1
+
+for d in "$W"/gen/src/*/; do
+  n="$(basename "$d")"
+  "$BT/aapt2" compile --dir "$d/res" -o "$W/$n.zip"
+  "$BT/aapt2" link -I "$JAR" --manifest "$d/AndroidManifest.xml" -o "$W/$n.u.apk" \
+    --min-sdk-version 33 --target-sdk-version 36 "$W/$n.zip"
+  "$BT/zipalign" -f -p 4 "$W/$n.u.apk" "$W/$n.a.apk"
+  mkdir -p "$OUT/overlay/$n"
+  "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/overlay/$n/$n.apk" "$W/$n.a.apk"
+  rm -f "$OUT/overlay/$n/$n.apk.idsig"
+done
+mkdir -p "$OUT/fonts"
+cp "$HERE"/fonts/*.ttf "$OUT/fonts/"
+cp "$W/gen/fonts_families.xml" "$OUT/"
+rm -rf "$W"
+find "$OUT" -type f | sort

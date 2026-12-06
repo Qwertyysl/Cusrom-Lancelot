@@ -76,6 +76,7 @@ def main():
     ap.add_argument("--gapps", help="folder 'system' hasil build MindTheGapps")
     ap.add_argument("--kernel", help="Image.gz kernel custom")
     ap.add_argument("--apk", help="CusRomBattery.apk (app paparan cas + animasi 0.75x)")
+    ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
     a = ap.parse_args()
 
@@ -168,6 +169,25 @@ def main():
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
         apps.append("CusRomBattery")
 
+    # ---------------------------------------------------------- 3b2. fon & bentuk ikon (overlay tema)
+    if a.overlays and Path(a.overlays, "overlay").is_dir():
+        log("Pasang fon & bentuk ikon")
+        ov = Path(a.overlays)
+        tree = work / "themetree"
+        shutil.rmtree(tree, ignore_errors=True)
+        shutil.copytree(ov / "overlay", tree / "overlay")
+        shutil.copytree(ov / "fonts", tree / "fonts")
+        fc = subprocess.run(["debugfs", "-R", "cat /etc/fonts_customization.xml", imgs["product"]],
+                            capture_output=True, text=True).stdout
+        if "</fonts-modification>" not in fc:
+            fc = '<?xml version="1.0" encoding="utf-8"?>\n<fonts-modification version="1">\n</fonts-modification>\n'
+        extra = (ov / "fonts_families.xml").read_text()
+        fc = fc.replace("</fonts-modification>", extra + "</fonts-modification>", 1)
+        (tree / "etc").mkdir(parents=True)
+        (tree / "etc" / "fonts_customization.xml").write_text(fc)
+        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
+        apps.append("Fon+BentukIkon")
+
     # ---------------------------------------------------------- 3c. tuning prestasi (vendor)
     if profile != "asal":
         log(f"Tuning prestasi: {profile}")
@@ -215,6 +235,24 @@ def main():
                     shutil.move(str(work / "fwtree" / "framework"), str(tree / prefix.strip("/") / "framework"))
                 run(sys.executable, "-I", HERE / "ext4inject.py", img, "--add", tree, "--remove", *stale)
                 pin4_note = "ya"
+        # Settings: tanpa ini, Settings MEMATIKAN auto-confirm setiap kali PIN < 6 digit disimpan
+        se = imgs["system_ext"]
+        sdir = "/priv-app/Settings"
+        if "Settings.apk" in subprocess.run(["debugfs", "-R", f"ls -p {sdir}", se],
+                                            capture_output=True, text=True).stdout:
+            st = work / "settree" / "priv-app" / "Settings"
+            st.mkdir(parents=True, exist_ok=True)
+            so = work / "Settings.orig.apk"
+            run("debugfs", "-R", f"dump {sdir}/Settings.apk {so}", se)
+            rc = subprocess.run([sys.executable, "-I", HERE / "dexpatch.py", "settings", so,
+                                 st / "Settings.apk"]).returncode
+            so.unlink()
+            if rc == 0:
+                stale = [f"{sdir}/oat/{a}/Settings.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
+                run(sys.executable, "-I", HERE / "ext4inject.py", se, "--add", work / "settree", "--remove", *stale)
+                pin4_note += "+settings"
+            else:
+                print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
 
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):

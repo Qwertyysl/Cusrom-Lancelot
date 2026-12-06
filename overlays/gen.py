@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""
+Jana sumber overlay RRO (fon & bentuk ikon) + serpihan fonts_customization.xml.
+Guna:  gen.py <folder-keluaran>
+Keluaran:
+  <out>/src/<Nama>/AndroidManifest.xml, res/values/*.xml   (dibina oleh build.sh -> APK)
+  <out>/fonts_families.xml                                   (disisip ke /product/etc/fonts_customization.xml)
+"""
+import os
+import sys
+
+# id, Nama paparan, fail fon
+FONTS = [
+    ("inter", "Inter", "Inter-VF.ttf"),
+    ("manrope", "Manrope", "Manrope-VF.ttf"),
+    ("lexend", "Lexend", "Lexend-VF.ttf"),
+    ("nunito", "Nunito", "Nunito-VF.ttf"),
+    ("outfit", "Outfit", "Outfit-VF.ttf"),
+]
+WEIGHTS = (300, 400, 500, 600, 700)
+
+# id, Nama, laluan topeng ikon (viewport 100x100), config_useRoundIcon
+SHAPES = [
+    ("squircle", "Squircle",
+     "M50,0 C10,0 0,10 0,50 0,90 10,100 50,100 90,100 100,90 100,50 100,10 90,0 50,0 Z", False),
+    ("roundedrect", "Segi empat bucu bulat",
+     "M50,0 L88,0 C94.6,0 100,5.4 100,12 L100,88 C100,94.6 94.6,100 88,100 L12,100 "
+     "C5.4,100 0,94.6 0,88 L0,12 C0,5.4 5.4,0 12,0 L50,0 Z", False),
+    ("teardrop", "Titisan air",
+     "M50,0 A50,50,0,0,1,100,50 L100,85 A15,15,0,0,1,85,100 L50,100 A50,50,0,0,1,50,0 Z", False),
+    ("pebble", "Batu kerikil",
+     "M55,0 C25,0 0,25 0,50 0,78 28,100 55,100 85,100 100,85 100,58 100,30 86,0 55,0 Z", False),
+    ("cylinder", "Silinder",
+     "M50,0 A50,30,0,0,1,100,30 L100,70 A50,30,0,0,1,0,70 L0,30 A50,30,0,0,1,50,0 Z", False),
+]
+
+MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="{pkg}" android:versionCode="1" android:versionName="1.0">
+    <overlay android:targetPackage="android" android:category="{cat}" android:priority="1" />
+    <application android:label="@string/overlay_label" android:hasCode="false">{meta}
+    </application>
+</manifest>
+"""
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace("'", "\\'")
+
+
+def main(out):
+    src = os.path.join(out, "src")
+    fams = []
+    for fid, name, ttf in FONTS:
+        d = os.path.join(src, f"CusRomFont{name}")
+        meta = (f'\n        <meta-data android:name="android.theme.customization.REQUIRED_SYSTEM_FONTS"'
+                f' android:value="{fid},{fid}-medium" />')
+        write(os.path.join(d, "AndroidManifest.xml"), MANIFEST.format(
+            pkg=f"my.cusrom.overlay.font.{fid}", cat="android.theme.customization.font", meta=meta))
+        write(os.path.join(d, "res/values/config.xml"), f"""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_label" translatable="false">{esc(name)}</string>
+    <string name="config_bodyFontFamily" translatable="false">{fid}</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">{fid}-medium</string>
+    <string name="config_headlineFontFamily" translatable="false">{fid}</string>
+    <string name="config_headlineFontFamilyMedium" translatable="false">{fid}-medium</string>
+</resources>
+""")
+        fonts = "\n".join(
+            f'        <font weight="{w}" style="normal">{ttf}\n'
+            f'            <axis tag="wght" stylevalue="{w}"/>\n        </font>' for w in WEIGHTS)
+        fams.append(f'    <family customizationType="new-named-family" name="{fid}">\n{fonts}\n    </family>\n'
+                    f'    <alias name="{fid}-medium" to="{fid}" weight="500"/>')
+    for sid, name, path, rnd in SHAPES:
+        d = os.path.join(src, f"CusRomShape{sid.capitalize()}")
+        write(os.path.join(d, "AndroidManifest.xml"), MANIFEST.format(
+            pkg=f"my.cusrom.overlay.shape.{sid}", cat="android.theme.customization.adaptive_icon_shape",
+            meta=""))
+        write(os.path.join(d, "res/values/config.xml"), f"""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_label" translatable="false">{esc(name)}</string>
+    <string name="config_icon_mask" translatable="false">"{path}"</string>
+    <bool name="config_useRoundIcon">{"true" if rnd else "false"}</bool>
+</resources>
+""")
+    write(os.path.join(out, "fonts_families.xml"),
+          "    <!-- CusROM: fon tambahan (SIL OFL) -->\n" + "\n".join(fams) + "\n")
+    print(f"[overlays] {len(FONTS)} fon, {len(SHAPES)} bentuk -> {src}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])

@@ -28,6 +28,19 @@ CLASS = "Lcom/android/server/locksettings/SyntheticPasswordManager;"
 CALLEE = "isAutoPinConfirmSettingEnabled"
 OLD, NEW = 6, 4
 
+# Sasaran patch: (kelas, {method yang dibenarkan}, callee penanda (atau None), bilangan tapak dijangka)
+TARGETS = {
+    # system_server: panjang PIN disimpan untuk PIN >= 4 (asal >= 6)
+    "services": [(CLASS, {"derivePinLength"}, None, 1)],
+    # Settings: pilihan "Auto-confirm" dipapar/kekal untuk PIN >= 4, dan ditanda lalai untuk PIN 4 digit
+    "settings": [
+        ("Lcom/android/settings/password/ChooseLockPassword$ChooseLockPasswordFragment;",
+         {"isAutoPinConfirmPossible", "setAutoPinConfirmOption"}, None, 2),
+        ("Lcom/android/settings/security/screenlock/AutoPinConfirmPreferenceController;",
+         {"isPinLengthEligibleForAutoConfirmation"}, None, 1),
+    ],
+}
+
 
 def uleb(b, off):
     res = shift = 0
@@ -136,10 +149,10 @@ class Dex:
                 struct.unpack_from("<I", self.b, 8)[0] == zlib.adler32(bytes(self.b[12:])) & 0xFFFFFFFF)
 
 
-def find_sites(dex, value):
+def find_sites(dex, value, cls=CLASS, methods_ok=None, callee=CALLEE):
     """Cari `const/4 vX,#value` yang terus diikuti if-lt/ge/gt/le menggunakan vX,
     dalam method kelas CLASS yang memanggil CALLEE. Pulang [(byte_offset, method_name)]."""
-    methods = dex.class_methods(CLASS)
+    methods = dex.class_methods(cls)
     if methods is None:
         return None
     sites = []
@@ -150,9 +163,10 @@ def find_sites(dex, value):
             pcs.append(pc)
             pc += width(ins, pc)
         invoke_ops = set(range(0x6e, 0x73)) | set(range(0x74, 0x79))
-        calls = any((ins[p] & 0xFF) in invoke_ops and dex.method_name(ins[p + 1]) == CALLEE
-                    for p in pcs)
-        if not calls:
+        calls = callee is not None and any(
+            (ins[p] & 0xFF) in invoke_ops and dex.method_name(ins[p + 1]) == callee for p in pcs)
+        named = methods_ok is not None and dex.method_name(midx) in methods_ok
+        if not (calls or named):
             continue
         for i, p in enumerate(pcs[:-1]):
             u = ins[p]
@@ -162,7 +176,7 @@ def find_sites(dex, value):
             if lit != value:
                 continue
             nxt = ins[pcs[i + 1]]
-            if not 0x34 <= (nxt & 0xFF) <= 0x37:
+            if not 0x32 <= (nxt & 0xFF) <= 0x37:
                 continue
             a, b = (nxt >> 8) & 0xF, (nxt >> 12) & 0xF
             if reg in (a, b):
@@ -237,7 +251,95 @@ def write_aligned(zin, dst, replace):
             raise SystemExit("[dexpatch] zip rosak")
 
 
+def _central_entries(buf):
+    """{nama: offset rekod central directory} — dibaca terus dari bait zip."""
+    eocd = buf.rfind(b"PK\x05\x06")
+    if eocd < 0:
+        raise ValueError("EOCD tiada")
+    n, size, off = struct.unpack_from("<HII", buf, eocd + 10)
+    out, p = {}, off
+    for _ in range(n):
+        if buf[p:p + 4] != b"PK\x01\x02":
+            raise ValueError("central directory rosak")
+        nl, el, cl = struct.unpack_from("<HHH", buf, p + 28)
+        out[bytes(buf[p + 46:p + 46 + nl]).decode()] = p
+        p += 46 + nl + el + cl
+    return out
+
+
+def patch_inplace(target, src, dst):
+    """Patch dex yang disimpan 'stored' TANPA mengubah susun atur zip — blok tandatangan APK
+    (v2/v3) kekal di tempatnya. App sistem di partition baca-sahaja tak disemak kandungannya
+    (PackageManager: skipVerify untuk scanSystemPartition), cuma sijil dibaca."""
+    specs = TARGETS[target]
+    buf = bytearray(open(src, "rb").read())
+    zin = zipfile.ZipFile(src)
+    cd = _central_entries(buf)
+    done = {i: 0 for i in range(len(specs))}
+    for info in zin.infolist():
+        if not (info.filename.startswith("classes") and info.filename.endswith(".dex")):
+            continue
+        dex = Dex(zin.read(info))
+        changed = []
+        for i, (cls, meths, callee, _) in enumerate(specs):
+            sites = find_sites(dex, OLD, cls, meths, callee)
+            if not sites:
+                continue
+            for off, mname in sites:
+                u = struct.unpack_from("<H", dex.b, off)[0]
+                struct.pack_into("<H", dex.b, off, (u & 0x0FFF) | (NEW << 12))
+                changed.append(mname)
+            done[i] += len(sites)
+        if not changed:
+            continue
+        if info.compress_type != zipfile.ZIP_STORED:
+            print(f"[dexpatch] BATAL: {info.filename} dimampat — tak boleh patch di tempat")
+            return 3
+        dex.fix_checksums()
+        lh = info.header_offset
+        nl, el = struct.unpack_from("<HH", buf, lh + 26)
+        start = lh + 30 + nl + el
+        if len(dex.b) != info.file_size:
+            return 3
+        buf[start:start + info.file_size] = dex.b
+        crc = zlib.crc32(bytes(dex.b)) & 0xFFFFFFFF
+        struct.pack_into("<I", buf, lh + 14, crc)
+        struct.pack_into("<I", buf, cd[info.filename] + 16, crc)
+        if info.flag_bits & 0x08:  # data descriptor selepas data
+            q = start + info.compress_size
+            if buf[q:q + 4] == b"PK\x07\x08":
+                q += 4
+            struct.pack_into("<I", buf, q, crc)
+        print(f"[dexpatch] {info.filename}: {changed}")
+    for i, (cls, _, _, want) in enumerate(specs):
+        if done[i] != want:
+            print(f"[dexpatch] BATAL: {cls} dijangka {want} tapak, jumpa {done[i]}")
+            return 3
+    open(dst, "wb").write(buf)
+    # sahkan semula: zip sah, setiap dex checksum OK, tiada lagi tapak lama
+    z = zipfile.ZipFile(dst)
+    if z.testzip() is not None:
+        print("[dexpatch] BATAL: CRC zip gagal")
+        return 3
+    left = 0
+    for n in z.namelist():
+        if n.startswith("classes") and n.endswith(".dex"):
+            d = Dex(z.read(n))
+            if not d.checksums_ok():
+                print(f"[dexpatch] BATAL: checksum {n}")
+                return 3
+            for cls, meths, callee, _ in specs:
+                left += len(find_sites(d, OLD, cls, meths, callee) or [])
+    if left:
+        print("[dexpatch] BATAL: masih ada tapak lama")
+        return 3
+    print(f"[dexpatch] OK: {target} — PIN {OLD} -> {NEW}, susun atur zip & tandatangan dikekalkan")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] in TARGETS:
+        sys.exit(patch_inplace(sys.argv[1], sys.argv[2], sys.argv[3]))
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     sys.exit(patch_jar(sys.argv[1], sys.argv[2]))

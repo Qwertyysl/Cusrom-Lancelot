@@ -181,11 +181,22 @@ Peraturan Android (tak boleh dielak, demi keselamatan):
   App bank/Keystore tak akan terima. Data muka kekal dalam phone sahaja.
 
 **PIN 4 digit auto-confirm** (terus masuk bila PIN betul, tanpa tekan ✓):
-1. Tetapan → Keselamatan → Kunci skrin → tukar ke PIN **6 digit** dahulu.
-2. Dalam tetapan kunci skrin, hidupkan **"Auto-confirm unlock"**.
-3. Tukar PIN semula ke **4 digit** — auto-confirm kekal aktif.
+Tetapan → Keselamatan → Kunci skrin → **PIN** → masukkan PIN 4 digit → tanda
+**"Auto-confirm unlock"** (kini dipapar untuk PIN 4 digit ke atas) → sahkan PIN.
 > Nota: skrin kunci akan "tahu" panjang PIN anda (4 digit). Ini sama seperti Pixel dengan PIN 6 digit.
 > Boot pertama selepas update ini mungkin lambat 1–2 minit (Android kompil semula `services.jar`).
+
+## Ciri CusROM dalam Settings
+
+Semua ciri muncul terus dalam halaman Settings yang berkaitan (dan dikumpul di **Settings → CusROM**):
+
+| Ciri | Lokasi |
+|---|---|
+| DNS peribadi pratetap (AdGuard, Bancuh SG, Tiarap, Cloudflare, Quad9, Google, sendiri) | Rangkaian & internet, + jubin Quick Settings "DNS" |
+| Fon sistem (Inter, Manrope, Lexend, Nunito, Outfit) & bentuk ikon | Paparan → Fon & bentuk ikon |
+| Kesihatan bateri (kapasiti sebenar, kitaran, suhu) | Bateri → Kesihatan bateri |
+| Face unlock | Keselamatan |
+| App tersembunyi & dilindungi | Tekan lama skrin utama → Tetapan Home |
 
 ## Ubah suai ROM
 
