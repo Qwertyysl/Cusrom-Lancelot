@@ -39,9 +39,24 @@ pub enum Allow { Normal, MiuiRestore, NvRestore }
 #[derive(PartialEq, Debug)]
 pub enum FbIssue { None, Locked, Usb, NoPartition, TooLarge, Unknown }
 
+/// Baris FAILED yang sebenar. Abaikan percubaan 'fetch super' oleh fastboot >= 37:
+/// bootloader MTK tak sokong 'fetch', fastboot abaikan & teruskan flash seperti biasa.
+fn real_failures(o: &Out) -> Vec<String> {
+    o.text.lines().filter(|l| l.contains("FAILED"))
+        .filter(|l| { let x = l.to_lowercase(); !x.contains("fetch") && !x.contains("fetching super") })
+        .map(|l| l.trim().to_string()).collect()
+}
+
+/// Mesej ralat fastboot yang paling berguna untuk dipapar kepada pengguna.
+pub fn error_line(o: &Out) -> String {
+    real_failures(o).last().cloned()
+        .or_else(|| o.text.lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string()))
+        .unwrap_or_default()
+}
+
 pub fn classify(o: &Out) -> FbIssue {
-    if o.ok() && !o.has("FAILED") { return FbIssue::None; }
-    let t = o.text.to_lowercase();
+    if o.ok() && real_failures(o).is_empty() { return FbIssue::None; }
+    let t = real_failures(o).join("\n").to_lowercase() + "\n" + &if o.ok() { String::new() } else { o.text.to_lowercase() };
     if t.contains("locked state") || t.contains("flashing is not allowed") || t.contains("device is locked") {
         FbIssue::Locked
     } else if ["status read failed", "no such device", "write to device failed", "failed to write",
@@ -176,7 +191,7 @@ impl<'a> Dev<'a> {
                 FbIssue::TooLarge => return Err(format!("Imej terlalu besar untuk '{part}' — fail salah. Berhenti.")),
                 FbIssue::Usb | FbIssue::Unknown => {
                     if o.code == -9 { return Err(o.text); }
-                    ui::fix(&format!("Sambungan USB bermasalah semasa flash {part} (cubaan {attempt}/3)."));
+                    ui::fix(&format!("Flash {part} gagal (cubaan {attempt}/3): {}", error_line(&o)));
                     if attempt == 3 { break; }
                     ui::fix("Tunggu phone muncul semula dalam fastboot, kemudian cuba lagi...");
                     if self.wait(&[Mode::Fastboot], 90, "Menunggu fastboot...").is_none() {
@@ -255,5 +270,12 @@ mod tests {
         assert_eq!(classify(&o(1, "FAILED (remote: 'Flashing is not allowed in Lock State')")), FbIssue::Locked);
         assert_eq!(classify(&o(1, "FAILED (Status read failed (No such device))")), FbIssue::Usb);
         assert_eq!(classify(&o(1, "FAILED (remote: 'partition does not exist')")), FbIssue::NoPartition);
+        // output SEBENAR dari Redmi 9 pengguna (fastboot 37.0.3): flash BERJAYA walaupun ada 'Fetching super FAILED'
+        let real = "Fetching super (offset=0, size=100000)             FAILED (fetch:super:0x00000000:0x00100000 request failed: remote: 'unknown command')\n\nFailed to fetch first 1048576 bytes of super partition\n\nSending 'recovery' (65536 KB)                      OKAY [  1.498s]\n\nWriting 'recovery'                                 OKAY [  0.856s]\n\nFinished. Total time: 2.363s";
+        assert_eq!(classify(&o(0, real)), FbIssue::None);
+        // tapi jika Writing sendiri gagal, mesti dikesan
+        let bad = "Fetching super (offset=0, size=100000) FAILED (fetch:super request failed: remote: 'unknown command')\nSending 'recovery' OKAY\nWriting 'recovery' FAILED (remote: 'Write to device failed')";
+        assert_ne!(classify(&o(1, bad)), FbIssue::None);
+        assert!(error_line(&o(1, bad)).contains("Writing 'recovery' FAILED"));
     }
 }
