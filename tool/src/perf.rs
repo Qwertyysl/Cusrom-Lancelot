@@ -97,14 +97,19 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let dexopt = dev.shell("ps -A -o NAME | grep -cE 'dex2oat'");
     let renderer = dev.prop("debug.hwui.renderer");
     let ph = dev.shell("grep -c 'TAUclampMin' /vendor/etc/powerhint.json; grep -o '\"1275000\"' /vendor/etc/powerhint.json | head -1");
-    let refresh = dev.shell("dumpsys SurfaceFlinger | grep -m1 -iE 'refresh-rate|fps'");
+    let refresh = dev.shell("dumpsys display | grep -m3 -oE 'supportedModes [^]]*\\]|renderFrameRate [0-9.]*|refreshRate=[0-9.]*'");
     save("info.txt", &format!("launcher={launcher}\nuptime={uptime}\nscales={scales:?}\nthermal={thermal}\nmem={meminfo}\ndex2oat={dexopt}\nrenderer={renderer}\npowerhint={ph}\nrefresh={refresh}\n"));
 
     // CPU sampel
     let mut f0s = vec![]; let mut f6s = vec![]; let mut boosted = 0; let mut n = 0;
     for l in samples.lines() {
-        let v: Vec<u64> = l.split_whitespace().filter_map(|x| x.parse().ok()).collect();
-        if v.len() >= 3 { n += 1; f0s.push(v[1]); f6s.push(v[2]); if v.len() >= 4 && v[3] > 0 { boosted += 1; } }
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 3 { continue; }
+        let (Ok(a), Ok(b)) = (f[1].parse::<u64>(), f[2].parse::<u64>()) else { continue };
+        n += 1; f0s.push(a); f6s.push(b);
+        // uclamp.min top-app: "50.00" / "max" / "0.00"
+        let ta = f.get(3).map(|x| if *x == "max" { 100.0 } else { x.parse::<f32>().unwrap_or(0.0) }).unwrap_or(0.0);
+        if ta > 0.0 { boosted += 1; }
     }
     let avg = |v: &Vec<u64>| if v.is_empty() { 0 } else { v.iter().sum::<u64>() / v.len() as u64 / 1000 };
     let max = |v: &Vec<u64>| v.iter().max().copied().unwrap_or(0) / 1000;
@@ -125,6 +130,10 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     line(format!("Animasi: {} | dex2oat sedang jalan: {} | uptime {}s", scales.join("/"), dexopt.trim(), uptime.split('.').next().unwrap_or("?")));
     line(format!("Memori: {}", meminfo.replace('\n', " | ")));
     if !thermal.is_empty() { line(format!("Haba: {}", thermal.replace('\n', " | "))); }
+    if !refresh.is_empty() { line(format!("Paparan: {}", refresh.replace('\n', " | "))); }
+    let blur_off = dev.shell("settings get global disable_window_blurs").trim() == "1"
+        || dev.prop("ro.surface_flinger.supports_background_blur") == "0";
+    line(format!("Blur tetingkap: {}", if blur_off { "MATI" } else { "HIDUP (mahal untuk GPU Mali-G52)" }));
     line(String::new());
 
     let total: u64 = gfx.iter().map(|g| g.total).sum();
@@ -140,10 +149,22 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         match jank_pct { 0..=5 => "LANCAR", 6..=15 => "SEDERHANA", _ => "TERSEKAT-SEKAT" } };
     line(format!("KEPUTUSAN: {verdict} ({jank_pct}% frame lambat)"));
 
+    if compiling {
+        line("PUNCA BESAR: sistem sedang compile app (dex2oat). Normal 1-2 jam pertama selepas install.".into());
+    }
     if compiling || up < 3 * 3600 {
-        line("PUNCA BESAR: sistem masih compile app selepas install (dex2oat). Ini normal 1-2 jam pertama.".into());
         fixes.push(("Compile semua app SEKARANG (10-20 min, sambung cas)", "cmd package bg-dexopt-job".into()));
     }
+    let gpu90: u32 = gfx.iter().map(|g| num_after(&fs::read_to_string(dir.join(format!("gfxinfo-{}.txt", g.pkg))).unwrap_or_default(), "90th gpu percentile:") as u32).max().unwrap_or(0);
+    if gpu90 > 16 { line(format!("GPU lambat: 90% frame perlukan sehingga {gpu90} ms GPU (had 60fps = 16.6 ms).")); }
+    if !blur_off {
+        fixes.push(("Matikan blur tetingkap (beban GPU terbesar; CusROM baru matikan secara lalai)",
+            "settings put global disable_window_blurs 1".into()));
+    }
+    fixes.push(("Papar peratus bateri di status bar",
+        "content insert --uri content://lineagesettings/system --bind name:s:status_bar_show_battery_percent --bind value:s:2; settings put system status_bar_show_battery_percent 1".into()));
+    fixes.push(("[Eksperimen] Renderer Vulkan untuk app yang dibuka selepas ini (hilang selepas restart phone)",
+        "setprop debug.hwui.renderer skiavk".into()));
     fixes.push(("Compile SystemUI & launcher mod 'speed' (kurang tersekat bila skrol/tarik notifikasi)",
         format!("cmd package compile -m speed -f com.android.systemui; cmd package compile -m speed -f {launcher}")));
     if scales.iter().any(|s| s.trim() != "0.75") {

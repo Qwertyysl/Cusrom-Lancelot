@@ -2,6 +2,8 @@ package my.cusrom.battery;
 
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.net.Uri;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -21,6 +23,7 @@ public class BootReceiver extends BroadcastReceiver {
         String a = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)) {
             applyAnimationOnce(ctx);
+            applyBatteryPercentOnce(ctx);
         }
         if (isCharging(ctx)) {
             try {
@@ -34,6 +37,37 @@ public class BootReceiver extends BroadcastReceiver {
     static boolean isCharging(Context ctx) {
         Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    static final String KEY_PCT_DONE = "cusrom_battery_pct_default_applied";
+
+    /**
+     * Papar peratus bateri SEBELAH ikon (sekali sahaja; pilihan pengguna selepas itu dihormati).
+     * LineageOS: lineagesettings/system status_bar_show_battery_percent (0 sembunyi, 1 dalam ikon, 2 sebelah).
+     * AOSP: Settings.System status_bar_show_battery_percent = 1 (sandaran).
+     */
+    static void applyBatteryPercentOnce(Context ctx) {
+        ContentResolver cr = ctx.getContentResolver();
+        try {
+            if (Settings.Global.getInt(cr, KEY_PCT_DONE, 0) == 1) return;
+            try {
+                ContentValues v = new ContentValues();
+                v.put("name", "status_bar_show_battery_percent");
+                v.put("value", "2");
+                cr.insert(Uri.parse("content://lineagesettings/system"), v);
+            } catch (Exception e) {
+                Log.w(TAG, "Tetapan Lineage tak dapat ditulis", e);
+            }
+            try {
+                Settings.System.putInt(cr, "status_bar_show_battery_percent", 1);
+            } catch (Exception e) {
+                Log.w(TAG, "Tetapan AOSP tak dapat ditulis", e);
+            }
+            Settings.Global.putInt(cr, KEY_PCT_DONE, 1);
+            Log.i(TAG, "Peratus bateri dipaparkan");
+        } catch (SecurityException e) {
+            Log.w(TAG, "Tiada kebenaran", e);
+        }
     }
 
     /** Animasi 0.75x — hanya sekali (boot pertama). Pilihan pengguna selepas itu dihormati. */

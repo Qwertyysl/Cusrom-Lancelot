@@ -8,6 +8,8 @@ ROM Android 17 untuk **Redmi 9** (M2004J19G / M2004J19C, Helio G80):
 - **Tuning prestasi fasa 2.** Power HAL (`powerhint.json`) dilaras supaya UI lebih smooth dan bateri lebih jimat. Butiran di bawah.
 - **CusROM Bateri.** Semasa cas, notifikasi (nampak juga di skrin kunci) tunjuk **watt masuk, voltan, arus, suhu dan anggaran masa penuh**. Ada butang terus ke **Kawalan Cas**.
 - **Animasi 0.75x secara default.** Diset sekali pada boot pertama. Kau boleh tukar balik di Developer options.
+- **Peratus bateri dipapar** sebelah ikon secara default. Boleh ditukar di Settings > System > Status bar.
+- **Blur tetingkap dimatikan.** Blur sangat berat untuk GPU Mali-G52, dan data analisa tunjuk GPU tak sempat siapkan frame dalam 16.6 ms.
 - **Laptop tak perlu compile.** Semua kerja build dibuat percuma di server GitHub.
 - **lancelot-tool (Rust).** Satu `.exe` untuk backup, pasang, update dan **kesan & baiki masalah secara automatik**.
 
