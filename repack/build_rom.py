@@ -98,7 +98,8 @@ def main():
         download(zmeta["url"], base_zip, zmeta["sha256"])
 
     profile = cfg.get("tuning", {}).get("profile", "asal")
-    EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ())
+    pin4 = cfg.get("framework", {}).get("pin4_autoconfirm", False)
+    EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ()) + (("system",) if pin4 else ())
     zin = zipfile.ZipFile(base_zip)
     names = zin.namelist()
     for p in EDIT_PARTS:
@@ -181,6 +182,40 @@ def main():
         if profile == "laju":
             run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", HERE.parent / "app" / "perf")
 
+    # ---------------------------------------------------------- 3d. PIN 4 digit auto-confirm (services.jar)
+    pin4_note = "tidak"
+    if pin4:
+        log("Patch services.jar: auto-confirm PIN 4 digit")
+        img = imgs["system"]
+        root = None
+        for cand in ("/system/framework", "/framework"):
+            if "services.jar" in subprocess.run(["debugfs", "-R", f"ls -p {cand}", img],
+                                                capture_output=True, text=True).stdout:
+                root = cand
+                break
+        if not root:
+            print("   AMARAN: services.jar tak dijumpai -> langkau patch PIN")
+        else:
+            jt = work / "fwtree" / "framework"
+            jt.mkdir(parents=True, exist_ok=True)
+            orig = work / "services.orig.jar"
+            run("debugfs", "-R", f"dump {root}/services.jar {orig}", img)
+            rc = subprocess.run([sys.executable, "-I", HERE / "dexpatch.py", orig, jt / "services.jar"]).returncode
+            if rc != 0:
+                print("   AMARAN: patch PIN tidak selamat untuk build ini -> langkau (ROM tetap dibina)")
+            else:
+                prefix = root.rsplit("/framework", 1)[0]  # "/system" atau ""
+                # odex/vdex lama tak sepadan dengan jar baru -> buang; ART kompil semula di phone
+                stale = [f"{root}/oat/{arch}/services.{ext}" for arch in ("arm64", "arm")
+                         for ext in ("odex", "vdex", "art")]
+                tree = work / "fwtree"
+                if prefix:
+                    tree = work / "fwtree_root"
+                    (tree / prefix.strip("/")).mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(work / "fwtree" / "framework"), str(tree / prefix.strip("/") / "framework"))
+                run(sys.executable, "-I", HERE / "ext4inject.py", img, "--add", tree, "--remove", *stale)
+                pin4_note = "ya"
+
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
         zin.extract(f, work)
@@ -246,6 +281,7 @@ def main():
         "base": {"file": zmeta["filename"], "sha256": zmeta["sha256"], "date": base_info["date"]},
         "android": 17, "kernel": kernel_note, "gapps": sorted(set(gapps_list)),
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
+        "pin4_autoconfirm": pin4_note,
         "tuning": profile, "apps": apps,
         "required_firmware": "MIUI 13 (Android 12)", "files": files,
     }

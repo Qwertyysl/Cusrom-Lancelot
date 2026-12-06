@@ -167,6 +167,26 @@ Tweak ni diambil dari modul PerfMTK, tapi hanya yang memang wujud dalam kernel 4
 
 **Kawalan Cas:** Settings → Battery → Charging control. Kau boleh hadkan cas, contohnya 80%, untuk panjangkan hayat bateri.
 
+## Face unlock & PIN 4 digit terus buka
+
+**Face Unlock CusROM** (app "Face Unlock CusROM" dalam laci app):
+1. Buka app → **Daftar muka** → pandang skrin, gerak kepala sedikit kiri/kanan (≈5 saat).
+2. Tekan **Uji pengecaman** untuk semak (✓ DIKENALI). Laraskan **Kepekaan** jika susah buka.
+3. Kunci phone, kemudian hidupkan skrin / leret ke atas → muka diimbas → terus masuk.
+
+Peraturan Android (tak boleh dielak, demi keselamatan):
+- Selepas **restart**, kali pertama **wajib PIN**.
+- Selepas ~4 jam tanpa PIN, PIN diperlukan sekali lagi.
+- Ini face unlock **kelas lemah** (kamera biasa, tiada sensor 3D) — gambar muka mungkin boleh menipunya.
+  App bank/Keystore tak akan terima. Data muka kekal dalam phone sahaja.
+
+**PIN 4 digit auto-confirm** (terus masuk bila PIN betul, tanpa tekan ✓):
+1. Tetapan → Keselamatan → Kunci skrin → tukar ke PIN **6 digit** dahulu.
+2. Dalam tetapan kunci skrin, hidupkan **"Auto-confirm unlock"**.
+3. Tukar PIN semula ke **4 digit** — auto-confirm kekal aktif.
+> Nota: skrin kunci akan "tahu" panjang PIN anda (4 digit). Ini sama seperti Pixel dengan PIN 6 digit.
+> Boot pertama selepas update ini mungkin lambat 1–2 minit (Android kompil semula `services.jar`).
+
 ## Ubah suai ROM
 
 Edit **`repack/rom.toml`** terus di GitHub (ikon pensel), kemudian **Commit**. ROM baru akan dibina secara automatik.

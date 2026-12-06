@@ -1,0 +1,148 @@
+package my.cusrom.battery.face;
+
+import android.content.Context;
+import android.graphics.ImageFormat;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+import android.view.Surface;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Kamera depan (Camera2) -> bingkai kelabu tegak (Y-plane, diputar ikut orientasi sensor).
+ * Pratonton pilihan (TextureView) untuk skrin pendaftaran.
+ */
+public final class CameraFrames {
+    public interface Listener {
+        void onFrame(int[] gray, int w, int h);
+        void onError(String msg);
+    }
+
+    private static final String TAG = "CusRomFace";
+    private static final int W = 640, H = 480;
+
+    private final Context ctx;
+    private final Listener listener;
+    private HandlerThread thread;
+    private Handler handler;
+    private CameraDevice camera;
+    private CameraCaptureSession session;
+    private ImageReader reader;
+    private int rotation;
+    private volatile boolean busy;
+
+    public CameraFrames(Context ctx, Listener l) { this.ctx = ctx; this.listener = l; }
+
+    public void start(SurfaceTexture preview) {
+        thread = new HandlerThread("face-cam");
+        thread.start();
+        handler = new Handler(thread.getLooper());
+        CameraManager cm = ctx.getSystemService(CameraManager.class);
+        try {
+            String id = null;
+            for (String c : cm.getCameraIdList()) {
+                Integer facing = cm.getCameraCharacteristics(c).get(CameraCharacteristics.LENS_FACING);
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) { id = c; break; }
+            }
+            if (id == null) { listener.onError("Kamera depan tiada"); return; }
+            Integer o = cm.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION);
+            rotation = o == null ? 270 : o;
+            reader = ImageReader.newInstance(W, H, ImageFormat.YUV_420_888, 2);
+            reader.setOnImageAvailableListener(this::onImage, handler);
+            cm.openCamera(id, new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice d) { camera = d; createSession(preview); }
+                @Override public void onDisconnected(CameraDevice d) { d.close(); }
+                @Override public void onError(CameraDevice d, int e) { d.close(); listener.onError("Kamera ralat " + e); }
+            }, handler);
+        } catch (SecurityException e) {
+            listener.onError("Tiada kebenaran kamera");
+        } catch (Exception e) {
+            Log.w(TAG, "start", e);
+            listener.onError("Kamera gagal: " + e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void createSession(SurfaceTexture preview) {
+        try {
+            List<Surface> outs = new ArrayList<>();
+            outs.add(reader.getSurface());
+            Surface pv = null;
+            if (preview != null) {
+                preview.setDefaultBufferSize(W, H);
+                pv = new Surface(preview);
+                outs.add(pv);
+            }
+            final Surface pvFinal = pv;
+            camera.createCaptureSession(outs, new CameraCaptureSession.StateCallback() {
+                @Override public void onConfigured(CameraCaptureSession s) {
+                    session = s;
+                    try {
+                        CaptureRequest.Builder b = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                        b.addTarget(reader.getSurface());
+                        if (pvFinal != null) b.addTarget(pvFinal);
+                        b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+                        s.setRepeatingRequest(b.build(), null, handler);
+                    } catch (Exception e) { listener.onError("Sesi kamera gagal"); }
+                }
+                @Override public void onConfigureFailed(CameraCaptureSession s) { listener.onError("Konfigurasi kamera gagal"); }
+            }, handler);
+        } catch (Exception e) {
+            listener.onError("Sesi kamera gagal: " + e.getMessage());
+        }
+    }
+
+    private void onImage(ImageReader r) {
+        Image img = r.acquireLatestImage();
+        if (img == null) return;
+        if (busy) { img.close(); return; }
+        busy = true;
+        try {
+            Image.Plane y = img.getPlanes()[0];
+            ByteBuffer buf = y.getBuffer();
+            int rs = y.getRowStride(), ps = y.getPixelStride();
+            int w = img.getWidth(), h = img.getHeight();
+            int[] g = new int[w * h];
+            for (int row = 0; row < h; row++)
+                for (int col = 0; col < w; col++) g[row * w + col] = buf.get(row * rs + col * ps) & 0xFF;
+            img.close();
+            // putar supaya muka tegak
+            int[] out; int ow, oh;
+            switch (rotation) {
+                case 90: ow = h; oh = w; out = new int[w * h];
+                    for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) out[col * ow + (h - 1 - row)] = g[row * w + col];
+                    break;
+                case 270: ow = h; oh = w; out = new int[w * h];
+                    for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) out[(w - 1 - col) * ow + row] = g[row * w + col];
+                    break;
+                case 180: ow = w; oh = h; out = new int[w * h];
+                    for (int i = 0; i < w * h; i++) out[w * h - 1 - i] = g[i];
+                    break;
+                default: ow = w; oh = h; out = g;
+            }
+            listener.onFrame(out, ow, oh);
+        } catch (Exception e) {
+            Log.w(TAG, "frame", e);
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void stop() {
+        try { if (session != null) session.close(); } catch (Exception ignored) { }
+        try { if (camera != null) camera.close(); } catch (Exception ignored) { }
+        try { if (reader != null) reader.close(); } catch (Exception ignored) { }
+        if (thread != null) thread.quitSafely();
+        session = null; camera = null; reader = null; thread = null;
+    }
+}

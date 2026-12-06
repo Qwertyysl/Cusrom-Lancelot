@@ -4,4 +4,6 @@
     <string name="channel_name">Status cas</string>
     <string name="channel_desc">Kuasa masuk (watt) dan anggaran masa penuh semasa mengecas</string>
     <string name="action_control">Kawalan cas</string>
+    <string name="face_name">Face Unlock CusROM</string>
+    <string name="face_summary">Buka kunci dengan wajah (selepas PIN pertama)</string>
 </resources>

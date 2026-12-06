@@ -59,3 +59,8 @@ cusrom_battery = true
 [kernel]
 # true = guna kernel custom (dari workflow "Build Kernel"). false = kernel asal.
 custom = true
+
+[framework]
+# Auto-confirm PIN untuk PIN 4 digit (asal Android: >= 6 digit). Patch 1 nombor dalam services.jar,
+# disahkan ketat — jika corak tak tepat, patch dilangkau dan ROM tetap dibina.
+pin4_autoconfirm = true

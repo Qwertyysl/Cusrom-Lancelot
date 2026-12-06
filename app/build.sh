@@ -17,8 +17,10 @@ W="$(mktemp -d)"
 "$BT/aapt2" compile --dir "$APP/res" -o "$W/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest "$APP/AndroidManifest.xml" -o "$W/base.apk" \
   --java "$W/gen" --min-sdk-version 33 --target-sdk-version 36 "$W/res.zip"
-mkdir -p "$W/classes"
-javac --release 17 -cp "$JAR" -d "$W/classes" $(find "$APP/src" "$W/gen" -name '*.java')
+mkdir -p "$W/classes" "$W/stubs"
+# Stub @SystemApi (TrustAgentService) — compile sahaja, TIDAK masuk APK
+javac --release 17 -cp "$JAR" -d "$W/stubs" $(find "$HERE/stubs" -name '*.java')
+javac --release 17 -cp "$JAR:$W/stubs" -d "$W/classes" $(find "$APP/src" "$W/gen" -name '*.java')
 "$BT/d8" --release --min-api 33 --lib "$JAR" --output "$W" $(find "$W/classes" -name '*.class')
 (cd "$W" && zip -q -j base.apk classes.dex)
 "$BT/zipalign" -f -p 4 "$W/base.apk" "$W/aligned.apk"

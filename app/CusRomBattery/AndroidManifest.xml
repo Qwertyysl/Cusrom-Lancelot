@@ -3,8 +3,8 @@
      Kawalan Cas, dan set animasi 0.75x sekali pada boot pertama. App sistem (priv-app). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.battery"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="2"
+    android:versionName="1.1">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -20,6 +20,15 @@
     <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" />
     <!-- privileged: disenarai putih dalam /product/etc/permissions/privapp-permissions-cusrom.xml -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- Face unlock (trust agent / Active Unlock) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- privileged: disenarai putih dalam privapp-permissions-cusrom.xml -->
+    <uses-permission android:name="android.permission.PROVIDE_TRUST_AGENT" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <uses-permission android:name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <application
         android:label="@string/app_name"
@@ -46,5 +55,34 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="charging_status_display" />
         </service>
+
+        <activity
+            android:name=".face.FaceActivity"
+            android:label="@string/face_name"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".face.FaceTrustAgent"
+            android:label="@string/face_name"
+            android:exported="true"
+            android:permission="android.permission.BIND_TRUST_AGENT">
+            <intent-filter>
+                <action android:name="android.service.trust.TrustAgentService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.trust.trustagent"
+                android:resource="@xml/face_trust_agent" />
+        </service>
+
+        <service
+            android:name=".face.FaceScanService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
     </application>
 </manifest>

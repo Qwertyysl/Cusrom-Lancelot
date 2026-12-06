@@ -3,5 +3,6 @@
 <exceptions>
     <exception package="my.cusrom.battery">
         <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
+        <permission name="android.permission.CAMERA" fixed="false" />
     </exception>
 </exceptions>
