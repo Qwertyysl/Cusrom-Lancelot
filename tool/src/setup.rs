@@ -160,8 +160,12 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
             detail: format!("{} / {code}", dev.prop("ro.product.model")), required: true, fix: None });
         v.push(Item { name: "Bootloader unlocked", ok: dev.prop("ro.boot.flash.locked") == "0",
             detail: "Mi Unlock".into(), required: purpose == Purpose::Install, fix: None });
-        let b = dev.battery().unwrap_or(0);
-        v.push(Item { name: "Bateri >= 50%", ok: b >= 50, detail: format!("{b}%"), required: purpose == Purpose::Install, fix: None });
+        let (ok, detail) = match dev.battery() {
+            Some(b) => (b >= 50, format!("{b}%")),
+            // tak dapat dibaca: jangan sekat, tapi beri amaran
+            None => (true, "tak dapat dibaca — pastikan sendiri > 50%".into()),
+        };
+        v.push(Item { name: "Bateri >= 50%", ok, detail, required: purpose == Purpose::Install, fix: None });
         let on_cus = !dev.prop("ro.cusrom.version").is_empty();
         let android = dev.prop("ro.build.version.release");
         let miui = dev.prop("ro.miui.ui.version.name");

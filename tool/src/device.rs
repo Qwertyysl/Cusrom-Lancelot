@@ -133,8 +133,13 @@ impl<'a> Dev<'a> {
         self.mode() == Mode::Android && self.shell("su -c id").contains("uid=0")
     }
 
+    /// Peratus bateri. Utama: `dumpsys battery` (dibenarkan untuk adb pada semua ROM, termasuk MIUI).
+    /// Sandaran: sysfs (sering disekat SELinux tanpa root).
     pub fn battery(&self) -> Option<u32> {
-        self.shell("cat /sys/class/power_supply/battery/capacity").parse().ok()
+        let d = self.shell("dumpsys battery");
+        if let Some(v) = parse_dumpsys_level(&d) { return Some(v); }
+        self.shell("cat /sys/class/power_supply/battery/capacity").trim().parse().ok()
+            .filter(|v: &u32| *v <= 100)
     }
 
     /// Flash dengan pengesanan masalah & cuba semula automatik.
@@ -164,6 +169,14 @@ impl<'a> Dev<'a> {
         }
         Err(format!("Gagal flash {part} selepas 3 cubaan. Tukar kabel/port USB dan cuba semula."))
     }
+}
+
+/// Baca 'level:' (dan 'scale:' jika ada) dari output `dumpsys battery`.
+pub fn parse_dumpsys_level(text: &str) -> Option<u32> {
+    let get = |k: &str| text.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.trim().parse::<u32>().ok()));
+    let level = get("level:")?;
+    let scale = get("scale:").filter(|s| *s > 0).unwrap_or(100);
+    Some((level * 100 / scale).min(100))
 }
 
 fn forbidden(args: &[&str], allow: Allow) -> Option<&'static str> {
@@ -208,6 +221,13 @@ mod tests {
         assert!(forbidden(&["flash", "nvdata", "x"], Allow::NvRestore).is_none());
         assert!(forbidden(&["oem", "unlock"], Allow::Normal).is_none());
         assert!(forbidden(&["flash", "efuse", "x"], Allow::MiuiRestore).is_some());
+    }
+    #[test]
+    fn battery_parse() {
+        let miui = "Current Battery Service state:\n  AC powered: false\n  USB powered: true\n  status: 2\n  health: 2\n  present: true\n  level: 96\n  scale: 100\n  voltage: 4312\n";
+        assert_eq!(parse_dumpsys_level(miui), Some(96));
+        assert_eq!(parse_dumpsys_level("level: 48\nscale: 50"), Some(96));
+        assert_eq!(parse_dumpsys_level("cat: /sys/...: Permission denied"), None);
     }
     #[test]
     fn classify_outputs() {
