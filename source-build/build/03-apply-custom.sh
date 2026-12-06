@@ -32,7 +32,7 @@ c_ok "vendor/extra dipasang"
 
 # 2) Kernel custom
 if [ "$KERNEL_CUSTOM" = "1" ]; then
-  cp "$WS_DIR/kernel/custom.config" "$KCFG"
+  cp "$WS_DIR/../kernel/custom.config" "$KCFG"
   echo "TARGET_KERNEL_CONFIG += vendor/custom.config $MARK" >> "$BOARD"
   c_ok "Config kernel custom dipasang (kernel/custom.config)"
 else

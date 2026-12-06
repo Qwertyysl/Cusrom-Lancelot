@@ -1,145 +1,141 @@
-# Workspace Custom ROM — Redmi 9 (lancelot)
+# CusROM — ROM custom untuk Redmi 9 (lancelot)
 
-ROM custom untuk Redmi 9 (`lancelot`, MT6768 / Helio G80), berasaskan **LineageOS 24.0 (Android 17)**:
+ROM Android 17 untuk **Redmi 9** (M2004J19G / M2004J19C, Helio G80):
 
-- **Kernel custom.** Kernel LineageOS 4.19 dengan config tambahan dalam `kernel/custom.config`.
-- **GApps minimum.** MindTheGapps dibina terus dalam ROM, tapi app Google yang tak perlu dibuang. Yang tinggal cuma Play Store, Play Services, sync Contacts/Calendar, Setup dan Restore, dan TTS.
-- **Tools sekali klik.** Ada tools untuk backup, restore dan flash di PC.
+- **GApps minimum dah siap dalam ROM.** Ada Play Store, Play Services, sync Contacts/Calendar, Setup dan TTS sahaja. Tiada Google app/Assistant, Wellbeing, Android Auto atau TalkBack.
+- **Kernel custom.** Kernel diberi config tambahan (TCP BBR) dan dibina sendiri.
+- **Kurang bloat.** App sistem yang tak perlu dibuang.
+- **Laptop tak perlu compile.** Semua kerja build dibuat percuma di server GitHub.
+- **lancelot-tool (Rust).** Satu `.exe` untuk backup, pasang, update dan **kesan & baiki masalah secara automatik**.
 
 ```
-lancelot-rom-workspace/
-├── config.env            <- SEMUA tetapan di sini
-├── manifest/lancelot.xml <- senarai repo GitHub (device, kernel, vendor, gapps)
-├── vendor_extra/         <- customisasi ROM (product.mk) -> vendor/extra
-├── kernel/custom.config  <- tweak kernel
-├── build/                <- script build (jalan di Linux / WSL2)
-│   ├── 01-setup-host.sh  <- sekali sahaja: pasang semua keperluan
-│   ├── 02-sync.sh        <- muat turun / kemas kini source
-│   ├── 03-apply-custom.sh<- pasang customisasi (auto)
-│   └── 04-build.sh       <- build rom | kernel | clean
-├── tools/lancelot_tool.py<- backup / restore / flash (Windows/Linux/macOS)
-├── MENU.bat  BACKUP.bat  FLASH-ROM.bat   <- double-click (Windows)
-└── menu.sh   backup.sh   flash-rom.sh    <- Linux
+repack/         skrip build ROM (jalan di server GitHub)
+  rom.toml      <- TETAPAN ROM: app mana dibuang, GApps, kernel
+kernel/         config kernel custom
+tool/           lancelot-tool (Rust)
+.github/        workflow automatik (build ROM, build tool)
+source-build/   (pilihan, untuk PC besar) build penuh dari source
 ```
 
 ---
 
-## LANGKAH 0 — BACKUP DULU (wajib)
+## Cara ia berfungsi
 
-Partition `nvram`, `nvdata`, `nvcfg`, `persist`, `protect1/2` dan `proinfo` simpan **IMEI, kalibrasi signal, MAC WiFi/BT**. Kalau partition ni rosak dan tiada backup, phone tak boleh call.
+```
+GitHub Actions (percuma)                         PC kau                     Phone
+------------------------                         ------                     -----
+build asas Android 17 (mingguan)  --+
+MindTheGapps (dibuang yang berat) --+--> CusROM.zip --> lancelot-tool ------> Redmi 9
+kernel custom (compile)           --+   + checksum      (semak, flash, pantau, baiki)
+```
 
-**Windows:** double-click **`BACKUP.bat`**. **Linux:** `./backup.sh`
+Tak semua bahagian dibina dari sifar. Device tree, driver dan sistem asas datang dari build mingguan rasmi LineageOS untuk lancelot (`lineage-*-signed.zip`), sebab tu satu-satunya sumber lengkap untuk phone ni. Workflow kita buka zip tu, kemudian:
+- masukkan GApps minimum terus ke dalam partition `product` dan `system_ext`,
+- buang app yang tak perlu,
+- tukar kernel,
+- tutup updater rasmi,
+- pek semula jadi **CusROM**.
 
-Tool ni pilih kaedah sendiri:
-- **Kalau phone ada root (Magisk/KernelSU):** dia backup terus dari phone yang hidup.
-- **Kalau tiada root:** dia guna **mtkclient** (mod BROM). Ikut arahan di skrin: matikan phone, tahan **Vol Up + Vol Down**, kemudian pasang kabel.
+---
 
-Backup disimpan dalam folder `backups/<tarikh>/`, siap dengan `SHA256SUMS.txt`. **Salin folder tu ke Google Drive / pendrive juga.**
+## Langkah 1 — Bina ROM (sekali klik, di GitHub)
 
-Kalau nanti IMEI hilang: `MENU.bat` → **3. Restore partition kritikal**.
+1. Buka repo ni di GitHub, kemudian pergi ke tab **Actions** dan pilih **Build CusROM**.
+2. Tekan **Run workflow**, kemudian **Run workflow** sekali lagi.
+3. Tunggu ~1–2 jam. Hasil build keluar di **Releases** sebagai `rom-<tarikh>-<no>`.
 
-### Driver (Windows)
-| Untuk | Pasang |
+ROM juga dibina sendiri **setiap Ahad pagi**, dan setiap kali kau ubah `repack/rom.toml`.
+Kalau kernel custom gagal compile, ROM tetap siap dengan kernel asal. Workflow akan papar amaran kuning.
+
+## Langkah 2 — Muat turun tool
+
+**Releases** → `lancelot-tool v1.x` → **lancelot-tool-windows.zip** → extract ke satu folder (contoh Desktop).
+
+| Fail | Guna |
 |---|---|
-| adb / fastboot | [Google USB Driver](https://developer.android.com/studio/run/win-usb) atau Xiaomi USB driver |
-| mtkclient (BROM) | [UsbDk](https://github.com/daynix/UsbDk/releases) (fail `.msi` 64-bit) |
-| Python | [python.org](https://www.python.org/downloads/) — tick **"Add python.exe to PATH"** |
+| `MENU.bat` | menu penuh |
+| `1-BACKUP.bat` | backup IMEI/NV |
+| `2-PASANG-ROM.bat` | pasang kali pertama |
+| `3-UPDATE-ROM.bat` | update (data kekal) |
+| `4-DOKTOR.bat` | kesan & baiki masalah |
 
-adb/fastboot dimuat turun automatik dari Google pada kali pertama tool dijalankan.
+Kali pertama, tool muat turun adb/fastboot rasmi Google secara automatik. Kau tak perlu pasang Python atau apa-apa lagi.
 
-### Linux: kebenaran USB untuk mtkclient
-```bash
-sudo usermod -aG plugdev,dialout $USER   # kemudian logout/login
-```
-Rujuk `Setup/Linux` dalam repo mtkclient untuk udev rules.
+## Langkah 3 — BACKUP (wajib!)
 
----
+Double-click **`1-BACKUP.bat`**.
 
-## LANGKAH 1 — Sediakan PC build
+Partition `nvram`, `nvdata`, `nvcfg`, `persist` dan `protect1/2` simpan **IMEI, kalibrasi signal dan MAC WiFi/BT**. Kalau partition ni rosak tanpa backup, phone tak boleh call. Tool **tak akan benarkan pasang** selagi backup ni belum ada, kecuali kau sendiri taip pengesahan.
 
-**Keperluan:** Ubuntu 22.04/24.04 (atau **WSL2** di Windows), **32GB RAM** (atau 16GB + swap 16GB+), **300GB+ SSD** kosong, internet laju.
+- **Ada root:** backup terus dari phone yang hidup.
+- **Tiada root:** tool guna mod BROM. Ikut arahan di skrin: matikan phone, tahan **Vol Up + Vol Down**, kemudian pasang kabel. Tool akan pasang mtkclient sendiri.
+  - **Windows** perlukan driver **[UsbDk](https://github.com/daynix/UsbDk/releases)** (pasang fail `.msi` x64, sekali sahaja).
+- **Pelan B:** kalau BROM tak jalan (sesetengah firmware sekat), root sementara dengan Magisk di MIUI, kemudian backup semula. Tool akan guna kaedah root secara automatik.
 
-### Kalau guna WSL2 (Windows)
-1. PowerShell (Admin): `wsl --install -d Ubuntu-24.04`
-2. Buat fail `C:\Users\<nama>\.wslconfig`:
-   ```ini
-   [wsl2]
-   memory=24GB
-   swap=32GB
-   processors=8
-   ```
-   (Laraskan ikut PC kau. Bagi memory ~75% daripada RAM sebenar.)
-3. `wsl --shutdown`, kemudian buka Ubuntu semula.
-4. **Letak workspace & source dalam Linux** (`~/`), BUKAN `/mnt/c/...`. Kalau letak di `/mnt/c`, build jadi 5–10x lebih lambat.
+Backup disimpan dalam folder `backups/`. **Salin folder tu ke Google Drive / pendrive juga.**
 
-### Pasang semua keperluan
-```bash
-cd ~
-# salin / git clone workspace ni ke ~/lancelot-rom-workspace
-cd ~/lancelot-rom-workspace
-./build/01-setup-host.sh
-```
-Tutup terminal, kemudian buka semula.
+## Langkah 4 — Pasang
+
+Sebelum mula, pastikan:
+- **Bootloader dah unlock** (Mi Unlock).
+- Phone guna **MIUI 13 (Android 12)** rasmi.
+- **USB debugging ON.**
+- Bateri **> 50%**.
+
+Kemudian double-click **`2-PASANG-ROM.bat`**. Tool akan:
+
+1. **Semak:** model phone (lancelot sahaja), bootloader, bateri, firmware dan backup.
+2. **Muat turun** CusROM terkini, kemudian semak **SHA256** setiap fail.
+3. **Flash recovery.** Kalau USB putus, tool cuba semula sendiri (maksimum 3 kali).
+4. **Masuk recovery.** Kalau MIUI tulis semula recovery, tool kesan dan flash semula.
+5. Kau tekan **Format data** di skrin. Tool **sideload** ROM, kemudian baca keputusan pemasangan.
+6. **Pantau boot pertama.** Kalau phone bootloop, tool **terus flash semula** boot/dtbo/vbmeta yang sah tanpa tanya.
 
 ---
 
-## LANGKAH 2 — Tetapan
-Buka `config.env`. Benda yang biasa diubah:
-- `GAPPS="mindthegapps"` atau `"none"`
-- `GAPPS_REMOVE="..."` — app Google mana yang nak dibuang
-- `WINDOWS_COPY_DIR="/mnt/c/Users/<nama>/Desktop/lancelot-release"` — kalau guna WSL2, hasil build disalin terus ke Windows untuk flash
+## Pembaikan automatik — apa yang tool buat sendiri, apa yang tool tanya dulu
 
-## LANGKAH 3 — Muat turun source
-```bash
-./build/02-sync.sh
-```
-Kali pertama, sync ni muat turun ~100GB+ dan ambil masa beberapa jam. Untuk update kemudian, run semula script yang sama.
-
-## LANGKAH 4 — Build
-```bash
-./build/04-build.sh rom       # ROM penuh (kali pertama 3-10+ jam ikut PC)
-./build/04-build.sh kernel    # boot.img + dtbo.img sahaja (cepat, untuk test kernel)
-```
-Hasil build masuk ke `~/lancelot/release/<tarikh>-rom/`:
-`lineage-24.0-*-UNOFFICIAL-lancelot.zip`, `recovery.img`, `boot.img`, `dtbo.img`, `SHA256SUMS.txt`
-
-Build kali kedua dan seterusnya jauh lebih cepat sebab ccache.
-
----
-
-## LANGKAH 5 — Flash
-> **Syarat (dari wiki LineageOS):** phone mesti sedang guna **MIUI 13 stok, Android 12** (firmware terkini, contoh V13.0.4.0.SJCMIXM untuk Global) **sebelum** pasang kali pertama. Kalau phone dah guna custom ROM lain, flash balik MIUI 13 (Android 12) guna Fastboot ROM rasmi dulu.
-
-Salin folder release ke PC Windows (atau set `WINDOWS_COPY_DIR`), kemudian:
-
-| Nak buat | Klik |
+| Masalah yang dikesan | Tindakan |
 |---|---|
-| Pasang kali pertama (padam data) | `FLASH-ROM.bat` atau `MENU.bat` → 4 |
-| Update ROM (data kekal) | `MENU.bat` → 5 |
-| Test kernel baru sahaja | `MENU.bat` → 6 |
+| USB putus semasa flash | **Automatik:** tunggu phone, cuba semula (3x) |
+| Phone boot ke MIUI, bukan recovery | **Automatik:** flash semula recovery |
+| Bootloop / "The system has been destroyed" | **Automatik:** flash boot + dtbo + vbmeta yang sah (data kekal) |
+| Masih bootloop | Tanya dulu: pasang semula ROM (data kekal), kemudian format data, kemudian pulih MIUI |
+| Fail ROM rosak | **Automatik:** kesan melalui checksum, minta muat turun semula |
+| Bootloader terkunci / phone bukan lancelot | **Berhenti.** Tiada apa-apa ditulis |
+| Baseband kosong / IMEI hilang | Doktor kesan masalah ni, kemudian cadang Restore (perlu taip `RESTORE`) |
+| VoLTE tak berdaftar | Doktor kesan masalah ni dan beri langkah baiki |
 
-Tool akan semak checksum, masuk fastboot, flash recovery, dan bimbing kau langkah demi langkah dalam recovery sampai sideload siap.
+**Benda yang tool TAK AKAN buat, walaupun kau suruh:**
+- **Lock semula bootloader.** Ini punca brick paling biasa, jadi semua arahan `lock` disekat terus.
+- **Tulis partition IMEI/NV**, kecuali melalui menu Restore dengan pengesahan.
+- **Sentuh `preloader`**, kecuali semasa pulih MIUI rasmi.
+- **Sentuh `efuse`/`otp`.**
 
-**Kalau bootloop lepas flash kernel:** flash `boot.img` dari folder build sebelum ni (MENU → 6, pilih folder lama), atau buat update ROM dengan zip yang sama.
-
----
-
-## Ubah suai seterusnya
-| Nak ubah | Fail |
-|---|---|
-| Tweak kernel | `kernel/custom.config` → `./build/04-build.sh kernel` → MENU 6 |
-| App Google | `GAPPS_REMOVE` dalam `config.env` |
-| Prop / pakej sistem | `vendor_extra/product.mk` |
-| Guna fork kernel sendiri | tukar `name=` dalam `manifest/lancelot.xml` ke repo GitHub kau |
-
-**Prinsip:** ubah **satu benda** sahaja, build, test kat phone, dan baru teruskan. Kalau ada masalah, ambil log:
-```bash
-adb logcat -b all -d > logcat.txt
-adb shell dmesg > dmesg.txt      # perlu root / userdebug
-```
+Semua arahan direkod dalam folder `logs/`. Fail log ni berguna kalau kau perlu minta tolong.
 
 ## Masalah biasa
-- **VoLTE / call tak jalan:** wajib semak. Malaysia dah tiada 3G, jadi tanpa VoLTE kau tak boleh call. Hantar logcat (`-b radio`).
-- **mtkclient "Waiting for PreLoader VCOM" tak bergerak:** cuba port USB lain (USB 2.0 lebih baik), kabel asal, dan pastikan UsbDk dipasang (Windows).
-- **`repo sync` gagal di tengah jalan:** run semula `./build/02-sync.sh`. Dia akan sambung dari tempat ia berhenti.
-- **Build mati "Killed" / out of memory:** tambah swap, atau kurangkan `JOBS` dalam `config.env`.
+
+| Simptom | Buat apa |
+|---|---|
+| Tool tak nampak phone | Guna kabel data asal dan port USB 2.0 belakang PC. Kemudian pasang [Google USB Driver](https://developer.android.com/studio/run/win-usb) |
+| "Signature verification failed" di recovery | Normal untuk ROM custom. Pilih **Yes** |
+| Sideload berhenti di 47% | Normal. Tunggu skrin phone tunjuk siap |
+| Bootloop | `4-DOKTOR.bat` |
+| Tiada signal / IMEI null | `4-DOKTOR.bat`, kemudian Restore IMEI/NV |
+| Tak boleh call | Hidupkan VoLTE (Malaysia tiada 3G). Kalau masih gagal, jalankan Doktor |
+| Nak balik ke MIUI | Menu 7. Perlukan *Fastboot ROM* MIUI 13 rasmi (.tgz) |
+| Scroll lag bila auto brightness ON | Masalah firmware Redmi 9 (berlaku juga di MIUI). Matikan auto brightness |
+
+## Ubah suai ROM
+
+Edit **`repack/rom.toml`** terus di GitHub (ikon pensel), kemudian **Commit**. ROM baru akan dibina secara automatik.
+
+- `[gapps] remove`: app Google yang dibuang
+- `[debloat]`: app sistem yang dibuang
+- `[kernel] custom`: `true`/`false`
+- Tweak kernel: `kernel/custom.config`
+
+## Update
+
+Bila ada release baru, jalankan `3-UPDATE-ROM.bat`. Data kau kekal. Kalau update gagal boot, tool pulihkan boot versi sebelumnya secara automatik.

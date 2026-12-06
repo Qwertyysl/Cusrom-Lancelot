@@ -1,0 +1,145 @@
+# Bina CusROM sepenuhnya di server GitHub (percuma untuk repo public).
+# Cara guna: tab "Actions" -> "Build CusROM" -> "Run workflow".
+# Hasil: GitHub Release baru dengan zip ROM + imej untuk lancelot-tool.
+name: Build CusROM
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_build:
+        description: 'Build asas: "latest" atau tarikh (contoh 20261205)'
+        default: latest
+        required: true
+  push:
+    branches: [main]
+    paths: ["repack/**", "kernel/**", ".github/workflows/build-rom.yml"]
+  schedule:
+    - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
+
+permissions:
+  contents: write
+
+jobs:
+  kernel:
+    name: Kernel custom
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang keperluan
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev cpio lz4
+
+      - name: Muat turun source kernel + clang (sama seperti LineageOS)
+        run: |
+          git clone --depth=1 -b lineage-24.0 https://github.com/LineageOS/android_kernel_xiaomi_mt6768 kernel-src
+          git clone --depth=1 -b lineage-20.0 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b clang
+
+      - name: Compile
+        run: |
+          cp kernel/custom.config kernel-src/arch/arm64/configs/vendor/custom.config
+          export PATH="$PWD/clang/bin:$PATH" LD_LIBRARY_PATH="$PWD/clang/lib64:$LD_LIBRARY_PATH"
+          ARGS="O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
+          make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config
+          make -C kernel-src $ARGS -j$(nproc) Image.gz
+          grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG)=" kout/.config
+          ls -l kout/arch/arm64/boot/Image.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel
+          path: |
+            kout/arch/arm64/boot/Image.gz
+            kout/.config
+
+  gapps:
+    name: GApps minimum
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Muat turun MindTheGapps (tanpa app yang dibuang)
+        run: |
+          BRANCH=$(python3 -c "import tomllib;print(tomllib.load(open('repack/rom.toml','rb'))['gapps']['mtg_branch'])")
+          GIT_LFS_SKIP_SMUDGE=1 git clone --depth=1 -b "$BRANCH" https://gitlab.com/MindTheGapps/vendor_gapps.git mtg
+          cd mtg
+          # buang app yang tak mahu SEBELUM tarik fail besar (LFS)
+          python3 - <<'EOF'
+          import tomllib, shutil, os
+          cfg = tomllib.load(open('../repack/rom.toml', 'rb'))
+          for rel in cfg['gapps']['remove']:
+              for arch in ('arm64', 'common'):
+                  p = os.path.join(arch, 'proprietary', rel)
+                  if os.path.exists(p):
+                      shutil.rmtree(p); print('buang', p)
+          EOF
+          git lfs pull -I "arm64/**,common/**"
+
+      - name: Bina GApps (overlay + susun fail)
+        run: |
+          cd mtg && make gapps_arm64
+          mkdir -p ../gapps && unzip -q out/MindTheGapps-*.zip -d ../gapps
+          ls ../gapps/system/product ../gapps/system/system_ext
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gapps
+          path: gapps/system
+
+  rom:
+    name: Repack ROM
+    needs: [kernel, gapps]
+    if: ${{ always() && needs.gapps.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kosongkan ruang disk runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Pasang keperluan
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs
+
+      - uses: actions/download-artifact@v4
+        with: { name: gapps, path: gapps }
+
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.kernel.result == 'success' }}
+        with: { name: kernel, path: kernel-out }
+
+      - name: Repack
+        run: |
+          if [ "${{ github.event.inputs.base_build }}" != "" ]; then
+            sed -i "s/^build = .*/build = \"${{ github.event.inputs.base_build }}\"/" repack/rom.toml
+          fi
+          K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
+          [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
+          python3 repack/build_rom.py --work work --out out --gapps gapps $K
+          rm -rf work
+
+      - name: Nota release
+        run: |
+          python3 - <<'EOF'
+          import json
+          m = json.load(open('out/manifest.json'))
+          notes = [f"## {m['name']} {m['version']} — Redmi 9 (lancelot)", "",
+                   f"- Android {m['android']} | kernel: **{m['kernel']}**",
+                   f"- Asas: `{m['base']['file']}`",
+                   f"- GApps: {', '.join(m['gapps']) or 'tiada'}",
+                   f"- Firmware diperlukan sebelum install kali pertama: **{m['required_firmware']}**", "",
+                   "### Cara pasang", "Guna **lancelot-tool** (lihat README) — pilih *Pasang ROM*.",
+                   "Tool akan download, semak checksum dan flash secara automatik."]
+          open('out/NOTES.md', 'w').write("\n".join(notes))
+          open('out/TAG', 'w').write(f"rom-{m['version']}-{__import__('os').environ['GITHUB_RUN_NUMBER']}")
+          EOF
+
+      - name: Terbitkan GitHub Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG=$(cat out/TAG)
+          gh release create "$TAG" --title "CusROM $TAG" --notes-file out/NOTES.md \
+            out/*.zip out/*.img out/manifest.json out/SHA256SUMS

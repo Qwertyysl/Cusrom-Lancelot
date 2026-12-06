@@ -1,0 +1,46 @@
+# =====================================================================
+#  Tetapan CusROM lancelot — ubah di sini, push, kemudian run workflow
+#  "Build CusROM" di tab Actions GitHub.
+# =====================================================================
+
+[base]
+device = "lancelot"
+# "latest" = build asas terbaru. Atau letak tarikh tertentu, contoh "20261205".
+build = "latest"
+
+[branding]
+name = "CusROM"
+
+[gapps]
+enabled = true
+mtg_branch = "cinnamonbun"          # MindTheGapps untuk Android 17
+# Dibuang dari GApps -> tinggal Play Store, Play Services, sync Contacts/Calendar,
+# Setup, Restore, TTS (servis asas sahaja)
+remove = [
+  "product/priv-app/Velvet",          # Google app / Assistant
+  "product/priv-app/VelvetTitan",
+  "product/priv-app/Wellbeing",
+  "product/priv-app/AndroidAutoStub",
+  "product/app/talkback",
+  "product/app/MarkupGoogle_v2",
+  "product/app/PrebuiltExchange3Google",
+  "system_ext/priv-app/GoogleFeedback",
+]
+
+[debloat]
+# App sistem yang dibuang dari ROM (laluan dalam partition masing-masing)
+product = [
+  "app/PhotoTable",                   # screensaver gambar
+  "app/Camelot",                      # pembaca PDF
+]
+system_ext = [
+  "priv-app/Updater",                 # updater rasmi — update CusROM guna lancelot-tool
+]
+
+[props]
+# Ditambah ke /product/etc/build.prop
+"ro.cusrom.name" = "CusROM"
+
+[kernel]
+# true = guna kernel custom (dari workflow "Build Kernel"). false = kernel asal.
+custom = true

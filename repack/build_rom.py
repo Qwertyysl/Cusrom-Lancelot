@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""
+Bina CusROM untuk lancelot dengan repack build asas yang sedia ada:
+suntik GApps minimum, buang bloat, (pilihan) tukar kernel, pek semula zip.
+
+  build_rom.py --config rom.toml --work WORK --out OUT
+               [--gapps MTG_OUT/system] [--kernel Image.gz]
+
+Hasil dalam OUT/:
+  CusROM-lancelot-<tarikh>.zip  -> dipasang melalui recovery (adb sideload)
+  recovery.img boot.img dtbo.img vbmeta.img  -> untuk lancelot-tool (fastboot/rescue)
+  manifest.json SHA256SUMS
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tomllib
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+API = "https://download.lineageos.org/api/v2/devices/{dev}/builds"
+EDIT_PARTS = ("product", "system_ext")
+
+
+def log(m):
+    print(f"\n==> {m}", flush=True)
+
+
+def run(*cmd):
+    print("   $ " + " ".join(map(str, cmd)), flush=True)
+    subprocess.run([str(c) for c in cmd], check=True)
+
+
+def sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for c in iter(lambda: f.read(1 << 20), b""):
+            h.update(c)
+    return h.hexdigest()
+
+
+def pick_build(dev, want):
+    with urllib.request.urlopen(API.format(dev=dev), timeout=60) as r:
+        builds = json.load(r)
+    for b in builds:
+        if want in ("latest", b["date"].replace("-", "")):
+            z = next(f for f in b["files"] if f["filename"].endswith(".zip"))
+            return b, z
+    sys.exit(f"build '{want}' untuk {dev} tak dijumpai")
+
+
+def download(url, dest, want_sha):
+    if dest.exists() and sha256(dest) == want_sha:
+        print(f"   (guna semula {dest.name})")
+        return
+    run("curl", "-fL", "--retry", "5", "-o", dest, url)
+    got = sha256(dest)
+    if got != want_sha:
+        sys.exit(f"SHA256 tak sepadan untuk {dest.name}: {got}")
+    print(f"   SHA256 OK {got}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=HERE / "rom.toml")
+    ap.add_argument("--work", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--gapps", help="folder 'system' hasil build MindTheGapps")
+    ap.add_argument("--kernel", help="Image.gz kernel custom")
+    ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
+    a = ap.parse_args()
+
+    cfg = tomllib.loads(Path(a.config).read_text())
+    dev = cfg["base"]["device"]
+    name = cfg["branding"]["name"]
+    work, out = Path(a.work), Path(a.out)
+    work.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+
+    # ---------------------------------------------------------- 1. build asas
+    if a.base_zip:
+        base_zip, base_info = Path(a.base_zip), {"date": "local", "version": "?", "os_patch_level": "?"}
+        zmeta = {"filename": base_zip.name, "sha256": sha256(base_zip)}
+    else:
+        log("Cari build asas")
+        base_info, zmeta = pick_build(dev, cfg["base"]["build"])
+        print(f"   {zmeta['filename']}  ({base_info['date']}, patch {zmeta.get('os_patch_level')})")
+        base_zip = work / zmeta["filename"]
+        download(zmeta["url"], base_zip, zmeta["sha256"])
+
+    zin = zipfile.ZipFile(base_zip)
+    names = zin.namelist()
+    for p in EDIT_PARTS:
+        if f"{p}.new.dat.br" not in names:
+            sys.exit(f"{p}.new.dat.br tiada — format zip asas dah berubah, semak manual")
+
+    # ---------------------------------------------------------- 2. buka partition
+    imgs = {}
+    for p in EDIT_PARTS:
+        log(f"Buka {p}")
+        zin.extract(f"{p}.new.dat.br", work)
+        zin.extract(f"{p}.transfer.list", work)
+        run("brotli", "-d", "-f", "-j", work / f"{p}.new.dat.br", "-o", work / f"{p}.new.dat")
+        imgs[p] = work / f"{p}.img"
+        run(sys.executable, "-I", HERE / "sdat.py", "unpack", work / f"{p}.transfer.list",
+            work / f"{p}.new.dat", imgs[p])
+        (work / f"{p}.new.dat").unlink()
+
+    # ---------------------------------------------------------- 3. GApps + debloat + props
+    gapps_list = []
+    if cfg["gapps"]["enabled"]:
+        if not a.gapps:
+            sys.exit("gapps.enabled=true tapi --gapps tak diberi")
+        g = Path(a.gapps)
+        for rel in cfg["gapps"]["remove"]:
+            shutil.rmtree(g / rel, ignore_errors=True)
+        for p in EDIT_PARTS:
+            for d in ("priv-app", "app"):
+                if (g / p / d).is_dir():
+                    gapps_list += sorted(x.name for x in (g / p / d).iterdir())
+    props_dir = work / "props" / "etc"
+    props_dir.mkdir(parents=True, exist_ok=True)
+    cur = subprocess.run(["debugfs", "-R", "cat /etc/build.prop", imgs["product"]],
+                         capture_output=True, text=True).stdout
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    extra = {**cfg.get("props", {}), "ro.cusrom.version": stamp, "ro.cusrom.base": zmeta["filename"]}
+    (props_dir / "build.prop").write_text(
+        cur.rstrip("\n") + "\n\n# CusROM\n" + "".join(f"{k}={v}\n" for k, v in extra.items()))
+
+    for p in EDIT_PARTS:
+        log(f"Ubah {p}")
+        args = [sys.executable, "-I", HERE / "ext4inject.py", imgs[p]]
+        rm = cfg["debloat"].get(p, [])
+        if rm:
+            args += ["--remove", *rm]
+        if cfg["gapps"]["enabled"] and (Path(a.gapps) / p).is_dir():
+            args += ["--add", Path(a.gapps) / p]
+        run(*args)
+    run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "props")
+    if cfg["gapps"]["enabled"] and "SetupWizard" in gapps_list:
+        # Sama seperti pemasang MindTheGapps: buang Provision bila SetupWizard Google ada
+        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["system_ext"],
+            "--remove", "priv-app/Provision")
+
+    # ---------------------------------------------------------- 4. kernel + vbmeta
+    for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
+        zin.extract(f, work)
+    kernel_note = "asal"
+    if cfg["kernel"]["custom"] and a.kernel:
+        log("Pasang kernel custom")
+        run(sys.executable, "-I", HERE / "bootimg.py", "replace-kernel", work / "boot.img", a.kernel,
+            work / "boot.new.img")
+        os.replace(work / "boot.new.img", work / "boot.img")
+        run(sys.executable, "-I", HERE / "bootimg.py", "vbmeta-flags", work / "vbmeta.img",
+            work / "vbmeta.new.img", "--disable-verification")
+        os.replace(work / "vbmeta.new.img", work / "vbmeta.img")
+        kernel_note = "custom"
+    elif cfg["kernel"]["custom"]:
+        print("   AMARAN: kernel.custom=true tapi --kernel tiada -> guna kernel asal")
+
+    # ---------------------------------------------------------- 5. pek semula
+    for p in EDIT_PARTS:
+        log(f"Pek semula {p}")
+        run(sys.executable, "-I", HERE / "sdat.py", "pack", imgs[p], work / p)
+        imgs[p].unlink()
+        run("brotli", "-q", "6", "-f", "-j", work / f"{p}.new.dat", "-o", work / f"{p}.new.dat.br")
+
+    log("Bina zip ROM")
+    zname = f"{name}-{dev}-{stamp}.zip"
+    replaced = {f"{p}.new.dat.br": work / f"{p}.new.dat.br" for p in EDIT_PARTS}
+    replaced |= {f"{p}.transfer.list": work / f"{p}.transfer.list" for p in EDIT_PARTS}
+    replaced |= {"boot.img": work / "boot.img", "vbmeta.img": work / "vbmeta.img"}
+    banner = (f'ui_print("==============================");\n'
+              f'ui_print("  {name} untuk Redmi 9 ({dev})");\n'
+              f'ui_print("  versi {stamp} | kernel {kernel_note}");\n'
+              f'ui_print("==============================");\n')
+    with zipfile.ZipFile(out / zname, "w", allowZip64=True) as zo:
+        for info in zin.infolist():
+            n = info.filename
+            # META-INF/com/android/metadata WAJIB kekal: recovery baca device/jenis OTA dari situ.
+            # Tandatangan asal (dalam komen zip) memang hilang -> recovery akan tanya
+            # "Signature verification failed, install anyway?" -> pilih Yes.
+            ni =zipfile.ZipInfo(n, date_time=info.date_time)
+            ni.compress_type = info.compress_type
+            ni.external_attr = info.external_attr
+            if n in replaced:
+                with open(replaced[n], "rb") as src, zo.open(ni, "w", force_zip64=True) as dst:
+                    shutil.copyfileobj(src, dst, 1 << 22)
+            elif n == "META-INF/com/google/android/updater-script":
+                s = zin.read(n).decode()
+                zo.writestr(ni, banner + s)
+            else:
+                with zin.open(info) as src, zo.open(ni, "w", force_zip64=True) as dst:
+                    shutil.copyfileobj(src, dst, 1 << 22)
+
+    for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
+        shutil.copy(work / f, out / f)
+
+    log("Manifest & checksum")
+    files = {f.name: {"sha256": sha256(f), "size": f.stat().st_size}
+             for f in sorted(out.iterdir()) if f.suffix in (".zip", ".img")}
+    manifest = {
+        "name": name, "device": dev, "version": stamp, "zip": zname,
+        "base": {"file": zmeta["filename"], "sha256": zmeta["sha256"], "date": base_info["date"]},
+        "android": 17, "kernel": kernel_note, "gapps": sorted(set(gapps_list)),
+        "removed": {p: cfg["debloat"].get(p, []) for p in EDIT_PARTS},
+        "required_firmware": "MIUI 13 (Android 12)", "files": files,
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out / "SHA256SUMS").write_text("".join(f"{v['sha256']}  {k}\n" for k, v in files.items()))
+    print(json.dumps(manifest, indent=2))
+    print(f"\nSIAP: {out / zname}")
+
+
+if __name__ == "__main__":
+    main()

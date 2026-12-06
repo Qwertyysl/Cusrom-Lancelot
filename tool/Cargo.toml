@@ -1,0 +1,23 @@
+[package]
+name = "lancelot-tool"
+version = "1.0.0"
+edition = "2021"
+description = "Backup, flash & pembaikan automatik untuk Redmi 9 (lancelot) — CusROM"
+license = "MIT"
+
+[dependencies]
+enable-ansi-support = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "2", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+tar = { version = "0.4", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

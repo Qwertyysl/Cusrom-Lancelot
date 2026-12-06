@@ -1,7 +1,5 @@
-# Backup partition — JANGAN upload ke GitHub (ada IMEI & data peribadi)
 backups/
-# Hasil build & tools yang dimuat turun
 release/
-tools/bin/
+tool/target/
 __pycache__/
 *.pyc

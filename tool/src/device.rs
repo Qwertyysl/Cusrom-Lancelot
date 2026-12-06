@@ -1,0 +1,220 @@
+//! Kesan keadaan phone, arahan adb/fastboot, dan PENAPIS KESELAMATAN.
+//!
+//! Semua arahan fastboot melalui `fb()` yang menolak:
+//!  - kunci semula bootloader (oem lock / flashing lock)  -> punca brick paling biasa
+//!  - flash/erase/format partition yang simpan IMEI & kalibrasi (nvram, nvdata, ...)
+//!  - preloader / efuse / otp, kecuali mod pulih MIUI rasmi
+
+use crate::cmd::{self, Out};
+use crate::env::Env;
+use crate::ui;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+pub const CODENAMES: [&str; 2] = ["lancelot", "galahad"];
+pub const NV_PARTS: [&str; 8] = ["nvram", "nvdata", "nvcfg", "persist", "protect1", "protect2", "proinfo", "seccfg"];
+const NEVER_TOUCH: [&str; 3] = ["efuse", "otp", "flashinfo"];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mode { None, Android, Unauthorized, Recovery, Sideload, Fastboot, Offline }
+
+impl Mode {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Mode::None => "tiada phone dikesan",
+            Mode::Android => "Android (hidup)",
+            Mode::Unauthorized => "Android (USB debugging belum dibenarkan)",
+            Mode::Recovery => "Recovery",
+            Mode::Sideload => "Recovery - menunggu sideload",
+            Mode::Fastboot => "Fastboot",
+            Mode::Offline => "offline",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Allow { Normal, MiuiRestore, NvRestore }
+
+/// Jenis masalah yang dikenal pasti dari output fastboot.
+#[derive(PartialEq, Debug)]
+pub enum FbIssue { None, Locked, Usb, NoPartition, TooLarge, Unknown }
+
+pub fn classify(o: &Out) -> FbIssue {
+    if o.ok() && !o.has("FAILED") { return FbIssue::None; }
+    let t = o.text.to_lowercase();
+    if t.contains("locked state") || t.contains("flashing is not allowed") || t.contains("device is locked") {
+        FbIssue::Locked
+    } else if ["status read failed", "no such device", "write to device failed", "failed to write",
+               "[timeout]", "protocol error", "remote: 'unknown", "couldn't", "transport", "usb"]
+        .iter().any(|k| t.contains(k)) {
+        FbIssue::Usb
+    } else if t.contains("partition does not exist") || t.contains("unknown partition") || t.contains("partition table") {
+        FbIssue::NoPartition
+    } else if t.contains("too large") || t.contains("exceeds") {
+        FbIssue::TooLarge
+    } else {
+        FbIssue::Unknown
+    }
+}
+
+pub struct Dev<'a> {
+    pub env: &'a Env,
+}
+
+impl<'a> Dev<'a> {
+    pub fn new(env: &'a Env) -> Self {
+        let d = Dev { env };
+        d.adb(&["start-server"]);
+        d
+    }
+
+    pub fn adb(&self, args: &[&str]) -> Out { cmd::run(&self.env.adb, args, 60) }
+    pub fn shell(&self, c: &str) -> String { self.adb(&["shell", c]).text.trim().to_string() }
+    pub fn prop(&self, k: &str) -> String { self.shell(&format!("getprop {k}")) }
+
+    /// Satu-satunya pintu untuk arahan fastboot. Tolak arahan berbahaya.
+    pub fn fb(&self, args: &[&str], allow: Allow) -> Out {
+        if let Some(why) = forbidden(args, allow) {
+            ui::err(&format!("DISEKAT untuk keselamatan: fastboot {}", args.join(" ")));
+            ui::err(why);
+            return Out { code: -9, text: format!("DISEKAT: {why}") };
+        }
+        let long = args.first().map(|a| *a == "flash").unwrap_or(false);
+        cmd::run(&self.env.fastboot, args, if long { 600 } else { 60 })
+    }
+
+    pub fn fb_var(&self, k: &str) -> String {
+        let o = self.fb(&["getvar", k], Allow::Normal);
+        o.text.lines()
+            .find_map(|l| l.trim().strip_prefix(&format!("{k}:")).map(|v| v.trim().to_lowercase()))
+            .unwrap_or_default()
+    }
+
+    pub fn mode(&self) -> Mode {
+        let o = self.adb(&["devices"]);
+        for l in o.text.lines().skip(1) {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() >= 2 {
+                return match f[1] {
+                    "device" => Mode::Android,
+                    "unauthorized" => Mode::Unauthorized,
+                    "recovery" => Mode::Recovery,
+                    "sideload" => Mode::Sideload,
+                    "offline" => Mode::Offline,
+                    _ => Mode::None,
+                };
+            }
+        }
+        let f = cmd::run(&self.env.fastboot, &["devices"], 15);
+        if f.text.lines().any(|l| l.contains("fastboot")) {
+            return Mode::Fastboot;
+        }
+        Mode::None
+    }
+
+    /// Tunggu sehingga phone masuk salah satu mod `want`. Pulangkan mod tersebut, atau None jika tamat masa.
+    pub fn wait(&self, want: &[Mode], secs: u64, msg: &str) -> Option<Mode> {
+        ui::info(msg);
+        let t0 = Instant::now();
+        let mut warned = false;
+        while t0.elapsed() < Duration::from_secs(secs) {
+            let m = self.mode();
+            if want.contains(&m) { return Some(m); }
+            if m == Mode::Unauthorized && !warned {
+                ui::warn("Benarkan 'USB debugging' pada skrin phone (tick 'Always allow').");
+                warned = true;
+            }
+            sleep(Duration::from_secs(2));
+        }
+        None
+    }
+
+    pub fn has_root(&self) -> bool {
+        self.mode() == Mode::Android && self.shell("su -c id").contains("uid=0")
+    }
+
+    pub fn battery(&self) -> Option<u32> {
+        self.shell("cat /sys/class/power_supply/battery/capacity").parse().ok()
+    }
+
+    /// Flash dengan pengesanan masalah & cuba semula automatik.
+    pub fn flash(&self, part: &str, img: &std::path::Path, allow: Allow) -> Result<(), String> {
+        let path = img.to_string_lossy().to_string();
+        for attempt in 1..=3 {
+            ui::info(&format!("Flash {part} ({})...", img.file_name().unwrap().to_string_lossy()));
+            let o = self.fb(&["flash", part, &path], allow);
+            match classify(&o) {
+                FbIssue::None => { ui::ok(&format!("{part} OK")); return Ok(()); }
+                FbIssue::Locked => return Err(
+                    "Bootloader TERKUNCI. Unlock dulu guna Mi Unlock (README > Unlock). Tiada apa-apa ditulis.".into()),
+                FbIssue::NoPartition => return Err(format!(
+                    "Partition '{part}' tiada — ini mungkin BUKAN Redmi 9 (lancelot). Berhenti untuk keselamatan.")),
+                FbIssue::TooLarge => return Err(format!("Imej terlalu besar untuk '{part}' — fail salah. Berhenti.")),
+                FbIssue::Usb | FbIssue::Unknown => {
+                    if o.code == -9 { return Err(o.text); }
+                    ui::fix(&format!("Sambungan USB bermasalah semasa flash {part} (cubaan {attempt}/3)."));
+                    if attempt == 3 { break; }
+                    ui::fix("Tunggu phone muncul semula dalam fastboot, kemudian cuba lagi...");
+                    if self.wait(&[Mode::Fastboot], 90, "Menunggu fastboot...").is_none() {
+                        ui::warn("Cabut & pasang semula kabel. Guna port USB 2.0 di belakang PC (bukan hub/depan).");
+                        self.wait(&[Mode::Fastboot], 120, "Menunggu fastboot...");
+                    }
+                }
+            }
+        }
+        Err(format!("Gagal flash {part} selepas 3 cubaan. Tukar kabel/port USB dan cuba semula."))
+    }
+}
+
+fn forbidden(args: &[&str], allow: Allow) -> Option<&'static str> {
+    let a: Vec<String> = args.iter().map(|s| s.to_lowercase()).collect();
+    let has = |w: &str| a.iter().any(|x| x == w);
+    if (has("oem") || has("flashing")) && a.iter().any(|x| x.starts_with("lock")) {
+        return Some("Kunci semula bootloader atas ROM custom akan BRICK phone. Tool ini tidak akan sekali-kali buat begitu.");
+    }
+    if has("flash") || has("erase") || has("format") {
+        let part = a.iter().skip_while(|x| !["flash", "erase", "format"].contains(&x.as_str()))
+            .nth(1).cloned().unwrap_or_default();
+        let part = part.split(':').next_back().unwrap_or("").to_string();
+        if NEVER_TOUCH.contains(&part.as_str()) {
+            return Some("Partition ini tidak boleh diubah langsung.");
+        }
+        if NV_PARTS.contains(&part.as_str()) && allow != Allow::NvRestore {
+            return Some("Partition ini simpan IMEI/kalibrasi. Hanya menu Restore boleh menulisnya.");
+        }
+        if part.starts_with("preloader") && allow != Allow::MiuiRestore {
+            return Some("Preloader hanya ditulis semasa pulih MIUI rasmi.");
+        }
+        if (has("erase") || has("format")) && part == "userdata" && allow == Allow::Normal {
+            return Some("Padam data hanya dibuat dengan pengesahan anda dalam recovery.");
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn safety_filter() {
+        assert!(forbidden(&["oem", "lock"], Allow::MiuiRestore).is_some());
+        assert!(forbidden(&["flashing", "lock_critical"], Allow::MiuiRestore).is_some());
+        assert!(forbidden(&["flash", "nvdata", "x.img"], Allow::Normal).is_some());
+        assert!(forbidden(&["erase", "nvram"], Allow::MiuiRestore).is_some());
+        assert!(forbidden(&["flash", "preloader", "p.bin"], Allow::Normal).is_some());
+        assert!(forbidden(&["flash", "preloader", "p.bin"], Allow::MiuiRestore).is_none());
+        assert!(forbidden(&["erase", "userdata"], Allow::Normal).is_some());
+        assert!(forbidden(&["flash", "boot", "boot.img"], Allow::Normal).is_none());
+        assert!(forbidden(&["flash", "nvdata", "x"], Allow::NvRestore).is_none());
+        assert!(forbidden(&["oem", "unlock"], Allow::Normal).is_none());
+        assert!(forbidden(&["flash", "efuse", "x"], Allow::MiuiRestore).is_some());
+    }
+    #[test]
+    fn classify_outputs() {
+        let o = |c: i32, t: &str| Out { code: c, text: t.into() };
+        assert_eq!(classify(&o(0, "Sending 'boot' OKAY\nWriting 'boot' OKAY\nFinished")), FbIssue::None);
+        assert_eq!(classify(&o(1, "FAILED (remote: 'Flashing is not allowed in Lock State')")), FbIssue::Locked);
+        assert_eq!(classify(&o(1, "FAILED (Status read failed (No such device))")), FbIssue::Usb);
+        assert_eq!(classify(&o(1, "FAILED (remote: 'partition does not exist')")), FbIssue::NoPartition);
+    }
+}

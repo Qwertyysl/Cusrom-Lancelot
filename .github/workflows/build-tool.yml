@@ -1,0 +1,69 @@
+# Bina lancelot-tool (Rust) untuk Windows & Linux, terbitkan sebagai GitHub Release.
+# Berjalan sendiri bila kod dalam tool/ berubah, atau manual dari tab Actions.
+name: Build lancelot-tool
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tool/**", ".github/workflows/build-tool.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            pack: windows
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            pack: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - name: Ujian
+        working-directory: tool
+        run: cargo test --target ${{ matrix.target }}
+      - name: Compile
+        working-directory: tool
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Pek (Windows)
+        if: matrix.pack == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item tool/target/${{ matrix.target }}/release/lancelot-tool.exe pkg/
+          Copy-Item tool/launchers/windows/* pkg/
+          Compress-Archive -Path pkg/* -DestinationPath lancelot-tool-windows.zip
+      - name: Pek (Linux)
+        if: matrix.pack == 'linux'
+        run: |
+          mkdir pkg && cp tool/target/${{ matrix.target }}/release/lancelot-tool pkg/ && cp tool/launchers/linux/* pkg/
+          chmod +x pkg/*.sh pkg/lancelot-tool
+          tar -czf lancelot-tool-linux.tar.gz -C pkg .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.pack }}
+          path: lancelot-tool-*
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Terbitkan
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(grep -m1 '^version' tool/Cargo.toml | cut -d'"' -f2)
+          TAG="tool-v$V"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" --title "lancelot-tool v$V" --latest=false \
+            --notes "Muat turun **lancelot-tool-windows.zip**, extract, double-click **MENU.bat**. Lihat README." \
+            dist/lancelot-tool-*

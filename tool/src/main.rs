@@ -1,0 +1,129 @@
+//! lancelot-tool — backup, pasang & baiki CusROM untuk Redmi 9 (lancelot).
+//!
+//! Tanpa argumen  -> menu.
+//! Argumen: backup | backup-full | restore | install | update | doctor | miui | info
+
+mod backup;
+mod cmd;
+mod device;
+mod env;
+mod flash;
+mod release;
+mod rescue;
+mod ui;
+
+use device::{Dev, Mode};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Cap masa UTC+8 (waktu Malaysia): YYYYMMDD-HHMMSS
+pub fn now_stamp() -> String {
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64 + 8 * 3600;
+    let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    // algoritma civil_from_days (Howard Hinnant)
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}{m:02}{d:02}-{:02}{:02}{:02}", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+pub fn exit_wait(code: i32) -> ! {
+    ui::pause("Tekan ENTER untuk keluar");
+    std::process::exit(code)
+}
+
+const MENU: &str = "
+ \x1b[1;36m==================================================
+   LANCELOT TOOL  -  CusROM untuk Redmi 9
+ ==================================================\x1b[0m
+   \x1b[1mSELAMATKAN DULU\x1b[0m
+   1. Backup IMEI/NV (kritikal)        << buat sebelum apa-apa
+   2. Backup penuh (kecuali data peribadi)
+   3. Restore IMEI/NV dari backup
+   \x1b[1mPASANG\x1b[0m
+   4. Pasang CusROM (kali pertama, padam data)
+   5. Update CusROM (data kekal)
+   \x1b[1mBAIKI\x1b[0m
+   6. Doktor - kesan & baiki masalah (bootloop, IMEI, VoLTE)
+   7. Pulih ke MIUI rasmi
+   \x1b[1mLAIN\x1b[0m
+   8. Info phone
+   0. Keluar
+";
+
+fn info(dev: &Dev) -> Result<(), String> {
+    let m = dev.mode();
+    ui::ok(&format!("Mod: {}", m.name()));
+    match m {
+        Mode::Android => {
+            for (k, p) in [("Model", "ro.product.model"), ("Codename", "ro.product.device"),
+                           ("Android", "ro.build.version.release"), ("Build", "ro.build.display.id"),
+                           ("CusROM", "ro.cusrom.version"), ("Patch", "ro.build.version.security_patch")] {
+                println!("   {k:<10}: {}", dev.prop(p));
+            }
+            println!("   {:<10}: {}", "Kernel", dev.shell("uname -r"));
+            println!("   {:<10}: {}", "Bootloader", if dev.prop("ro.boot.flash.locked") == "0" { "unlocked" } else { "LOCKED / tak pasti" });
+            if let Some(b) = dev.battery() { println!("   {:<10}: {b}%", "Bateri"); }
+            println!("   {:<10}: {}", "Root", if dev.has_root() { "ya" } else { "tidak" });
+        }
+        Mode::Fastboot => {
+            for k in ["product", "unlocked", "version"] {
+                println!("   {k:<10}: {}", dev.fb_var(k));
+            }
+        }
+        Mode::None => ui::warn("Sambungkan phone (USB debugging ON) atau masuk fastboot."),
+        _ => {}
+    }
+    Ok(())
+}
+
+fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
+    match a {
+        "backup" => backup::run(dev, false).map(|_| ()),
+        "backup-full" => backup::run(dev, true).map(|_| ()),
+        "restore" => backup::restore(dev),
+        "install" => flash::install(dev),
+        "update" => flash::update(dev),
+        "doctor" => rescue::doctor(dev),
+        "miui" => rescue::miui_restore(dev),
+        "info" => info(dev),
+        _ => Err(format!("arahan tak dikenali: {a}")),
+    }
+}
+
+fn main() {
+    #[cfg(windows)]
+    let _ = enable_ansi_support::enable_ansi_support();
+    println!("\x1b[1mlancelot-tool v{}\x1b[0m", env!("CARGO_PKG_VERSION"));
+    let e = env::setup();
+    let dev = Dev::new(&e);
+
+    if let Some(a) = std::env::args().nth(1) {
+        let r = run_action(&dev, &a);
+        if let Err(m) = &r { ui::err(m); }
+        exit_wait(if r.is_ok() { 0 } else { 1 });
+    }
+    loop {
+        println!("{MENU}");
+        let act = match ui::ask("Pilih:").as_str() {
+            "1" => "backup", "2" => "backup-full", "3" => "restore", "4" => "install",
+            "5" => "update", "6" => "doctor", "7" => "miui", "8" => "info",
+            "0" => return,
+            _ => continue,
+        };
+        match run_action(&dev, act) {
+            Ok(()) => {}
+            Err(m) => {
+                ui::err(&m);
+                ui::info(&format!("Log penuh: {}", e.home.join("logs").display()));
+            }
+        }
+        ui::pause("Kembali ke menu");
+    }
+}
