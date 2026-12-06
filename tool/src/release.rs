@@ -64,9 +64,11 @@ fn get_json(url: &str) -> Result<Value, String> {
 /// Release CusROM terkini dari GitHub. Muat turun fail yang `need` sahaja (yang belum ada / rosak).
 pub fn latest(env: &Env, need_zip: bool) -> Result<Release, String> {
     ui::info(&format!("Semak release terkini di github.com/{REPO} ..."));
-    let rels = get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=20"))?;
-    let rel = rels.as_array().and_then(|a| a.iter().find(|r|
-        r["tag_name"].as_str().unwrap_or("").starts_with("rom-") && !r["draft"].as_bool().unwrap_or(true)))
+    let rels = get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=50"))?;
+    // Senarai API GitHub TIDAK tersusun ikut masa (release tool bercampur) -> pilih tag ROM terbesar
+    let rel = rels.as_array().and_then(|a| a.iter().filter(|r|
+        r["tag_name"].as_str().unwrap_or("").starts_with("rom-") && !r["draft"].as_bool().unwrap_or(true))
+        .max_by_key(|r| tag_key(r["tag_name"].as_str().unwrap_or(""))))
         .ok_or("Belum ada release CusROM. Jalankan workflow 'Build CusROM' di tab Actions GitHub dulu.")?;
     let tag = rel["tag_name"].as_str().unwrap().to_string();
     let dir = env.dir("downloads").join(&tag);
@@ -142,6 +144,12 @@ pub fn choose(env: &Env, need_zip: bool) -> Result<Release, String> {
     }
 }
 
+/// Kunci susunan tag "rom-YYYYMMDD-N" -> (tarikh, N).
+pub fn tag_key(tag: &str) -> (u64, u64) {
+    let mut it = tag.trim_start_matches("rom-").split('-').map(|x| x.parse::<u64>().unwrap_or(0));
+    (it.next().unwrap_or(0), it.next().unwrap_or(0))
+}
+
 /// Bandingkan versi "1.2.3" (true jika `a` lebih baharu daripada `b`).
 pub fn newer(a: &str, b: &str) -> bool {
     let p = |s: &str| s.trim_start_matches('v').split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
@@ -165,6 +173,12 @@ pub fn check_tool_update() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tags() {
+        assert!(super::tag_key("rom-20261206-11") > super::tag_key("rom-20261206-9"));
+        assert!(super::tag_key("rom-20261207-1") > super::tag_key("rom-20261206-11"));
+    }
+
     #[test]
     fn version_compare() {
         assert!(super::newer("1.1.0", "1.0.0"));
