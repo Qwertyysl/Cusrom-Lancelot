@@ -1,4 +1,4 @@
-# CusROM — ROM custom untuk Redmi 9 (lancelot)
+# CusRom — ROM custom untuk Redmi 9 (lancelot)
 
 ROM Android 17 untuk **Redmi 9** (M2004J19G / M2004J19C, Helio G80):
 
@@ -196,6 +196,11 @@ Semua ciri muncul terus dalam halaman Settings yang berkaitan (dan dikumpul di *
 | Fon sistem (Inter, Manrope, Lexend, Nunito, Outfit) & bentuk ikon | Paparan → Fon & bentuk ikon |
 | Kesihatan bateri (kapasiti sebenar, kitaran, suhu) | Bateri → Kesihatan bateri |
 | Face unlock | Keselamatan |
+| **CusRom Sound** — penala speaker & fon kepala (EQ 10 jalur, pemampat, limiter) | Bunyi |
+| **Game Space** — FPS sebenar, mod Prestasi/Standard/Jimat, Jangan Ganggu, sekat panggilan | Apps (+ panel tepi kiri dalam game) |
+| **Kunci app** — cap jari/PIN | Keselamatan |
+| **Mod poket** | Paparan |
+| Amaran haba & suhu cas | Notifikasi automatik |
 | App tersembunyi & dilindungi | Tekan lama skrin utama → Tetapan Home |
 
 ## Ubah suai ROM

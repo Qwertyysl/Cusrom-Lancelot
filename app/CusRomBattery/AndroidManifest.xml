@@ -3,8 +3,8 @@
      Kawalan Cas, dan set animasi 0.75x sekali pada boot pertama. App sistem (priv-app). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.battery"
-    android:versionCode="3"
-    android:versionName="2.0">
+    android:versionCode="4"
+    android:versionName="3.0">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -30,9 +30,26 @@
     <uses-permission android:name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <!-- privileged: kesihatan bateri (BATTERY_PROPERTY_STATE_OF_HEALTH) -->
     <uses-permission android:name="android.permission.BATTERY_STATS" />
+    <!-- Bunyi global, Game Space, kunci app -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- privileged (privapp-permissions-cusrom.xml) -->
+    <uses-permission android:name="android.permission.ACCESS_FPS_COUNTER" />
+    <uses-permission android:name="android.permission.MANAGE_GAME_MODE" />
+    <uses-permission android:name="android.permission.REAL_GET_TASKS" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <application
+        android:name=".CusRomApp"
+        android:persistent="true"
         android:label="@string/app_name"
         android:icon="@drawable/ic_bolt"
         android:allowBackup="false">
@@ -115,6 +132,56 @@
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
             <meta-data android:name="com.android.settings.order" android:value="-90" />
         </activity>
+        <activity android:name=".sound.SoundActivity" android:label="CusRom Sound" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.sound" />
+            <meta-data android:name="com.android.settings.title" android:value="CusRom Sound" />
+            <meta-data android:name="com.android.settings.summary" android:value="Penala speaker &amp; fon kepala" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".game.GameSpaceActivity" android:label="Game Space" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.apps" />
+            <meta-data android:name="com.android.settings.title" android:value="Game Space" />
+            <meta-data android:name="com.android.settings.summary" android:value="FPS, mod prestasi, Jangan Ganggu semasa game" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".lock.AppLockActivity" android:label="Kunci app" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.security" />
+            <meta-data android:name="com.android.settings.title" android:value="Kunci app" />
+            <meta-data android:name="com.android.settings.summary" android:value="Cap jari / PIN untuk app pilihan" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".pocket.PocketActivity" android:label="Mod poket" android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.display" />
+            <meta-data android:name="com.android.settings.title" android:value="Mod poket" />
+            <meta-data android:name="com.android.settings.summary" android:value="Halang sentuhan dalam poket" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".lock.LockActivity" android:exported="false"
+            android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="my.cusrom.lock"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <service android:name=".helper.SystemHelperService" android:label="@string/helper_name"
+            android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/helper_a11y" />
+        </service>
+
         <service android:name=".dns.DnsTile" android:label="DNS" android:icon="@drawable/ic_dns"
             android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>

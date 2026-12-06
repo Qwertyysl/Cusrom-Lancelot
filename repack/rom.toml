@@ -9,7 +9,9 @@ device = "lancelot"
 build = "latest"
 
 [branding]
-name = "CusROM"
+name = "CusRom"
+version = "1.0"
+kernel = "ProjectSiKucing"
 
 [gapps]
 enabled = true
@@ -39,7 +41,7 @@ system_ext = [
 
 [props]
 # Ditambah ke /product/etc/build.prop (product dimuat terakhir -> mengatasi nilai vendor)
-"ro.cusrom.name" = "CusROM"
+"ro.cusrom.name" = "CusRom"
 # Blur tetingkap/launcher/notifikasi: data analisa menunjukkan GPU (Mali-G52 MP2) lambat
 # melukis (p90 GPU 18 ms > 16.6 ms). Vendor asal hidupkan blur; kita matikan.
 "ro.surface_flinger.supports_background_blur" = "0"

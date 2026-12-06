@@ -31,6 +31,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)) {
             applyAnimationOnce(ctx);
             applyBatteryPercentOnce(ctx);
+            my.cusrom.battery.helper.Features.sync(ctx);   // pembantu Game Space/Kunci app/Mod poket
         }
         if (isCharging(ctx)) {
             try {

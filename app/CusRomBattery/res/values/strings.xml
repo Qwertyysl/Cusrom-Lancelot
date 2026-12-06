@@ -6,4 +6,6 @@
     <string name="action_control">Kawalan cas</string>
     <string name="face_name">Face Unlock CusROM</string>
     <string name="face_summary">Buka kunci dengan wajah (selepas PIN pertama)</string>
+    <string name="helper_name">Pembantu sistem CusRom</string>
+    <string name="helper_desc">Mengesan app di depan untuk Game Space, Kunci app dan Mod poket. Tidak membaca kandungan skrin.</string>
 </resources>

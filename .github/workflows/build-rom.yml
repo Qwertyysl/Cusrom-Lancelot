@@ -35,14 +35,31 @@ jobs:
           git clone --depth=1 -b lineage-24.0 https://github.com/LineageOS/android_kernel_xiaomi_mt6768 kernel-src
           git clone --depth=1 -b lineage-20.0 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b clang
 
-      - name: Compile
+      - name: Kemas kini CIP 4.19 SLTS terkini
+        run: bash kernel/cip-update.sh kernel-src || true
+
+      - name: Compile ProjectSiKucing
         run: |
-          cp kernel/custom.config kernel-src/arch/arm64/configs/vendor/custom.config
           export PATH="$PWD/clang/bin:$PATH" LD_LIBRARY_PATH="$PWD/clang/lib64:$LD_LIBRARY_PATH"
-          ARGS="O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
-          make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config
-          make -C kernel-src $ARGS -j$(nproc) Image.gz
+          export KBUILD_BUILD_USER=CusRom KBUILD_BUILD_HOST=ProjectSiKucing
+          ARGS="LOCALVERSION= O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
+          build() {
+            # nama bersih: buang akhiran -cipNNN-stNN (versi CIP direkod dalam kout/cip.txt)
+            cat kernel-src/localversion-cip kernel-src/localversion-st 2>/dev/null | tr -d '\n' > kout-cip.txt || true
+            rm -f kernel-src/localversion-cip kernel-src/localversion-st
+            cp kernel/custom.config kernel-src/arch/arm64/configs/vendor/custom.config
+            rm -rf kout && mkdir -p kout && mv kout-cip.txt kout/cip.txt
+            make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
+            make -C kernel-src $ARGS -j$(nproc) Image.gz
+          }
+          if ! build; then
+            echo "::warning::Compile dengan tampalan CIP baharu gagal — cuba semula tanpa tampalan"
+            git -C kernel-src checkout -q . && git -C kernel-src clean -qfd
+            build
+          fi
+          [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG)=" kout/.config
+          strings kout/vmlinux | grep -m1 "^Linux version" || true
           ls -l kout/arch/arm64/boot/Image.gz
 
       - uses: actions/upload-artifact@v4
@@ -51,6 +68,7 @@ jobs:
           path: |
             kout/arch/arm64/boot/Image.gz
             kout/.config
+            kout/cip.txt
 
   gapps:
     name: GApps minimum

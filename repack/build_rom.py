@@ -136,7 +136,14 @@ def main():
     cur = subprocess.run(["debugfs", "-R", "cat /etc/build.prop", imgs["product"]],
                          capture_output=True, text=True).stdout
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
-    extra = {**cfg.get("props", {}), "ro.cusrom.version": stamp, "ro.cusrom.base": zmeta["filename"]}
+    br = cfg["branding"]
+    disp = f'{br["name"]} {br.get("version", "1.0")}'
+    extra = {**cfg.get("props", {}), "ro.cusrom.version": stamp, "ro.cusrom.base": zmeta["filename"],
+             # Jenama: dipapar di Settings > Tentang phone (mengatasi nilai asal dalam /system)
+             "ro.lineage.version": f'{disp} ({stamp})',
+             "ro.lineage.display.version": disp,
+             "ro.build.display.id": f'{disp} lancelot {stamp}',
+             "ro.cusrom.kernel": br.get("kernel", "")}
     (props_dir / "build.prop").write_text(
         cur.rstrip("\n") + "\n\n# CusROM\n" + "".join(f"{k}={v}\n" for k, v in extra.items()))
 
@@ -269,7 +276,9 @@ def main():
         run(sys.executable, "-I", HERE / "bootimg.py", "vbmeta-flags", work / "vbmeta.img",
             work / "vbmeta.new.img", "--disable-verification")
         os.replace(work / "vbmeta.new.img", work / "vbmeta.img")
-        kernel_note = "custom"
+        cipf = Path(a.kernel).parent.parent.parent.parent / "cip.txt"   # kout/cip.txt
+        cip = cipf.read_text().strip() if cipf.is_file() else ""
+        kernel_note = f'{cfg["branding"].get("kernel", "custom")}' + (f" (CIP{cip})" if cip else "")
     elif cfg["kernel"]["custom"]:
         print("   AMARAN: kernel.custom=true tapi --kernel tiada -> guna kernel asal")
 

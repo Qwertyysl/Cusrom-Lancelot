@@ -8,5 +8,8 @@
         <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
         <permission name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
         <permission name="android.permission.BATTERY_STATS" />
+        <permission name="android.permission.ACCESS_FPS_COUNTER" />
+        <permission name="android.permission.MANAGE_GAME_MODE" />
+        <permission name="android.permission.REAL_GET_TASKS" />
     </privapp-permissions>
 </permissions>

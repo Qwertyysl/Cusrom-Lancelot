@@ -60,6 +60,30 @@ def laju(d):
     return d
 
 
+def modes(d):
+    """Mod power HAL yang dihantar sendiri oleh Android (libperfmgr: hint wujud = mod disokong):
+    * GAME      - GameManagerService menghidupkannya bila app kategori game di depan.
+                  Lantai CPU sederhana + uclamp top-app 75 + DRAM OPP tinggi -> frame stabil.
+                  Tiada lantai GPU kekal (elak panas berterusan; DVFS GPU urus beban game).
+    * LOW_POWER - PowerManager menghidupkannya bila Penjimat bateri aktif.
+                  Had maksimum CPU besar 1.443 GHz & kecil 1.5 GHz (mengatasi boost sentuh).
+    """
+    d["Actions"] = [a for a in d["Actions"] if a["PowerHint"] not in ("GAME", "LOW_POWER")]
+    nodes = {n["Name"] for n in d["Nodes"]}
+    want = [
+        ("GAME", "CPULittleClusterMinFreq", "1275000"),
+        ("GAME", "CPUBigClusterMinFreq", "1295000"),
+        ("GAME", "TAUclampMin", "75"),
+        ("GAME", "DRAMOppMin", "0"),
+        ("LOW_POWER", "CPUBigClusterMaxFreq", "1443000"),
+        ("LOW_POWER", "CPULittleClusterMaxFreq", "1500000"),
+    ]
+    for hint, node, val in want:
+        if node in nodes:
+            d["Actions"].append({"PowerHint": hint, "Node": node, "Duration": 0, "Value": val})
+    return d
+
+
 def validate(d):
     nodes = {n["Name"]: n for n in d["Nodes"]}
     for a in d["Actions"]:
@@ -85,6 +109,8 @@ def main():
         d = laju(d)
     elif prof != "asal":
         sys.exit(f"profil tak dikenali: {prof}")
+    if prof != "asal":
+        d = modes(d)
     validate(d)
     json.dump(d, open(out, "w"), indent=2)
     print(f"[tuning] profil '{prof}' -> {out}")

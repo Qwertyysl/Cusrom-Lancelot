@@ -44,6 +44,25 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
+STATIC_MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="{pkg}" android:versionCode="1" android:versionName="1.0">
+    <overlay android:targetPackage="{target}" android:isStatic="true" android:priority="{prio}" />
+    <application android:label="{label}" android:hasCode="false" />
+</manifest>
+"""
+
+# Jenama CusRom: tukar label "LineageOS" yang nampak kepada pengguna (Settings > Tentang phone)
+BRANDING = {
+    "lineageos.platform": {
+        "lineage_version": "Versi CusRom",
+        "lineage_api_level": "Tahap API CusRom",
+        "lineage_updates": "Kemas kini CusRom",
+        "lineageos_system_label": "Sistem CusRom",
+    },
+}
+
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -89,6 +108,14 @@ def main(out):
     <bool name="config_useRoundIcon">{"true" if rnd else "false"}</bool>
 </resources>
 """)
+    for i, (target, strings) in enumerate(BRANDING.items()):
+        d = os.path.join(src, f"CusRomBranding{i}")
+        write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+            pkg=f"my.cusrom.overlay.branding{i}", target=target, prio=10 + i, label="CusRom"))
+        write(os.path.join(d, "res/values/strings.xml"),
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' +
+              "".join(f'    <string name="{k}">{esc(v)}</string>\n' for k, v in strings.items()) +
+              "</resources>\n")
     write(os.path.join(out, "fonts_families.xml"),
           "    <!-- CusROM: fon tambahan (SIL OFL) -->\n" + "\n".join(fams) + "\n")
     print(f"[overlays] {len(FONTS)} fon, {len(SHAPES)} bentuk -> {src}")
