@@ -97,7 +97,7 @@ fn to_fastboot(dev: &Dev) -> Result<(), String> {
         Mode::Android | Mode::Recovery | Mode::Sideload => { dev.adb(&["reboot", "bootloader"]); }
         _ => ui::warn("Masuk FASTBOOT: matikan phone, tahan Volume DOWN + Power."),
     }
-    dev.wait(&[Mode::Fastboot], 120, "Menunggu fastboot...")
+    dev.wait_patient(&[Mode::Fastboot], 120, "Menunggu fastboot...")
         .map(|_| ()).ok_or("Fastboot tak dikesan. Windows: pasang driver fastboot (README > Driver).".into())
 }
 
@@ -129,7 +129,7 @@ fn to_recovery_after_flash(dev: &Dev, rel: &Release) -> Result<(), String> {
 fn sideload(dev: &Dev, rel: &Release) -> Result<(), String> {
     for attempt in 1..=2 {
         println!("\n   Dalam recovery pilih:  \x1b[1mApply update\x1b[0m  >  \x1b[1mApply from ADB\x1b[0m");
-        dev.wait(&[Mode::Sideload], 600, "Menunggu mod sideload...")
+        dev.wait_patient(&[Mode::Sideload], 600, "Menunggu mod sideload...")
             .ok_or("Mod sideload tak dikesan dalam 10 minit.")?;
         ui::info("Menghantar ROM... (berhenti di ~47% atau 'Total xfer' itu NORMAL)");
         ui::warn("Jika recovery tanya 'Signature verification failed' -> pilih YES (normal untuk ROM custom).");
@@ -328,7 +328,7 @@ pub fn update(dev: &Dev) -> Result<(), String> {
 
     ui::step(3, total, "Pasang melalui recovery");
     dev.adb(&["reboot", "recovery"]);
-    dev.wait(&[Mode::Recovery, Mode::Sideload], 180, "Menunggu recovery...")
+    dev.wait_patient(&[Mode::Recovery, Mode::Sideload], 180, "Menunggu recovery...")
         .ok_or("Recovery tak dikesan. Masuk manual: tahan Volume UP + Power.")?;
     sideload(dev, &rel)?;
     println!("\n   Pilih  \x1b[1mReboot system now\x1b[0m\n");

@@ -138,6 +138,16 @@ impl<'a> Dev<'a> {
         None
     }
 
+    /// Macam `wait`, tapi bila masa tamat TANYA pengguna sama ada nak terus tunggu
+    /// (tool tak keluar sendiri ketika pengguna masih membetulkan kabel/driver).
+    pub fn wait_patient(&self, want: &[Mode], secs: u64, msg: &str) -> Option<Mode> {
+        loop {
+            if let Some(m) = self.wait(want, secs, msg) { return Some(m); }
+            ui::warn(&format!("Masih belum dikesan (mod sekarang: {}).", self.mode().name()));
+            if !ui::yes("Terus tunggu?", true) { return None; }
+        }
+    }
+
     pub fn has_root(&self) -> bool {
         self.mode() == Mode::Android && self.shell("su -c id").contains("uid=0")
     }

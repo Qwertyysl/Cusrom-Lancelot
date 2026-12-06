@@ -36,7 +36,10 @@ pub fn now_stamp() -> String {
 }
 
 pub fn exit_wait(code: i32) -> ! {
-    ui::pause("Tekan ENTER untuk keluar");
+    // launcher .bat sudah ada 'pause' sendiri -> elak tanya dua kali
+    if std::env::var_os("LANCELOT_LAUNCHER").is_none() {
+        ui::pause("Tekan ENTER untuk keluar");
+    }
     std::process::exit(code)
 }
 
@@ -109,6 +112,13 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
 fn main() {
     #[cfg(windows)]
     let _ = enable_ansi_support::enable_ansi_support();
+    // Jika tool crash: papar sebab & simpan dalam log, jangan tutup tetingkap senyap-senyap
+    std::panic::set_hook(Box::new(|info| {
+        let msg = format!("RALAT DALAMAN (tool crash): {info}");
+        ui::err(&msg);
+        ui::err("Ambil gambar skrin ini / hantar fail dalam folder logs.");
+        if std::env::var_os("LANCELOT_LAUNCHER").is_none() { ui::pause("Tekan ENTER untuk keluar"); }
+    }));
     println!("\x1b[1mlancelot-tool v{}\x1b[0m", env!("CARGO_PKG_VERSION"));
     let e = env::setup();
     let dev = Dev::new(&e);

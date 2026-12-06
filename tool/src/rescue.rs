@@ -117,18 +117,18 @@ fn repair_ladder(dev: &Dev, mode: Mode) -> Result<(), String> {
 fn reinstall(dev: &Dev, rel: &release::Release, format: bool) -> Result<(), String> {
     if dev.mode() != Mode::Fastboot {
         dev.adb(&["reboot", "bootloader"]);
-        dev.wait(&[Mode::Fastboot], 120, "Menunggu fastboot...").ok_or("Masuk fastboot manual: Volume DOWN + Power.")?;
+        dev.wait_patient(&[Mode::Fastboot], 120, "Menunggu fastboot...").ok_or("Masuk fastboot manual: Volume DOWN + Power.")?;
     }
     dev.flash("recovery", &rel.file("recovery.img"), Allow::Normal)?;
     dev.fb(&["reboot", "recovery"], Allow::Normal);
     println!("\n   Jika phone tak masuk recovery sendiri: tahan Volume UP + Power sampai logo 'Redmi'.");
-    dev.wait(&[Mode::Recovery, Mode::Sideload], 180, "Menunggu recovery...");
+    dev.wait_patient(&[Mode::Recovery, Mode::Sideload], 180, "Menunggu recovery...");
     if format {
         println!("\n   Dalam recovery: Factory reset > Format data / factory reset > sahkan, kemudian kembali.\n");
         ui::pause("Dah format?");
     }
     println!("\n   Pilih  Apply update  >  Apply from ADB");
-    dev.wait(&[Mode::Sideload], 600, "Menunggu sideload...").ok_or("Mod sideload tak dikesan.")?;
+    dev.wait_patient(&[Mode::Sideload], 600, "Menunggu sideload...").ok_or("Mod sideload tak dikesan.")?;
     let o = crate::cmd::run_live(&dev.env.adb, &["sideload", &rel.zip().to_string_lossy()]);
     if !(o.ok() || o.has("total xfer") || o.has("failed to read command")) {
         return Err("Sideload gagal.".into());
@@ -161,7 +161,7 @@ pub fn miui_restore(dev: &Dev) -> Result<(), String> {
     if !ui::confirm_word("Pulih ke MIUI?", "MIUI") { return Err("Dibatalkan.".into()); }
     if dev.mode() != Mode::Fastboot {
         dev.adb(&["reboot", "bootloader"]);
-        dev.wait(&[Mode::Fastboot], 120, "Menunggu fastboot...").ok_or("Masuk fastboot: Volume DOWN + Power.")?;
+        dev.wait_patient(&[Mode::Fastboot], 120, "Menunggu fastboot...").ok_or("Masuk fastboot: Volume DOWN + Power.")?;
     }
     let p = dev.fb_var("product");
     if !p.is_empty() && !crate::device::CODENAMES.contains(&p.as_str()) {
