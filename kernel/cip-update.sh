@@ -21,9 +21,10 @@ git -C "$W" init -q
 git -C "$W" fetch -q --shallow-exclude="$prev" "$CIP" "refs/tags/$latest:refs/tags/$latest" "refs/tags/$base:refs/tags/$base" || { echo "[cip] gagal ambil — langkau"; exit 0; }
 git -C "$W" format-patch -q -o "$W/p" --no-merges "$base..$latest"
 ok=0; have=0; bad=0
+mkdir -p "$K/.cip-applied"
 for p in "$W"/p/*.patch; do
   if git -C "$K" apply --check --whitespace=nowarn "$p" 2>/dev/null; then
-    git -C "$K" apply --whitespace=nowarn "$p" && ok=$((ok+1))
+    git -C "$K" apply --whitespace=nowarn "$p" && ok=$((ok+1)) && cp "$p" "$K/.cip-applied/"
   elif git -C "$K" apply -R --check "$p" 2>/dev/null; then
     have=$((have+1))
   else

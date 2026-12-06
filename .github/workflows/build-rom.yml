@@ -43,23 +43,30 @@ jobs:
           export PATH="$PWD/clang/bin:$PATH" LD_LIBRARY_PATH="$PWD/clang/lib64:$LD_LIBRARY_PATH"
           export KBUILD_BUILD_USER=CusRom KBUILD_BUILD_HOST=ProjectSiKucing
           ARGS="LOCALVERSION= O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
+          cipver() { cat kernel-src/localversion-cip kernel-src/localversion-st 2>/dev/null | tr -d '\n'; }
+          CIPV=$(cipver)
           build() {
             # nama bersih: buang akhiran -cipNNN-stNN (versi CIP direkod dalam kout/cip.txt)
-            cat kernel-src/localversion-cip kernel-src/localversion-st 2>/dev/null | tr -d '\n' > kout-cip.txt || true
             rm -f kernel-src/localversion-cip kernel-src/localversion-st
             cp kernel/custom.config kernel-src/arch/arm64/configs/vendor/custom.config
-            rm -rf kout && mkdir -p kout && mv kout-cip.txt kout/cip.txt
+            rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
-            make -C kernel-src $ARGS -j$(nproc) Image.gz
+            make -C kernel-src $ARGS -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
-          if ! build; then
-            echo "::warning::Compile dengan tampalan CIP baharu gagal — cuba semula tanpa tampalan"
-            git -C kernel-src checkout -q . && git -C kernel-src clean -qfd
+          ok=0
+          for round in 1 2 3 4; do
+            if build; then ok=1; break; fi
+            # tampalan CIP yang bergantung pada tampalan konflik -> terbalikkan & cuba lagi
+            bash kernel/cip-revert.sh kernel-src make.log || break
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::warning::Compile dengan tampalan CIP gagal — guna kernel tanpa tampalan baharu"
+            git -C kernel-src checkout -q . && git -C kernel-src clean -qfd -e .cip-update.txt
+            CIPV=$(cipver)
             build
           fi
           [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG)=" kout/.config
-          strings kout/vmlinux | grep -m1 "^Linux version" || true
           ls -l kout/arch/arm64/boot/Image.gz
 
       - uses: actions/upload-artifact@v4
