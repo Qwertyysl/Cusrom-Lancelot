@@ -14,6 +14,7 @@ mod perf;
 mod play;
 mod release;
 mod rescue;
+mod services;
 mod setup;
 mod ui;
 
@@ -66,6 +67,7 @@ const MENU: &str = "
    11. Analisa kelancaran (lag / tersekat) + pembaikan segera
    12. Daftar Play Protect (Play Store 'uncertified')
    13. Semak & baiki driver USB (phone tak dikesan / banyak ADB dalam Device Manager)
+   14. Semak & baiki CusRom Services (tiada notifikasi cas / tetapan CusRom hilang)
    \x1b[1mLAIN\x1b[0m
    10. Info phone
    0. Keluar
@@ -114,6 +116,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "smooth" => perf::run(dev),
         "play" => play::run(dev),
         "drivers" => drivers::run(dev),
+        "services" => services::check_and_repair(dev).map(|_| ()),
         _ => Err(format!("arahan tak dikenali: {a}")),
     }
 }
@@ -142,7 +145,7 @@ fn main() {
         println!("{MENU}");
         let act = match ui::ask("Pilih:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
-            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers", "14" => "services",
             "0" => return,
             _ => continue,
         };

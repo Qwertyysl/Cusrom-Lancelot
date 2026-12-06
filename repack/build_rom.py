@@ -173,6 +173,19 @@ def main():
              "ro.cusrom.release": release_tag(stamp),
              # masa binaan CusRom (bukan masa binaan asas) -> Updater kenal build lebih baharu
              "ro.build.date.utc": str(build_ts)}
+    # Cap jari partition product unik setiap build -> PackageManager anggap ini 'upgrade':
+    # cache parse pakej dibuang, kebenaran lalai (notifikasi/kamera app CusRom) diberi semula,
+    # app dioptimumkan semula. Tanpa ini, update kotor dari build CusRom lain tarikh/asas sama
+    # boleh mengekalkan keadaan pakej lama. (Build.FINGERPRINT/Play tidak disentuh.)
+    lines = []
+    for ln in cur.rstrip("\n").splitlines():
+        if ln.startswith("ro.product.build.fingerprint="):
+            fp = ln.split("=", 1)[1]
+            head, _, tail = fp.rpartition(":")
+            pre, _, inc = head.rpartition("/")
+            ln = f"ro.product.build.fingerprint={pre}/{inc.split('.cr')[0]}.cr{build_ts}:{tail}"
+        lines.append(ln)
+    cur = "\n".join(lines)
     (props_dir / "build.prop").write_text(
         cur.rstrip("\n") + "\n\n# CusROM\n" + "".join(f"{k}={v}\n" for k, v in extra.items()))
 

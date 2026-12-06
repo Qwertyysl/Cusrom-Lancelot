@@ -38,6 +38,18 @@ public class HubActivity extends Activity {
         item(root, "Fon & bentuk ikon", new Intent(this, ThemeActivity.class));
         item(root, "Mod poket", new Intent(this, PocketActivity.class));
         Ui.header(root, "Bateri");
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setText("Paparan cas (watt, voltan, arus)");
+        sw.setTextSize(16);
+        int pad = Ui.dp(this, 16);
+        sw.setPadding(pad, pad / 2, pad, pad / 2);
+        sw.setChecked(BootReceiver.chargeNotifOn(this));
+        sw.setOnCheckedChangeListener((v, on) -> {
+            BootReceiver.prefs(this).edit().putBoolean(BootReceiver.KEY_CHARGE_NOTIF, on).apply();
+            if (on && BootReceiver.isCharging(this)) BootReceiver.startCharge(this);
+            else if (!on) stopService(new Intent(this, ChargeService.class));
+        });
+        root.addView(sw);
         item(root, "Kesihatan bateri", new Intent(this, BatteryHealthActivity.class));
         item(root, "Kawalan cas", new Intent(Intent.ACTION_POWER_USAGE_SUMMARY));
         Ui.note(root, "App tersembunyi & dilindungi: tekan lama skrin utama › Tetapan Home.");

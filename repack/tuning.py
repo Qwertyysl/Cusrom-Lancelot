@@ -84,6 +84,30 @@ def modes(d):
     return d
 
 
+# ADPF (Android Dynamic Performance Framework): HWUI & SurfaceFlinger melaporkan masa kerja
+# SETIAP frame kepada power HAL; pengawal PID menaikkan uclamp.min thread UI/RenderThread/SF
+# tepat bila frame hampir terlepas tarikh akhir, dan menurunkannya bila ringan (jimat bateri).
+# Power HAL lineage-libperfmgr menyokongnya (PowerHintSession) dan sepolicy mt6768 sudah
+# membenarkan setsched, TETAPI powerhint.json vendor tiada 'AdpfConfig' -> ADPF mati.
+# Nilai berdasarkan profil lalai Pixel (hardware/google/pixel libperfmgr); tiada GpuBoost
+# (nod kapasiti GPU khusus Pixel). Skala uclamp 0-1024.
+ADPF = {
+    "Name": "REFRESH_60FPS",
+    "PID_On": True, "PID_Po": 5.0, "PID_Pu": 3.0, "PID_I": 0.001,
+    "PID_I_Init": 200, "PID_I_High": 512, "PID_I_Low": -30,
+    "PID_Do": 500.0, "PID_Du": 0.0,
+    "SamplingWindow_P": 1, "SamplingWindow_I": 0, "SamplingWindow_D": 1,
+    "UclampMin_On": True, "UclampMin_Init": 200, "UclampMin_High": 640, "UclampMin_Low": 0,
+    "ReportingRateLimitNs": 166666660, "TargetTimeFactor": 1.0, "StaleTimeFactor": 20.0,
+}
+
+
+def adpf(d):
+    if not d.get("AdpfConfig"):
+        d["AdpfConfig"] = [dict(ADPF)]
+    return d
+
+
 def validate(d):
     nodes = {n["Name"]: n for n in d["Nodes"]}
     for a in d["Actions"]:
@@ -96,6 +120,17 @@ def validate(d):
             sys.exit(f"Nilai {a['Value']} tiada dalam Values {a['Node']}")
         if "DefaultIndex" in n and n["DefaultIndex"] >= len(n["Values"]):
             sys.exit(f"DefaultIndex luar julat: {a['Node']}")
+    for c in d.get("AdpfConfig", []):
+        need = ["Name", "PID_On", "PID_Po", "PID_Pu", "PID_I", "PID_I_Init", "PID_I_High", "PID_I_Low",
+                "PID_Do", "PID_Du", "SamplingWindow_P", "SamplingWindow_I", "SamplingWindow_D",
+                "UclampMin_On", "UclampMin_Init", "UclampMin_High", "UclampMin_Low",
+                "ReportingRateLimitNs", "TargetTimeFactor", "StaleTimeFactor"]
+        miss = [k for k in need if k not in c]
+        if miss:
+            sys.exit(f"AdpfConfig tak lengkap: {miss}")
+        for k in ("PID_Po", "PID_Pu", "PID_I", "PID_Do", "PID_Du", "TargetTimeFactor", "StaleTimeFactor"):
+            if not isinstance(c[k], float):
+                sys.exit(f"AdpfConfig {k} mesti nombor perpuluhan (jsoncpp isDouble)")
 
 
 def main():
@@ -111,6 +146,7 @@ def main():
         sys.exit(f"profil tak dikenali: {prof}")
     if prof != "asal":
         d = modes(d)
+        d = adpf(d)
     validate(d)
     json.dump(d, open(out, "w"), indent=2)
     print(f"[tuning] profil '{prof}' -> {out}")

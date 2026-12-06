@@ -5,6 +5,7 @@ import android.media.AudioManager;
 import android.media.AudioPlaybackConfiguration;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import java.util.List;
 import my.cusrom.battery.perf.PerfGuard;
 import my.cusrom.battery.sound.SoundEngine;
@@ -14,22 +15,35 @@ import my.cusrom.battery.sound.SoundEngine;
  * Memegang enjin bunyi global dan pengawal prestasi/haba.
  */
 public class CusRomApp extends Application {
+    static final String TAG = "CusRomApp";
+
     @Override
     public void onCreate() {
         super.onCreate();
+        // Proses persistent: satu ralat di sini = app mati berulang kali -> SEMUA ciri hilang
+        // (notifikasi cas, Settings, GSF ID). Setiap bahagian diasingkan.
         Handler h = new Handler(Looper.getMainLooper());
-        SoundEngine eng = SoundEngine.get(this);
-        h.postDelayed(eng::apply, 3000);
-        // audioserver boleh restart -> kesan hilang. Bina semula bila main audio bermula.
-        getSystemService(AudioManager.class).registerAudioPlaybackCallback(new AudioManager.AudioPlaybackCallback() {
-            @Override
-            public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
-                if (!configs.isEmpty() && SoundEngine.prefs(CusRomApp.this).getBoolean("enabled", true)
-                        && !eng.active()) {
-                    eng.apply();
+        safe("bunyi", () -> {
+            SoundEngine eng = SoundEngine.get(this);
+            h.postDelayed(() -> safe("bunyi.apply", eng::apply), 3000);
+            // audioserver boleh restart -> kesan hilang. Bina semula bila main audio bermula.
+            getSystemService(AudioManager.class).registerAudioPlaybackCallback(new AudioManager.AudioPlaybackCallback() {
+                @Override
+                public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
+                    safe("bunyi.cb", () -> {
+                        if (!configs.isEmpty() && SoundEngine.prefs(CusRomApp.this).getBoolean("enabled", true)
+                                && !eng.active()) {
+                            eng.apply();
+                        }
+                    });
                 }
-            }
-        }, h);
-        PerfGuard.get(this).start();
+            }, h);
+        });
+        safe("prestasi", () -> PerfGuard.get(this).start());
+        safe("cas", () -> { if (BootReceiver.isCharging(this) && BootReceiver.chargeNotifOn(this)) BootReceiver.startCharge(this); });
+    }
+
+    static void safe(String what, Runnable r) {
+        try { r.run(); } catch (Throwable t) { Log.e(TAG, "gagal: " + what, t); }
     }
 }

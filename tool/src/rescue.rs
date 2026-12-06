@@ -61,6 +61,11 @@ fn health_check(dev: &Dev) -> Result<(), String> {
         problems += 1;
     }
     if let Some(b) = dev.battery() { println!("   Bateri   : {b}%"); }
+    if !dev.prop("ro.cusrom.version").is_empty() {
+        println!();
+        ui::info("Semak CusRom Services (notifikasi cas, tetapan CusRom, carian, ID GSF)...");
+        if !crate::services::check_and_repair(dev)? { problems += 1; }
+    }
     if problems == 0 { ui::ok("Tiada masalah utama dikesan."); }
     Ok(())
 }

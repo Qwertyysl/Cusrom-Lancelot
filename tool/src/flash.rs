@@ -220,6 +220,18 @@ pub fn monitor_boot(dev: &Dev, minutes: u64, adb_expected: bool) -> bool {
 
 // ------------------------------------------------------------------ known-good
 
+/// Selepas update/pasang: semak CusRom Services & kompil app (selepas update, app sistem yang
+/// diubah berjalan tanpa kod terkompil -> lag beberapa jam sehingga phone dicas & rehat).
+pub fn after_boot(dev: &Dev) {
+    if dev.mode() != Mode::Android { return; }
+    let _ = crate::services::check_and_repair(dev);
+    if ui::yes("Optimumkan app sekarang (5-15 minit, elak lag selepas update)?", true) {
+        ui::info("Mengoptimumkan app... biarkan phone bersambung. (Boleh terus guna phone.)");
+        let o = crate::cmd::run(&dev.env.adb, &["shell", "cmd package bg-dexopt-job"], 1800);
+        if o.ok() { ui::ok("App dioptimumkan."); } else { ui::warn("Pengoptimuman tak selesai — sistem akan sambung semasa phone dicas."); }
+    }
+}
+
 pub fn save_known_good(dev: &Dev, rel: &Release) {
     let kg = dev.env.dir("state").join("known_good");
     let _ = fs::create_dir_all(&kg);
@@ -318,6 +330,7 @@ pub fn install(dev: &Dev) -> Result<(), String> {
         save_known_good(dev, &rel);
     }
     ui::ok("SIAP! Selamat menggunakan CusROM.");
+    after_boot(dev);
     println!("   Seterusnya: buat panggilan ujian (semak VoLTE), WiFi, Bluetooth, kamera.");
     println!("   Hidupkan USB debugging (Settings > About > tekan Build number 7x) supaya");
     println!("   update akan datang boleh dipantau & dibaiki secara automatik.");
@@ -373,6 +386,7 @@ pub fn update(dev: &Dev) -> Result<(), String> {
     if monitor_boot(dev, 15, true) {
         save_known_good(dev, &rel);
         ui::ok("Update berjaya.");
+        after_boot(dev);
         return Ok(());
     }
     // known_good masih versi SEBELUM update (disimpan hanya selepas berjaya)

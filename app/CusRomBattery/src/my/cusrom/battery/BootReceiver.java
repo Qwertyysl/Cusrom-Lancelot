@@ -33,12 +33,24 @@ public class BootReceiver extends BroadcastReceiver {
             applyBatteryPercentOnce(ctx);
             my.cusrom.battery.helper.Features.sync(ctx);   // pembantu Game Space/Kunci app/Mod poket
         }
-        if (isCharging(ctx)) {
-            try {
-                ctx.startForegroundService(new Intent(ctx, ChargeService.class));
-            } catch (Exception e) {
-                Log.w(TAG, "Tak dapat mula paparan cas", e);
-            }
+        if (isCharging(ctx) && chargeNotifOn(ctx)) startCharge(ctx);
+    }
+
+    static final String KEY_CHARGE_NOTIF = "charge_notif";
+
+    static android.content.SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("main", Context.MODE_PRIVATE);
+    }
+
+    static boolean chargeNotifOn(Context c) {
+        try { return prefs(c).getBoolean(KEY_CHARGE_NOTIF, true); } catch (Exception e) { return true; }
+    }
+
+    static void startCharge(Context ctx) {
+        try {
+            ctx.startForegroundService(new Intent(ctx, ChargeService.class));
+        } catch (Exception e) {
+            Log.w(TAG, "Tak dapat mula paparan cas", e);
         }
     }
 
@@ -57,7 +69,7 @@ public class BootReceiver extends BroadcastReceiver {
         return "TIADA (buka Play Store sekali & log masuk akaun Google dulu)";
     }
 
-    static boolean isCharging(Context ctx) {
+    public static boolean isCharging(Context ctx) {
         Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
     }

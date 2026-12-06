@@ -46,6 +46,17 @@ system_ext = [
 # Blur tetingkap/launcher/notifikasi: data analisa menunjukkan GPU (Mali-G52 MP2) lambat
 # melukis (p90 GPU 18 ms > 16.6 ms). Vendor asal hidupkan blur; kita matikan.
 "ro.surface_flinger.supports_background_blur" = "0"
+# Bajet masa frame (jank): vendor set phase offset app +8.4 ms / SF -10.9 ms pada 60 Hz.
+# SurfaceFlinger tukar itu kepada bajet kerja app = 16.67 + (-10.93 - 8.4) (+16.67) = 14.0 ms
+# untuk UI + RenderThread + GPU, sedangkan GPU Mali-G52 sahaja p90 14-16 ms (data analisa lancar)
+# -> frame 24-28 ms (histogram). Offset app 1 ms (nilai lalai AOSP) -> bajet 21.4 ms, SF kekal.
+# NOTA: JANGAN guna debug.sf.use_phase_offsets_as_durations — SF FATAL jika vendor set
+# ro.surface_flinger.vsync_*_phase_offset_ns / debug.sf.high_fps_* (VsyncConfiguration.cpp).
+"ro.surface_flinger.vsync_event_phase_offset_ns" = "1000000"
+# HWUI/SurfaceFlinger hantar masa kerja setiap frame ke power HAL (ADPF) -> boost thread UI
+# tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py)
+"debug.hwui.use_hint_manager" = "true"
+"debug.sf.enable_adpf_cpu_hint" = "true"
 
 [tuning]
 # Tuning power HAL (vendor/etc/powerhint.json) — lihat repack/tuning.py

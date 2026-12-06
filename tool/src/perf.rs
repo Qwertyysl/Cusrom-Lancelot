@@ -97,6 +97,11 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let dexopt = dev.shell("ps -A -o NAME | grep -cE 'dex2oat'");
     let renderer = dev.prop("debug.hwui.renderer");
     let ph = dev.shell("grep -c 'TAUclampMin' /vendor/etc/powerhint.json; grep -o '\"1275000\"' /vendor/etc/powerhint.json | head -1");
+    // bajet frame (VsyncConfiguration) & ADPF power HAL — untuk banding sebelum/selepas tuning ROM
+    save("vsync-adpf.txt", &format!("{}\n\n{}\n\nphase_app={}",
+        dev.shell("dumpsys SurfaceFlinger | grep -iE -m12 'duration|offset'"),
+        dev.shell("dumpsys android.hardware.power.IPower/default 2>/dev/null | head -n 60"),
+        dev.prop("ro.surface_flinger.vsync_event_phase_offset_ns")));
     let refresh = dev.shell("dumpsys display | grep -m3 -oE 'supportedModes [^]]*\\]|renderFrameRate [0-9.]*|refreshRate=[0-9.]*'");
     save("info.txt", &format!("launcher={launcher}\nuptime={uptime}\nscales={scales:?}\nthermal={thermal}\nmem={meminfo}\ndex2oat={dexopt}\nrenderer={renderer}\npowerhint={ph}\nrefresh={refresh}\n"));
 
