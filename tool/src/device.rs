@@ -117,15 +117,24 @@ impl<'a> Dev<'a> {
         ui::info(msg);
         let t0 = Instant::now();
         let mut warned = false;
+        #[allow(unused_mut)]
+        let mut usb_checked = false;
         while t0.elapsed() < Duration::from_secs(secs) {
             let m = self.mode();
             if want.contains(&m) { return Some(m); }
+            // Windows: menunggu fastboot >15s tanpa hasil -> semak driver
+            #[cfg(windows)]
+            if !usb_checked && want.contains(&Mode::Fastboot) && m == Mode::None && t0.elapsed() > Duration::from_secs(15) {
+                usb_checked = true;
+                crate::setup::fix_fastboot_driver(self);
+            }
             if m == Mode::Unauthorized && !warned {
                 ui::warn("Benarkan 'USB debugging' pada skrin phone (tick 'Always allow').");
                 warned = true;
             }
             sleep(Duration::from_secs(2));
         }
+        let _ = usb_checked;
         None
     }
 

@@ -84,6 +84,49 @@ fn elevated(prog: &str, args: &[String]) -> Result<(), String> {
     if o.ok() { Ok(()) } else { Err(format!("pemasangan gagal / dibatalkan: {}", o.text.trim())) }
 }
 
+/// Windows: cari phone yang Windows nampak tapi driver-nya bermasalah (biasanya fastboot Xiaomi 18D1:D00D).
+/// Pulangkan senarai (nama, status, instance id).
+#[cfg(windows)]
+pub fn problem_usb_devices() -> Vec<(String, String, String)> {
+    let ps = "Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_(18D1|2717|0E8D|0BB4)' } | \
+              ForEach-Object { \"$($_.Status)|$($_.FriendlyName)|$($_.InstanceId)\" }";
+    let o = cmd::run(Path::new("powershell"), &["-NoProfile", "-Command", ps], 60);
+    o.text.lines().filter_map(|l| {
+        let f: Vec<&str> = l.trim().splitn(3, '|').collect();
+        (f.len() == 3 && f[0] != "OK").then(|| (f[1].to_string(), f[0].to_string(), f[2].to_string()))
+    }).collect()
+}
+
+/// Windows: phone dalam fastboot tapi tak dikesan -> kesan sebab & bimbing pasang driver.
+#[cfg(windows)]
+pub fn fix_fastboot_driver(dev: &Dev) {
+    let bad = problem_usb_devices();
+    if bad.is_empty() {
+        ui::warn("Windows tak nampak phone langsung. Tukar kabel (kabel DATA asal) dan port USB 2.0 belakang PC.");
+        return;
+    }
+    for (name, st, id) in &bad {
+        ui::err(&format!("Windows nampak '{name}' ({id}) tapi driver BELUM dipasang [{st}]."));
+    }
+    let inf = dev.env.home.join("bin").join("usb_driver").join("android_winusb.inf");
+    if !inf.is_file() {
+        ui::fix("Muat turun & sediakan Google USB Driver dulu...");
+        if let Err(e) = install_usb_driver(dev) { ui::err(&e); }
+    }
+    ui::fix("Driver fastboot Xiaomi perlu dipilih secara manual sekali sahaja (Windows tak padankan sendiri).");
+    println!("
+   Device Manager akan dibuka. Kemudian:
+     1. Cari 'Android' (ada tanda kuning, bawah 'Other devices')
+     2. Klik kanan > Update driver > Browse my computer for drivers
+     3. Let me pick from a list > (pilih 'Android Device' jika ada, atau 'Show All Devices')
+     4. Have Disk... > Browse > pilih fail ini:
+          {}
+     5. Pilih 'Android Bootloader Interface' > Next > Yes (abaikan amaran)
+   Tool akan kesan phone sendiri sebaik sahaja driver dipasang.
+", inf.display());
+    let _ = std::process::Command::new("mmc").arg("devmgmt.msc").spawn();
+}
+
 #[cfg(windows)]
 fn install_usb_driver(dev: &Dev) -> Result<(), String> {
     let dir = dev.env.dir("bin");
