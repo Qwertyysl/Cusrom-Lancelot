@@ -2,7 +2,7 @@
 <!-- WAJIB: setiap kebenaran 'privileged' yang diminta priv-app mesti disenarai di sini,
      jika tidak Android enggan boot (ro.control_privapp_permissions=enforce). -->
 <permissions>
-    <privapp-permissions package="my.cusrom.battery">
+    <privapp-permissions package="my.cusrom.assistant">
         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
         <permission name="android.permission.PROVIDE_TRUST_AGENT" />
         <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
@@ -11,5 +11,7 @@
         <permission name="android.permission.ACCESS_FPS_COUNTER" />
         <permission name="android.permission.MANAGE_GAME_MODE" />
         <permission name="android.permission.REAL_GET_TASKS" />
+        <permission name="android.permission.DUMP" />
+        <permission name="android.permission.PACKAGE_USAGE_STATS" />
     </privapp-permissions>
 </permissions>

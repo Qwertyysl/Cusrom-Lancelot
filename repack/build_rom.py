@@ -96,7 +96,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--gapps", help="folder 'system' hasil build MindTheGapps")
     ap.add_argument("--kernel", help="Image.gz kernel custom")
-    ap.add_argument("--apk", help="CusRomBattery.apk (app paparan cas + animasi 0.75x)")
+    ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
+    ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
     a = ap.parse_args()
@@ -204,19 +205,19 @@ def main():
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["system_ext"],
             "--remove", "priv-app/Provision")
 
-    # ---------------------------------------------------------- 3b. app CusROM Bateri
+    # ---------------------------------------------------------- 3b. app CusRom Assistant
     apps = []
-    if cfg.get("apps", {}).get("cusrom_battery", False):
+    if cfg.get("apps", {}).get("cusrom_assistant", False):
         if not a.apk or not Path(a.apk).is_file():
-            sys.exit("apps.cusrom_battery=true tapi --apk tiada")
-        log("Pasang app CusROM Bateri")
+            sys.exit("apps.cusrom_assistant=true tapi --apk tiada")
+        log("Pasang app CusRom Assistant")
         tree = work / "apptree"
         shutil.rmtree(tree, ignore_errors=True)
-        (tree / "priv-app" / "CusRomBattery").mkdir(parents=True)
-        shutil.copy(a.apk, tree / "priv-app" / "CusRomBattery" / "CusRomBattery.apk")
+        (tree / "priv-app" / "Assistant").mkdir(parents=True)
+        shutil.copy(a.apk, tree / "priv-app" / "Assistant" / "Assistant.apk")
         shutil.copytree(APP_DIR / "etc", tree / "etc")
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
-        apps.append("CusRomBattery")
+        apps.append("Assistant")
 
     # ---------------------------------------------------------- 3b2. fon & bentuk ikon (overlay tema)
     if a.overlays and Path(a.overlays, "overlay").is_dir():
@@ -224,7 +225,7 @@ def main():
         ov = Path(a.overlays)
         tree = work / "themetree"
         shutil.rmtree(tree, ignore_errors=True)
-        shutil.copytree(ov / "overlay", tree / "overlay")
+        shutil.copytree(ov / "overlay", tree / "overlay", ignore=shutil.ignore_patterns("CusRomGesture"))
         shutil.copytree(ov / "fonts", tree / "fonts")
         fc = subprocess.run(["debugfs", "-R", "cat /etc/fonts_customization.xml", imgs["product"]],
                             capture_output=True, text=True).stdout
@@ -272,10 +273,14 @@ def main():
             zo.write(ota_cert, "cusrom.x509.pem")
         run(sys.executable, "-I", HERE / "ext4inject.py", simg, "--add", work / "certtree")
 
-    # ---------------------------------------------------------- 3d. PIN 4 digit auto-confirm (services.jar)
+    # ---------------------------------------------------------- 3d. services.jar: PIN 4 digit + servis gerak isyarat
     pin4_note = "tidak"
-    if pin4:
-        log("Patch services.jar: auto-confirm PIN 4 digit")
+    gesture_note = "tidak"
+    want_gesture = bool(cfg.get("framework", {}).get("three_finger_screenshot", False) and a.sysdex
+                        and Path(a.sysdex).is_file() and a.overlays
+                        and Path(a.overlays, "overlay", "CusRomGesture").is_dir())
+    if pin4 or want_gesture:
+        log("Patch services.jar" + (" (PIN 4 digit)" if pin4 else "") + (" (gerak isyarat)" if want_gesture else ""))
         img = imgs["system"]
         root = None
         for cand in ("/system/framework", "/framework"):
@@ -284,16 +289,44 @@ def main():
                 root = cand
                 break
         if not root:
-            print("   AMARAN: services.jar tak dijumpai -> langkau patch PIN")
+            print("   AMARAN: services.jar tak dijumpai -> langkau patch services")
         else:
             jt = work / "fwtree" / "framework"
             jt.mkdir(parents=True, exist_ok=True)
             orig = work / "services.orig.jar"
             run("debugfs", "-R", f"dump {root}/services.jar {orig}", img)
-            rc = subprocess.run([sys.executable, "-I", HERE / "dexpatch.py", orig, jt / "services.jar"]).returncode
-            if rc != 0:
-                print("   AMARAN: patch PIN tidak selamat untuk build ini -> langkau (ROM tetap dibina)")
-            else:
+            sj = orig
+            changed = False
+            if pin4:
+                pinned = work / "services.pin4.jar"
+                rc = subprocess.run([sys.executable, "-I", HERE / "dexpatch.py", orig, pinned]).returncode
+                if rc != 0:
+                    print("   AMARAN: patch PIN tidak selamat untuk build ini -> langkau (ROM tetap dibina)")
+                else:
+                    sj, changed, pin4_note = pinned, True, "ya"
+            if want_gesture:
+                with zipfile.ZipFile(sj) as z:
+                    names = set(z.namelist())
+                if any(n.endswith(".dex") and "CusRomGesture" in n for n in names):
+                    print("   services.jar sudah ada servis gerak isyarat")
+                else:
+                    k = 2
+                    while f"classes{k}.dex" in names:
+                        k += 1
+                    tmp = work / "services.gesture.jar"
+                    shutil.copy(sj, tmp)
+                    # entri baharu di hujung zip; entri sedia ada (dan tandatangan in-place) tak disentuh
+                    with zipfile.ZipFile(tmp, "a", zipfile.ZIP_STORED) as z:
+                        z.write(a.sysdex, f"classes{k}.dex")
+                    sj, changed, gesture_note = tmp, True, f"ya (classes{k}.dex)"
+                    gov = Path(a.overlays, "overlay", "CusRomGesture")
+                    gt = work / "gesturetree" / "overlay" / "CusRomGesture"
+                    gt.mkdir(parents=True, exist_ok=True)
+                    for f in gov.iterdir():
+                        shutil.copy(f, gt / f.name)
+                    run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "gesturetree")
+            if changed:
+                shutil.copy(sj, jt / "services.jar")
                 prefix = root.rsplit("/framework", 1)[0]  # "/system" atau ""
                 # odex/vdex lama tak sepadan dengan jar baru -> buang; ART kompil semula di phone
                 stale = [f"{root}/oat/{arch}/services.{ext}" for arch in ("arm64", "arm")
@@ -304,7 +337,7 @@ def main():
                     (tree / prefix.strip("/")).mkdir(parents=True, exist_ok=True)
                     shutil.move(str(work / "fwtree" / "framework"), str(tree / prefix.strip("/") / "framework"))
                 run(sys.executable, "-I", HERE / "ext4inject.py", img, "--add", tree, "--remove", *stale)
-                pin4_note = "ya"
+    if pin4:
         # Settings: tanpa ini, Settings MEMATIKAN auto-confirm setiap kali PIN < 6 digit disimpan
         se = imgs["system_ext"]
         sdir = "/priv-app/Settings"
@@ -408,6 +441,7 @@ def main():
         "android": 17, "kernel": kernel_note, "gapps": sorted(set(gapps_list)),
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
         "pin4_autoconfirm": pin4_note,
+        "three_finger_screenshot": gesture_note,
         "tuning": profile, "apps": apps,
         "required_firmware": "MIUI 13 (Android 12)", "files": files,
         "release": release_tag(stamp), "ota_signed": ota_key is not None, "datetime": build_ts,

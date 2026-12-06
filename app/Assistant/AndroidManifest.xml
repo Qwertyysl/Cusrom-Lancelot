@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CusRom Assistant: app sistem (priv-app) yang membawa semua ciri CusRom — Sound, Game Space,
+     kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="my.cusrom.assistant"
+    android:versionCode="10"
+    android:versionName="4.0">
+
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- tulis tetapan sistem (diberi automatik kepada app prapasang) -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- tetapan LineageOS (protectionLevel normal) — untuk peratus bateri di status bar -->
+    <uses-permission android:name="lineageos.permission.WRITE_SETTINGS" />
+    <!-- baca ID GSF untuk pendaftaran Play Protect (protectionLevel normal, disahkan) -->
+    <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" />
+    <!-- privileged: disenarai putih dalam /product/etc/permissions/privapp-permissions-cusrom.xml -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- Face unlock (trust agent / Active Unlock) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- privileged: disenarai putih dalam privapp-permissions-cusrom.xml -->
+    <uses-permission android:name="android.permission.PROVIDE_TRUST_AGENT" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <uses-permission android:name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
+    <!-- privileged: kesihatan bateri (BATTERY_PROPERTY_STATE_OF_HEALTH) -->
+    <uses-permission android:name="android.permission.BATTERY_STATS" />
+    <!-- Bunyi global, Game Space, kunci app -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- privileged (privapp-permissions-cusrom.xml) -->
+    <uses-permission android:name="android.permission.ACCESS_FPS_COUNTER" />
+    <uses-permission android:name="android.permission.MANAGE_GAME_MODE" />
+    <uses-permission android:name="android.permission.REAL_GET_TASKS" />
+    <!-- privileged: baca kapasiti dipelajari pengawal bateri (dump batterystats) -->
+    <uses-permission android:name="android.permission.DUMP" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
+    <application
+        android:name=".CusRomApp"
+        android:persistent="true"
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_bolt"
+        android:allowBackup="false">
+
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <intent-filter>
+                <!-- lancelot-tool: adb shell am broadcast -a my.cusrom.assistant.GSF_ID -->
+                <action android:name="my.cusrom.assistant.GSF_ID" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".ChargeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="charging_status_display" />
+        </service>
+
+        <activity
+            android:name=".face.FaceActivity"
+            android:label="@string/face_name"
+            android:theme="@style/Theme.Assistant"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.security" />
+            <meta-data android:name="com.android.settings.title" android:resource="@string/face_name" />
+            <meta-data android:name="com.android.settings.summary" android:resource="@string/face_summary" />
+        </activity>
+
+        <activity android:name=".dns.DnsActivity" android:label="DNS peribadi pratetap" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.wireless" />
+            <meta-data android:name="com.android.settings.title" android:value="DNS peribadi pratetap" />
+            <meta-data android:name="com.android.settings.summary" android:value="AdGuard, Bancuh, Tiarap, Cloudflare…" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_dns" />
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".health.BatteryHealthActivity" android:label="Kesihatan bateri" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.battery" />
+            <meta-data android:name="com.android.settings.title" android:value="Kesihatan bateri" />
+            <meta-data android:name="com.android.settings.summary" android:value="Kapasiti sebenar, kitaran cas, suhu" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_bolt" />
+        </activity>
+        <activity android:name=".theme.ThemeActivity" android:label="Fon &amp; bentuk ikon" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.display" />
+            <meta-data android:name="com.android.settings.title" android:value="Fon &amp; bentuk ikon" />
+            <meta-data android:name="com.android.settings.summary" android:value="Inter, Manrope, Lexend, Nunito, Outfit" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".HubActivity" android:label="Assistant" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.title" android:value="Assistant" />
+            <meta-data android:name="com.android.settings.summary" android:value="Bunyi, Game Space, DNS, fon, face unlock, bateri" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+            <meta-data android:name="com.android.settings.order" android:value="-90" />
+        </activity>
+        <!-- Pintasan kedua: Settings > Sistem > CusRom -->
+        <activity-alias android:name=".HubSystem" android:targetActivity=".HubActivity" android:exported="true"
+            android:label="Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.system" />
+            <meta-data android:name="com.android.settings.title" android:value="Assistant" />
+            <meta-data android:name="com.android.settings.summary" android:value="Bunyi, Game Space, DNS, fon, bateri, kemas kini" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity-alias>
+
+        <!-- Carian Settings: indeks semua ciri CusRom (SettingsIntelligence) -->
+        <provider android:name=".SearchProvider" android:authorities="my.cusrom.assistant.search"
+            android:exported="true" android:grantUriPermissions="true" android:multiprocess="false"
+            android:permission="android.permission.READ_SEARCH_INDEXABLES">
+            <intent-filter>
+                <action android:name="android.content.action.SEARCH_INDEXABLES_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <!-- Settings > Sistem > Gerak isyarat -->
+        <activity android:name=".gesture.GestureActivity" android:label="Gerak isyarat CusRom" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.gestures" />
+            <meta-data android:name="com.android.settings.title" android:value="Screenshot 3 jari" />
+            <meta-data android:name="com.android.settings.summary" android:value="Leret tiga jari ke bawah" />
+        </activity>
+
+        <activity android:name=".sound.SoundActivity" android:label="CusRom Sound" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.sound" />
+            <meta-data android:name="com.android.settings.title" android:value="CusRom Sound" />
+            <meta-data android:name="com.android.settings.summary" android:value="Penala speaker &amp; fon kepala" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".game.GameSpaceActivity" android:label="Game Space" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.apps" />
+            <meta-data android:name="com.android.settings.title" android:value="Game Space" />
+            <meta-data android:name="com.android.settings.summary" android:value="FPS, mod prestasi, Jangan Ganggu semasa game" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".lock.AppLockActivity" android:label="Kunci app" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.security" />
+            <meta-data android:name="com.android.settings.title" android:value="Kunci app" />
+            <meta-data android:name="com.android.settings.summary" android:value="Cap jari / PIN untuk app pilihan" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".pocket.PocketActivity" android:label="Mod poket" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.display" />
+            <meta-data android:name="com.android.settings.title" android:value="Mod poket" />
+            <meta-data android:name="com.android.settings.summary" android:value="Halang sentuhan dalam poket" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
+        </activity>
+        <activity android:name=".lock.LockActivity" android:exported="false"
+            android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="my.cusrom.lock"
+            android:theme="@style/Theme.Assistant.Overlay" />
+
+        <service android:name=".helper.SystemHelperService" android:label="@string/helper_name"
+            android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/helper_a11y" />
+        </service>
+
+        <service android:name=".dns.DnsTile" android:label="DNS" android:icon="@drawable/ic_dns"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <service
+            android:name=".face.FaceTrustAgent"
+            android:label="@string/face_name"
+            android:exported="true"
+            android:permission="android.permission.BIND_TRUST_AGENT">
+            <intent-filter>
+                <action android:name="android.service.trust.TrustAgentService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.trust.trustagent"
+                android:resource="@xml/face_trust_agent" />
+        </service>
+
+        <service
+            android:name=".face.FaceScanService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+    </application>
+</manifest>

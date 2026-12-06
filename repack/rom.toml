@@ -68,7 +68,7 @@ profile = "laju"
 [apps]
 # CusROM Bateri: notifikasi semasa cas (watt, voltan, arus, suhu, masa penuh),
 # pintasan ke Kawalan Cas, dan animasi 0.75x pada boot pertama.
-cusrom_battery = true
+cusrom_assistant = true
 
 [kernel]
 # true = guna kernel custom (dari workflow "Build Kernel"). false = kernel asal.
@@ -78,3 +78,7 @@ custom = true
 # Auto-confirm PIN untuk PIN 4 digit (asal Android: >= 6 digit). Patch 1 nombor dalam services.jar,
 # disahkan ketat — jika corak tak tepat, patch dilangkau dan ROM tetap dibina.
 pin4_autoconfirm = true
+# Screenshot leret 3 jari: servis CusRomGestureService (dex berasingan) ditambah ke services.jar dan
+# dimulakan melalui overlay config_deviceSpecificSystemServices. Kod Android asal tidak diubah;
+# jika kelas gagal dimuat, SystemServer hanya log (reportWtf) dan boot diteruskan.
+three_finger_screenshot = true

@@ -125,6 +125,18 @@ def main(out):
               '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' +
               "".join(f'    <string name="{k}">{esc(v)}</string>\n' for k, v in strings.items()) +
               "</resources>\n")
+    # Mulakan servis gerak isyarat CusRom dalam system_server (dex disuntik ke services.jar oleh
+    # repack). build_rom.py hanya memasang overlay ini jika suntikan dex berjaya.
+    d = os.path.join(src, "CusRomGesture")
+    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+        pkg="my.cusrom.overlay.gesture", target="android", prio=30, label="CusRom"))
+    write(os.path.join(d, "res/values/arrays.xml"), """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="config_deviceSpecificSystemServices" translatable="false">
+        <item>com.android.server.cusrom.CusRomGestureService</item>
+    </string-array>
+</resources>
+""")
     write(os.path.join(out, "fonts_families.xml"),
           "    <!-- CusROM: fon tambahan (SIL OFL) -->\n" + "\n".join(fams) + "\n")
     print(f"[overlays] {len(FONTS)} fon, {len(SHAPES)} bentuk -> {src}")

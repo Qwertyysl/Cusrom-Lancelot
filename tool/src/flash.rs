@@ -220,7 +220,7 @@ pub fn monitor_boot(dev: &Dev, minutes: u64, adb_expected: bool) -> bool {
 
 // ------------------------------------------------------------------ known-good
 
-/// Selepas update/pasang: semak CusRom Services & kompil app (selepas update, app sistem yang
+/// Selepas update/pasang: semak Assistant & kompil app (selepas update, app sistem yang
 /// diubah berjalan tanpa kod terkompil -> lag beberapa jam sehingga phone dicas & rehat).
 pub fn after_boot(dev: &Dev) {
     if dev.mode() != Mode::Android { return; }
@@ -341,7 +341,7 @@ pub fn install(dev: &Dev) -> Result<(), String> {
 fn is_cusrom(dev: &Dev) -> bool {
     let ok = |v: String| !v.is_empty() && !v.contains("error") && !v.contains("not found");
     ok(dev.prop("ro.cusrom.version")) || ok(dev.prop("ro.cusrom.name")) || ok(dev.prop("ro.cusrom.release"))
-        || dev.shell("pm path my.cusrom.battery").starts_with("package:")
+        || dev.shell("pm path my.cusrom.assistant").starts_with("package:")
 }
 
 pub fn update(dev: &Dev) -> Result<(), String> {

@@ -76,15 +76,15 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let st = crate::services::read(dev);
     let mut id = None;
     if st.installed() {
-        let o = dev.adb(&["shell", "am broadcast -a my.cusrom.battery.GSF_ID -n my.cusrom.battery/.BootReceiver"]);
+        let o = dev.adb(&["shell", "am broadcast -a my.cusrom.assistant.GSF_ID -n my.cusrom.assistant/.BootReceiver"]);
         match parse_broadcast_data(&o.text) {
             Some(v) if valid_id(&v) => id = Some(v),
             Some(_) => return Err("Google belum menjana ID GSF untuk phone ini.\n   \
                 Buka Play Store sekali, log masuk akaun Google, tunggu 1-2 minit, kemudian cuba lagi.".into()),
-            None => ui::warn("CusRom Services tidak menjawab — cuba cara kedua."),
+            None => ui::warn("Assistant tidak menjawab — cuba cara kedua."),
         }
     } else {
-        ui::warn("CusRom Services tiada dalam phone (lihat Doktor) — cuba cara kedua.");
+        ui::warn("Assistant tiada dalam phone (lihat Doktor) — cuba cara kedua.");
     }
     if id.is_none() {
         ui::info("Cara kedua: baca ID terus (perlu Developer options > 'Rooted debugging' ON).");
@@ -94,7 +94,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
             id = gsf_via_root(dev);
         }
     }
-    let id = id.ok_or("ID GSF tak dapat dibaca. Jalankan menu Doktor (semak CusRom Services) dan hantar\n   \
+    let id = id.ok_or("ID GSF tak dapat dibaca. Jalankan menu Doktor (semak Assistant) dan hantar\n   \
         fail logs/cusrom-servis-*.txt untuk dianalisa.")?;
     println!("\n   ID GSF peranti ini:  \x1b[1;33m{id}\x1b[0m\n");
     copy_clipboard(&id);
@@ -115,7 +115,7 @@ mod tests {
     use super::*;
     #[test]
     fn broadcast() {
-        let out = "Broadcasting: Intent { act=my.cusrom.battery.GSF_ID flg=0x400000 }\nBroadcast completed: result=0, data=\"3812345678901234567\"";
+        let out = "Broadcasting: Intent { act=my.cusrom.assistant.GSF_ID flg=0x400000 }\nBroadcast completed: result=0, data=\"3812345678901234567\"";
         assert_eq!(parse_broadcast_data(out).as_deref(), Some("3812345678901234567"));
         assert_eq!(parse_broadcast_data("Broadcast completed: result=0"), None);
         assert!(valid_id("3812345678901234567"));

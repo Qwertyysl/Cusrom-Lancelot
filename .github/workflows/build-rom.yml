@@ -113,7 +113,7 @@ jobs:
           path: gapps/system
 
   app:
-    name: App CusROM Bateri
+    name: App CusRom Assistant
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -167,7 +167,7 @@ jobs:
           fi
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/CusRomBattery.apk --overlays app-out/themes $K
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K
           rm -rf work
 
       - name: Nota release

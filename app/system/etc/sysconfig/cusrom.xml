@@ -3,5 +3,7 @@
     <!-- Benarkan receiver menerima 'pengecas dipasang' (broadcast tersirat) -->
     <allow-implicit-broadcast action="android.intent.action.ACTION_POWER_CONNECTED" />
     <!-- Benarkan mula paparan cas dari latar belakang (app ini hanya aktif semasa mengecas) -->
-    <allow-in-power-save package="my.cusrom.battery" />
+    <allow-in-power-save package="my.cusrom.assistant" />
+    <!-- API tersembunyi (ServiceManager untuk kapasiti bateri, GameManager) — app sistem sahaja -->
+    <hidden-api-whitelisted-app package="my.cusrom.assistant" />
 </config>

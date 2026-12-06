@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Assistant</string>
+    <string name="channel_name">Status cas</string>
+    <string name="channel_desc">Kuasa masuk (watt) dan anggaran masa penuh semasa mengecas</string>
+    <string name="action_control">Kawalan cas</string>
+    <string name="face_name">Face unlock</string>
+    <string name="face_summary">Buka kunci dengan wajah (selepas PIN pertama)</string>
+    <string name="helper_name">Assistant</string>
+    <string name="helper_desc">Mengesan app di depan untuk Game Space, Kunci app dan Mod poket. Tidak membaca kandungan skrin.</string>
+</resources>

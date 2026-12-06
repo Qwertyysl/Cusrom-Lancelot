@@ -1,4 +1,4 @@
-//! Semak & baiki "CusRom Services" (app sistem my.cusrom.battery) yang membawa: notifikasi watt
+//! Semak & baiki "Assistant" (app sistem my.cusrom.assistant) yang membawa: notifikasi watt
 //! semasa cas, tetapan CusRom dalam Settings (Bunyi, Game Space, DNS, fon...), carian Settings,
 //! dan ID GSF untuk pendaftaran Play Store. Jika app ini tiada/mati, SEMUA ciri itu hilang serentak.
 
@@ -6,7 +6,7 @@ use crate::device::{Dev, Mode};
 use crate::ui;
 use std::fs;
 
-pub const PKG: &str = "my.cusrom.battery";
+pub const PKG: &str = "my.cusrom.assistant";
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct State {
@@ -19,14 +19,14 @@ pub struct State {
 }
 
 impl State {
-    pub fn installed(&self) -> bool { self.path.contains("CusRomBattery") || self.path.contains(".apk") }
+    pub fn installed(&self) -> bool { self.path.contains("Assistant") || self.path.contains(".apk") }
 }
 
 pub fn parse_path(out: &str) -> String {
     out.lines().find_map(|l| l.trim().strip_prefix("package:")).unwrap_or("").trim().to_string()
 }
 
-/// Kiraan baris 'my.cusrom.battery/...' daripada `pm query-activities --brief`.
+/// Kiraan baris 'my.cusrom.assistant/...' daripada `pm query-activities --brief`.
 pub fn count_tiles(out: &str) -> usize {
     out.lines().filter(|l| l.trim().starts_with(&format!("{PKG}/"))).count()
 }
@@ -51,7 +51,7 @@ pub fn collect(dev: &Dev) -> std::path::PathBuf {
     };
     add("rom", "getprop ro.cusrom.release; getprop ro.cusrom.version; getprop ro.product.build.fingerprint");
     add("pakej", &format!("pm path {PKG}; pm list packages -d | grep cusrom; pidof {PKG}"));
-    add("fail apk", "ls -la /product/priv-app/CusRomBattery/ /product/etc/permissions/ | grep -i cusrom; ls -laZ /product/priv-app/CusRomBattery/");
+    add("fail apk", "ls -la /product/priv-app/Assistant/ /product/etc/permissions/ | grep -i cusrom; ls -laZ /product/priv-app/Assistant/");
     add("dumpsys package", &format!("dumpsys package {PKG} | head -n 120"));
     add("tetapan settings", "pm query-activities --brief -a com.android.settings.action.EXTRA_SETTINGS");
     add("carian settings", "pm query-content-providers 2>/dev/null | grep -i search; dumpsys package providers | grep -i -A2 cusrom | head -20");
@@ -71,13 +71,13 @@ pub fn check_and_repair(dev: &Dev) -> Result<bool, String> {
     let mut s = read(dev);
     if !s.installed() {
         let f = collect(dev);
-        ui::err("CusRom Services TIADA dalam phone — sebab itu tiada notifikasi watt, tiada tetapan");
+        ui::err("Assistant TIADA dalam phone — sebab itu tiada notifikasi watt, tiada tetapan");
         ui::err("CusRom/Bunyi/Game Space dalam Settings, dan ID GSF tak dapat dibaca.");
         ui::fix("Pasang build CusRom terbaru (menu Update). Jika masih tiada, hantar fail ini untuk dianalisa:");
         println!("      {}", f.display());
         return Ok(false);
     }
-    ui::ok(&format!("CusRom Services v{} dipasang ({})", s.version, s.path));
+    ui::ok(&format!("Assistant v{} dipasang ({})", s.version, s.path));
     let mut fixed = false;
     if !s.enabled {
         ui::warn("App dimatikan (disabled) -> hidupkan semula.");
@@ -112,7 +112,7 @@ pub fn check_and_repair(dev: &Dev) -> Result<bool, String> {
         ui::err("Settings tak nampak entri CusRom.");
     }
     if healthy {
-        ui::ok("CusRom Services sihat.");
+        ui::ok("Assistant sihat.");
     } else if s.tiles == 0 || crashes > 0 {
         // Punca biasa selepas update kotor: cache parse PackageManager (/data/system/package_cache)
         // masih dari build lama kerana cap jari ROM tak berubah -> manifest/sumber app tak sepadan.
@@ -155,11 +155,11 @@ mod tests {
     use super::*;
     #[test]
     fn parse() {
-        assert_eq!(parse_path("package:/product/priv-app/CusRomBattery/CusRomBattery.apk\n"),
-                   "/product/priv-app/CusRomBattery/CusRomBattery.apk");
+        assert_eq!(parse_path("package:/product/priv-app/Assistant/Assistant.apk\n"),
+                   "/product/priv-app/Assistant/Assistant.apk");
         assert_eq!(parse_path(""), "");
-        let q = "my.cusrom.battery/.HubActivity\nmy.cusrom.battery/.sound.SoundActivity\ncom.google.android.gms/.X\n";
+        let q = "my.cusrom.assistant/.HubActivity\nmy.cusrom.assistant/.sound.SoundActivity\ncom.google.android.gms/.X\n";
         assert_eq!(count_tiles(q), 2);
-        assert!(State { path: parse_path("package:/product/priv-app/CusRomBattery/CusRomBattery.apk"), ..Default::default() }.installed());
+        assert!(State { path: parse_path("package:/product/priv-app/Assistant/Assistant.apk"), ..Default::default() }.installed());
     }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Beri kebenaran notifikasi secara lalai supaya paparan cas terus berfungsi -->
 <exceptions>
-    <exception package="my.cusrom.battery">
+    <exception package="my.cusrom.assistant">
         <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
         <permission name="android.permission.CAMERA" fixed="false" />
     </exception>

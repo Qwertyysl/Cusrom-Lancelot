@@ -67,7 +67,7 @@ const MENU: &str = "
    11. Analisa kelancaran (lag / tersekat) + pembaikan segera
    12. Daftar Play Protect (Play Store 'uncertified')
    13. Semak & baiki driver USB (phone tak dikesan / banyak ADB dalam Device Manager)
-   14. Semak & baiki CusRom Services (tiada notifikasi cas / tetapan CusRom hilang)
+   14. Semak & baiki Assistant (tiada notifikasi cas / tetapan CusRom hilang)
    \x1b[1mLAIN\x1b[0m
    10. Info phone
    0. Keluar

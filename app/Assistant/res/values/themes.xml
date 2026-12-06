@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material You (warna ikut wallpaper) tanpa action bar lama; UI dilukis sendiri (Ui.java) -->
+    <style name="Theme.Assistant" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@android:color/system_neutral1_10</item>
+    </style>
+    <style name="Theme.Assistant.Overlay" parent="Theme.Assistant">
+        <item name="android:windowBackground">@android:color/system_neutral1_10</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Activity</item>
+    </style>
+</resources>

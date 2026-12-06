@@ -1,0 +1,161 @@
+package com.android.server.cusrom;
+
+import android.content.Context;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.InputDevice;
+import android.view.InputEvent;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import com.android.server.SystemService;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+
+/**
+ * Screenshot "leret 3 jari ke bawah" (seperti MIUI/OxygenOS), berjalan dalam system_server.
+ *
+ * Dimulakan oleh SystemServer melalui config_deviceSpecificSystemServices (overlay CusRom) —
+ * tiada kod Android asal diubah. Ia hanya MEMERHATI sentuhan (PointerEventListener WindowManager,
+ * mekanisme sama yang digunakan gerak isyarat sistem) dan menyuntik KEYCODE_SYSRQ, yang
+ * PhoneWindowManager tukar kepada screenshot biasa (bunyi, pratonton & simpan seperti biasa).
+ * Sebarang ralat di sini hanya dilog; SystemServer menangkap ralat permulaan (reportWtf).
+ */
+public final class CusRomGestureService extends SystemService {
+    static final String TAG = "CusRomGesture";
+    static final String KEY_ON = "cusrom_three_finger_screenshot";
+    static final String KEY_GAME = "cusrom_game_active";
+    static final String KEY_READY = "cusrom_gesture_service";
+
+    private Handler handler;
+    private volatile boolean enabled = true, inGame;
+    private float threshold;          // jarak leret (px)
+
+    // keadaan gerak isyarat (dipanggil pada satu thread input sahaja)
+    private boolean tracking, fired;
+    private long downTime;
+    private final float[] startY = new float[3], startX = new float[3];
+
+    public CusRomGestureService(Context context) { super(context); }
+
+    @Override
+    public void onStart() {
+        HandlerThread t = new HandlerThread(TAG);
+        t.start();
+        handler = new Handler(t.getLooper());
+    }
+
+    @Override
+    public void onBootPhase(int phase) {
+        if (phase != PHASE_THIRD_PARTY_APPS_CAN_START) return;
+        try {
+            Context c = getContext();
+            threshold = 110 * c.getResources().getDisplayMetrics().density;
+            ContentObserver obs = new ContentObserver(handler) {
+                @Override public void onChange(boolean self) { readSettings(); }
+            };
+            c.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY_ON), false, obs);
+            c.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY_GAME), false, obs);
+            readSettings();
+            register();
+            Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 1);
+            Log.i(TAG, "sedia (ambang " + Math.round(threshold) + " px)");
+        } catch (Throwable e) {
+            Log.e(TAG, "gagal mula", e);
+        }
+    }
+
+    private void readSettings() {
+        try {
+            enabled = Settings.Secure.getInt(getContext().getContentResolver(), KEY_ON, 1) == 1;
+            inGame = Settings.Secure.getInt(getContext().getContentResolver(), KEY_GAME, 0) == 1;
+        } catch (Throwable ignored) { }
+    }
+
+    /** WindowManagerService.registerPointerEventListener(PointerEventListener, displayId) melalui refleksi. */
+    private void register() throws Exception {
+        IBinder wm = (IBinder) Class.forName("android.os.ServiceManager")
+                .getMethod("getService", String.class).invoke(null, Context.WINDOW_SERVICE);
+        Method reg = null;
+        for (Method m : wm.getClass().getMethods()) {
+            if (m.getName().equals("registerPointerEventListener") && m.getParameterCount() == 2) { reg = m; break; }
+        }
+        if (reg == null) throw new IllegalStateException("registerPointerEventListener tiada");
+        Class<?> iface = reg.getParameterTypes()[0];
+        Object listener = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "onPointerEvent":
+                    if (args != null && args.length > 0 && args[0] instanceof MotionEvent) onPointer((MotionEvent) args[0]);
+                    return null;
+                case "hashCode": return System.identityHashCode(proxy);
+                case "equals": return proxy == args[0];
+                case "toString": return TAG;
+                default: return null;
+            }
+        });
+        reg.invoke(wm, listener, 0 /* DEFAULT_DISPLAY */);
+    }
+
+    private void onPointer(MotionEvent e) {
+        if (!enabled || inGame) { tracking = false; return; }
+        int act = e.getActionMasked();
+        int n = e.getPointerCount();
+        switch (act) {
+            case MotionEvent.ACTION_DOWN:
+                tracking = false; fired = false;
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (n == 3 && !fired) {
+                    tracking = true;
+                    downTime = e.getEventTime();
+                    for (int i = 0; i < 3; i++) { startX[i] = e.getX(i); startY[i] = e.getY(i); }
+                } else if (n > 3) {
+                    tracking = false;
+                }
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!tracking || n != 3) break;
+                if (e.getEventTime() - downTime > 1000) { tracking = false; break; }
+                float minDy = Float.MAX_VALUE, maxDx = 0;
+                for (int i = 0; i < 3; i++) {
+                    minDy = Math.min(minDy, e.getY(i) - startY[i]);
+                    maxDx = Math.max(maxDx, Math.abs(e.getX(i) - startX[i]));
+                }
+                if (minDy > threshold && maxDx < threshold) {
+                    tracking = false;
+                    fired = true;
+                    handler.post(this::screenshot);
+                }
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (n <= 3) tracking = false;
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                tracking = false;
+                break;
+            default:
+        }
+    }
+
+    private void screenshot() {
+        try {
+            Object im = getContext().getSystemService(Context.INPUT_SERVICE);
+            Method inject = im.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+            long now = SystemClock.uptimeMillis();
+            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                KeyEvent k = new KeyEvent(now, now, action, KeyEvent.KEYCODE_SYSRQ, 0, 0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
+                inject.invoke(im, k, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */);
+            }
+            Log.i(TAG, "screenshot 3 jari");
+        } catch (Throwable t) {
+            Log.w(TAG, "screenshot", t);
+        }
+    }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bina CusRomBattery.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
+# Bina Assistant.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
 # Guna:  app/build.sh <folder-output>
 # Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+.
 set -euo pipefail
@@ -11,7 +11,7 @@ BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
 PLAT="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
 JAR="$PLAT/android.jar"
 echo "build-tools: $BT"; echo "platform: $PLAT"
-APP="$HERE/CusRomBattery"
+APP="$HERE/Assistant"
 W="$(mktemp -d)"
 
 "$BT/aapt2" compile --dir "$APP/res" -o "$W/res.zip"
@@ -35,7 +35,14 @@ else
   keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias cusrom \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CusROM" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/CusRomBattery.apk" "$W/aligned.apk"
-"$BT/apksigner" verify "$OUT/CusRomBattery.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/Assistant.apk" "$W/aligned.apk"
+"$BT/apksigner" verify "$OUT/Assistant.apk"
+# Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
+mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"
+javac --release 17 -cp "$JAR" -d "$W/ssstub" $(find "$HERE/sysservice/stubs" -name '*.java')
+javac --release 17 -cp "$JAR:$W/ssstub" -d "$W/ss" $(find "$HERE/sysservice/src" -name '*.java')
+"$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ssstub" --output "$W/ssdex" $(find "$W/ss" -name '*.class')
+cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
+ls -l "$OUT/cusrom-services.dex"
 rm -rf "$W"
-ls -l "$OUT/CusRomBattery.apk"
+ls -l "$OUT/Assistant.apk"
