@@ -62,6 +62,7 @@ Kalau kernel custom gagal compile, ROM tetap siap dengan kernel asal. Workflow a
 | `2-PASANG-ROM.bat` | pasang kali pertama |
 | `3-UPDATE-ROM.bat` | update (data kekal) |
 | `4-DOKTOR.bat` | kesan & baiki masalah |
+| `6-ANALISA-LANCAR.bat` | ukur lag/jank semasa kau guna phone (frame lambat, CPU, boost, suhu) + pembaikan segera |
 | `5-LAPORAN-LOG.bat` | kumpul log ROM + analisa automatik (crash, lag, bateri, VoLTE, SELinux) |
 
 Jalankan **`0-SEMAK-PERSEDIAAN.bat`** dulu. Tool akan semak setiap keperluan dan tawarkan untuk muat turun dan pasang terus:

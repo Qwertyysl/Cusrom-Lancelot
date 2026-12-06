@@ -1,7 +1,7 @@
 //! lancelot-tool — backup, pasang & baiki CusROM untuk Redmi 9 (lancelot).
 //!
 //! Tanpa argumen  -> menu.
-//! Argumen: setup | backup | backup-full | restore | install | update | doctor | logs | miui | info
+//! Argumen: setup | backup | backup-full | restore | install | update | doctor | logs | smooth | miui | info
 
 mod backup;
 mod cmd;
@@ -9,6 +9,7 @@ mod device;
 mod diag;
 mod env;
 mod flash;
+mod perf;
 mod release;
 mod rescue;
 mod setup;
@@ -60,6 +61,7 @@ const MENU: &str = "
    7. Doktor - kesan & baiki (bootloop, IMEI, VoLTE)
    8. Kumpul & analisa log ROM (cari punca masalah)
    9. Pulih ke MIUI rasmi
+   11. Analisa kelancaran (lag / tersekat) + pembaikan segera
    \x1b[1mLAIN\x1b[0m
    10. Info phone
    0. Keluar
@@ -105,6 +107,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "info" => info(dev),
         "setup" => setup::ensure_ready(dev, setup::Purpose::Any),
         "logs" => diag::run(dev),
+        "smooth" => perf::run(dev),
         _ => Err(format!("arahan tak dikenali: {a}")),
     }
 }
@@ -132,7 +135,7 @@ fn main() {
         println!("{MENU}");
         let act = match ui::ask("Pilih:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
-            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth",
             "0" => return,
             _ => continue,
         };

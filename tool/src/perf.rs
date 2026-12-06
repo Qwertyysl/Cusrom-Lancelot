@@ -1,0 +1,205 @@
+//! Analisa kelancaran (jank): ukur frame yang lambat semasa pengguna guna phone,
+//! rekod frekuensi CPU / boost / suhu / memori, cari punca & tawar pembaikan segera.
+//! Hasil: logs/smooth-<masa>/ (data mentah) + LANCAR.txt (ringkasan).
+
+use crate::device::{Dev, Mode};
+use crate::ui;
+use std::fs;
+
+#[derive(Default, Debug)]
+struct Gfx {
+    pkg: String,
+    total: u64,
+    janky: u64,
+    p50: u32,
+    p90: u32,
+    p99: u32,
+    slow_ui: u64,
+    slow_draw: u64,
+    slow_bitmap: u64,
+    deadline_missed: u64,
+    pipeline: String,
+}
+
+fn num_after(text: &str, key: &str) -> u64 {
+    text.lines().find_map(|l| l.trim().strip_prefix(key)).and_then(|v| {
+        v.trim().split(|c: char| !c.is_ascii_digit()).find(|s| !s.is_empty()).and_then(|n| n.parse().ok())
+    }).unwrap_or(0)
+}
+
+fn parse_gfx(pkg: &str, t: &str) -> Gfx {
+    let pct = |k: &str| num_after(t, k) as u32;
+    Gfx {
+        pkg: pkg.into(),
+        total: num_after(t, "Total frames rendered:"),
+        janky: num_after(t, "Janky frames:"),
+        p50: pct("50th percentile:"),
+        p90: pct("90th percentile:"),
+        p99: pct("99th percentile:"),
+        slow_ui: num_after(t, "Number Slow UI thread:"),
+        slow_draw: num_after(t, "Number Slow issue draw commands:"),
+        slow_bitmap: num_after(t, "Number Slow bitmap uploads:"),
+        deadline_missed: num_after(t, "Number Frame deadline missed:"),
+        pipeline: t.lines().find(|l| l.contains("Pipeline=")).map(|l| l.trim().to_string()).unwrap_or_default(),
+    }
+}
+
+pub fn run(dev: &Dev) -> Result<(), String> {
+    ui::header("ANALISA KELANCARAN (JANK)");
+    if dev.mode() != Mode::Android {
+        dev.wait_patient(&[Mode::Android], 120, "Hidupkan phone, USB debugging ON (Settings > About > tekan Build number 7x > Developer options), sambung kabel...")
+            .ok_or("Phone mesti hidup dengan USB debugging ON.")?;
+    }
+    let dir = dev.env.dir("logs").join(format!("smooth-{}", crate::now_stamp()));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let save = |n: &str, t: &str| { let _ = fs::write(dir.join(n), t); };
+
+    // ---- keadaan sebelum ujian
+    let home = dev.shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -n 1");
+    let launcher = match home.split('/').next().map(|s| s.trim()) {
+        Some(p) if p.contains('.') && !p.contains(' ') => p.to_string(),
+        _ => "com.android.launcher3".to_string(),
+    };
+    let pkgs = vec!["com.android.systemui".to_string(), launcher.clone()];
+    for p in &pkgs { dev.shell(&format!("dumpsys gfxinfo {p} reset")); }
+    let uptime = dev.shell("cat /proc/uptime | cut -d' ' -f1");
+
+    println!("\n   Sekarang GUNA phone selama ~40 saat seperti biasa:");
+    println!("     - skrol skrin utama & laci app (app drawer) ke atas/bawah");
+    println!("     - tarik bar notifikasi turun/naik beberapa kali");
+    println!("     - buka & tutup 2-3 app (Settings, Play Store)\n");
+    ui::pause("Sedia? Tekan ENTER kemudian terus guna phone");
+
+    // sampel CPU / boost / suhu setiap saat semasa pengguna guna phone (~40s)
+    ui::info("Merekod... (guna phone sekarang, jangan tunggu tool)");
+    let sampler = "for i in $(seq 40); do \
+        f0=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq 2>/dev/null); \
+        f6=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_cur_freq 2>/dev/null); \
+        ta=$(cat /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null); \
+        gpu=$(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null | tr -d '\\n'); \
+        echo \"$i $f0 $f6 $ta $gpu\"; sleep 1; done";
+    let samples = dev.adb(&["shell", sampler]).text;
+    save("cpu-samples.txt", &samples);
+    let top = dev.shell("top -b -n 1 -m 12");
+    save("top.txt", &top);
+
+    // ---- kumpul hasil
+    let mut gfx = vec![];
+    for p in &pkgs {
+        let t = dev.shell(&format!("dumpsys gfxinfo {p}"));
+        save(&format!("gfxinfo-{p}.txt"), &t);
+        gfx.push(parse_gfx(p, &t));
+    }
+    let scales: Vec<String> = ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]
+        .iter().map(|k| dev.shell(&format!("settings get global {k}"))).collect();
+    let thermal = dev.shell("dumpsys thermalservice | grep -iE 'Thermal Status|mStatus|Current temperatures' | head -5");
+    let meminfo = dev.shell("cat /proc/meminfo | grep -E 'MemTotal|MemAvailable|SwapTotal|SwapFree'");
+    let dexopt = dev.shell("ps -A -o NAME | grep -cE 'dex2oat'");
+    let renderer = dev.prop("debug.hwui.renderer");
+    let ph = dev.shell("grep -c 'TAUclampMin' /vendor/etc/powerhint.json; grep -o '\"1275000\"' /vendor/etc/powerhint.json | head -1");
+    let refresh = dev.shell("dumpsys SurfaceFlinger | grep -m1 -iE 'refresh-rate|fps'");
+    save("info.txt", &format!("launcher={launcher}\nuptime={uptime}\nscales={scales:?}\nthermal={thermal}\nmem={meminfo}\ndex2oat={dexopt}\nrenderer={renderer}\npowerhint={ph}\nrefresh={refresh}\n"));
+
+    // CPU sampel
+    let mut f0s = vec![]; let mut f6s = vec![]; let mut boosted = 0; let mut n = 0;
+    for l in samples.lines() {
+        let v: Vec<u64> = l.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if v.len() >= 3 { n += 1; f0s.push(v[1]); f6s.push(v[2]); if v.len() >= 4 && v[3] > 0 { boosted += 1; } }
+    }
+    let avg = |v: &Vec<u64>| if v.is_empty() { 0 } else { v.iter().sum::<u64>() / v.len() as u64 / 1000 };
+    let max = |v: &Vec<u64>| v.iter().max().copied().unwrap_or(0) / 1000;
+
+    // ---- analisa
+    let mut rep = String::new();
+    let mut fixes: Vec<(&str, String)> = vec![];
+    let mut line = |s: String| { println!("   {s}"); rep += &s; rep.push('\n'); };
+    println!();
+    for g in &gfx {
+        let jp = if g.total > 0 { g.janky * 100 / g.total } else { 0 };
+        line(format!("{:<26} frame {:>5} | jank {:>3}% | p50 {}ms p90 {}ms p99 {}ms | UI lambat {} | draw lambat {} | bitmap lambat {} | deadline terlepas {}",
+            g.pkg, g.total, jp, g.p50, g.p90, g.p99, g.slow_ui, g.slow_draw, g.slow_bitmap, g.deadline_missed));
+    }
+    if let Some(g) = gfx.first() { if !g.pipeline.is_empty() { line(format!("Renderer: {}", g.pipeline)); } }
+    line(format!("CPU kecil  purata {} MHz (maks {}) | CPU besar purata {} MHz (maks {}) | sampel {n}, boost top-app aktif {boosted}x",
+        avg(&f0s), max(&f0s), avg(&f6s), max(&f6s)));
+    line(format!("Animasi: {} | dex2oat sedang jalan: {} | uptime {}s", scales.join("/"), dexopt.trim(), uptime.split('.').next().unwrap_or("?")));
+    line(format!("Memori: {}", meminfo.replace('\n', " | ")));
+    if !thermal.is_empty() { line(format!("Haba: {}", thermal.replace('\n', " | "))); }
+    line(String::new());
+
+    let total: u64 = gfx.iter().map(|g| g.total).sum();
+    let janky: u64 = gfx.iter().map(|g| g.janky).sum();
+    let jank_pct = if total > 0 { janky * 100 / total } else { 0 };
+    let up: u64 = uptime.split('.').next().and_then(|s| s.parse().ok()).unwrap_or(99999);
+    let compiling = dexopt.trim().parse::<u32>().unwrap_or(0) > 0;
+
+    if total < 50 {
+        line("! Terlalu sedikit frame direkod — ulang dan guna phone lebih aktif semasa rekod.".into());
+    }
+    let verdict = if total < 50 { "TIDAK CUKUP DATA" } else {
+        match jank_pct { 0..=5 => "LANCAR", 6..=15 => "SEDERHANA", _ => "TERSEKAT-SEKAT" } };
+    line(format!("KEPUTUSAN: {verdict} ({jank_pct}% frame lambat)"));
+
+    if compiling || up < 3 * 3600 {
+        line("PUNCA BESAR: sistem masih compile app selepas install (dex2oat). Ini normal 1-2 jam pertama.".into());
+        fixes.push(("Compile semua app SEKARANG (10-20 min, sambung cas)", "cmd package bg-dexopt-job".into()));
+    }
+    fixes.push(("Compile SystemUI & launcher mod 'speed' (kurang tersekat bila skrol/tarik notifikasi)",
+        format!("cmd package compile -m speed -f com.android.systemui; cmd package compile -m speed -f {launcher}")));
+    if scales.iter().any(|s| s.trim() != "0.75") {
+        line("Animasi bukan 0.75x — app CusROM Bateri mungkin belum jalan.".into());
+        fixes.push(("Set animasi 0.75x", "settings put global window_animation_scale 0.75; settings put global transition_animation_scale 0.75; settings put global animator_duration_scale 0.75".into()));
+    }
+    let slow_ui: u64 = gfx.iter().map(|g| g.slow_ui).sum();
+    let slow_draw: u64 = gfx.iter().map(|g| g.slow_draw + g.deadline_missed).sum();
+    if slow_ui > slow_draw && jank_pct > 5 {
+        line("Corak: thread UI lambat (CPU) -> tuning boost CPU perlu dinaikkan dalam ROM.".into());
+    } else if slow_draw > 0 && jank_pct > 5 {
+        line("Corak: lukisan/GPU lambat -> perlu semak renderer & frekuensi GPU dalam ROM.".into());
+    }
+    if avg(&f6s) < 1100 && jank_pct > 10 {
+        line("CPU besar jarang naik semasa interaksi — boost mungkin terlalu rendah (tuning 'seimbang').".into());
+    }
+    if thermal.to_lowercase().contains("severe") || thermal.to_lowercase().contains("critical") {
+        line("Phone panas & sedang throttle — biarkan sejuk dulu.".into());
+    }
+    let _ = fs::write(dir.join("LANCAR.txt"), &rep);
+
+    // ---- pembaikan segera (selamat, tiada root, boleh diulang)
+    println!();
+    ui::ok(&format!("Data disimpan: {}", dir.display()));
+    if !fixes.is_empty() {
+        println!("\n   Pembaikan segera yang selamat (tiada data hilang):");
+        for (i, (d, _)) in fixes.iter().enumerate() { println!("    {}. {d}", i + 1); }
+        let ch = ui::ask("Pilih nombor (contoh 1,2), A = semua, ENTER = langkau:").to_uppercase();
+        let picks: Vec<usize> = if ch == "A" { (0..fixes.len()).collect() } else {
+            ch.split([',', ' ']).filter_map(|s| s.trim().parse::<usize>().ok()).map(|n| n.wrapping_sub(1)).filter(|n| *n < fixes.len()).collect()
+        };
+        for i in picks {
+            let (d, c) = &fixes[i];
+            ui::info(&format!("{d} ... (sila tunggu, jangan cabut kabel)"));
+            let o = crate::cmd::run(&dev.env.adb, &["shell", c], 3600);
+            let _ = fs::write(dir.join(format!("fix-{}.txt", i + 1)), &o.text);
+            if o.ok() { ui::ok(&format!("Siap: {d}")) } else { ui::warn(&format!("{d}: {}", o.text.lines().last().unwrap_or(""))) }
+        }
+        ui::info("Selepas pembaikan, restart phone dan jalankan analisa ini sekali lagi untuk banding.");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn gfx_parse() {
+        let t = "Stats since: 123ns\nTotal frames rendered: 1520\nJanky frames: 312 (20.53%)\n\
+                 50th percentile: 9ms\n90th percentile: 21ms\n95th percentile: 28ms\n99th percentile: 53ms\n\
+                 Number Missed Vsync: 40\nNumber High input latency: 2\nNumber Slow UI thread: 150\n\
+                 Number Slow bitmap uploads: 3\nNumber Slow issue draw commands: 80\nNumber Frame deadline missed: 201\n\
+                 Pipeline=Skia (OpenGL)\n";
+        let g = parse_gfx("x", t);
+        assert_eq!((g.total, g.janky, g.p50, g.p90, g.p99), (1520, 312, 9, 21, 53));
+        assert_eq!((g.slow_ui, g.slow_draw, g.slow_bitmap, g.deadline_missed), (150, 80, 3, 201));
+        assert!(g.pipeline.contains("OpenGL"));
+    }
+}
