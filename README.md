@@ -5,6 +5,9 @@ ROM Android 17 untuk **Redmi 9** (M2004J19G / M2004J19C, Helio G80):
 - **GApps minimum dah siap dalam ROM.** Ada Play Store, Play Services, sync Contacts/Calendar, Setup dan TTS sahaja. Tiada Google app/Assistant, Wellbeing, Android Auto atau TalkBack.
 - **Kernel custom.** Kernel diberi config tambahan (TCP BBR) dan dibina sendiri.
 - **Kurang bloat.** App sistem yang tak perlu dibuang.
+- **Tuning prestasi fasa 2.** Power HAL (`powerhint.json`) dilaras supaya UI lebih smooth dan bateri lebih jimat. Butiran di bawah.
+- **CusROM Bateri.** Semasa cas, notifikasi (nampak juga di skrin kunci) tunjuk **watt masuk, voltan, arus, suhu dan anggaran masa penuh**. Ada butang terus ke **Kawalan Cas**.
+- **Animasi 0.75x secara default.** Diset sekali pada boot pertama. Kau boleh tukar balik di Developer options.
 - **Laptop tak perlu compile.** Semua kerja build dibuat percuma di server GitHub.
 - **lancelot-tool (Rust).** Satu `.exe` untuk backup, pasang, update dan **kesan & baiki masalah secara automatik**.
 
@@ -135,6 +138,23 @@ Semua arahan direkod dalam folder `logs/`. Fail log ni berguna kalau kau perlu m
 | Tak boleh call | Hidupkan VoLTE (Malaysia tiada 3G). Kalau masih gagal, jalankan Doktor |
 | Nak balik ke MIUI | Menu 7. Perlukan *Fastboot ROM* MIUI 13 rasmi (.tgz) |
 | Scroll lag bila auto brightness ON | Masalah firmware Redmi 9 (berlaku juga di MIUI). Matikan auto brightness |
+
+## Prestasi & bateri (fasa 2)
+
+| Bahagian | Asal | CusROM `seimbang` | Kesan |
+|---|---|---|---|
+| Susunan nilai uclamp (libperfmgr) | menaik: boost **kecil** menang bila dua hint aktif | menurun: boost **besar** menang | Buka app sambil sentuh skrin kekal laju |
+| Sentuh / skrol (INTERACTION) | kunci min CPU besar 1.44 GHz + kecil 1.5 GHz | boost thread **top-app** (uclamp 50), CPU kecil min 1.275 GHz, CPU besar ikut keperluan | Smooth, kurang bazir kuasa setiap sentuhan |
+| Buka app (LAUNCH) | maksimum 3 saat | kekal | App terbuka cepat |
+| Kernel | LineageOS 4.19 | + TCP BBR | Rangkaian lebih stabil |
+
+Tukar ke `profile = "asal"` dalam `repack/rom.toml` kalau mahu tetapan asal.
+
+**Jalan keluar kernel:** setiap release turut membawa `boot-stock.img` dan `vbmeta-stock.img`. Kalau kernel custom bootloop walaupun selepas dibaiki, lancelot-tool akan **tukar ke kernel asal sendiri**. Data kau tak hilang.
+
+**GPU (Mali-G52):** driver kernel **r32p1** sepadan dengan blob userspace **r32p1** (dari Redmi 12C, Android 14).
+
+**Kawalan Cas:** Settings → Battery → Charging control. Kau boleh hadkan cas, contohnya 80%, untuk panjangkan hayat bateri.
 
 ## Ubah suai ROM
 

@@ -49,7 +49,8 @@ impl Release {
 
 /// Nama fail yang perlu untuk sesuatu operasi.
 pub fn needs(rel_zip: bool) -> Vec<String> {
-    let mut v: Vec<String> = ["recovery.img", "boot.img", "dtbo.img", "vbmeta.img"].iter().map(|s| s.to_string()).collect();
+    let mut v: Vec<String> = ["recovery.img", "boot.img", "dtbo.img", "vbmeta.img", "boot-stock.img", "vbmeta-stock.img"]
+        .iter().map(|s| s.to_string()).collect();
     if rel_zip { v.push("__zip__".into()); }
     v
 }
@@ -117,7 +118,10 @@ pub fn cached(env: &Env) -> Vec<Release> {
 fn resolve(r: &Release, need_zip: bool) -> Vec<String> {
     needs(need_zip).into_iter().map(|n| if n == "__zip__" {
         r.manifest["zip"].as_str().unwrap_or("").to_string()
-    } else { n }).collect()
+    } else { n })
+    // release lama mungkin tiada imej stok — langkau yang tiada dalam manifest
+    .filter(|n| !r.manifest["files"][n.as_str()].is_null())
+    .collect()
 }
 
 /// Pilih sumber ROM secara interaktif.

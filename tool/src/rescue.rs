@@ -67,7 +67,8 @@ fn health_check(dev: &Dev) -> Result<(), String> {
 
 fn pick_release(dev: &Dev, need_zip: bool) -> Result<release::Release, String> {
     if let Some(c) = release::cached(dev.env).into_iter().next() {
-        let need: Vec<String> = release::needs(false);
+        let need: Vec<String> = release::needs(false).into_iter()
+            .filter(|n| !c.manifest["files"][n.as_str()].is_null()).collect();
         if c.verify(&need).is_ok() && (!need_zip || c.zip().is_file()) {
             return Ok(c);
         }
@@ -86,6 +87,10 @@ fn repair_ladder(dev: &Dev, mode: Mode) -> Result<(), String> {
         let rel = pick_release(dev, false)?;
         flash::auto_fix_boot(dev, &rel)?;
         if wait_boot_ok(dev) { ui::ok("Berjaya! Phone boot semula."); return Ok(()); }
+        if flash::fallback_stock_kernel(dev, &rel)? && wait_boot_ok(dev) {
+            ui::ok("Berjaya dengan kernel ASAL. Kernel custom ditanda bermasalah — hantar LAPORAN log.");
+            return Ok(());
+        }
     }
 
     // Tahap 2 — pasang semula ROM, data kekal

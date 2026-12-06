@@ -239,6 +239,20 @@ pub fn auto_fix_boot(dev: &Dev, rel: &Release) -> Result<(), String> {
     Ok(())
 }
 
+/// Pembaikan automatik tahap 1b: kernel custom disyaki — guna boot & vbmeta ASAL (stok).
+/// Ok(false) jika release tiada imej stok.
+pub fn fallback_stock_kernel(dev: &Dev, rel: &Release) -> Result<bool, String> {
+    let (b, v) = (rel.file("boot-stock.img"), rel.file("vbmeta-stock.img"));
+    if !b.is_file() || !v.is_file() { return Ok(false); }
+    ui::fix("Pembaikan automatik: tukar ke kernel ASAL (data kekal)...");
+    to_fastboot(dev)?;
+    dev.flash("vbmeta", &v, Allow::Normal)?;
+    dev.flash("dtbo", &rel.file("dtbo.img"), Allow::Normal)?;
+    dev.flash("boot", &b, Allow::Normal)?;
+    dev.fb(&["reboot"], Allow::Normal);
+    Ok(true)
+}
+
 // ------------------------------------------------------------------ aliran utama
 
 pub fn install(dev: &Dev) -> Result<(), String> {
@@ -272,16 +286,26 @@ pub fn install(dev: &Dev) -> Result<(), String> {
     ui::step(6, total, "Boot pertama & semakan");
     println!("\n   Dalam recovery pilih  \x1b[1mReboot system now\x1b[0m\n");
     let mut booted = monitor_boot(dev, 20, false);
+    let mut stock_kernel = false;
     if !booted {
         ui::fix("Cuba pembaikan automatik (data tak terjejas)...");
         auto_fix_boot(dev, &rel)?;
         booted = monitor_boot(dev, 15, false);
     }
+    if !booted && fallback_stock_kernel(dev, &rel)? {
+        booted = monitor_boot(dev, 15, false);
+        stock_kernel = booted;
+    }
     if !booted {
         return Err("Masih bootloop. Biasanya sebab data tak diformat atau firmware salah.\n   \
             BAIKI: menu Doktor (akan bimbing format data / pulih ke MIUI).".into());
     }
-    save_known_good(dev, &rel);
+    if stock_kernel {
+        ui::warn("Phone hidup dengan kernel ASAL — kernel custom release ini bermasalah pada phone anda.");
+        ui::warn("Jalankan '5-LAPORAN-LOG' dan hantar LAPORAN.txt supaya kernel dibaiki.");
+    } else {
+        save_known_good(dev, &rel);
+    }
     ui::ok("SIAP! Selamat menggunakan CusROM.");
     println!("   Seterusnya: buat panggilan ujian (semak VoLTE), WiFi, Bluetooth, kamera.");
     println!("   Hidupkan USB debugging (Settings > About > tekan Build number 7x) supaya");
@@ -318,7 +342,7 @@ pub fn update(dev: &Dev) -> Result<(), String> {
     // known_good masih versi SEBELUM update (disimpan hanya selepas berjaya)
     ui::fix("Boot gagal selepas update — pulihkan boot/kernel yang diketahui baik...");
     auto_fix_boot(dev, &rel)?;
-    if monitor_boot(dev, 15, true) {
+    if monitor_boot(dev, 15, true) || (fallback_stock_kernel(dev, &rel)? && monitor_boot(dev, 15, true)) {
         ui::warn("Phone boot dengan kernel lama. Laporkan masalah release ini; data anda selamat.");
         return Ok(());
     }

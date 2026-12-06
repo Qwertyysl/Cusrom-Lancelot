@@ -32,6 +32,8 @@ fn row(it: &Item) {
 fn internet() -> (bool, String) {
     match ureq::get("https://api.github.com").set("User-Agent", "lancelot-tool").call() {
         Ok(_) => (true, "OK".into()),
+        // ada balasan HTTP (contoh 403 had kadar) = sambungan internet wujud
+        Err(ureq::Error::Status(code, _)) => (true, format!("OK (GitHub balas {code})")),
         Err(e) => (false, format!("tiada sambungan ({e})")),
     }
 }
@@ -142,8 +144,8 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
     if purpose == Purpose::Install {
         let cached = release::cached(dev.env).into_iter().find(|r| r.zip().is_file());
         v.push(Item { name: "ROM CusROM dimuat turun", ok: cached.is_some(),
-            detail: cached.map(|r| format!("{} ({})", r.tag, r.version())).unwrap_or("belum".into()),
-            required: true, fix: Some(download_rom) });
+            detail: cached.map(|r| format!("{} ({})", r.tag, r.version())).unwrap_or("belum (akan dimuat turun semasa pasang)".into()),
+            required: false, fix: Some(download_rom) });
     }
 
     // phone

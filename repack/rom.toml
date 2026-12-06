@@ -41,6 +41,16 @@ system_ext = [
 # Ditambah ke /product/etc/build.prop
 "ro.cusrom.name" = "CusROM"
 
+[tuning]
+# Tuning power HAL (vendor/etc/powerhint.json) — lihat repack/tuning.py
+#  "seimbang" = smooth + jimat bateri (fasa 2, lalai)   "asal" = tanpa perubahan
+profile = "seimbang"
+
+[apps]
+# CusROM Bateri: notifikasi semasa cas (watt, voltan, arus, suhu, masa penuh),
+# pintasan ke Kawalan Cas, dan animasi 0.75x pada boot pertama.
+cusrom_battery = true
+
 [kernel]
 # true = guna kernel custom (dari workflow "Build Kernel"). false = kernel asal.
 custom = true

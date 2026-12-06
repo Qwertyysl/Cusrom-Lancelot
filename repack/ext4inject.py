@@ -63,11 +63,11 @@ def build_add_cmds(img, src, label_file, cmds):
         dirs.sort()
         rel = os.path.relpath(root, src)
         dest_dir = "/" if rel == "." else "/" + rel.replace(os.sep, "/")
-        if rel != ".":
-            if not exists(img, dest_dir):
-                parent, name = dest_dir.rsplit("/", 1)
-                cmds.append(f"cd {q(parent or '/')}")
-                cmds.append(f"mkdir {q(name)}")
+        if rel != "." and not exists(img, dest_dir):
+            # folder BARU sahaja diberi pemilik/label; folder sedia ada tak disentuh
+            parent, name = dest_dir.rsplit("/", 1)
+            cmds.append(f"cd {q(parent or '/')}")
+            cmds.append(f"mkdir {q(name)}")
             cmds += [f"sif {q(dest_dir)} mode 040755", f"sif {q(dest_dir)} uid 0",
                      f"sif {q(dest_dir)} gid 0", f"ea_set -f {q(label_file)} {q(dest_dir)} security.selinux"]
         for fn in sorted(files):

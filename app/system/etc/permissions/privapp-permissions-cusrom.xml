@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WAJIB: setiap kebenaran 'privileged' yang diminta priv-app mesti disenarai di sini,
+     jika tidak Android enggan boot (ro.control_privapp_permissions=enforce). -->
+<permissions>
+    <privapp-permissions package="my.cusrom.battery">
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+    </privapp-permissions>
+</permissions>

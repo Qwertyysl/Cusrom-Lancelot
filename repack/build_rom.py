@@ -26,7 +26,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 API = "https://download.lineageos.org/api/v2/devices/{dev}/builds"
-EDIT_PARTS = ("product", "system_ext")
+BASE_PARTS = ("product", "system_ext")
+APP_DIR = HERE.parent / "app" / "system"
 
 
 def log(m):
@@ -74,6 +75,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--gapps", help="folder 'system' hasil build MindTheGapps")
     ap.add_argument("--kernel", help="Image.gz kernel custom")
+    ap.add_argument("--apk", help="CusRomBattery.apk (app paparan cas + animasi 0.75x)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
     a = ap.parse_args()
 
@@ -95,6 +97,8 @@ def main():
         base_zip = work / zmeta["filename"]
         download(zmeta["url"], base_zip, zmeta["sha256"])
 
+    profile = cfg.get("tuning", {}).get("profile", "asal")
+    EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ())
     zin = zipfile.ZipFile(base_zip)
     names = zin.namelist()
     for p in EDIT_PARTS:
@@ -134,7 +138,7 @@ def main():
     (props_dir / "build.prop").write_text(
         cur.rstrip("\n") + "\n\n# CusROM\n" + "".join(f"{k}={v}\n" for k, v in extra.items()))
 
-    for p in EDIT_PARTS:
+    for p in BASE_PARTS:
         log(f"Ubah {p}")
         args = [sys.executable, "-I", HERE / "ext4inject.py", imgs[p]]
         rm = cfg["debloat"].get(p, [])
@@ -149,9 +153,38 @@ def main():
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["system_ext"],
             "--remove", "priv-app/Provision")
 
+    # ---------------------------------------------------------- 3b. app CusROM Bateri
+    apps = []
+    if cfg.get("apps", {}).get("cusrom_battery", False):
+        if not a.apk or not Path(a.apk).is_file():
+            sys.exit("apps.cusrom_battery=true tapi --apk tiada")
+        log("Pasang app CusROM Bateri")
+        tree = work / "apptree"
+        shutil.rmtree(tree, ignore_errors=True)
+        (tree / "priv-app" / "CusRomBattery").mkdir(parents=True)
+        shutil.copy(a.apk, tree / "priv-app" / "CusRomBattery" / "CusRomBattery.apk")
+        shutil.copytree(APP_DIR / "etc", tree / "etc")
+        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
+        apps.append("CusRomBattery")
+
+    # ---------------------------------------------------------- 3c. tuning prestasi (vendor)
+    if profile != "asal":
+        log(f"Tuning prestasi: {profile}")
+        ph = work / "vendortree" / "etc"
+        ph.mkdir(parents=True, exist_ok=True)
+        orig = work / "powerhint.orig.json"
+        orig.write_text(subprocess.run(["debugfs", "-R", "cat /etc/powerhint.json", imgs["vendor"]],
+                                       capture_output=True, text=True).stdout)
+        run(sys.executable, "-I", HERE / "tuning.py", orig, ph / "powerhint.json", profile)
+        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["vendor"], "--add", work / "vendortree",
+            "--label", "u:object_r:vendor_configs_file:s0")
+
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
         zin.extract(f, work)
+    # simpan boot & vbmeta ASAL — lancelot-tool guna sebagai jalan keluar jika kernel custom bermasalah
+    shutil.copy(work / "boot.img", out / "boot-stock.img")
+    shutil.copy(work / "vbmeta.img", out / "vbmeta-stock.img")
     kernel_note = "asal"
     if cfg["kernel"]["custom"] and a.kernel:
         log("Pasang kernel custom")
@@ -210,7 +243,8 @@ def main():
         "name": name, "device": dev, "version": stamp, "zip": zname,
         "base": {"file": zmeta["filename"], "sha256": zmeta["sha256"], "date": base_info["date"]},
         "android": 17, "kernel": kernel_note, "gapps": sorted(set(gapps_list)),
-        "removed": {p: cfg["debloat"].get(p, []) for p in EDIT_PARTS},
+        "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
+        "tuning": profile, "apps": apps,
         "required_firmware": "MIUI 13 (Android 12)", "files": files,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
