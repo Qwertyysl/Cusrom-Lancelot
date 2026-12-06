@@ -219,6 +219,35 @@ def main():
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
         apps.append("Assistant")
 
+    # ---------------------------------------------------------- 3b1. boot animation CusRom
+    bootanim_note = "asal"
+    if cfg["branding"].get("bootanimation", True):
+        log("Boot animation CusRom")
+        ba = work / "bootanimation.zip"
+        try:
+            run(sys.executable, "-I", HERE / "bootanim.py", HERE.parent / "overlays" / "fonts" / "Outfit-VF.ttf", ba)
+            # ganti di mana sahaja Lineage meletakkannya; jika tiada, letak di /product/media
+            placed = False
+            for part, d in (("product", "/media"), ("system", "/system/media"), ("system", "/media")):
+                if part not in imgs:
+                    continue
+                ls = subprocess.run(["debugfs", "-R", f"ls -p {d}", imgs[part]], capture_output=True, text=True).stdout
+                if "/bootanimation.zip/" in ls:
+                    t = work / f"batree_{part}" / d.strip("/")
+                    t.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(ba, t / "bootanimation.zip")
+                    run(sys.executable, "-I", HERE / "ext4inject.py", imgs[part], "--add", work / f"batree_{part}")
+                    placed = True
+                    print(f"   diganti: {part}:{d}/bootanimation.zip")
+            if not placed:
+                t = work / "batree_product" / "media"
+                t.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ba, t / "bootanimation.zip")
+                run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "batree_product")
+            bootanim_note = "CusRom"
+        except Exception as e:  # boot animation bukan kritikal
+            print(f"   AMARAN: boot animation gagal ({e}) -> kekal asal")
+
     # ---------------------------------------------------------- 3b2. fon & bentuk ikon (overlay tema)
     if a.overlays and Path(a.overlays, "overlay").is_dir():
         log("Pasang fon & bentuk ikon")
@@ -442,6 +471,7 @@ def main():
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
         "pin4_autoconfirm": pin4_note,
         "three_finger_screenshot": gesture_note,
+        "bootanimation": bootanim_note,
         "tuning": profile, "apps": apps,
         "required_firmware": "MIUI 13 (Android 12)", "files": files,
         "release": release_tag(stamp), "ota_signed": ota_key is not None, "datetime": build_ts,

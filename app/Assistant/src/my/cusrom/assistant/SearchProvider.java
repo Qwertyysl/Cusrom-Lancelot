@@ -42,6 +42,8 @@ public class SearchProvider extends SearchIndexablesProvider {
             "poket pocket sentuhan touch tak sengaja proximity", ".gesture.GestureActivity"},
         {"cusrom_face", "Face unlock", "Buka kunci dengan wajah",
             "face unlock muka wajah buka kunci kamera depan", ".face.FaceActivity"},
+        {"cusrom_contributors", "Penyumbang CusRom", "Pembina & projek sumber terbuka asas",
+            "penyumbang contributors kredit credits pembina tentang about", ".about.ContributorsActivity"},
         {"cusrom_update", "Kemas kini CusRom", "Muat turun & pasang versi terbaru terus dari phone",
             "kemas kini update ota versi rom terbaru naik taraf",
             "org.lineageos.updater:org.lineageos.updater.UpdatesActivity"},

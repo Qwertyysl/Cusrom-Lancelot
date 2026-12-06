@@ -12,6 +12,8 @@ build = "latest"
 name = "CusRom"
 version = "1.0"
 kernel = "ProjectSiKucing"
+# boot animation sendiri (repack/bootanim.py: tulisan CusRom + titik berdenyut), ganti milik Lineage
+bootanimation = true
 
 [gapps]
 enabled = true

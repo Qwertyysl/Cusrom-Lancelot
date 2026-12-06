@@ -40,8 +40,31 @@ public class CusRomApp extends Application {
             }, h);
         });
         safe("prestasi", () -> PerfGuard.get(this).start());
+        safe("jenama", () -> hideLineage(this));
         safe("kesihatan", () -> my.cusrom.assistant.health.HealthMeter.start(this));
         safe("cas", () -> { if (BootReceiver.isCharging(this) && BootReceiver.chargeNotifOn(this)) BootReceiver.startCharge(this); });
+    }
+
+    /** Komponen LineageOS yang diganti versi CusRom (awan penyumbang, akuarium sotong). */
+    static final String[] LINEAGE_HIDE = {
+        "org.lineageos.lineageparts/org.lineageos.lineageparts.contributors.ContributorsCloudFragment",
+        "org.lineageos.lineageparts/org.lineageos.lineageparts.egg.octo.Ocquarium",
+        // logo Lineage bila "Versi CusRom" diketik 3x (bentuk logo dilukis dalam kod, tak boleh di-overlay)
+        "org.lineageos.lineageparts/org.lineageos.lineageparts.logo.PlatLogoActivity",
+    };
+
+    static void hideLineage(android.content.Context c) {
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (String f : LINEAGE_HIDE) {
+            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(f);
+            try {
+                if (pm.getComponentEnabledSetting(cn) != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                    pm.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            android.content.pm.PackageManager.DONT_KILL_APP);
+            } catch (IllegalArgumentException missing) {
+                // komponen tiada dalam build ini
+            }
+        }
     }
 
     static void safe(String what, Runnable r) {

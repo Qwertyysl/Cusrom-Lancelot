@@ -42,6 +42,8 @@
     <!-- privileged: baca kapasiti dipelajari pengawal bateri (dump batterystats) -->
     <uses-permission android:name="android.permission.DUMP" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- privileged: matikan awan penyumbang & easter egg LineageOS (diganti versi CusRom) -->
+    <uses-permission android:name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -166,6 +168,30 @@
             <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.gestures" />
             <meta-data android:name="com.android.settings.title" android:value="Screenshot 3 jari" />
             <meta-data android:name="com.android.settings.summary" android:value="Leret tiga jari ke bawah" />
+        </activity>
+
+        <!-- Tentang phone > Penyumbang (ganti awan penyumbang LineageOS) -->
+        <activity android:name=".about.ContributorsActivity" android:label="Penyumbang CusRom" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.my_device_info" />
+            <meta-data android:name="com.android.settings.group_key" android:value="legal_category" />
+            <meta-data android:name="com.android.settings.title" android:value="Penyumbang CusRom" />
+            <meta-data android:name="com.android.settings.summary" android:value="" />
+        </activity>
+
+        <!-- Easter egg Taman bentuk: kad pembina di halaman Penyumbang diketik 7x.
+             Kategori PLATLOGO sengaja TIADA: easter egg Android asal (Versi Android) tak diganggu. -->
+        <activity android:name=".about.ShapeGardenActivity" android:label="CusRom" android:exported="true"
+            android:theme="@style/Theme.Assistant" android:excludeFromRecents="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="my.cusrom.assistant.EASTER_EGG" />
+                <action android:name="org.lineageos.lineageparts.EASTER_EGG" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <activity android:name=".sound.SoundActivity" android:label="CusRom Sound" android:exported="true"
