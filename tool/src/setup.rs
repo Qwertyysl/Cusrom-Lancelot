@@ -195,7 +195,8 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
     let m = dev.mode();
     let connected = m != Mode::None && m != Mode::Offline;
     // (backup BROM perlukan phone MATI — jadi sambungan hanya wajib untuk pasang)
-    v.push(Item { name: "Phone disambung", ok: connected && m != Mode::Unauthorized, detail: m.name().into(),
+    let detail = if m == Mode::Unauthorized { "disambung (recovery, atau Android belum 'Allow')".into() } else { m.name().to_string() };
+    v.push(Item { name: "Phone disambung", ok: connected, detail,
         required: purpose == Purpose::Install, fix: None });
     if m == Mode::Android {
         let code = dev.prop("ro.product.device");

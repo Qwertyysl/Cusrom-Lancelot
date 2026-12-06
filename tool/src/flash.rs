@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 // ------------------------------------------------------------------ semakan awal
 
-pub struct Checks { pub on_cusrom: bool, pub android: String }
+pub struct Checks { pub on_cusrom: bool, pub android: String, pub in_recovery: bool }
 
 /// Semakan sebelum flash. Err = berhenti (dengan sebab & cara baiki).
 pub fn preflight(dev: &Dev, need_backup: bool) -> Result<Checks, String> {
@@ -22,12 +22,17 @@ pub fn preflight(dev: &Dev, need_backup: bool) -> Result<Checks, String> {
         Mode::None | Mode::Offline => dev.wait(&[Mode::Android, Mode::Fastboot, Mode::Recovery, Mode::Sideload], 90,
             "Sambungkan phone (USB debugging ON) atau masuk FASTBOOT (Volume DOWN + Power)...")
             .ok_or("Phone tak dikesan.\n   BAIKI: kabel data asal, port USB lain, pasang driver (README > Driver).")?,
+        Mode::Unauthorized if dev.ask_if_recovery() => Mode::Recovery,
         Mode::Unauthorized => dev.wait(&[Mode::Android], 60, "Tekan 'Allow' pada skrin phone...")
             .ok_or("USB debugging tak dibenarkan pada phone.")?,
         m => m,
     };
     ui::ok(&format!("Mod: {}", mode.name()));
-    let mut c = Checks { on_cusrom: false, android: String::new() };
+    let mut c = Checks { on_cusrom: false, android: String::new(),
+                         in_recovery: matches!(mode, Mode::Recovery | Mode::Sideload) };
+    if c.in_recovery {
+        ui::warn("Phone dalam recovery — semakan model/bateri/firmware dilangkau (dah disemak sebelum ini).");
+    }
 
     if mode == Mode::Android {
         let code = dev.prop("ro.product.device");
@@ -110,6 +115,7 @@ fn to_recovery_after_flash(dev: &Dev, rel: &Release) -> Result<(), String> {
         }
         match dev.wait(&[Mode::Recovery, Mode::Sideload, Mode::Android, Mode::Unauthorized], 180, "Menunggu recovery...") {
             Some(Mode::Recovery) | Some(Mode::Sideload) => { ui::ok("Dalam recovery CusROM."); return Ok(()); }
+            Some(Mode::Unauthorized) if dev.ask_if_recovery() => { ui::ok("Dalam recovery CusROM."); return Ok(()); }
             Some(_) => {
                 ui::fix(&format!("Phone boot ke sistem lama — recovery mungkin ditimpa semula (cubaan {attempt}/3). Flash semula..."));
                 to_fastboot(dev)?;
@@ -271,12 +277,17 @@ pub fn install(dev: &Dev) -> Result<(), String> {
     ui::warn("SEMUA data dalam phone akan dipadam (gambar, app, akaun).");
     if !ui::confirm_word("Teruskan pasang?", "PADAM") { return Err("Dibatalkan.".into()); }
 
-    ui::step(3, total, "Flash recovery");
-    to_fastboot(dev)?;
-    dev.flash("recovery", &rel.file("recovery.img"), Allow::Normal)?;
+    let resume = c.in_recovery && ui::yes("Recovery CusROM dah dipasang tadi? Terus ke format data & pasang ROM", true);
+    if resume {
+        ui::ok("Sambung dari recovery — langkah flash recovery dilangkau.");
+    } else {
+        ui::step(3, total, "Flash recovery");
+        to_fastboot(dev)?;
+        dev.flash("recovery", &rel.file("recovery.img"), Allow::Normal)?;
+    }
 
     ui::step(4, total, "Masuk recovery & format data");
-    to_recovery_after_flash(dev, &rel)?;
+    if !resume { to_recovery_after_flash(dev, &rel)?; }
     println!("\n   Dalam recovery:\n     1. \x1b[1mFactory reset\x1b[0m  >  \x1b[1mFormat data / factory reset\x1b[0m  >  sahkan\n     2. Tekan anak panah kembali ke menu utama\n");
     ui::pause("Dah format data?");
 

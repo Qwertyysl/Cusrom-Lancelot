@@ -143,7 +143,8 @@ impl<'a> Dev<'a> {
                 usb_checked = true;
                 crate::setup::fix_fastboot_driver(self);
             }
-            if m == Mode::Unauthorized && !warned {
+            // amaran 'Allow' hanya bila kita memang tunggu Android (dalam recovery ia mengelirukan)
+            if m == Mode::Unauthorized && !warned && want.contains(&Mode::Android) {
                 ui::warn("Benarkan 'USB debugging' pada skrin phone (tick 'Always allow').");
                 warned = true;
             }
@@ -161,6 +162,12 @@ impl<'a> Dev<'a> {
             ui::warn(&format!("Masih belum dikesan (mod sekarang: {}).", self.mode().name()));
             if !ui::yes("Terus tunggu?", true) { return None; }
         }
+    }
+
+    /// 'unauthorized' boleh jadi Android biasa ATAU recovery LineageOS (adb recovery juga
+    /// lapor unauthorized). Tak boleh dibezakan melalui USB -> tanya pengguna.
+    pub fn ask_if_recovery(&self) -> bool {
+        ui::yes("Skrin phone sekarang tunjuk menu RECOVERY LineageOS (Factory reset / Apply update ...)?", true)
     }
 
     pub fn has_root(&self) -> bool {
