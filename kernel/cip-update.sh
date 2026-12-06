@@ -23,10 +23,12 @@ git -C "$W" format-patch -q -o "$W/p" --no-merges "$base..$latest"
 ok=0; have=0; bad=0
 mkdir -p "$K/.cip-applied"
 for p in "$W"/p/*.patch; do
-  if git -C "$K" apply --check --whitespace=nowarn "$p" 2>/dev/null; then
-    git -C "$K" apply --whitespace=nowarn "$p" && ok=$((ok+1)) && cp "$p" "$K/.cip-applied/"
-  elif git -C "$K" apply -R --check "$p" 2>/dev/null; then
+  # Semak "sudah ada" DAHULU: tampalan yang sudah wujud boleh juga "guna bersih" di lokasi lain
+  # (konteks sama berulang) -> kod pendua. Jadi jika boleh diterbalikkan, anggap sudah ada.
+  if git -C "$K" apply -R --check "$p" 2>/dev/null; then
     have=$((have+1))
+  elif git -C "$K" apply --check --whitespace=nowarn "$p" 2>/dev/null; then
+    git -C "$K" apply --whitespace=nowarn "$p" && ok=$((ok+1)) && cp "$p" "$K/.cip-applied/"
   else
     bad=$((bad+1)); echo "SKIP $(sed -n 's/^Subject: //p' "$p" | head -1)" >> "$K/.cip-update.txt"
   fi
