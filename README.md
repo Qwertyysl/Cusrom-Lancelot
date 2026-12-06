@@ -108,7 +108,7 @@ Build kali kedua dan seterusnya jauh lebih cepat sebab ccache.
 ---
 
 ## LANGKAH 5 — Flash
-> **Syarat (dari wiki LineageOS):** phone mesti sedang guna **MIUI stok Android 11** (firmware terkini) **sebelum** pasang kali pertama. Kalau phone dah guna custom ROM lain, flash balik MIUI Android 11 dulu.
+> **Syarat (dari wiki LineageOS):** phone mesti sedang guna **MIUI 13 stok, Android 12** (firmware terkini, contoh V13.0.4.0.SJCMIXM untuk Global) **sebelum** pasang kali pertama. Kalau phone dah guna custom ROM lain, flash balik MIUI Android 11 dulu.
 
 Salin folder release ke PC Windows (atau set `WINDOWS_COPY_DIR`), kemudian:
 

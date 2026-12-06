@@ -360,7 +360,7 @@ def flash_rom(folder_arg: str | None, clean: bool):
     print()
     if clean:
         warn("PASANG BERSIH: SEMUA DATA dalam phone akan DIPADAM.")
-        warn("Syarat: phone mesti dari MIUI stok Android 11 (firmware), bootloader unlock.")
+        warn("Syarat: phone mesti dari MIUI 13 stok (Android 12), bootloader unlock.")
         if not confirm("Dah backup (pilihan 1 dalam menu) dan setuju padam semua data?", "PADAM"):
             die("Dibatalkan.")
         to_fastboot()
