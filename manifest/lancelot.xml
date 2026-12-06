@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest untuk Redmi 9 (lancelot) atas LineageOS 24.0.
+  Disalin ke  $SRC_DIR/.repo/local_manifests/  oleh build/02-sync.sh
+  Bila nak guna fork sendiri (contoh kernel kau di GitHub), tukar name="..." ke repo kau.
+-->
+<manifest>
+  <remote name="gitlab" fetch="https://gitlab.com/" />
+
+  <!-- Device tree -->
+  <project path="device/xiaomi/lancelot"        name="LineageOS/android_device_xiaomi_lancelot"        remote="github" revision="lineage-24.0" />
+  <project path="device/xiaomi/mt6768-common"   name="LineageOS/android_device_xiaomi_mt6768-common"   remote="github" revision="lineage-24.0" />
+  <project path="device/mediatek/sepolicy_vndr" name="LineageOS/android_device_mediatek_sepolicy_vndr" remote="github" revision="lineage-24.0" />
+
+  <!-- Kernel (4.19, MT6768) -->
+  <project path="kernel/xiaomi/mt6768"          name="LineageOS/android_kernel_xiaomi_mt6768"          remote="github" revision="lineage-24.0" />
+
+  <!-- Hardware -->
+  <project path="hardware/mediatek"             name="LineageOS/android_hardware_mediatek"             remote="github" revision="lineage-24.0" />
+  <project path="hardware/xiaomi"               name="LineageOS/android_hardware_xiaomi"               remote="github" revision="lineage-24.0" />
+
+  <!-- Vendor blobs (proprietary) -->
+  <project path="vendor/xiaomi/lancelot"        name="TheMuppets/proprietary_vendor_xiaomi_lancelot"        remote="github" revision="lineage-24.0" />
+  <project path="vendor/xiaomi/mt6768-common"   name="TheMuppets/proprietary_vendor_xiaomi_mt6768-common"   remote="github" revision="lineage-24.0" />
+
+  <!-- GApps minimum (Android 17). 02-sync.sh buang baris ini kalau GAPPS=none -->
+  <project path="vendor/gapps" name="MindTheGapps/vendor_gapps" remote="gitlab" revision="cinnamonbun" clone-depth="1" />
+</manifest>
