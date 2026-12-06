@@ -224,7 +224,10 @@ pub fn parse_flash_script(text: &str, root: &Path) -> Vec<Vec<String>> {
                 let file = toks[2].replace("%~dp0", "").replace("`dirname $0`/", "").replace("$(dirname $0)/", "")
                     .replace('\\', "/").trim_matches('"').to_string();
                 let file = file.trim_start_matches("./").to_string();
-                out.push(vec!["flash".into(), toks[1].clone(), root.join(&file).to_string_lossy().to_string()]);
+                // bina laluan ikut pemisah OS (Windows '\\', Linux '/')
+                let mut full = root.to_path_buf();
+                for seg in file.split('/').filter(|s| !s.is_empty()) { full.push(seg); }
+                out.push(vec!["flash".into(), toks[1].clone(), full.to_string_lossy().to_string()]);
             }
             "erase" if toks.len() >= 2 => out.push(vec!["erase".into(), toks[1].clone()]),
             _ => {}
@@ -246,11 +249,12 @@ mod tests {
                   fastboot $* reboot\n";
         let c = parse_flash_script(sh, Path::new("/r"));
         assert_eq!(c.len(), 3);
-        assert_eq!(c[0], vec!["flash", "preloader", "/r/images/preloader_lancelot.bin"]);
+        let p = |f: &str| Path::new("/r").join("images").join(f).to_string_lossy().to_string();
+        assert_eq!(c[0], vec!["flash".to_string(), "preloader".into(), p("preloader_lancelot.bin")]);
         assert_eq!(c[1], vec!["erase", "userdata"]);
         let bat = "fastboot %* flash lk %~dp0images\\lk.img || @echo \"Flash lk error\" && exit /B 1\r\n\
                    fastboot %* flashing lock\r\n";
         let c = parse_flash_script(bat, Path::new("/r"));
-        assert_eq!(c, vec![vec!["flash".to_string(), "lk".into(), "/r/images/lk.img".into()]]);
+        assert_eq!(c, vec![vec!["flash".to_string(), "lk".into(), p("lk.img")]]);
     }
 }

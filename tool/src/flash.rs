@@ -244,7 +244,8 @@ pub fn auto_fix_boot(dev: &Dev, rel: &Release) -> Result<(), String> {
 pub fn install(dev: &Dev) -> Result<(), String> {
     ui::header("PASANG CusROM (BERSIH — DATA DIPADAM)");
     let total = 6;
-    ui::step(1, total, "Semakan keselamatan");
+    ui::step(1, total, "Semak persediaan PC & phone");
+    crate::setup::ensure_ready(dev, crate::setup::Purpose::Install)?;
     let c = preflight(dev, true)?;
     if c.on_cusrom && ui::yes("Dah guna CusROM. Nak UPDATE (data kekal) sahaja?", true) {
         return update(dev);

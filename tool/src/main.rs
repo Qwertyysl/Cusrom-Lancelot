@@ -1,15 +1,17 @@
 //! lancelot-tool — backup, pasang & baiki CusROM untuk Redmi 9 (lancelot).
 //!
 //! Tanpa argumen  -> menu.
-//! Argumen: backup | backup-full | restore | install | update | doctor | miui | info
+//! Argumen: setup | backup | backup-full | restore | install | update | doctor | logs | miui | info
 
 mod backup;
 mod cmd;
 mod device;
+mod diag;
 mod env;
 mod flash;
 mod release;
 mod rescue;
+mod setup;
 mod ui;
 
 use device::{Dev, Mode};
@@ -42,18 +44,21 @@ const MENU: &str = "
  \x1b[1;36m==================================================
    LANCELOT TOOL  -  CusROM untuk Redmi 9
  ==================================================\x1b[0m
+   \x1b[1mMULA DI SINI\x1b[0m
+   1. Semak & pasang keperluan (driver, ROM, backup)
    \x1b[1mSELAMATKAN DULU\x1b[0m
-   1. Backup IMEI/NV (kritikal)        << buat sebelum apa-apa
-   2. Backup penuh (kecuali data peribadi)
-   3. Restore IMEI/NV dari backup
+   2. Backup IMEI/NV (kritikal)
+   3. Backup penuh (kecuali data peribadi)
+   4. Restore IMEI/NV dari backup
    \x1b[1mPASANG\x1b[0m
-   4. Pasang CusROM (kali pertama, padam data)
-   5. Update CusROM (data kekal)
+   5. Pasang CusROM (kali pertama, padam data)
+   6. Update CusROM (data kekal)
    \x1b[1mBAIKI\x1b[0m
-   6. Doktor - kesan & baiki masalah (bootloop, IMEI, VoLTE)
-   7. Pulih ke MIUI rasmi
+   7. Doktor - kesan & baiki (bootloop, IMEI, VoLTE)
+   8. Kumpul & analisa log ROM (cari punca masalah)
+   9. Pulih ke MIUI rasmi
    \x1b[1mLAIN\x1b[0m
-   8. Info phone
+   10. Info phone
    0. Keluar
 ";
 
@@ -85,14 +90,18 @@ fn info(dev: &Dev) -> Result<(), String> {
 
 fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
     match a {
-        "backup" => backup::run(dev, false).map(|_| ()),
-        "backup-full" => backup::run(dev, true).map(|_| ()),
+        "backup" | "backup-full" => {
+            setup::ensure_ready(dev, setup::Purpose::Backup)?;
+            backup::run(dev, a == "backup-full").map(|_| ())
+        }
         "restore" => backup::restore(dev),
         "install" => flash::install(dev),
         "update" => flash::update(dev),
         "doctor" => rescue::doctor(dev),
         "miui" => rescue::miui_restore(dev),
         "info" => info(dev),
+        "setup" => setup::ensure_ready(dev, setup::Purpose::Any),
+        "logs" => diag::run(dev),
         _ => Err(format!("arahan tak dikenali: {a}")),
     }
 }
@@ -112,8 +121,8 @@ fn main() {
     loop {
         println!("{MENU}");
         let act = match ui::ask("Pilih:").as_str() {
-            "1" => "backup", "2" => "backup-full", "3" => "restore", "4" => "install",
-            "5" => "update", "6" => "doctor", "7" => "miui", "8" => "info",
+            "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info",
             "0" => return,
             _ => continue,
         };

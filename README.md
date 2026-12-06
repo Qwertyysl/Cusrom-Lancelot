@@ -53,13 +53,22 @@ Kalau kernel custom gagal compile, ROM tetap siap dengan kernel asal. Workflow a
 
 | Fail | Guna |
 |---|---|
+| `0-SEMAK-PERSEDIAAN.bat` | **mula di sini**: semak driver, ROM, backup, phone. Yang kurang boleh dipasang terus |
 | `MENU.bat` | menu penuh |
 | `1-BACKUP.bat` | backup IMEI/NV |
 | `2-PASANG-ROM.bat` | pasang kali pertama |
 | `3-UPDATE-ROM.bat` | update (data kekal) |
 | `4-DOKTOR.bat` | kesan & baiki masalah |
+| `5-LAPORAN-LOG.bat` | kumpul log ROM + analisa automatik (crash, lag, bateri, VoLTE, SELinux) |
 
-Kali pertama, tool muat turun adb/fastboot rasmi Google secara automatik. Kau tak perlu pasang Python atau apa-apa lagi.
+Jalankan **`0-SEMAK-PERSEDIAAN.bat`** dulu. Tool akan semak setiap keperluan dan tawarkan untuk muat turun dan pasang terus:
+- adb/fastboot Google
+- Google USB Driver dan UsbDk (Windows akan tanya kebenaran Admin)
+- mtkclient
+- ROM CusROM
+- backup IMEI
+
+**Flash hanya dibenarkan bila semua item WAJIB dah siap.**
 
 ## Langkah 3 — BACKUP (wajib!)
 
