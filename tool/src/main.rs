@@ -126,6 +126,7 @@ fn main() {
         if std::env::var_os("LANCELOT_LAUNCHER").is_none() { ui::pause("Tekan ENTER untuk keluar"); }
     }));
     println!("\x1b[1mlancelot-tool v{}\x1b[0m", env!("CARGO_PKG_VERSION"));
+    release::check_tool_update();
     let e = env::setup();
     let dev = Dev::new(&e);
 

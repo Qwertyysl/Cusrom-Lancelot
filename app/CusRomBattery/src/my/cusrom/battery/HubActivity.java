@@ -22,6 +22,9 @@ public class HubActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout root = Ui.page(this, "CusROM");
+        Ui.header(root, "Sistem");
+        item(root, "Kemas kini CusRom (terus dari phone)", new Intent().setClassName(
+                "org.lineageos.updater", "org.lineageos.updater.UpdatesActivity"));
         Ui.header(root, "Keselamatan");
         item(root, "Face unlock", new Intent(this, FaceActivity.class));
         item(root, "Auto-confirm PIN (4 digit ke atas)", new Intent("android.settings.SECURITY_SETTINGS"));

@@ -60,6 +60,15 @@ BRANDING = {
         "lineage_updates": "Kemas kini CusRom",
         "lineageos_system_label": "Sistem CusRom",
     },
+    # App Updater asli: kemas kini CusRom dari dalam ROM
+    "org.lineageos.updater": {
+        "brand_name": "CusRom",
+        "header_build_version": "CusRom %1$s",
+        "header_download_url": "github.com/Qwertyysl/Cusrom-Lancelot",
+        "menu_changelog_url": "https://github.com/Qwertyysl/Cusrom-Lancelot/releases",
+        "updater_server_url": "https://raw.githubusercontent.com/Qwertyysl/Cusrom-Lancelot/ota/{device}.json",
+        "export_path": "CusRom updates/",
+    },
 }
 
 

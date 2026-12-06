@@ -186,6 +186,17 @@ Tetapan → Keselamatan → Kunci skrin → **PIN** → masukkan PIN 4 digit →
 > Nota: skrin kunci akan "tahu" panjang PIN anda (4 digit). Ini sama seperti Pixel dengan PIN 6 digit.
 > Boot pertama selepas update ini mungkin lambat 1–2 minit (Android kompil semula `services.jar`).
 
+## Kemas kini terus dari phone (tanpa PC)
+
+**Settings → Sistem → Kemas kini CusRom** (atau Settings → CusRom). Phone semak GitHub, muat turun,
+sahkan tandatangan & SHA256, kemudian restart ke recovery dan pasang sendiri.
+
+- Perlu **sekali** pasang build ini (atau lebih baharu) melalui PC (`3-UPDATE-ROM`) — build ini membawa
+  recovery yang mengenali tandatangan CusRom. Selepas itu semua kemas kini boleh dibuat dari phone.
+- Zip CusRom ditandatangani dengan kunci peribadi anda yang disimpan sebagai **rahsia GitHub**
+  (`CUSROM_OTA_KEY` + `CUSROM_OTA_CERT`, format PEM) — kunci tidak pernah masuk ke repo awam.
+  Tanpa rahsia ini, build tetap jadi tetapi kemas kini dari phone dimatikan.
+
 ## Ciri CusROM dalam Settings
 
 Semua ciri muncul terus dalam halaman Settings yang berkaitan (dan dikumpul di **Settings → CusROM**):

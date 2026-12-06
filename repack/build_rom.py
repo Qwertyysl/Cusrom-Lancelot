@@ -68,6 +68,27 @@ def download(url, dest, want_sha):
     print(f"   SHA256 OK {got}")
 
 
+def release_tag(stamp):
+    run_no = os.environ.get("GITHUB_RUN_NUMBER", "0")
+    return f"rom-{stamp}-{run_no}"
+
+
+def ota_keys(work):
+    """Kunci tandatangan OTA dari rahsia GitHub CUSROM_OTA_KEY + CUSROM_OTA_CERT (PEM).
+    Kunci peribadi TIDAK pernah disimpan dalam repo. Tiada rahsia -> (None, None): zip tidak
+    ditandatangani dan kemas kini dari dalam phone dimatikan (pasang guna lancelot-tool)."""
+    pem = os.environ.get("CUSROM_OTA_KEY", "").strip()
+    crt = os.environ.get("CUSROM_OTA_CERT", "").strip()
+    if not (pem and crt):
+        return None, None
+    k, c = work / "ota.key.pem", work / "ota.x509.pem"
+    if not k.exists():
+        k.write_text(pem + "\n")
+        os.chmod(k, 0o600)
+        c.write_text(crt + "\n")
+    return k, c
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=HERE / "rom.toml")
@@ -100,9 +121,11 @@ def main():
 
     profile = cfg.get("tuning", {}).get("profile", "asal")
     pin4 = cfg.get("framework", {}).get("pin4_autoconfirm", False)
-    EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ()) + (("system",) if pin4 else ())
+    EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ()) + ("system",)
     zin = zipfile.ZipFile(base_zip)
     names = zin.namelist()
+    zmeta_meta = dict(l.split("=", 1) for l in zin.read("META-INF/com/android/metadata").decode().splitlines()
+                      if "=" in l)
     for p in EDIT_PARTS:
         if f"{p}.new.dat.br" not in names:
             sys.exit(f"{p}.new.dat.br tiada — format zip asas dah berubah, semak manual")
@@ -135,7 +158,9 @@ def main():
     props_dir.mkdir(parents=True, exist_ok=True)
     cur = subprocess.run(["debugfs", "-R", "cat /etc/build.prop", imgs["product"]],
                          capture_output=True, text=True).stdout
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    now = datetime.now(timezone.utc)
+    stamp = now.strftime("%Y%m%d")
+    build_ts = int(now.timestamp())
     br = cfg["branding"]
     disp = f'{br["name"]} {br.get("version", "1.0")}'
     extra = {**cfg.get("props", {}), "ro.cusrom.version": stamp, "ro.cusrom.base": zmeta["filename"],
@@ -143,7 +168,11 @@ def main():
              "ro.lineage.version": f'{disp} ({stamp})',
              "ro.lineage.display.version": disp,
              "ro.build.display.id": f'{disp} lancelot {stamp}',
-             "ro.cusrom.kernel": br.get("kernel", "")}
+             "ro.cusrom.kernel": br.get("kernel", ""),
+             # identiti release GitHub (sama seperti tag): pengemas kini dalam ROM membandingkan ini
+             "ro.cusrom.release": release_tag(stamp),
+             # masa binaan CusRom (bukan masa binaan asas) -> Updater kenal build lebih baharu
+             "ro.build.date.utc": str(build_ts)}
     (props_dir / "build.prop").write_text(
         cur.rstrip("\n") + "\n\n# CusROM\n" + "".join(f"{k}={v}\n" for k, v in extra.items()))
 
@@ -208,6 +237,27 @@ def main():
             "--label", "u:object_r:vendor_configs_file:s0")
         if profile == "laju":
             run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", HERE.parent / "app" / "perf")
+
+    # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (Updater verifyPackage)
+    ota_key, ota_cert = ota_keys(work)
+    if ota_cert is None:
+        print("   AMARAN: rahsia CUSROM_OTA_KEY/CERT tiada -> kemas kini dari phone dimatikan untuk build ini")
+    simg = imgs["system"]
+    if ota_cert is not None:
+        log("Sijil OTA CusRom -> /system/etc/security/otacerts.zip")
+        croot = "/system/etc/security" if "otacerts.zip" in subprocess.run(
+            ["debugfs", "-R", "ls -p /system/etc/security", simg], capture_output=True, text=True).stdout \
+            else "/etc/security"
+        orig = work / "otacerts.orig.zip"
+        run("debugfs", "-R", f"dump {croot}/otacerts.zip {orig}", simg)
+        ct = work / "certtree" / croot.strip("/")
+        ct.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(orig) as zi, zipfile.ZipFile(ct / "otacerts.zip", "w", zipfile.ZIP_STORED) as zo:
+            for n in zi.namelist():
+                if n != "cusrom.x509.pem":
+                    zo.writestr(n, zi.read(n))
+            zo.write(ota_cert, "cusrom.x509.pem")
+        run(sys.executable, "-I", HERE / "ext4inject.py", simg, "--add", work / "certtree")
 
     # ---------------------------------------------------------- 3d. PIN 4 digit auto-confirm (services.jar)
     pin4_note = "tidak"
@@ -293,7 +343,13 @@ def main():
     zname = f"{name}-{dev}-{stamp}.zip"
     replaced = {f"{p}.new.dat.br": work / f"{p}.new.dat.br" for p in EDIT_PARTS}
     replaced |= {f"{p}.transfer.list": work / f"{p}.transfer.list" for p in EDIT_PARTS}
+    # recovery: tambah sijil OTA CusRom -> zip CusRom yang ditandatangani diterima tanpa soalan
     replaced |= {"boot.img": work / "boot.img", "vbmeta.img": work / "vbmeta.img"}
+    if ota_cert is not None:
+        run(sys.executable, "-I", HERE / "ramdisk.py", "addcert", work / "recovery.img", ota_cert,
+            work / "recovery.new.img")
+        os.replace(work / "recovery.new.img", work / "recovery.img")
+        replaced["recovery.img"] = work / "recovery.img"
     banner = (f'ui_print("==============================");\n'
               f'ui_print("  {name} untuk Redmi 9 ({dev})");\n'
               f'ui_print("  versi {stamp} | kernel {kernel_note}");\n'
@@ -312,10 +368,20 @@ def main():
                     shutil.copyfileobj(src, dst, 1 << 22)
             elif n == "META-INF/com/google/android/updater-script":
                 s = zin.read(n).decode()
+                dt = 'package_extract_file("dtbo.img", "/dev/block/by-name/dtbo");\n'
+                if ota_cert is not None and "recovery.img" in zin.namelist() and dt in s:
+                    # pasang recovery CusRom (dengan sijil OTA) -> kemas kini dari dalam ROM berfungsi
+                    s = s.replace(dt, dt + 'package_extract_file("recovery.img", "/dev/block/by-name/recovery");\n', 1)
                 zo.writestr(ni, banner + s)
             else:
                 with zin.open(info) as src, zo.open(ni, "w", force_zip64=True) as dst:
                     shutil.copyfileobj(src, dst, 1 << 22)
+
+    if ota_key is not None:
+        log("Tandatangan zip (OTA dari dalam ROM)")
+        run(sys.executable, "-I", HERE / "signzip.py", "sign", out / zname, work / "signed.zip", ota_key, ota_cert)
+        run(sys.executable, "-I", HERE / "signzip.py", "verify", work / "signed.zip", ota_cert)
+        os.replace(work / "signed.zip", out / zname)
 
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
         shutil.copy(work / f, out / f)
@@ -331,6 +397,9 @@ def main():
         "pin4_autoconfirm": pin4_note,
         "tuning": profile, "apps": apps,
         "required_firmware": "MIUI 13 (Android 12)", "files": files,
+        "release": release_tag(stamp), "ota_signed": ota_key is not None, "datetime": build_ts,
+        "sdk": int(zmeta_meta.get("post-sdk-level", 0) or 0),
+        "spl": zmeta_meta.get("post-security-patch-level", ""),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     (out / "SHA256SUMS").write_text("".join(f"{v['sha256']}  {k}\n" for k, v in files.items()))

@@ -12,7 +12,7 @@ on:
         required: true
   push:
     branches: [main]
-    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "keys/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -145,7 +145,7 @@ jobs:
           df -h /
 
       - name: Pasang keperluan
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs openssl
 
       - uses: actions/download-artifact@v4
         with: { name: gapps, path: gapps }
@@ -158,6 +158,9 @@ jobs:
         with: { name: kernel, path: kernel-out }
 
       - name: Repack
+        env:
+          CUSROM_OTA_KEY: ${{ secrets.CUSROM_OTA_KEY }}
+          CUSROM_OTA_CERT: ${{ secrets.CUSROM_OTA_CERT }}
         run: |
           if [ "${{ github.event.inputs.base_build }}" != "" ]; then
             sed -i "s/^build = .*/build = \"${{ github.event.inputs.base_build }}\"/" repack/rom.toml
@@ -190,3 +193,30 @@ jobs:
           TAG=$(cat out/TAG)
           gh release create "$TAG" --title "CusROM $TAG" --notes-file out/NOTES.md \
             out/*.zip out/*.img out/manifest.json out/SHA256SUMS
+
+      - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG=$(cat out/TAG)
+          python3 - "$TAG" "${{ github.repository }}" <<'EOF2'
+          import json, sys
+          tag, repo = sys.argv[1], sys.argv[2]
+          m = json.load(open('out/manifest.json'))
+          z = m['files'][m['zip']]
+          entry = [{
+              "datetime": m['datetime'], "type": "nightly", "version": "1.0",
+              "files": [{"filename": m['zip'], "sha256": z['sha256'], "size": z['size'],
+                         "url": f"https://github.com/{repo}/releases/download/{tag}/{m['zip']}",
+                         "os_sdk_level": m['sdk'], "os_patch_level": m['spl']}],
+          }]
+          if not m.get('ota_signed'):
+              print("::warning::Zip tidak ditandatangani (rahsia CUSROM_OTA_KEY tiada) — OTA dari phone dimatikan")
+              entry = []
+          open(f"out/{m['device']}.json", "w").write(json.dumps(entry, indent=2))
+          print(json.dumps(entry, indent=2))
+          EOF2
+          mkdir ota && cp out/lancelot.json ota/ && cd ota
+          git init -q -b ota
+          git add lancelot.json
+          git -c user.name="cusrom-ci" -c user.email="ci@cusrom" commit -q -m "OTA $TAG"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" ota

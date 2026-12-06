@@ -56,6 +56,12 @@ def build(h, secs, total_size):
     for name in ("kernel", "ramdisk", "second", "recovery_dtbo", "dtb"):
         h[f"{name}_size"] = len(secs[name])
     h["id"] = sha.digest().ljust(32, b"\0")
+    if h["recovery_dtbo_size"]:
+        # offset mutlak recovery_dtbo dalam imej berubah bila saiz kernel/ramdisk berubah
+        o = page
+        for name in ("kernel", "ramdisk", "second"):
+            o += len(secs[name]) + pad(len(secs[name]), page)
+        h["recovery_dtbo_offset"] = o
     hdr = HDR.pack(h["magic"], h["kernel_size"], h["kernel_addr"], h["ramdisk_size"],
                    h["ramdisk_addr"], h["second_size"], h["second_addr"], h["tags_addr"],
                    h["page_size"], h["header_version"], h["os_version"], h["name"], h["cmdline"],

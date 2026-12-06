@@ -36,10 +36,11 @@ product = [
   "app/Camelot",                      # pembaca PDF
 ]
 system_ext = [
-  "priv-app/Updater",                 # updater rasmi — update CusROM guna lancelot-tool
 ]
 
 [props]
+# Kemas kini dari dalam ROM (Settings > Sistem > Kemas kini CusRom) — app Updater asli
+"lineage.updater.uri" = "https://raw.githubusercontent.com/Qwertyysl/Cusrom-Lancelot/ota/{device}.json"
 # Ditambah ke /product/etc/build.prop (product dimuat terakhir -> mengatasi nilai vendor)
 "ro.cusrom.name" = "CusRom"
 # Blur tetingkap/launcher/notifikasi: data analisa menunjukkan GPU (Mali-G52 MP2) lambat

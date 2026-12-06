@@ -141,3 +141,35 @@ pub fn choose(env: &Env, need_zip: bool) -> Result<Release, String> {
         _ => latest(env, need_zip),
     }
 }
+
+/// Bandingkan versi "1.2.3" (true jika `a` lebih baharu daripada `b`).
+pub fn newer(a: &str, b: &str) -> bool {
+    let p = |s: &str| s.trim_start_matches('v').split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    p(a) > p(b)
+}
+
+/// Semak jika ada versi tool yang lebih baharu (senyap jika tiada internet).
+pub fn check_tool_update() {
+    let cur = env!("CARGO_PKG_VERSION");
+    let Ok(rels) = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))
+        .set("User-Agent", "lancelot-tool").timeout(std::time::Duration::from_secs(6)).call()
+        .map_err(|_| ()).and_then(|r| r.into_json::<Value>().map_err(|_| ())) else { return };
+    let best = rels.as_array().into_iter().flatten()
+        .filter_map(|r| r["tag_name"].as_str()?.strip_prefix("tool-v").map(|s| s.to_string()))
+        .fold(cur.to_string(), |acc, v| if newer(&v, &acc) { v } else { acc });
+    if best != cur {
+        ui::warn(&format!("Versi tool baharu tersedia: v{best} (anda guna v{cur})."));
+        ui::info(&format!("Muat turun: https://github.com/{REPO}/releases/tag/tool-v{best}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn version_compare() {
+        assert!(super::newer("1.1.0", "1.0.0"));
+        assert!(super::newer("1.10.0", "1.9.9"));
+        assert!(!super::newer("1.0.0", "1.0.0"));
+        assert!(!super::newer("0.9", "1.0.0"));
+    }
+}

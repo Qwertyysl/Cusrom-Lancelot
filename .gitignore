@@ -3,3 +3,4 @@ release/
 tool/target/
 __pycache__/
 *.pyc
+keys/
