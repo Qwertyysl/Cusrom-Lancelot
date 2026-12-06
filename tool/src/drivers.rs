@@ -43,6 +43,21 @@ fn packages() -> Vec<(String, String, String, String)> {
     }).collect()
 }
 
+/// Peranti phone yang SEDANG bersambung tetapi diikat pada driver ADB/fastboot bukan-Google
+/// (cth "Android ADB Interface" MediaTek lama). Driver ini menyebabkan `adb devices` kosong walaupun
+/// Device Manager tunjuk OK. Pulang (nama peranti, oemNN.inf, pembekal).
+#[cfg(windows)]
+pub fn wrong_adb_drivers() -> Vec<(String, String, String)> {
+    let s = format!("$p = Get-PnpDevice -PresentOnly | Where-Object {{ $_.InstanceId -match '{VIDS}' }} | ForEach-Object {{ $_.InstanceId }}; \
+        Get-CimInstance Win32_PnPSignedDriver | Where-Object {{ $p -contains $_.DeviceID -and $_.InfName -like 'oem*.inf' -and \
+        $_.DeviceName -match 'ADB|Bootloader|Fastboot' -and $_.DriverProviderName -notmatch 'Google' }} | \
+        ForEach-Object {{ \"$($_.DeviceName)|$($_.InfName)|$($_.DriverProviderName)\" }}");
+    ps(&s, 90).lines().filter_map(|l| {
+        let f: Vec<&str> = l.trim().splitn(3, '|').collect();
+        (f.len() == 3).then(|| (f[0].into(), f[1].into(), f[2].into()))
+    }).collect()
+}
+
 #[cfg(windows)]
 pub fn run(dev: &Dev) -> Result<(), String> {
     ui::header("SEMAK & BAIKI DRIVER USB");
@@ -63,8 +78,12 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     println!("\n  Pakej driver ADB/fastboot dalam Windows: {}", pk.len());
     for (inf, name, prov, ver) in &pk { println!("    {inf}  {prov}  v{ver}  ({name})"); }
 
+    let wrong = wrong_adb_drivers();
+    for (n, inf, prov) in &wrong {
+        ui::err(&format!("'{n}' guna driver {prov} ({inf}) — driver lama ini menyebabkan adb TIDAK nampak phone."));
+    }
     let bad = present.iter().filter(|d| d.0 != "OK").count();
-    if ghosts.is_empty() && bad == 0 && !pk.is_empty() {
+    if ghosts.is_empty() && bad == 0 && wrong.is_empty() && !pk.is_empty() {
         ui::ok("Driver nampak bersih. Jika phone masih tak dikesan: tukar kabel DATA & port USB 2.0.");
         return Ok(());
     }
@@ -72,6 +91,10 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     ui::warn("Pembersihan akan:");
     println!("   1. Buang {} peranti hantu (peranti tak bersambung — selamat, Windows cipta semula bila disambung)", ghosts.len());
     println!("   2. Buang pakej driver ADB Google LAMA (yang terbaru dikekalkan)");
+    if !wrong.is_empty() {
+        println!("   2b. Buang driver ADB bukan-Google yang mengganggu: {} (Windows guna driver ADB terbina dalam)",
+            wrong.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(", "));
+    }
     println!("   3. Pasang semula Google USB Driver r13 yang bersih");
     println!("   Driver lain (tetikus, papan kekunci, storan, dll) TIDAK disentuh. Cabut kabel phone dulu.");
     if !ui::yes("Teruskan pembersihan? (perlu izin Admin)", true) { return Err("Dibatalkan.".into()); }
@@ -93,9 +116,14 @@ if ($pk.Count -gt 1) {{
     $out += "PAKEJ LAMA $($_.Driver) v$($_.Version): $($r.Trim())"
   }}
 }}
+foreach ($inf in @({wrong_list})) {{
+  $r = pnputil /delete-driver $inf /uninstall /force 2>&1 | Out-String
+  $out += "DRIVER GANGGU $inf : $($r.Trim())"
+}}
 $out += "SIMPAN: $(($pk | Select-Object -First 1).Driver) v$(($pk | Select-Object -First 1).Version)"
 $out | Set-Content -Encoding UTF8 '{report}'
-"#, report = report.display());
+"#, report = report.display(),
+        wrong_list = wrong.iter().map(|w| format!("'{}'", w.1)).collect::<Vec<_>>().join(","));
     fs::write(&script, body).map_err(|e| e.to_string())?;
     let launch = format!("$p = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{}' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
         script.display());

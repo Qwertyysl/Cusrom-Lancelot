@@ -336,12 +336,17 @@ pub fn update(dev: &Dev) -> Result<(), String> {
     let total = 4;
     ui::step(1, total, "Semakan keselamatan");
     let c = preflight(dev, false)?;
+    let in_fastboot = dev.mode() == Mode::Fastboot;
     if !c.on_cusrom {
-        let miui = c.android == "12" || !dev.prop("ro.miui.ui.version.name").is_empty();
-        if miui && !c.in_recovery {
+        let miui = !in_fastboot && !c.in_recovery && !dev.prop("ro.miui.ui.version.name").is_empty();
+        if miui {
             return Err("Phone masih guna MIUI. Guna 'Pasang ROM' (kali pertama) — update hanya untuk CusRom ke CusRom.".into());
         }
-        ui::warn("Tool tak dapat sahkan CusRom secara automatik (phone dalam recovery, atau ROM lama).");
+        if in_fastboot || c.in_recovery {
+            ui::warn("Phone dalam fastboot/recovery — tool tak dapat baca versi ROM dalam mod ini.");
+        } else {
+            ui::warn("Tool tak dapat sahkan CusRom secara automatik.");
+        }
         if !ui::yes("Phone ini MEMANG sudah guna CusRom? (update kekalkan data)", false) {
             return Err("Dibatalkan. Jika phone belum guna CusRom, pilih 'Pasang ROM'.".into());
         }
@@ -352,9 +357,15 @@ pub fn update(dev: &Dev) -> Result<(), String> {
     if !ui::yes("Teruskan update?", true) { return Err("Dibatalkan.".into()); }
 
     ui::step(3, total, "Pasang melalui recovery");
-    dev.adb(&["reboot", "recovery"]);
-    dev.wait_patient(&[Mode::Recovery, Mode::Sideload], 180, "Menunggu recovery...")
-        .ok_or("Recovery tak dikesan. Masuk manual: tahan Volume UP + Power.")?;
+    if dev.mode() == Mode::Fastboot {
+        // dari fastboot: pasang recovery CusRom dari release & terus masuk recovery
+        dev.flash("recovery", &rel.file("recovery.img"), Allow::Normal)?;
+        to_recovery_after_flash(dev, &rel)?;
+    } else {
+        dev.adb(&["reboot", "recovery"]);
+        dev.wait_patient(&[Mode::Recovery, Mode::Sideload], 180, "Menunggu recovery...")
+            .ok_or("Recovery tak dikesan. Masuk manual: tahan Volume UP + Power.")?;
+    }
     sideload(dev, &rel)?;
     println!("\n   Pilih  \x1b[1mReboot system now\x1b[0m\n");
 

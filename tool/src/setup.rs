@@ -100,6 +100,16 @@ pub fn problem_usb_devices() -> Vec<(String, String, String)> {
 /// Windows: phone dalam fastboot tapi tak dikesan -> kesan sebab & bimbing pasang driver.
 #[cfg(windows)]
 pub fn fix_fastboot_driver(dev: &Dev) {
+    let wrong = crate::drivers::wrong_adb_drivers();
+    if !wrong.is_empty() {
+        for (n, inf, prov) in &wrong {
+            ui::err(&format!("Windows nampak '{n}' tetapi guna driver {prov} ({inf}) — adb/fastboot tak dapat guna driver ini."));
+        }
+        if ui::yes("Baiki driver sekarang? (buang driver lama, guna driver Google/Windows)", true) {
+            if let Err(e) = crate::drivers::run(dev) { ui::err(&e); }
+        }
+        return;
+    }
     let bad = problem_usb_devices();
     if bad.is_empty() {
         ui::warn("Windows tak nampak phone langsung. Tukar kabel (kabel DATA asal) dan port USB 2.0 belakang PC.");

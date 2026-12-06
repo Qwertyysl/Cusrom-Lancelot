@@ -84,7 +84,16 @@ impl<'a> Dev<'a> {
     }
 
     pub fn adb(&self, args: &[&str]) -> Out { cmd::run(&self.env.adb, args, 60) }
-    pub fn shell(&self, c: &str) -> String { self.adb(&["shell", c]).text.trim().to_string() }
+    /// Output arahan shell; KOSONG jika adb gagal (tiada peranti/unauthorized) — mesej ralat adb
+    /// tidak pernah dianggap sebagai nilai (cth "no devices" disangka prop MIUI).
+    pub fn shell(&self, c: &str) -> String {
+        let o = self.adb(&["shell", c]);
+        if !o.ok() || o.text.starts_with("adb") || o.text.contains("no devices/emulators")
+            || o.text.contains("device unauthorized") || o.text.contains("device offline") {
+            return String::new();
+        }
+        o.text.trim().to_string()
+    }
     pub fn prop(&self, k: &str) -> String { self.shell(&format!("getprop {k}")) }
 
     /// Satu-satunya pintu untuk arahan fastboot. Tolak arahan berbahaya.
