@@ -178,6 +178,8 @@ def main():
         run(sys.executable, "-I", HERE / "tuning.py", orig, ph / "powerhint.json", profile)
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["vendor"], "--add", work / "vendortree",
             "--label", "u:object_r:vendor_configs_file:s0")
+        if profile == "laju":
+            run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", HERE.parent / "app" / "perf")
 
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):

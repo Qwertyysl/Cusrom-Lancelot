@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.Cursor;
 import android.os.BatteryManager;
 import android.provider.Settings;
 import android.util.Log;
@@ -21,6 +22,12 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String a = intent.getAction();
+        if ("my.cusrom.battery.GSF_ID".equals(a)) {
+            String id = gsfId(ctx);
+            Log.i(TAG, "GSF ID: " + id);
+            setResultData(id);   // dibaca oleh 'am broadcast' (lancelot-tool)
+            return;
+        }
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)) {
             applyAnimationOnce(ctx);
             applyBatteryPercentOnce(ctx);
@@ -32,6 +39,21 @@ public class BootReceiver extends BroadcastReceiver {
                 Log.w(TAG, "Tak dapat mula paparan cas", e);
             }
         }
+    }
+
+    /** ID Google Services Framework (perpuluhan) — untuk google.com/android/uncertified. */
+    static String gsfId(Context ctx) {
+        try (Cursor c = ctx.getContentResolver().query(
+                Uri.parse("content://com.google.android.gsf.gservices"),
+                null, null, new String[] {"android_id"}, null)) {
+            if (c != null && c.moveToFirst() && c.getColumnCount() >= 2) {
+                String v = c.getString(1);
+                if (v != null && !v.isEmpty()) return v;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "GSF ID tak dapat dibaca", e);
+        }
+        return "TIADA (buka Play Store sekali & log masuk akaun Google dulu)";
     }
 
     static boolean isCharging(Context ctx) {

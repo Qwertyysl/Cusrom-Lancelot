@@ -6,7 +6,8 @@ Tuning fasa 2 untuk power HAL (libperfmgr) lancelot: /vendor/etc/powerhint.json
 
 Profil:
   asal      - tiada perubahan
-  seimbang  - (lalai CusROM) smooth + jimat bateri:
+  laju      - (lalai CusROM) seimbang + boost CPU penuh & GPU semasa sentuh/buka app
+  seimbang  - smooth + jimat bateri:
       * Betulkan susunan nilai uclamp (tinggi -> rendah). Dalam libperfmgr nilai
         berindeks paling rendah menang; susunan asal menyebabkan boost KECIL
         mengalahkan boost BESAR bila dua hint aktif serentak (contoh LAUNCH + INTERACTION).
@@ -38,6 +39,27 @@ def seimbang(d):
     return d
 
 
+def laju(d):
+    """Profil 'laju' (override prestasi): seimbang + boost penuh semasa sentuh.
+    * INTERACTION: kunci min CPU kecil 1.5 GHz & CPU besar 1.443 GHz (nilai asal vendor),
+      PLUS uclamp top-app 50 / foreground 25, PLUS lantai GPU ke OPP tertinggi.
+    * Kos: bateri lebih semasa skrin disentuh; tiada kesan semasa skrin mati/idle.
+    """
+    d = seimbang(d)
+    nodes = {n["Name"] for n in d["Nodes"]}
+    d["Actions"] = [a for a in d["Actions"] if not (a["PowerHint"] == "INTERACTION" and
+                    a.get("Node") in ("CPULittleClusterMinFreq", "CPUBigClusterMinFreq", "GPUMinFreq"))]
+    d["Actions"] += [
+        {"PowerHint": "INTERACTION", "Node": "CPULittleClusterMinFreq", "Duration": 0, "Value": "1500000"},
+        {"PowerHint": "INTERACTION", "Node": "CPUBigClusterMinFreq", "Duration": 0, "Value": "1443000"},
+    ]
+    # GED: 0 = lantai frekuensi GPU tertinggi (drivers/gpu/mediatek/ged/src/ged_dvfs.c)
+    if "GPUMinFreq" in nodes:
+        d["Actions"].append({"PowerHint": "INTERACTION", "Node": "GPUMinFreq", "Duration": 0, "Value": "0"})
+        d["Actions"].append({"PowerHint": "LAUNCH", "Node": "GPUMinFreq", "Duration": 3000, "Value": "0"})
+    return d
+
+
 def validate(d):
     nodes = {n["Name"]: n for n in d["Nodes"]}
     for a in d["Actions"]:
@@ -59,6 +81,8 @@ def main():
     d = json.load(open(src))
     if prof == "seimbang":
         d = seimbang(d)
+    elif prof == "laju":
+        d = laju(d)
     elif prof != "asal":
         sys.exit(f"profil tak dikenali: {prof}")
     validate(d)

@@ -46,8 +46,10 @@ system_ext = [
 
 [tuning]
 # Tuning power HAL (vendor/etc/powerhint.json) — lihat repack/tuning.py
-#  "seimbang" = smooth + jimat bateri (fasa 2, lalai)   "asal" = tanpa perubahan
-profile = "seimbang"
+#  "laju"     = override prestasi: boost CPU+GPU penuh semasa sentuh, scheduler & zRAM ditala (LALAI)
+#  "seimbang" = smooth + jimat bateri
+#  "asal"     = tanpa perubahan
+profile = "laju"
 
 [apps]
 # CusROM Bateri: notifikasi semasa cas (watt, voltan, arus, suhu, masa penuh),

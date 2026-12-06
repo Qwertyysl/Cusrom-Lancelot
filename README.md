@@ -65,6 +65,7 @@ Kalau kernel custom gagal compile, ROM tetap siap dengan kernel asal. Workflow a
 | `3-UPDATE-ROM.bat` | update (data kekal) |
 | `4-DOKTOR.bat` | kesan & baiki masalah |
 | `6-ANALISA-LANCAR.bat` | ukur lag/jank semasa kau guna phone (frame lambat, CPU, boost, suhu) + pembaikan segera |
+| `7-DAFTAR-PLAYSTORE.bat` | baca ID GSF, salin, buka halaman pendaftaran Google (Play Store 'uncertified') |
 | `5-LAPORAN-LOG.bat` | kumpul log ROM + analisa automatik (crash, lag, bateri, VoLTE, SELinux) |
 
 Jalankan **`0-SEMAK-PERSEDIAAN.bat`** dulu. Tool akan semak setiap keperluan dan tawarkan untuk muat turun dan pasang terus:
@@ -151,7 +152,14 @@ Semua arahan direkod dalam folder `logs/`. Fail log ni berguna kalau kau perlu m
 | Buka app (LAUNCH) | maksimum 3 saat | kekal | App terbuka cepat |
 | Kernel | LineageOS 4.19 | + TCP BBR | Rangkaian lebih stabil |
 
-Tukar ke `profile = "asal"` dalam `repack/rom.toml` kalau mahu tetapan asal.
+**Profil `laju` (lalai):** semua tuning `seimbang`, ditambah:
+- CPU kecil dan besar dikunci laju semasa skrin disentuh
+- lantai GPU dinaikkan ke frekuensi tertinggi semasa sentuh dan buka app
+- `schedutil` naikkan frekuensi serta-merta
+- thread app yang sedang dilihat diutamakan (`latency_sensitive`)
+- zRAM baca satu halaman sahaja (`page-cluster 0`)
+
+Tweak ni diambil dari modul PerfMTK, tapi hanya yang memang wujud dalam kernel 4.19. Tukar ke `profile = "seimbang"` atau `"asal"` dalam `repack/rom.toml` kalau mahu.
 
 **Jalan keluar kernel:** setiap release turut membawa `boot-stock.img` dan `vbmeta-stock.img`. Kalau kernel custom bootloop walaupun selepas dibaiki, lancelot-tool akan **tukar ke kernel asal sendiri**. Data kau tak hilang.
 

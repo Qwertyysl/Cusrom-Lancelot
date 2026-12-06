@@ -10,6 +10,7 @@ mod diag;
 mod env;
 mod flash;
 mod perf;
+mod play;
 mod release;
 mod rescue;
 mod setup;
@@ -62,6 +63,7 @@ const MENU: &str = "
    8. Kumpul & analisa log ROM (cari punca masalah)
    9. Pulih ke MIUI rasmi
    11. Analisa kelancaran (lag / tersekat) + pembaikan segera
+   12. Daftar Play Protect (Play Store 'uncertified')
    \x1b[1mLAIN\x1b[0m
    10. Info phone
    0. Keluar
@@ -108,6 +110,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "setup" => setup::ensure_ready(dev, setup::Purpose::Any),
         "logs" => diag::run(dev),
         "smooth" => perf::run(dev),
+        "play" => play::run(dev),
         _ => Err(format!("arahan tak dikenali: {a}")),
     }
 }
@@ -135,7 +138,7 @@ fn main() {
         println!("{MENU}");
         let act = match ui::ask("Pilih:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
-            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play",
             "0" => return,
             _ => continue,
         };
