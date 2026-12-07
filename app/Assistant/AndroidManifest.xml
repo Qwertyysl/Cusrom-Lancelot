@@ -9,6 +9,9 @@
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- semak kemas kini CusRom harian (JSON OTA di GitHub) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -70,6 +73,9 @@
                 <action android:name="my.cusrom.assistant.GSF_ID" />
             </intent-filter>
         </receiver>
+
+        <service android:name=".update.UpdateCheckService" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".ChargeService"

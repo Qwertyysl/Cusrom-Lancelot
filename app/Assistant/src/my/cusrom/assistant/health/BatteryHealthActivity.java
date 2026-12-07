@@ -75,6 +75,38 @@ public class BatteryHealthActivity extends Activity {
         temp = Ui.value(now, "Suhu", "-");
         status = Ui.value(now, "Status sistem", "-");
 
+        // ---- tidur: kadar susut semasa skrin mati (>= 30 min)
+        List<long[]> sl = HealthMeter.sleeps(this);
+        if (!sl.isEmpty()) {
+            Ui.section(root, "Semasa tidur");
+            LinearLayout sg = Ui.group(root);
+            long mins = 0, drop = 0;
+            for (long[] r : sl) { mins += r[1]; drop += Math.max(0, r[2] - r[3]); }
+            Ui.value(sg, "Purata susut skrin mati", mins > 0
+                    ? String.format(Locale.US, "%.2f%% / jam", drop * 60.0 / mins) : "-");
+            for (int i = sl.size() - 1; i >= Math.max(0, sl.size() - 4); i--) {
+                long[] r = sl.get(i);
+                Ui.value(sg, DateFormat.format("d MMM, HH:mm", r[0]) + " · " + (r[1] / 60) + " j " + (r[1] % 60) + " min",
+                        r[2] + "% → " + r[3] + "%");
+            }
+        }
+        // ---- pembetulan peratus oleh gauge (bukan kehabisan sebenar)
+        List<long[]> co = HealthMeter.corrections(this);
+        if (!co.isEmpty()) {
+            Ui.section(root, "Pembetulan peratus");
+            LinearLayout cg = Ui.group(root);
+            for (int i = co.size() - 1; i >= 0; i--) {
+                long[] r = co.get(i);
+                Ui.row(cg, 0, r[1] + "% → " + r[2] + "%  ·  pembetulan gauge",
+                        DateFormat.format("d MMM, HH:mm", r[0]) + " · " + r[3] + " s selepas skrin hidup · hanya "
+                                + r[4] + " mAh benar-benar keluar", null);
+            }
+            Ui.note(root, "Selepas rehat panjang, pengawal bateri membaca voltan rehat dan membetulkan "
+                    + "anggaran peratusnya. Lompatan ini bukan tenaga yang hilang ketika itu. Ia berlaku lebih "
+                    + "kerap bila kapasiti sebenar jauh di bawah 5020 mAh; cas penuh hingga 100% sekali-sekala "
+                    + "membantu pengawal mempelajari kapasiti sebenar.");
+        }
+
         List<HealthMeter.Session> ss = HealthMeter.sessions(this);
         if (!ss.isEmpty()) {
             Ui.section(root, "Sejarah ukuran");

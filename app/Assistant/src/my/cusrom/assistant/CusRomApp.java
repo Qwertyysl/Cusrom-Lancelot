@@ -41,6 +41,7 @@ public class CusRomApp extends Application {
         });
         safe("prestasi", () -> PerfGuard.get(this).start());
         safe("jenama", () -> hideLineage(this));
+        safe("kemas kini", () -> my.cusrom.assistant.update.UpdateCheckService.schedule(this));
         safe("kesihatan", () -> my.cusrom.assistant.health.HealthMeter.start(this));
         safe("cas", () -> { if (BootReceiver.isCharging(this) && BootReceiver.chargeNotifOn(this)) BootReceiver.startCharge(this); });
     }

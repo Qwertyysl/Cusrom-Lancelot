@@ -54,6 +54,95 @@ public final class HealthMeter extends BroadcastReceiver {
         sInstance = new HealthMeter(c);
         c.getApplicationContext().registerReceiver(sInstance,
                 new IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED);
+        IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        sf.addAction(Intent.ACTION_SCREEN_ON);
+        c.getApplicationContext().registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context x, Intent i) {
+                try { sInstance.screen(Intent.ACTION_SCREEN_ON.equals(i.getAction())); } catch (Exception e) { Log.w(TAG, "skrin", e); }
+            }
+        }, sf, Context.RECEIVER_NOT_EXPORTED);
+    }
+
+    // ------------------------------------------------------------------ tidur & pembetulan gauge
+    /*
+     * Gauge MediaTek mengira peratus dengan kiraan coulomb terhadap Qmax; selepas rehat panjang ia
+     * membaca voltan litar terbuka (OCV) dan MEMBETULKAN peratus — nampak seperti "jatuh 2% tiba-tiba".
+     * Kita bezakan: jika peratus jatuh >= 2 dalam 3 minit selepas skrin hidup tetapi cas yang benar-benar
+     * keluar (arus x masa) < 30% daripada jumlah itu, ia pembetulan gauge, bukan kehabisan sebenar.
+     */
+    private long offAt, onAt;
+    private int offLevel = -1, onLevel = -1, curLevel = -1;
+    private double usedSinceOn;      // mAh keluar sejak skrin hidup
+    private long lastDisT;
+    private double lastDisMa;
+
+    private void screen(boolean on) {
+        long now = SystemClock.elapsedRealtime();
+        if (!on) {
+            offAt = now; offLevel = curLevel; onAt = 0;
+        } else {
+            onAt = now; onLevel = curLevel; usedSinceOn = 0; lastDisT = now; lastDisMa = currentMa();
+            if (offLevel >= 0 && offAt > 0 && curLevel >= 0) {
+                long mins = (now - offAt) / 60000;
+                if (mins >= 30) saveSleep(mins, offLevel, curLevel);
+            }
+        }
+    }
+
+    private void trackDischarge(int level, boolean plugged) {
+        curLevel = level;
+        if (plugged || onAt == 0) return;
+        long now = SystemClock.elapsedRealtime();
+        double ma = currentMa();
+        if (now - lastDisT < MAX_GAP_MS) usedSinceOn += (lastDisMa + ma) / 2.0 * (now - lastDisT) / 3_600_000.0;
+        lastDisT = now; lastDisMa = ma;
+        if (now - onAt > 3 * 60_000L || onLevel < 0) return;
+        int drop = onLevel - level;
+        if (drop >= 2) {
+            double expected = drop * DESIGN_MAH / 100.0;
+            if (usedSinceOn < expected * 0.3) saveCorrection(onLevel, level, (now - onAt) / 1000, usedSinceOn);
+            onLevel = -1;  // satu rekod setiap kali bangun
+        }
+    }
+
+    private void saveSleep(long mins, int from, int to) {
+        try {
+            JSONArray a = new JSONArray(prefs(ctx).getString("sleep", "[]"));
+            a.put(new JSONObject().put("t", System.currentTimeMillis()).put("min", mins).put("from", from).put("to", to));
+            while (a.length() > 14) a.remove(0);
+            prefs(ctx).edit().putString("sleep", a.toString()).apply();
+        } catch (Exception e) { Log.w(TAG, "tidur", e); }
+    }
+
+    private void saveCorrection(int from, int to, long sec, double used) {
+        try {
+            JSONArray a = new JSONArray(prefs(ctx).getString("corr", "[]"));
+            a.put(new JSONObject().put("t", System.currentTimeMillis()).put("from", from).put("to", to)
+                    .put("sec", sec).put("used", Math.round(used)));
+            while (a.length() > 10) a.remove(0);
+            prefs(ctx).edit().putString("corr", a.toString()).apply();
+            Log.i(TAG, "pembetulan gauge " + from + "% -> " + to + "% dalam " + sec + " s, keluar " + Math.round(used) + " mAh");
+        } catch (Exception e) { Log.w(TAG, "corr", e); }
+    }
+
+    /** {masa, minit tidur, dari%, ke%} 14 tidur terakhir (>= 30 min). */
+    public static List<long[]> sleeps(Context c) { return rows(c, "sleep", "t", "min", "from", "to"); }
+
+    /** {masa, dari%, ke%, saat, mAh keluar} pembetulan gauge terakhir. */
+    public static List<long[]> corrections(Context c) { return rows(c, "corr", "t", "from", "to", "sec", "used"); }
+
+    static List<long[]> rows(Context c, String key, String... f) {
+        List<long[]> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs(c).getString(key, "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                long[] r = new long[f.length];
+                for (int k = 0; k < f.length; k++) r[k] = o.optLong(f[k]);
+                out.add(r);
+            }
+        } catch (Exception ignored) { }
+        return out;
     }
 
     public static HealthMeter get() { return sInstance; }
@@ -71,6 +160,7 @@ public final class HealthMeter extends BroadcastReceiver {
         boolean charging = b.getIntExtra(BatteryManager.EXTRA_STATUS, 0) == BatteryManager.BATTERY_STATUS_CHARGING;
         long now = SystemClock.elapsedRealtime();
         double ma = currentMa();
+        trackDischarge(level, plugged);
 
         if (!plugged || !charging || ma <= 0) { finish(); return; }
         if (!active) {

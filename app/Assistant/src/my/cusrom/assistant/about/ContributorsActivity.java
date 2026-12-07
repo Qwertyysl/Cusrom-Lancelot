@@ -78,7 +78,7 @@ public class ContributorsActivity extends Activity {
         return sb.toString();
     }
 
-    static String prop(String k) {
+    public static String prop(String k) {
         try {
             return (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class).invoke(null, k, "");
         } catch (Throwable t) { return ""; }

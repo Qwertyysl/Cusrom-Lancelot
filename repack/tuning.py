@@ -54,9 +54,16 @@ def laju(d):
         {"PowerHint": "INTERACTION", "Node": "CPUBigClusterMinFreq", "Duration": 0, "Value": "1443000"},
     ]
     # GED: 0 = lantai frekuensi GPU tertinggi (drivers/gpu/mediatek/ged/src/ged_dvfs.c)
+    # Sentuh/skrol: lantai GPU paras PERTENGAHAN (OPP 6), bukan maksimum — sentuhan selepas phone
+    # lama tidur tak lagi membakar GPU penuh. Buka app: GPU maksimum hanya 1.5 s.
     if "GPUMinFreq" in nodes:
-        d["Actions"].append({"PowerHint": "INTERACTION", "Node": "GPUMinFreq", "Duration": 0, "Value": "0"})
-        d["Actions"].append({"PowerHint": "LAUNCH", "Node": "GPUMinFreq", "Duration": 3000, "Value": "0"})
+        d["Actions"].append({"PowerHint": "INTERACTION", "Node": "GPUMinFreq", "Duration": 0, "Value": "6"})
+        d["Actions"].append({"PowerHint": "LAUNCH", "Node": "GPUMinFreq", "Duration": 1500, "Value": "0"})
+    # Boost CPU buka app: 3 s -> 1.5 s (app tetap terbuka laju; kurang lonjakan kuasa selepas bangun)
+    for a in d["Actions"]:
+        if a["PowerHint"] == "LAUNCH" and a.get("Node") in ("CPUBigClusterMinFreq", "CPULittleClusterMinFreq",
+                                                             "TAUclampMin", "DRAMOppMin") and a.get("Duration") == 3000:
+            a["Duration"] = 1500
     return d
 
 
@@ -81,6 +88,20 @@ def modes(d):
     for hint, node, val in want:
         if node in nodes:
             d["Actions"].append({"PowerHint": hint, "Node": node, "Duration": 0, "Value": val})
+    return d
+
+
+def gpu_floor_fix(d):
+    """BUG device tree lancelot: GPUMinFreq (GED custom_boost_gpu_freq) Values ['0','2'] tanpa
+    DefaultIndex -> libperfmgr guna indeks TERAKHIR ('2') dan ResetOnInit menulisnya semasa boot.
+    Dalam jadual MT6768 (mtk_gpufreq_core.h) OPP2 = 950 MHz, dan ged_dvfs.c tidak membenarkan
+    GPU turun di bawah lantai ini -> GPU terkunci >= 950 MHz setiap kali aktif (kernel asal set
+    lantai ke OPP terendah, 31 = 299 MHz). Betulkan: lalai 31 (tiada lantai), 6 = 850 MHz untuk
+    sentuhan, 0 = 1 GHz untuk buka app/rendering berat."""
+    for n in d["Nodes"]:
+        if n["Name"] == "GPUMinFreq":
+            n["Values"] = ["0", "6", "31"]
+            n["DefaultIndex"] = 2
     return d
 
 
@@ -145,6 +166,7 @@ def main():
     elif prof != "asal":
         sys.exit(f"profil tak dikenali: {prof}")
     if prof != "asal":
+        d = gpu_floor_fix(d)
         d = modes(d)
         d = adpf(d)
     validate(d)

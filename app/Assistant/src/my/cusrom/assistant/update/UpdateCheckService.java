@@ -1,0 +1,113 @@
+package my.cusrom.assistant.update;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.text.format.DateFormat;
+import android.util.Log;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import my.cusrom.assistant.R;
+import my.cusrom.assistant.about.ContributorsActivity;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Semak kemas kini CusRom sekali sehari (Wi-Fi sahaja, ikut JobScheduler — tiada wakelock sendiri).
+ * Membaca JSON OTA yang sama digunakan app Updater (lineage.updater.uri, cawangan 'ota' GitHub).
+ * Jika ada build lebih baharu: satu notifikasi; ketik -> skrin Updater untuk muat turun & pasang.
+ * Pemasangan sentiasa menunggu pengguna (phone restart ke recovery).
+ */
+public class UpdateCheckService extends JobService {
+    static final String TAG = "CusRomUpdate";
+    static final int JOB_ID = 4201;
+    static final String CH = "update";
+
+    public static void schedule(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (js == null || js.getPendingJob(JOB_ID) != null) return;
+        JobInfo ji = new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateCheckService.class))
+                .setPeriodic(24 * 3600_000L, 6 * 3600_000L)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                .setPersisted(true)
+                .build();
+        js.schedule(ji);
+    }
+
+    @Override
+    public boolean onStartJob(JobParameters p) {
+        new Thread(() -> {
+            try { check(this); } catch (Throwable t) { Log.w(TAG, "semak", t); }
+            jobFinished(p, false);
+        }, "update-check").start();
+        return true;
+    }
+
+    @Override public boolean onStopJob(JobParameters p) { return true; }
+
+    static void check(Context c) throws Exception {
+        String uri = ContributorsActivity.prop("lineage.updater.uri");
+        if (uri.isEmpty()) return;
+        String dev = ContributorsActivity.prop("ro.lineage.device");
+        if (dev.isEmpty()) dev = ContributorsActivity.prop("ro.product.device");
+        String body = get(uri.replace("{device}", dev));
+        JSONArray arr = body.trim().startsWith("[") ? new JSONArray(body)
+                : new JSONObject(body).optJSONArray("response");
+        if (arr == null || arr.length() == 0) return;
+        JSONObject best = null;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.getJSONObject(i);
+            if (best == null || o.optLong("datetime") > best.optLong("datetime")) best = o;
+        }
+        long remote = best.optLong("datetime");
+        long local = Long.parseLong(ContributorsActivity.prop("ro.build.date.utc").isEmpty() ? "0"
+                : ContributorsActivity.prop("ro.build.date.utc"));
+        long shown = c.getSharedPreferences("update", MODE_PRIVATE).getLong("notified", 0);
+        Log.i(TAG, "tempatan " + local + " jauh " + remote);
+        if (remote <= local || remote == shown) return;
+        notify(c, best.optString("version", ""), remote);
+        c.getSharedPreferences("update", MODE_PRIVATE).edit().putLong("notified", remote).apply();
+    }
+
+    static String get(String u) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(15000);
+        h.setRequestProperty("User-Agent", "CusRom-Assistant");
+        try (InputStream in = h.getInputStream()) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n, total = 0;
+            while ((n = in.read(buf)) > 0 && (total += n) < 1 << 20) b.write(buf, 0, n);
+            return b.toString("UTF-8");
+        } finally { h.disconnect(); }
+    }
+
+    static void notify(Context c, String version, long datetime) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel(CH, "Kemas kini CusRom", NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription("Makluman bila versi CusRom baharu tersedia");
+        nm.createNotificationChannel(ch);
+        Intent i = new Intent().setClassName("org.lineageos.updater", "org.lineageos.updater.UpdatesActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent pi = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE);
+        String date = DateFormat.format("d MMM yyyy", datetime * 1000).toString();
+        nm.notify(42, new Notification.Builder(c, CH)
+                .setSmallIcon(R.drawable.ic_m_update)
+                .setContentTitle("CusRom " + version + " tersedia")
+                .setContentText("Build " + date + " · ketik untuk muat turun & pasang")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build());
+    }
+}

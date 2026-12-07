@@ -137,6 +137,20 @@ def main(out):
     </string-array>
 </resources>
 """)
+    # Tidur lebih dalam (Doze). Nilai lalai Lineage: Doze ringan selepas 4 min, maks rehat 30 min;
+    # Doze penuh perlukan sensor gerakan — tanpanya DeviceIdleController tak menjadualkan Doze penuh
+    # langsung. CusRom: Doze ringan selepas 1 min, rehat sehingga 1 jam, Doze penuh tanpa syarat
+    # sensor gerakan (seperti 'aggressive doze'). Mesej FCM keutamaan tinggi & penggera jam tetap tiba.
+    d = os.path.join(src, "CusRomPower")
+    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+        pkg="my.cusrom.overlay.power", target="android", prio=31, label="CusRom"))
+    write(os.path.join(d, "res/values/config.xml"), """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="config_autoPowerModeUseMotionSensor">false</bool>
+    <integer name="device_idle_light_after_inactive_to_ms">60000</integer>
+    <integer name="device_idle_light_max_idle_to_ms">3600000</integer>
+</resources>
+""")
     write(os.path.join(out, "fonts_families.xml"),
           "    <!-- CusROM: fon tambahan (SIL OFL) -->\n" + "\n".join(fams) + "\n")
     print(f"[overlays] {len(FONTS)} fon, {len(SHAPES)} bentuk -> {src}")
