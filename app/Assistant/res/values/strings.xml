@@ -384,15 +384,15 @@
     <string name="update_download">Download in Updater</string>
     <string name="update_install_go">Restart &amp; install</string>
     <string name="update_battery_low">Battery is too low. Charge to at least %1$d%% or plug in the charger first.</string>
-    <string name="update_install_steps">First download the update in Updater (step 1) and wait until it says it is verified.
+    <string name="update_install_steps">First download the update in Updater and wait until it says it is verified — Assistant cannot check this for you, so a \"Signature verification failed\" warning in recovery is only safe to accept for a download Updater verified.
 
-The phone will then prepare the file (a few minutes) and restart into recovery:
-1. When it shows \"Signature verification failed — Install anyway?\", choose Yes (volume keys to move, power to select). This is expected: recovery only knows LineageOS keys.
-2. Wait until it finishes, then choose \"Reboot system now\".
+The phone then prepares the file (a few minutes) and restarts into recovery:
+1. At \"Signature verification failed — Install anyway?\", choose Yes (volume keys to move, power to select). Recovery only knows LineageOS keys, so this is expected.
+2. When it finishes, choose \"Reboot system now\".
 
-Your data is kept.</string>
+Preparing changes the downloaded file: if you cancel or the install fails, delete the download in Updater and download it again before retrying. Do not use Updater\'s own Install button — recovery will reject it. Your data is kept.</string>
     <string name="update_preparing">Preparing update…</string>
     <string name="update_preparing_pct">Preparing the file: %1$d%%</string>
     <string name="update_install_failed">Couldn\'t prepare the update</string>
-    <string name="update_install_failed_detail">Make sure the update has finished downloading in Updater, then try again. Error: %1$s</string>
+    <string name="update_install_failed_detail">Make sure the update finished downloading and was verified in Updater. If you already tried once, delete the download in Updater and download it again. Error: %1$s</string>
 </resources>

@@ -186,16 +186,21 @@ Tetapan → Keselamatan → Kunci skrin → **PIN** → masukkan PIN 4 digit →
 > Nota: skrin kunci akan "tahu" panjang PIN anda (4 digit). Ini sama seperti Pixel dengan PIN 6 digit.
 > Boot pertama selepas update ini mungkin lambat 1–2 minit (Android kompil semula `services.jar`).
 
-## Kemas kini terus dari phone (tanpa PC) — DIMATIKAN buat masa ini
+## Kemas kini terus dari phone (tanpa PC) — dalam ujian
 
-Buat masa ini **kemas kini mesti dibuat melalui PC** dengan `3-UPDATE-ROM.bat`. Data kau kekal.
+Cara paling selamat masih melalui PC dengan `3-UPDATE-ROM.bat`. Data kau kekal.
 
-Kenapa ia dimatikan:
-- Recovery yang dipasang ialah recovery LineageOS asal. Ia sengaja tidak diubah, kerana recovery yang diubah tanpa AVB footer yang sah membuat phone bootloop tanpa jalan ke fastboot.
-- Recovery asal hanya kenal kunci LineageOS. Semasa kemas kini automatik dari phone, ia **menolak** zip CusRom tanpa bertanya, dan phone boot semula tanpa update.
-- Sideload melalui lancelot-tool tetap berfungsi, sebab di situ recovery bertanya "install anyway?" dan kau boleh pilih **Yes**.
+Dari phone (Assistant 4.4 ke atas, perlu dipasang sekali melalui PC dahulu):
+1. **Assistant › Kemas kini › Muat turun dalam Updater** — Updater muat turun zip dan sahkan tandatangan CusRom. Tunggu sehingga ia tunjuk sudah disahkan.
+2. Kembali ke Assistant dan tekan **Pasang**. Phone sediakan fail dan restart ke recovery.
+3. Pada "Signature verification failed — Install anyway?" pilih **Yes** (volume untuk alih, power untuk pilih), kemudian **Reboot system now**.
 
-Untuk pemilik repo: rahsia `CUSROM_OTA_KEY` + `CUSROM_OTA_CERT` (PEM) masih digunakan untuk menandatangani zip. Pemboleh ubah repo `CUSROM_OTA_ENABLE=1` akan menghidupkan semula OTA, tetapi **hanya** selepas recovery boleh menerima kunci CusRom (lihat `AUDIT-2026-12-07.md` #2).
+Perkara penting:
+- Recovery LineageOS asal tidak diubah (recovery yang diubah pernah menyebabkan bootloop tanpa fastboot). Ia hanya kenal kunci LineageOS, sebab itu soalan "Install anyway" muncul.
+- **Jangan** guna butang Install dalam Updater: recovery akan menolak zip tanpa bertanya.
+- Penyediaan mengubah fail muat turun. Jika dibatalkan atau gagal, padam muat turun dalam Updater dan muat turun semula.
+
+Untuk pemilik repo: rahsia `CUSROM_OTA_KEY` + `CUSROM_OTA_CERT` (PEM) menandatangani zip. Feed OTA hanya diterbitkan bila **Variable** repo (bukan Secret) `CUSROM_OTA_ENABLE` = `1`.
 
 ## Ciri CusROM dalam Settings
 

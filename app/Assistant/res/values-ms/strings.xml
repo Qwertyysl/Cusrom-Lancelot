@@ -368,15 +368,15 @@
     <string name="update_download">Muat turun dalam Updater</string>
     <string name="update_install_go">Restart &amp; pasang</string>
     <string name="update_battery_low">Bateri terlalu rendah. Cas sehingga sekurang-kurangnya %1$d%% atau pasang pengecas dahulu.</string>
-    <string name="update_install_steps">Muat turun kemas kini dalam Updater dahulu (langkah 1) dan tunggu sehingga ia tunjuk sudah disahkan.
+    <string name="update_install_steps">Muat turun kemas kini dalam Updater dahulu dan tunggu sehingga ia tunjuk sudah disahkan — Assistant tidak dapat menyemak ini untuk anda, jadi amaran \"Signature verification failed\" dalam recovery hanya selamat diterima untuk muat turun yang sudah disahkan Updater.
 
-Phone kemudian akan menyediakan fail (beberapa minit) dan restart ke recovery:
-1. Bila keluar \"Signature verification failed — Install anyway?\", pilih Yes (butang volume untuk alih, power untuk pilih). Ini dijangka: recovery hanya kenal kunci LineageOS.
-2. Tunggu sehingga siap, kemudian pilih \"Reboot system now\".
+Phone kemudian menyediakan fail (beberapa minit) dan restart ke recovery:
+1. Pada \"Signature verification failed — Install anyway?\", pilih Yes (butang volume untuk alih, power untuk pilih). Recovery hanya kenal kunci LineageOS, jadi ini dijangka.
+2. Bila siap, pilih \"Reboot system now\".
 
-Data anda kekal.</string>
+Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, padam muat turun dalam Updater dan muat turun semula sebelum cuba lagi. Jangan guna butang Install dalam Updater — recovery akan menolaknya. Data anda kekal.</string>
     <string name="update_preparing">Menyediakan kemas kini…</string>
     <string name="update_preparing_pct">Menyediakan fail: %1$d%%</string>
     <string name="update_install_failed">Tak dapat sediakan kemas kini</string>
-    <string name="update_install_failed_detail">Pastikan kemas kini sudah siap dimuat turun dalam Updater, kemudian cuba lagi. Ralat: %1$s</string>
+    <string name="update_install_failed_detail">Pastikan kemas kini sudah siap dimuat turun dan disahkan dalam Updater. Jika sudah pernah mencuba, padam muat turun dalam Updater dan muat turun semula. Ralat: %1$s</string>
 </resources>
