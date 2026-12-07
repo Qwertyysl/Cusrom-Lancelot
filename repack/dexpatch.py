@@ -86,6 +86,17 @@ class Dex:
         self.b = bytearray(data)
         if self.b[:4] != b"dex\n":
             raise ValueError("bukan dex")
+        # versi dex yang formatnya (checksum/SHA-1 header) disahkan; v041+ (container) berbeza
+        ver = bytes(self.b[4:8])
+        if ver == b"041\0":
+            # format 'container' (D8 untuk min-api 36+): selamat HANYA jika satu bahagian sahaja
+            # (header_offset 0, container_size = saiz fail) -> checksum/SHA-1 sama seperti v040
+            hsize = struct.unpack_from("<I", self.b, 36)[0]
+            csize, hoff = struct.unpack_from("<II", self.b, 112) if hsize >= 0x78 else (0, -1)
+            if hoff != 0 or csize != len(self.b):
+                raise ValueError("dex 041 berbilang bahagian tidak disokong")
+        elif ver not in (b"035\0", b"037\0", b"038\0", b"039\0", b"040\0"):
+            raise ValueError(f"versi dex tidak disokong: {ver[:3]!r}")
         h = lambda o: struct.unpack_from("<I", self.b, o)[0]
         self.str_n, self.str_off = h(56), h(60)
         self.type_n, self.type_off = h(64), h(68)
