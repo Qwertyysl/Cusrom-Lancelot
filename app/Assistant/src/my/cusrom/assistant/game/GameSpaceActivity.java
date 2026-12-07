@@ -1,20 +1,45 @@
 package my.cusrom.assistant.game;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.helper.Features;
-import my.cusrom.assistant.ui.AppPicker;
 import my.cusrom.assistant.ui.Ui;
 
-/** Settings › Game Space */
+/**
+ * Settings › Game Space (reka bentuk 4B): grid game (tekan = main, tekan lama = buang,
+ * "+ Tambah" = pemilih), masa main 7 hari (UsageStatsManager), 4 jubin togol semasa bermain,
+ * amaran akses Jangan Ganggu hanya bila belum diberi.
+ */
 public class GameSpaceActivity extends Activity {
-    private Ui.Row dndRow;
+    private static final long WEEK = 7L * 24 * 60 * 60 * 1000;
+    private LinearLayout dndGroup;
+    private GridLayout grid;
+    private TextView weekText;
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle b) {
@@ -22,46 +47,171 @@ public class GameSpaceActivity extends Activity {
         LinearLayout root = Ui.page(this, getString(R.string.game_space), getString(R.string.game_sub));
         LinearLayout g0 = Ui.group(root);
         ((LinearLayout.LayoutParams) g0.getLayoutParams()).topMargin = Ui.dp(this, 12);
-        toggle(g0, R.drawable.ic_m_game, R.string.game_space, R.string.game_auto_sub, "game_enabled", true);
+        Ui.toggle(g0, R.drawable.ic_m_game, getString(R.string.game_space), getString(R.string.game_auto_sub),
+                Features.on(this, "game_enabled", true), on -> { Features.put(this, "game_enabled", on); Features.sync(this); });
 
+        // Kad game + masa main
+        Ui.Pal p = Ui.pal(this);
+        LinearLayout hero = Ui.hero(root, Ui.TONE_SECONDARY);
+        hero.addView(Ui.text(this, getString(R.string.game_your_games), 20, p.onSecondaryC, false));
+        weekText = Ui.text(this, getString(R.string.picker_loading), 14, Ui.alpha(p.onSecondaryC, 0.8f), false);
+        weekText.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
+        hero.addView(weekText);
+        grid = new GridLayout(this);
+        grid.setColumnCount(4);
+        hero.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+
+        // Semasa bermain: 4 jubin togol
         Ui.section(root, getString(R.string.game_sec_playing));
-        LinearLayout g = Ui.group(root);
-        toggle(g, 0, R.string.game_panel, R.string.game_panel_sub, "game_panel", true);
-        toggle(g, 0, R.string.game_dnd, R.string.game_dnd_sub, "game_dnd", true);
-        toggle(g, 0, R.string.game_block_calls, 0, "game_block_calls", false);
-        toggle(g, 0, R.string.game_bright, R.string.game_bright_sub, "game_bright", false);
-        dndRow = Ui.nav(g, 0, getString(R.string.game_dnd_access), null,
-                () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+        Ui.Grid tiles = Ui.grid(root);
+        tile(tiles, R.drawable.ic_m_shield, R.string.game_dnd, "game_dnd", true, Ui.TONE_PRIMARY);
+        tile(tiles, R.drawable.ic_m_phone, R.string.game_block_calls, "game_block_calls", false, Ui.TONE_TERTIARY);
+        tile(tiles, R.drawable.ic_m_game, R.string.game_panel, "game_panel", true, Ui.TONE_SECONDARY);
+        tile(tiles, R.drawable.ic_m_thermo, R.string.game_bright, "game_bright", false, Ui.TONE_SURFACE);
 
-        Ui.section(root, getString(R.string.game_sec_games));
-        AppPicker.build(root, pkg -> GameSpace.isGame(this, pkg), (pkg, on) -> {
-            Set<String> gs = Features.set(this, "games"), n = Features.set(this, "not_games");
-            if (on) { gs.add(pkg); n.remove(pkg); } else { gs.remove(pkg); n.add(pkg); }
-            Features.putSet(this, "games", gs);
-            Features.putSet(this, "not_games", n);
-        });
-        Ui.note(root, getString(R.string.game_note));
+        dndGroup = Ui.group(root);
+        ((LinearLayout.LayoutParams) dndGroup.getLayoutParams()).topMargin = Ui.dp(this, 12);
+        Ui.nav(dndGroup, R.drawable.ic_m_shield, getString(R.string.game_dnd_access),
+                getString(R.string.game_dnd_needed),
+                () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
+        Ui.note(root, getString(R.string.game_note2));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         boolean ok = getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
-        dndRow.setSub(getString(ok ? R.string.game_dnd_granted : R.string.game_dnd_needed));
+        dndGroup.setVisibility(ok ? View.GONE : View.VISIBLE);
         if (ok) {
             try { GameSpace.ruleId(this, getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
         }
         Features.sync(this);
+        loadGames();
     }
 
-    /** label/sub = R.string (sub 0 = tiada ringkasan). */
-    private void toggle(LinearLayout g, int icon, int label, int sub, String key, boolean def) {
-        Ui.toggle(g, icon, getString(label), sub == 0 ? null : getString(sub), Features.on(this, key, def), on -> {
+    private void tile(Ui.Grid g, int icon, int label, String key, boolean def, int tone) {
+        final TextView[] sub = new TextView[1];
+        sub[0] = Ui.tile(g, icon, getString(label), state(Features.on(this, key, def)), tone, () -> {
+            boolean on = !Features.on(this, key, def);
             Features.put(this, key, on);
             if (key.equals("game_block_calls")) {
                 try { GameSpace.ruleId(this, getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
             }
             Features.sync(this);
+            sub[0].setText(state(on));
         });
+    }
+
+    private String state(boolean on) { return getString(on ? R.string.state_on : R.string.state_off); }
+
+    /** Senarai game + masa main 7 hari, dimuat di latar. */
+    private void loadGames() {
+        Context c = this;
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            Map<String, UsageStats> us = Collections.emptyMap();
+            try {
+                long now = System.currentTimeMillis();
+                us = getSystemService(UsageStatsManager.class).queryAndAggregateUsageStats(now - WEEK, now);
+            } catch (Exception ignored) { }
+            List<Object[]> rows = new ArrayList<>();
+            List<String> seen = new ArrayList<>();
+            long total = 0;
+            for (ResolveInfo r : pm.queryIntentActivities(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+                String pkg = r.activityInfo.packageName;
+                if (seen.contains(pkg) || !GameSpace.isGame(c, pkg)) continue;
+                seen.add(pkg);
+                UsageStats s = us.get(pkg);
+                long t = s == null ? 0 : s.getTotalTimeInForeground();
+                total += t;
+                rows.add(new Object[]{String.valueOf(r.loadLabel(pm)), pkg, r.loadIcon(pm), t});
+            }
+            rows.sort((a, b) -> Long.compare((Long) b[3], (Long) a[3]));
+            final long tot = total;
+            main.post(() -> render(rows, tot));
+        }, "games").start();
+    }
+
+    private void render(List<Object[]> rows, long total) {
+        if (isFinishing() || isDestroyed()) return;
+        Ui.Pal p = Ui.pal(this);
+        weekText.setText(rows.isEmpty() ? getString(R.string.game_none)
+                : getString(R.string.game_week, dur(total)));
+        grid.removeAllViews();
+        for (Object[] r : rows) {
+            String pkg = (String) r[1];
+            String name = (String) r[0];
+            View v = cell((Drawable) r[2], name, (Long) r[3] > 0 ? dur((Long) r[3]) : null, p, false);
+            v.setOnClickListener(x -> {
+                Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i != null) startActivity(i);
+            });
+            v.setOnLongClickListener(x -> {
+                new AlertDialog.Builder(this)
+                        .setMessage(getString(R.string.game_remove_q, name))
+                        .setPositiveButton(R.string.game_remove, (d, w) -> {
+                            Set<String> gs = Features.set(this, "games"), n = Features.set(this, "not_games");
+                            gs.remove(pkg); n.add(pkg);
+                            Features.putSet(this, "games", gs);
+                            Features.putSet(this, "not_games", n);
+                            loadGames();
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+                return true;
+            });
+            grid.addView(v, cellLp());
+        }
+        View add = cell(null, getString(R.string.game_add), null, p, true);
+        add.setOnClickListener(x -> startActivity(new Intent(this, GamePickerActivity.class)));
+        grid.addView(add, cellLp());
+    }
+
+    private GridLayout.LayoutParams cellLp() {
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        lp.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        return lp;
+    }
+
+    private View cell(Drawable icon, String name, String time, Ui.Pal p, boolean addTile) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setMinimumHeight(Ui.dp(this, 48));
+        l.setClickable(true);
+        int sz = Ui.dp(this, 52);
+        if (addTile) {
+            TextView plus = Ui.text(this, "+", 26, p.onSecondaryC, false);
+            plus.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable bd = new android.graphics.drawable.GradientDrawable();
+            bd.setCornerRadius(Ui.dp(this, 16));
+            bd.setStroke(Ui.dp(this, 2), Ui.alpha(p.onSecondaryC, 0.5f));
+            plus.setBackground(bd);
+            l.addView(plus, new LinearLayout.LayoutParams(sz, sz));
+        } else {
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(icon);
+            l.addView(iv, new LinearLayout.LayoutParams(sz, sz));
+        }
+        TextView t = Ui.text(this, name, 12, p.onSecondaryC, false);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), 0);
+        l.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        if (time != null) {
+            TextView tt = Ui.text(this, time, 11, Ui.alpha(p.onSecondaryC, 0.75f), false);
+            tt.setGravity(Gravity.CENTER);
+            l.addView(tt, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return l;
+    }
+
+    private String dur(long ms) {
+        long m = ms / 60000, h = m / 60;
+        return h > 0 ? getString(R.string.game_dur_hm, h, m % 60) : getString(R.string.game_dur_m, m);
     }
 }

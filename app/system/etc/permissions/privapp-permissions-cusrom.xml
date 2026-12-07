@@ -16,5 +16,6 @@
         <permission name="android.permission.RECOVERY" />
         <permission name="android.permission.PACKAGE_USAGE_STATS" />
         <permission name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
+        <permission name="android.permission.CHANGE_OVERLAY_PACKAGES" />
     </privapp-permissions>
 </permissions>

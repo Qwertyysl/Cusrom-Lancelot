@@ -399,4 +399,47 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="health_sleep_hide">Hide history (%1$d)</string>
     <string name="health_sleep_clear">Clear history</string>
     <string name="health_sleep_clear_q">Clear all sleep drain records?</string>
+    <string name="callrec_title">Call recording</string>
+    <string name="callrec_sub">Record calls from the Phone app</string>
+    <string name="callrec_entry_sub">Allowed in Malaysia · choose audio source</string>
+    <string name="callrec_warn_title">Before you record</string>
+    <string name="callrec_warn">Tell the other person the call is being recorded. You are responsible for how recordings are used. This is not legal advice.</string>
+    <string name="callrec_warn_ok">I understand</string>
+    <string name="callrec_source">Audio source</string>
+    <string name="callrec_line">Call line (default)</string>
+    <string name="callrec_line_sub">Both sides, if the phone supports it. Try this first.</string>
+    <string name="callrec_mic">Microphone</string>
+    <string name="callrec_mic_sub">Use if recordings from the call line are silent. The other side is clear only on speaker.</string>
+    <string name="callrec_dialer">Phone app settings</string>
+    <string name="callrec_dialer_sub">Recording format and the record button live here</string>
+    <string name="callrec_dialer_missing">Phone app settings not found</string>
+    <string name="callrec_failed">Could not change the audio source</string>
+    <string name="callrec_note">Tap the record button during a call. Recordings are saved in Recordings/Call recordings. The change applies to the next recording, no restart needed.</string>
+    <string name="pc_status">System status</string>
+    <string name="pc_status_service">CusRom service</string>
+    <string name="pc_status_prop">Device restriction (prop)</string>
+    <string name="pc_status_setting">PC mode setting</string>
+    <string name="pc_status_live">Desktop windowing active</string>
+    <string name="pc_status_none">(empty or not readable)</string>
+    <string name="theme_prev_title">Large title</string>
+    <string name="theme_prev_body">Body text for reading. The quick brown fox jumps over the lazy dog.</string>
+    <string name="theme_apply">Apply</string>
+    <string name="theme_cancel">Cancel</string>
+    <string name="theme_undo">Undo</string>
+    <string name="theme_applied_undo">Applied · Undo</string>
+    <string name="theme_confirm_title">Apply this style?</string>
+    <string name="theme_confirm_msg">Font: %1$s
+Icon shape: %2$s
+
+The screen refreshes in a few seconds.</string>
+    <string name="game_your_games">Your games</string>
+    <string name="game_week">This week · %1$s played</string>
+    <string name="game_none">No games yet. Tap + to add one.</string>
+    <string name="game_add">Add</string>
+    <string name="game_add_title">Add games</string>
+    <string name="game_remove">Remove</string>
+    <string name="game_remove_q">Remove %1$s from Game Space?</string>
+    <string name="game_dur_hm">%1$d h %2$d m</string>
+    <string name="game_dur_m">%1$d m</string>
+    <string name="game_note2">Tap a game to play. Long-press to remove it. Games are also detected automatically (Game category).</string>
 </resources>

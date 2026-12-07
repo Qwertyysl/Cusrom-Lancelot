@@ -1,6 +1,11 @@
 package my.cusrom.assistant.theme;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.TextView;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -46,17 +51,53 @@ public class ThemeActivity extends Activity {
         R.string.theme_shape_teardrop, R.string.theme_shape_pebble, R.string.theme_shape_cylinder,
     };
 
+    /** Topeng bentuk (viewport 100x100), sama dengan overlays/gen.py SHAPES; indeks sepadan SHAPES. */
+    static final String[] SHAPE_PATHS = {
+        null,
+        "M50,0 C10,0 0,10 0,50 0,90 10,100 50,100 90,100 100,90 100,50 100,10 90,0 50,0 Z",
+        "M50,0 L88,0 C94.6,0 100,5.4 100,12 L100,88 C100,94.6 94.6,100 88,100 L12,100 "
+            + "C5.4,100 0,94.6 0,88 L0,12 C0,5.4 5.4,0 12,0 L50,0 Z",
+        "M50,0 A50,50,0,0,1,100,50 L100,85 A15,15,0,0,1,85,100 L50,100 A50,50,0,0,1,50,0 Z",
+        "M55,0 C25,0 0,25 0,50 0,78 28,100 55,100 85,100 100,85 100,58 100,30 86,0 55,0 Z",
+        "M50,0 A50,30,0,0,1,100,30 L100,70 A50,30,0,0,1,0,70 L0,30 A50,30,0,0,1,50,0 Z",
+    };
+
     private final List<Ui.Row> fontRows = new ArrayList<>(), shapeRows = new ArrayList<>();
+    private ThemePreview preview;
+    /** Pilihan belum digunakan (pakej overlay; null = lalai). */
+    private String pendFont, pendShape;
+    private TextView applyBtn, resetBtn, undoBtn;
+    private final Handler h = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout root = Ui.page(this, getString(R.string.theme_title_short), getString(R.string.theme_page_sub));
+        JSONObject cur = current();
+        pendFont = emptyNull(cur.optString(CAT_FONT, null));
+        pendShape = emptyNull(cur.optString(CAT_SHAPE, null));
+
+        preview = new ThemePreview(this);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
+        plp.setMargins(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), 0);
+        root.addView(preview, plp);
+        LinearLayout btns = Ui.hrow(root);
+        btns.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+        resetBtn = Ui.button(btns, getString(R.string.theme_cancel), Ui.BTN_TEXT, this::resetPending);
+        applyBtn = Ui.button(btns, getString(R.string.theme_apply), Ui.BTN_FILLED, this::confirmApply);
+        for (TextView t : new TextView[]{resetBtn, applyBtn}) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
+            lp.width = 0; lp.weight = 1; lp.leftMargin = Ui.dp(this, 6); lp.rightMargin = Ui.dp(this, 6);
+        }
+        undoBtn = Ui.button(root, getString(R.string.theme_undo), Ui.BTN_TONAL, () -> {});
+        ((LinearLayout.LayoutParams) undoBtn.getLayoutParams()).setMargins(Ui.dp(this, 22), Ui.dp(this, 8), Ui.dp(this, 22), 0);
+        undoBtn.setVisibility(View.GONE);
+
         Ui.section(root, getString(R.string.theme_sec_font));
         LinearLayout fg = Ui.group(root);
         for (String[] f : FONTS) if (f[1] == null || installed(f[1])) {
             String label = f[1] == null ? getString(R.string.theme_font_default) : f[0];
-            Ui.Row r = Ui.choice(fg, label, null, () -> { apply(CAT_FONT, f[1]); refresh(); });
+            Ui.Row r = Ui.choice(fg, label, null, () -> { pendFont = f[1]; refresh(); });
             Typeface tf = f[1] == null ? null : previewFont(f[0]);
             if (tf != null) r.title.setTypeface(tf);
             fontRows.add(r);
@@ -66,10 +107,69 @@ public class ThemeActivity extends Activity {
         for (int i = 0; i < SHAPES.length; i++) {
             final String pkg = SHAPES[i][1];
             if (pkg == null || installed(pkg))
-                shapeRows.add(Ui.choice(sg, getString(SHAPE_NAMES[i]), null, () -> { apply(CAT_SHAPE, pkg); refresh(); }));
+                shapeRows.add(Ui.choice(sg, getString(SHAPE_NAMES[i]), null, () -> { pendShape = pkg; refresh(); }));
         }
         Ui.note(root, getString(R.string.theme_note));
         refresh();
+    }
+
+    @Override
+    protected void onDestroy() {
+        h.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    private static String emptyNull(String s) { return s == null || s.isEmpty() ? null : s; }
+
+    private static String fontName(String pkg) {
+        for (String[] f : FONTS) if (pkg != null && pkg.equals(f[1])) return f[0];
+        return null;
+    }
+
+    private String label(String[][] opts, String pkg, boolean font) {
+        for (int i = 0; i < opts.length; i++) {
+            if (pkg == null ? opts[i][1] == null : pkg.equals(opts[i][1])) {
+                if (font) return opts[i][1] == null ? getString(R.string.theme_font_default) : opts[i][0];
+                return getString(SHAPE_NAMES[i]);
+            }
+        }
+        return "?";
+    }
+
+    private void resetPending() {
+        JSONObject cur = current();
+        pendFont = emptyNull(cur.optString(CAT_FONT, null));
+        pendShape = emptyNull(cur.optString(CAT_SHAPE, null));
+        refresh();
+    }
+
+    /** Pilihan C: dialog pengesahan sebelum overlay digunakan. */
+    private void confirmApply() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.theme_confirm_title)
+                .setMessage(getString(R.string.theme_confirm_msg,
+                        label(FONTS, pendFont, true), label(SHAPES, pendShape, false)))
+                .setPositiveButton(R.string.theme_apply, (d, w) -> applyPending())
+                .setNegativeButton(R.string.theme_cancel, null)
+                .show();
+    }
+
+    private void applyPending() {
+        JSONObject before = current();
+        final String oldFont = emptyNull(before.optString(CAT_FONT, null));
+        final String oldShape = emptyNull(before.optString(CAT_SHAPE, null));
+        applyBoth(pendFont, pendShape);
+        refresh();
+        undoBtn.setText(getString(R.string.theme_applied_undo));
+        undoBtn.setOnClickListener(v -> {
+            applyBoth(oldFont, oldShape);
+            pendFont = oldFont; pendShape = oldShape;
+            undoBtn.setVisibility(View.GONE);
+            refresh();
+        });
+        undoBtn.setVisibility(View.VISIBLE);
+        h.removeCallbacksAndMessages(null);
+        h.postDelayed(() -> undoBtn.setVisibility(View.GONE), 10_000);
     }
 
     /** Pratonton: fon dipasang sebagai keluarga bernama dalam fonts_customization.xml. */
@@ -91,19 +191,31 @@ public class ThemeActivity extends Activity {
         } catch (Exception e) { return new JSONObject(); }
     }
 
-    private void apply(String cat, String pkg) {
+    private void applyBoth(String font, String shape) {
         try {
             JSONObject o = current();
-            if (pkg == null) o.remove(cat); else o.put(cat, pkg);
+            if (font == null) o.remove(CAT_FONT); else o.put(CAT_FONT, font);
+            if (shape == null) o.remove(CAT_SHAPE); else o.put(CAT_SHAPE, shape);
             o.put("_applied_timestamp", System.currentTimeMillis());
             Settings.Secure.putString(getContentResolver(), KEY, o.toString());
         } catch (Exception e) { Log.w("CusRomTheme", "apply", e); }
     }
 
     private void refresh() {
-        JSONObject o = current();
-        mark(fontRows, FONTS, o.optString(CAT_FONT, null));
-        mark(shapeRows, SHAPES, o.optString(CAT_SHAPE, null));
+        mark(fontRows, FONTS, pendFont);
+        mark(shapeRows, SHAPES, pendShape);
+        preview.setFont(previewFont(fontName(pendFont)));
+        String path = null;
+        for (int i = 0; i < SHAPES.length; i++)
+            if (pendShape != null && pendShape.equals(SHAPES[i][1])) path = SHAPE_PATHS[i];
+        preview.setShape(path);
+        JSONObject cur = current();
+        boolean changed = !java.util.Objects.equals(pendFont, emptyNull(cur.optString(CAT_FONT, null)))
+                || !java.util.Objects.equals(pendShape, emptyNull(cur.optString(CAT_SHAPE, null)));
+        applyBtn.setEnabled(changed);
+        applyBtn.setAlpha(changed ? 1f : 0.4f);
+        resetBtn.setEnabled(changed);
+        resetBtn.setAlpha(changed ? 1f : 0.4f);
     }
 
     private void mark(List<Ui.Row> radios, String[][] opts, String sel) {

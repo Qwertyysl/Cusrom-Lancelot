@@ -166,6 +166,32 @@ def main(out):
     <bool name="config_freeformWindowManagement">true</bool>
 </resources>
 """)
+    # Dialer Lineage: rakaman panggilan hanya untuk negara tersenarai dalam xml/call_record_states
+    # (CallRecorder.canRecordInCurrentCountry: tiada dalam senarai = disekat). Senarai upstream
+    # (lineage-24.0) + Malaysia. Statik -> sentiasa aktif.
+    import shutil
+    d = os.path.join(src, "CusRomDialerRec")
+    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+        pkg="my.cusrom.overlay.dialer.rec", target="com.android.dialer", prio=41, label="CusRom"))
+    os.makedirs(os.path.join(d, "res/xml"), exist_ok=True)
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dialer", "call_record_states.xml"),
+                os.path.join(d, "res/xml/call_record_states.xml"))
+    # Sumber audio rakaman = MIC (1) bila overlay ini dihidupkan oleh Assistant (OverlayManager).
+    # Lalai Dialer = VOICE_CALL (4). Overlay boleh-tukar (bukan statik): mula dimatikan; Dialer
+    # baca nilai setiap kali rakaman bermula (CallRecorderService.getAudioSource).
+    d = os.path.join(src, "CusRomDialerMic")
+    write(os.path.join(d, "AndroidManifest.xml"), """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="my.cusrom.overlay.dialer.mic" android:versionCode="1" android:versionName="1.0">
+    <overlay android:targetPackage="com.android.dialer" android:priority="42" />
+    <application android:label="CusRom" android:hasCode="false" />
+</manifest>
+""")
+    write(os.path.join(d, "res/values/config.xml"), """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <integer name="call_recording_audio_source">1</integer>
+</resources>
+""")
     # Updater asli: ikon kucing CusRom (pelancar & notifikasi) + teks jenama semua bahasa
     import shutil
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

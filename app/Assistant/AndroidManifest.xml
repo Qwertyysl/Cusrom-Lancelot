@@ -3,8 +3,8 @@
      kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.assistant"
-    android:versionCode="14"
-    android:versionName="4.4">
+    android:versionCode="15"
+    android:versionName="4.5">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -51,6 +51,8 @@
     <uses-permission android:name="android.permission.REBOOT" />
     <!-- Pasang kemas kini dari phone: uncrypt + arahan recovery (update/RecoveryInstall) -->
     <uses-permission android:name="android.permission.RECOVERY" />
+    <!-- privileged: tukar sumber audio rakaman panggilan (overlay Dialer my.cusrom.overlay.dialer.mic) -->
+    <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -239,16 +241,25 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".call.CallRecordActivity" android:label="@string/callrec_title"
+            android:exported="false" android:theme="@style/Theme.Assistant" />
         <activity android:name=".sound.SoundActivity" android:label="@string/sound_brand" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <intent-filter>
                 <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <!-- Ganti AudioFX (dibuang): butang "Equalizer" dalam app muzik buka CusRom Sound -->
+            <intent-filter>
+                <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.sound" />
             <meta-data android:name="com.android.settings.title" android:resource="@string/sound_brand" />
             <meta-data android:name="com.android.settings.summary" android:resource="@string/sound_settings_sum" />
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
         </activity>
+        <activity android:name=".game.GamePickerActivity" android:label="@string/game_add_title"
+            android:exported="false" android:theme="@style/Theme.Assistant" />
         <activity android:name=".game.GameSpaceActivity" android:label="@string/game_space" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <intent-filter>

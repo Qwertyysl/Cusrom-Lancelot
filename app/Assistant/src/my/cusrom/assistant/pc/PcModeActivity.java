@@ -50,7 +50,28 @@ public class PcModeActivity extends Activity {
         Ui.nav(d, R.drawable.ic_m_keyboard, getString(R.string.pc_input), getString(R.string.pc_input_sub),
                 () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
 
+        // Status dalaman (untuk diagnosis — screenshot bahagian ini ganti arahan adb)
+        Ui.section(root, getString(R.string.pc_status));
+        LinearLayout st = Ui.group(root);
+        String svc = prop("sys.cusrom.gesture");
+        Ui.value(st, getString(R.string.pc_status_service), svc.isEmpty() ? getString(R.string.pc_status_none) : svc);
+        String enf = prop("persist.wm.debug.desktop_mode_enforce_device_restrictions");
+        Ui.value(st, getString(R.string.pc_status_prop), enf.isEmpty() ? getString(R.string.pc_status_none) : enf);
+        Ui.value(st, getString(R.string.pc_status_setting), String.valueOf(
+                Settings.Global.getInt(getContentResolver(), PcMode.OVERRIDE, -1)));
+        Ui.value(st, getString(R.string.pc_status_live), getString(live ? R.string.state_on : R.string.state_off));
+
         Ui.note(root, getString(R.string.pc_note));
+    }
+
+    /** android.os.SystemProperties.get (API tersembunyi; app dikecualikan dalam sysconfig). */
+    static String prop(String k) {
+        try {
+            return (String) Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String.class).invoke(null, k);
+        } catch (Throwable t) {
+            return "?";
+        }
     }
 
     private void askReboot(boolean on) {

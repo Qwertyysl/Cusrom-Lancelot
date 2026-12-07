@@ -38,6 +38,7 @@ product = [
   "app/Camelot",                      # pembaca PDF
 ]
 system_ext = [
+  "priv-app/AudioFX",                 # EQ Lineage: proses bunyi fon kepala dua kali bersama CusRom Sound
 ]
 
 [props]
