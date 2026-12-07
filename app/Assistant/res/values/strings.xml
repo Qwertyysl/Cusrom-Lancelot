@@ -443,4 +443,14 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pc_dlg_msg2">Apply now: the screen restarts for a few seconds (system bar and home screen). Open apps stay open.\n\nFull restart: closes all apps, about 20 seconds, everything applied fully.</string>
     <string name="pc_apply_now">Apply now</string>
     <string name="pc_apply_soft">Full restart</string>
+    <string name="game_sec_sound">Game sound</string>
+    <string name="game_snd_title">While a game is open</string>
+    <string name="game_snd_normal">Same as Sound</string>
+    <string name="game_snd_steps">Footsteps</string>
+    <string name="game_snd_immersive">Immersive</string>
+    <string name="game_snd_off">No effects</string>
+    <string name="game_snd_normal_sub">Uses your CusRom Sound preset unchanged.</string>
+    <string name="game_snd_steps_sub">Cuts bass rumble, lifts 1.4–11 kHz (step clicks) and raises quiet sounds while holding back explosions. Starting values from research; not yet tuned on this phone.</string>
+    <string name="game_snd_immersive_sub">Fuller bass and effects (Movies on speaker, Bass on headphones) with faster processing.</string>
+    <string name="game_snd_off_sub">Turns CusRom Sound off while the game is open. Whether the game then gets the low-latency audio path depends on when it opened its audio; not yet checked on this phone.</string>
 </resources>

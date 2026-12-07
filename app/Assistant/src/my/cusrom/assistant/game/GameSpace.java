@@ -68,6 +68,7 @@ public final class GameSpace {
      */
     private void recoverStaleState() {
         gameFlag(false);
+        sound(false);
         try {
             int saved = Features.prefs(svc).getInt(KEY_SAVED_BRIGHT, -1);
             if (saved >= 0) {
@@ -105,6 +106,7 @@ public final class GameSpace {
         if (Features.on(svc, "game_panel", true)) showHandle();
         startFps();
         gameFlag(true);
+        sound(true);
     }
 
     /** Jeda screenshot 3 jari (servis sistem) semasa bermain — kawalan 3 jari game tak terganggu. */
@@ -121,10 +123,17 @@ public final class GameSpace {
         removeView(handle); handle = null;
         stopFps();
         gameFlag(false);
+        sound(false);
         game = null;
     }
 
     public void stop() { if (game != null) end(); }
+
+    /** Profil bunyi game (tapak kaki / imersif / tanpa kesan) — lihat SoundEngine. */
+    private void sound(boolean on) {
+        try { my.cusrom.assistant.sound.SoundEngine.get(svc).setGame(on); }
+        catch (Throwable t) { Log.w(TAG, "bunyi", t); }
+    }
 
     // ---------------------------------------------------------------- mod game (SystemApi melalui refleksi)
     private void setGameMode(String pkg, int mode) {

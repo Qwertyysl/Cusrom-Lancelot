@@ -31,8 +31,7 @@ public class CusRomApp extends Application {
                 @Override
                 public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
                     safe("bunyi.cb", () -> {
-                        if (!configs.isEmpty() && SoundEngine.prefs(CusRomApp.this).getBoolean("enabled", true)
-                                && !eng.active()) {
+                        if (!configs.isEmpty() && eng.wanted() && !eng.active()) {
                             eng.apply();
                         }
                     });

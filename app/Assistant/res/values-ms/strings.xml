@@ -427,4 +427,14 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pc_dlg_msg2">Guna sekarang: skrin dimulakan semula beberapa saat (bar sistem dan skrin utama). App yang terbuka kekal.\n\nMula semula penuh: tutup semua app, kira-kira 20 saat, semua tetapan digunakan sepenuhnya.</string>
     <string name="pc_apply_now">Guna sekarang</string>
     <string name="pc_apply_soft">Mula semula penuh</string>
+    <string name="game_sec_sound">Bunyi game</string>
+    <string name="game_snd_title">Semasa game dibuka</string>
+    <string name="game_snd_normal">Ikut Bunyi</string>
+    <string name="game_snd_steps">Tapak kaki</string>
+    <string name="game_snd_immersive">Imersif</string>
+    <string name="game_snd_off">Tanpa kesan</string>
+    <string name="game_snd_normal_sub">Guna pratetap CusRom Sound anda tanpa ubah.</string>
+    <string name="game_snd_steps_sub">Potong dengung bass, naikkan 1.4–11 kHz (klik langkah) dan kuatkan bunyi perlahan sambil tahan letupan. Nilai permulaan daripada riset; belum dilaras pada telefon ini.</string>
+    <string name="game_snd_immersive_sub">Bass dan kesan lebih penuh (Filem pada speaker, Bass pada fon kepala) dengan pemprosesan lebih pantas.</string>
+    <string name="game_snd_off_sub">Matikan CusRom Sound semasa game dibuka. Sama ada game dapat laluan audio latensi rendah bergantung pada bila ia buka audionya; belum disemak pada telefon ini.</string>
 </resources>

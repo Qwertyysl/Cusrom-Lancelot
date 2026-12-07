@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import my.cusrom.assistant.R;
+import my.cusrom.assistant.sound.SoundEngine;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.ui.Ui;
 
@@ -40,6 +41,8 @@ public class GameSpaceActivity extends Activity {
     private GridLayout grid;
     private TextView weekText;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static final int[] SND_SUB = {R.string.game_snd_normal_sub, R.string.game_snd_steps_sub,
+            R.string.game_snd_immersive_sub, R.string.game_snd_off_sub};
 
     @Override
     protected void onCreate(Bundle b) {
@@ -68,6 +71,22 @@ public class GameSpaceActivity extends Activity {
         tile(tiles, R.drawable.ic_m_phone, R.string.game_block_calls, "game_block_calls", false, Ui.TONE_TERTIARY);
         tile(tiles, R.drawable.ic_m_game, R.string.game_panel, "game_panel", true, Ui.TONE_SECONDARY);
         tile(tiles, R.drawable.ic_m_thermo, R.string.game_bright, "game_bright", false, Ui.TONE_SURFACE);
+
+        // Bunyi semasa bermain (SoundEngine): tapak kaki / imersif / tanpa kesan
+        Ui.section(root, getString(R.string.game_sec_sound));
+        LinearLayout snd = Ui.group(root);
+        String[] modes = {getString(R.string.game_snd_normal), getString(R.string.game_snd_steps),
+                getString(R.string.game_snd_immersive), getString(R.string.game_snd_off)};
+        TextView sndSub = Ui.text(this, "", 13, p.onSurfaceVar, false);
+        int cur = Features.prefs(this).getInt("game_audio", SoundEngine.GAME_AUDIO_STEPS);
+        Ui.chips(snd, getString(R.string.game_snd_title), modes, cur, i -> {
+            Features.prefs(this).edit().putInt("game_audio", i).apply();
+            sndSub.setText(SND_SUB[i]);
+            SoundEngine.get(this).apply();
+        });
+        sndSub.setText(SND_SUB[Math.max(0, Math.min(cur, 3))]);
+        sndSub.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 16), Ui.dp(this, 14));
+        snd.addView(sndSub);
 
         dndGroup = Ui.group(root);
         ((LinearLayout.LayoutParams) dndGroup.getLayoutParams()).topMargin = Ui.dp(this, 12);
