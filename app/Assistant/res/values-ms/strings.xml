@@ -50,9 +50,9 @@
     <string name="hub_lock_count">%1$d app dikunci</string>
     <string name="theme_title">Fon &amp; bentuk ikon</string>
     <string name="hub_chg_hot">Ditahan: panas</string>
-    <string name="hub_chg_paused">Cas dijeda</string>
-    <string name="hub_chg_ready">Jeda cas sedia</string>
-    <string name="hub_chg_default">Jeda cas &amp; had suhu</string>
+    <string name="hub_chg_paused">Bypass charging (game)</string>
+    <string name="hub_chg_ready">Bypass charging sedia untuk game</string>
+    <string name="hub_chg_default">Bypass charging &amp; had suhu</string>
     <string name="kb_choose">Pilih papan kekunci</string>
     <string name="hub_settings_sum">Bunyi, Game Space, DNS, fon, face unlock, bateri</string>
     <string name="hub_system_sum">Bunyi, Game Space, DNS, fon, bateri, kemas kini</string>
@@ -60,7 +60,7 @@
     <string name="health_title">Kesihatan bateri</string>
     <string name="health_sum">Kapasiti sebenar, kitaran cas, suhu</string>
     <string name="charging_settings_title">Pengecasan CusRom</string>
-    <string name="charging_settings_sum">Jeda cas, had suhu, paparan cas</string>
+    <string name="charging_settings_sum">Bypass charging (game), had suhu, paparan cas</string>
     <string name="pc_settings_sum">Tetingkap desktop, bar tugas, tetikus</string>
     <string name="keyboard_settings_title">Papan kekunci CusRom</string>
     <string name="keyboard_sum">HeliBoard atau Gboard</string>
@@ -125,11 +125,11 @@
     <string name="charge_full_in">Penuh dalam %1$s</string>
     <string name="charge_estimating">Mengira masa penuh...</string>
     <string name="charge_held_hot">Ditahan: bateri panas</string>
-    <string name="charge_held_paused">Cas dijeda pada paras semasa</string>
-    <string name="charging_sub">Jeda cas &amp; had suhu (aktif manual)</string>
+    <string name="charge_held_paused">Bypass charging: ditahan pada paras semasa ketika main</string>
+    <string name="charging_sub">Bypass charging untuk game &amp; had suhu</string>
     <string name="charging_power_in">Kuasa masuk</string>
     <string name="charging_batt_temp">Suhu bateri</string>
-    <string name="charging_sec_play">Main sambil cas</string>
+    <string name="charging_sec_play">Main game sambil cas</string>
     <string name="charging_unavailable">Tidak tersedia: kawalan cas LineageOS tiada dalam build ini</string>
     <string name="charging_pause_sub">Cas berhenti pada paras semasa; bateri mungkin turun sedikit lalu dicas semula</string>
     <string name="charging_sec_temp">Had ikut suhu</string>
@@ -140,10 +140,10 @@
     <string name="charging_display_sub">Watt, voltan &amp; arus dalam notifikasi</string>
     <string name="charging_limit_nav">Had cas &amp; cas mengikut jadual</string>
     <string name="charging_limit_nav_sub" formatted="false">Kawalan cas LineageOS (cth. had 80%)</string>
-    <string name="charging_note" formatted="false">Kedua-dua pilihan MATI secara lalai dan hanya berfungsi selepas anda hidupkan.\n\nJeda cas pada paras semasa: cas dihentikan pada paras semasa ketika main sambil cas supaya bateri kurang panas. Ini bukan bypass sebenar — bergantung pada peranti, bateri mungkin turun sedikit (~1%) lalu dicas semula ke paras asal secara berulang.\n\nHad suhu: cas dijeda bila bateri mencapai suhu had dan disambung bila sejuk.\n\nKedua-duanya menggunakan kawalan cas LineageOS sedia ada (tiada perubahan kernel). Tetapan had cas anda dipinjam sementara dan dipulihkan bila dimatikan.</string>
+    <string name="charging_note" formatted="false">Kedua-dua pilihan MATI secara lalai dan hanya berfungsi selepas anda hidupkan.\n\nBypass charging (khas game): bila game dibuka sambil cas, cas dihentikan pada paras semasa supaya bateri kurang panas. Ini bukan bypass sebenar — bergantung pada peranti, bateri mungkin turun sedikit (~1%) lalu dicas semula ke paras asal secara berulang.\n\nHad suhu: cas dijeda bila bateri mencapai suhu had dan disambung bila sejuk.\n\nKedua-duanya menggunakan kawalan cas LineageOS sedia ada (tiada perubahan kernel). Tetapan had cas anda dipinjam sementara dan dipulihkan bila dimatikan.</string>
     <string name="charging_state_unplugged">Tidak mengecas · %1$d%%</string>
     <string name="charging_state_hot">Ditahan pada %1$d%% — bateri panas, sambung bila sejuk</string>
-    <string name="charging_state_paused">Cas dijeda · bateri ditahan pada %1$d%%</string>
+    <string name="charging_state_paused">Bypass charging · bateri ditahan pada %1$d%%</string>
     <string name="charging_state_on">Mengecas · %1$d%%</string>
     <string name="dns_auto">Automatik</string>
     <string name="dns_bancuh">Bancuh (Singapura)</string>
@@ -469,4 +469,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     
     <string name="face_lock_icon">Ikon Face ID di skrin kunci</string>
     <string name="face_lock_icon_sub">Muka dalam bulatan semasa imbas, mangga terbuka bila dikenali. Perlukan Aksesibiliti CusRom dihidupkan.</string>
+    <string name="bypass_sub">Khas game: bila game dibuka sambil cas, cas berhenti pada paras semasa supaya bateri kurang panas. Bukan bypass sebenar — bateri mungkin turun ~1% lalu dicas semula. Perlukan Aksesibiliti CusRom dihidupkan.</string>
+    <string name="bypass_nav_sub">Khas untuk game — tetapan di Game Space</string>
 </resources>

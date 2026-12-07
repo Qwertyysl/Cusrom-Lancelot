@@ -89,6 +89,20 @@ public class GameSpaceActivity extends Activity {
         sndSub.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 16), Ui.dp(this, 14));
         snd.addView(sndSub);
 
+        // Bypass charging: khas semasa bermain (ChargeGuard memegang cas hanya bila game di depan)
+        Ui.section(root, getString(R.string.bypass_title));
+        LinearLayout bp = Ui.group(root);
+        boolean ccOk = my.cusrom.assistant.charge.LineageHealth.supported();
+        android.widget.Switch bsw = Ui.toggle(bp, R.drawable.ic_m_plug, getString(R.string.bypass_title),
+                getString(ccOk ? R.string.bypass_sub : R.string.charging_unavailable),
+                my.cusrom.assistant.charge.ChargeGuard.prefs(this).getBoolean(my.cusrom.assistant.charge.ChargeGuard.KEY_BYPASS, false),
+                on -> {
+                    my.cusrom.assistant.charge.ChargeGuard.prefs(this).edit()
+                            .putBoolean(my.cusrom.assistant.charge.ChargeGuard.KEY_BYPASS, on).apply();
+                    my.cusrom.assistant.charge.ChargeGuard.get(this).refresh();
+                });
+        if (!ccOk) { bsw.setEnabled(false); ((View) bsw.getParent()).setAlpha(0.5f); ((View) bsw.getParent()).setClickable(false); }
+
         dndGroup = Ui.group(root);
         ((LinearLayout.LayoutParams) dndGroup.getLayoutParams()).topMargin = Ui.dp(this, 12);
         Ui.nav(dndGroup, R.drawable.ic_m_shield, getString(R.string.game_dnd_access),

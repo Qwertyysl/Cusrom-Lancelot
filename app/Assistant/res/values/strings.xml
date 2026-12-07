@@ -66,9 +66,9 @@
     <string name="hub_lock_count">%1$d app(s) locked</string>
     <string name="theme_title">Fonts &amp; icon shape</string>
     <string name="hub_chg_hot">Held: hot</string>
-    <string name="hub_chg_paused">Charging paused</string>
-    <string name="hub_chg_ready">Charge pause ready</string>
-    <string name="hub_chg_default">Charge pause &amp; temperature limit</string>
+    <string name="hub_chg_paused">Bypass charging (game)</string>
+    <string name="hub_chg_ready">Bypass charging ready for games</string>
+    <string name="hub_chg_default">Bypass charging &amp; temperature limit</string>
     <string name="kb_choose">Choose a keyboard</string>
     <string name="hub_settings_sum">Sound, Game Space, DNS, fonts, face unlock, battery</string>
     <string name="hub_system_sum">Sound, Game Space, DNS, fonts, battery, updates</string>
@@ -76,7 +76,7 @@
     <string name="health_title">Battery health</string>
     <string name="health_sum">Real capacity, charge cycles, temperature</string>
     <string name="charging_settings_title">CusRom charging</string>
-    <string name="charging_settings_sum">Charge pause, temperature limit, charging display</string>
+    <string name="charging_settings_sum">Bypass charging (games), temperature limit, charging display</string>
     <string name="pc_settings_sum">Desktop windows, taskbar, mouse</string>
     <string name="keyboard_settings_title">CusRom keyboard</string>
     <string name="keyboard_sum">HeliBoard or Gboard</string>
@@ -141,11 +141,11 @@
     <string name="charge_full_in">Full in %1$s</string>
     <string name="charge_estimating">Estimating time to full...</string>
     <string name="charge_held_hot">Held: battery hot</string>
-    <string name="charge_held_paused">Charging paused at current level</string>
-    <string name="charging_sub">Charge pause &amp; temperature limit (manual)</string>
+    <string name="charge_held_paused">Bypass charging: held at current level while gaming</string>
+    <string name="charging_sub">Bypass charging for games &amp; temperature limit</string>
     <string name="charging_power_in">Power in</string>
     <string name="charging_batt_temp">Battery temperature</string>
-    <string name="charging_sec_play">Playing while charging</string>
+    <string name="charging_sec_play">Gaming while charging</string>
     <string name="charging_unavailable">Unavailable: LineageOS charging control isn\'t in this build</string>
     <string name="charging_pause_sub">Charging stops at the current level; the battery may drop slightly and then recharge</string>
     <string name="charging_sec_temp">Temperature limit</string>
@@ -156,10 +156,10 @@
     <string name="charging_display_sub">Watts, voltage &amp; current in a notification</string>
     <string name="charging_limit_nav">Charge limit &amp; scheduled charging</string>
     <string name="charging_limit_nav_sub" formatted="false">LineageOS charging control (e.g. 80% limit)</string>
-    <string name="charging_note" formatted="false">Both options are OFF by default and only work after you turn them on.\n\nPause charging at current level: charging stops at the current level while you play on the charger so the battery runs cooler. This is not true bypass — depending on the device, the battery may drop slightly (~1%) and then be recharged to the original level, repeatedly.\n\nTemperature limit: charging pauses when the battery reaches the limit temperature and resumes when it cools down.\n\nBoth use the existing LineageOS charging control (no kernel changes). Your charge limit settings are borrowed temporarily and restored when turned off.</string>
+    <string name="charging_note" formatted="false">Both options are OFF by default and only work after you turn them on.\n\nBypass charging (games only): while a game is open on the charger, charging stops at the current level so the battery runs cooler. This is not true bypass — depending on the device, the battery may drop slightly (~1%) and then be recharged to the original level, repeatedly.\n\nTemperature limit: charging pauses when the battery reaches the limit temperature and resumes when it cools down.\n\nBoth use the existing LineageOS charging control (no kernel changes). Your charge limit settings are borrowed temporarily and restored when turned off.</string>
     <string name="charging_state_unplugged">Not charging · %1$d%%</string>
     <string name="charging_state_hot">Held at %1$d%% — battery hot, resumes when cool</string>
-    <string name="charging_state_paused">Charging paused · battery held at %1$d%%</string>
+    <string name="charging_state_paused">Bypass charging · battery held at %1$d%%</string>
     <string name="charging_state_on">Charging · %1$d%%</string>
     <string name="dns_auto">Automatic</string>
     <string name="dns_bancuh">Bancuh (Singapore)</string>
@@ -485,4 +485,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="update_log_github" translatable="false">GitHub</string>
     <string name="face_lock_icon">Face ID icon on lock screen</string>
     <string name="face_lock_icon_sub">A face in a circle while scanning, the padlock opens when recognized. Needs CusRom Accessibility on.</string>
+    <string name="bypass_title" translatable="false">Bypass charging</string>
+    <string name="bypass_sub">Games only: while a game is open on the charger, charging stops at the current level so the battery runs cooler. Not true bypass — the battery may drop ~1% and top up again. Needs CusRom Accessibility on.</string>
+    <string name="bypass_nav_sub">For games only — set it in Game Space</string>
 </resources>

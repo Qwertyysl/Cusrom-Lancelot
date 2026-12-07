@@ -43,15 +43,11 @@ public class ChargingActivity extends Activity {
         state.setPadding(0, Ui.dp(this, 12), 0, 0);
         hero.addView(state);
 
+        // Bypass charging kini khas mod game: tetapan di Game Space
         Ui.section(root, getString(R.string.charging_sec_play));
         LinearLayout bg = Ui.group(root);
-        Switch pauseSw = Ui.toggle(bg, R.drawable.ic_m_plug, getString(R.string.charge_pause_title),
-                !ccOk ? getString(R.string.charging_unavailable) : getString(R.string.charging_pause_sub),
-                ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_BYPASS, false), on -> {
-                    ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_BYPASS, on).apply();
-                    g.refresh();
-                    refresh();
-                });
+        Ui.nav(bg, R.drawable.ic_m_plug, getString(R.string.bypass_title), getString(R.string.bypass_nav_sub),
+                () -> startActivity(new Intent(this, my.cusrom.assistant.game.GameSpaceActivity.class)));
 
         Ui.section(root, getString(R.string.charging_sec_temp));
         LinearLayout tg = Ui.group(root);
@@ -71,7 +67,6 @@ public class ChargingActivity extends Activity {
         });
         if (!ccOk) {
             // kawalan cas tiada: jangan biar pilihan kelihatan berfungsi sedangkan ia senyap-senyap gagal
-            disableRow(pauseSw);
             disableRow(tempSw);
             tempBar.setEnabled(false);
             ((View) tempBar.getParent()).setAlpha(0.5f);

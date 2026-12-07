@@ -11,8 +11,8 @@ import android.util.Log;
 /**
  * Pengawal cas CusRom (berjalan dalam proses persistent Assistant):
  *  - Had ikut suhu: bila bateri mencecah suhu had, cas dijeda sehingga sejuk semula.
- *  - Jeda cas pada paras semasa (kunci pilihan masih "bypass"): cas dihentikan pada paras semasa
- *    ketika main sambil cas. Ini BUKAN pass-through sebenar — bergantung pada HAL kesihatan,
+ *  - Bypass charging (kunci "bypass"): KHAS mod game — cas dihentikan pada paras semasa hanya
+ *    bila game di depan (dikesan Game Space). Ini BUKAN pass-through sebenar — bergantung pada HAL kesihatan,
  *    bateri mungkin turun sedikit (~1%) lalu dicas semula (kitaran kecil).
  * Kedua-duanya meminjam kawalan cas LineageOS (mod LIMIT pada paras semasa); tetapan asal
  * pengguna disimpan & dipulihkan bila pengawal dilepaskan. Jika kawalan cas tiada/gagal,
@@ -31,6 +31,9 @@ public final class ChargeGuard extends BroadcastReceiver {
     private int heldAt = -1;
     /** Percubaan terakhir mengaktifkan kawalan cas gagal (elak cuba & pulih berulang setiap tick). */
     private boolean failed;
+    /** Game di depan (Game Space). Bypass charging hanya aktif semasa bermain. */
+    private volatile boolean game;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
 
     private ChargeGuard(Context c) { ctx = c.getApplicationContext(); }
 
@@ -58,6 +61,18 @@ public final class ChargeGuard extends BroadcastReceiver {
     }
 
     public int reason() { return reason; }
+
+    /**
+     * Dipanggil Game Space. Tamat ditangguh 1.5 s supaya tetingkap sementara (dialog kebenaran,
+     * pemilih) tidak menghidup-matikan kawalan cas berulang kali.
+     */
+    public void setGame(boolean on) {
+        h.removeCallbacksAndMessages(null);
+        if (on) { if (!game) { game = true; refresh(); } }
+        else h.postDelayed(() -> { game = false; refresh(); }, 1500);
+    }
+
+    public boolean inGame() { return game; }
     public boolean hot() { return hot; }
 
     /** Panggil selepas pengguna menukar pilihan. */
@@ -89,7 +104,7 @@ public final class ChargeGuard extends BroadcastReceiver {
         } else {
             hot = false;
         }
-        boolean bypass = p.getBoolean(KEY_BYPASS, false);
+        boolean bypass = p.getBoolean(KEY_BYPASS, false) && game;
         int want = !plugged ? 0 : hot ? 1 : bypass ? 2 : 0;
 
         if (want == 0) {
@@ -130,7 +145,7 @@ public final class ChargeGuard extends BroadcastReceiver {
                 return;
             }
             heldAt = at;
-            Log.i(TAG, (want == 1 ? "panas " + temp + "°C" : "jeda cas") + " -> tahan pada " + heldAt + "%");
+            Log.i(TAG, (want == 1 ? "panas " + temp + "°C" : "bypass charging (game)") + " -> tahan pada " + heldAt + "%");
         }
         reason = want;
     }

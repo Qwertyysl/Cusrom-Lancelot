@@ -105,6 +105,7 @@ public final class GameSpace {
         startFps();
         gameFlag(true);
         sound(true);
+        try { my.cusrom.assistant.charge.ChargeGuard.get(svc).setGame(true); } catch (Throwable t) { Log.w(TAG, "bypass", t); }
     }
 
     /** Jeda screenshot 3 jari (servis sistem) semasa bermain — kawalan 3 jari game tak terganggu. */
@@ -122,6 +123,7 @@ public final class GameSpace {
         stopFps();
         gameFlag(false);
         sound(false);
+        try { my.cusrom.assistant.charge.ChargeGuard.get(svc).setGame(false); } catch (Throwable t) { Log.w(TAG, "bypass", t); }
         game = null;
     }
 
