@@ -55,16 +55,20 @@ public class UpdateCheckService extends JobService {
 
     @Override public boolean onStopJob(JobParameters p) { return true; }
 
-    /** Build terbaru dalam JSON OTA (atau null). */
+    /**
+     * Build terbaru dalam JSON OTA. Pulang null HANYA bila senarai kosong ([] = tiada kemas kini);
+     * URI tiada atau JSON tak sah -> Exception (tidak dapat menyemak).
+     */
     public static JSONObject latest() throws Exception {
         String uri = ContributorsActivity.prop("lineage.updater.uri");
-        if (uri.isEmpty()) return null;
+        if (uri.isEmpty()) throw new Exception("lineage.updater.uri tiada");
         String dev = ContributorsActivity.prop("ro.lineage.device");
         if (dev.isEmpty()) dev = ContributorsActivity.prop("ro.product.device");
         String body = get(uri.replace("{device}", dev));
         JSONArray arr = body.trim().startsWith("[") ? new JSONArray(body)
                 : new JSONObject(body).optJSONArray("response");
-        if (arr == null || arr.length() == 0) return null;
+        if (arr == null) throw new Exception("JSON OTA tak sah");
+        if (arr.length() == 0) return null;
         JSONObject best = null;
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.getJSONObject(i);
@@ -115,8 +119,9 @@ public class UpdateCheckService extends JobService {
         String date = DateFormat.format("d MMM yyyy", datetime * 1000).toString();
         nm.notify(42, new Notification.Builder(c, CH)
                 .setSmallIcon(R.drawable.ic_m_update)
-                .setContentTitle("CusRom " + version + " tersedia")
-                .setContentText("Build " + date + " · ketik untuk muat turun & pasang")
+                .setContentTitle("Kemas kini CusRom tersedia")
+                .setContentText((version.isEmpty() ? "" : "Versi " + version + " · ")
+                        + "Build " + date + " · ketik untuk butiran")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build());

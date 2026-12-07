@@ -12,6 +12,12 @@ public class DnsTile extends TileService {
 
     @Override
     public void onClick() {
+        // skrin kunci: minta buka kunci dahulu (DNS tak boleh ditukar oleh orang yang tak buka phone)
+        if (isLocked()) { unlockAndRun(this::toggle); return; }
+        toggle();
+    }
+
+    private void toggle() {
         if ("hostname".equals(Dns.mode(this))) Dns.setMode(this, "opportunistic");
         else Dns.setHost(this, Dns.last(this));
         update();

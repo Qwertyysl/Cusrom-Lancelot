@@ -8,7 +8,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import java.util.Locale;
 import my.cusrom.assistant.BootReceiver;
@@ -16,7 +19,7 @@ import my.cusrom.assistant.ChargeService;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 
-/** Assistant › Pengecasan: main sambil cas (bypass), had ikut suhu, charging boost. */
+/** Assistant › Pengecasan: jeda cas pada paras semasa, had ikut suhu, paparan cas. */
 public class ChargingActivity extends Activity {
     private TextView watt, state, tempV;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -27,7 +30,7 @@ public class ChargingActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Pengecasan", "Bypass charging & had suhu (aktif manual)");
+        LinearLayout root = Ui.page(this, "Pengecasan", "Jeda cas & had suhu (aktif manual)");
         Ui.Pal p = Ui.pal(this);
         ChargeGuard g = ChargeGuard.get(this);
         boolean ccOk = LineageHealth.supported();
@@ -42,9 +45,9 @@ public class ChargingActivity extends Activity {
 
         Ui.section(root, "Main sambil cas");
         LinearLayout bg = Ui.group(root);
-        Ui.toggle(bg, R.drawable.ic_m_plug, "Bypass charging",
-                !ccOk ? "Kawalan cas tidak disokong dalam build ini"
-                      : "Tahan bateri pada paras semasa ketika main sambil cas",
+        Switch pauseSw = Ui.toggle(bg, R.drawable.ic_m_plug, "Jeda cas pada paras semasa",
+                !ccOk ? "Tidak tersedia: kawalan cas LineageOS tiada dalam build ini"
+                      : "Cas berhenti pada paras semasa; bateri mungkin turun sedikit lalu dicas semula",
                 ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_BYPASS, false), on -> {
                     ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_BYPASS, on).apply();
                     g.refresh();
@@ -53,20 +56,28 @@ public class ChargingActivity extends Activity {
 
         Ui.section(root, "Had ikut suhu");
         LinearLayout tg = Ui.group(root);
-        Ui.toggle(tg, R.drawable.ic_m_thermo, "Henti cas bila panas",
-                "Sambung semula bila suhu turun " + ChargeGuard.HYST + "°C",
+        Switch tempSw = Ui.toggle(tg, R.drawable.ic_m_thermo, "Henti cas bila panas",
+                !ccOk ? "Tidak tersedia: kawalan cas LineageOS tiada dalam build ini"
+                      : "Sambung semula bila suhu turun " + ChargeGuard.HYST + "°C",
                 ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_TEMP, false), on -> {
                     ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_TEMP, on).apply();
                     g.refresh();
                     refresh();
                 });
         int stop = ChargeGuard.prefs(this).getInt(ChargeGuard.KEY_STOP, ChargeGuard.DEF_STOP);
-        Ui.slider(tg, "Suhu had", 9, stop - 36, v -> (v + 36) + "°C", (v, done) -> {
+        SeekBar tempBar = Ui.slider(tg, "Suhu had", 9, stop - 36, v -> (v + 36) + "°C", (v, done) -> {
             if (!done) return;
             ChargeGuard.prefs(this).edit().putInt(ChargeGuard.KEY_STOP, v + 36).apply();
             g.refresh();
             refresh();
         });
+        if (!ccOk) {
+            // kawalan cas tiada: jangan biar pilihan kelihatan berfungsi sedangkan ia senyap-senyap gagal
+            disableRow(pauseSw);
+            disableRow(tempSw);
+            tempBar.setEnabled(false);
+            ((View) tempBar.getParent()).setAlpha(0.5f);
+        }
 
         Ui.section(root, "Lain-lain");
         LinearLayout o = Ui.group(root);
@@ -83,11 +94,21 @@ public class ChargingActivity extends Activity {
                 });
 
         Ui.note(root, "Kedua-dua pilihan MATI secara lalai dan hanya berfungsi selepas anda hidupkan.\n\n"
-                + "Bypass charging: bateri berhenti dicas pada paras semasa supaya tidak panas dan tidak haus "
-                + "ketika main game sambil cas. Bateri boleh turun 1% sebelum dicas semula ke paras asal.\n\n"
+                + "Jeda cas pada paras semasa: cas dihentikan pada paras semasa ketika main sambil cas supaya "
+                + "bateri kurang panas. Ini bukan bypass sebenar — bergantung pada peranti, bateri mungkin "
+                + "turun sedikit (~1%) lalu dicas semula ke paras asal secara berulang.\n\n"
                 + "Had suhu: cas dijeda bila bateri mencapai suhu had dan disambung bila sejuk.\n\n"
                 + "Kedua-duanya menggunakan kawalan cas LineageOS sedia ada (tiada perubahan kernel). "
                 + "Tetapan had cas anda dipinjam sementara dan dipulihkan bila dimatikan.");
+    }
+
+    /** Kelabukan baris pilihan (gaya sama seperti FaceActivity). */
+    private static void disableRow(Switch sw) {
+        sw.setEnabled(false);
+        View row = (View) sw.getParent();
+        row.setEnabled(false);
+        row.setClickable(false);
+        row.setAlpha(0.5f);
     }
 
     @Override protected void onResume() { super.onResume(); h.post(tick); }
@@ -107,7 +128,7 @@ public class ChargingActivity extends Activity {
         int reason = ChargeGuard.get(this).reason();
         state.setText(!plugged ? "Tidak mengecas · " + lvl + "%"
                 : reason == 1 ? "Ditahan pada " + lvl + "% — bateri panas, sambung bila sejuk"
-                : reason == 2 ? "Bypass aktif · bateri ditahan pada " + lvl + "%"
+                : reason == 2 ? "Cas dijeda · bateri ditahan pada " + lvl + "%"
                 : "Mengecas · " + lvl + "%");
     }
 }

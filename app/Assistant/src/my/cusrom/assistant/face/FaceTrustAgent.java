@@ -22,7 +22,7 @@ public class FaceTrustAgent extends TrustAgentService {
     public void onCreate() {
         super.onCreate();
         sInstance = this;
-        setManagingTrust(true);
+        updateManaging();
         Log.i(TAG, "agent aktif, muka berdaftar=" + FaceStore.enrolled(this));
     }
 
@@ -33,6 +33,21 @@ public class FaceTrustAgent extends TrustAgentService {
     }
 
     private boolean ready() { return FaceStore.enabled(this) && FaceStore.enrolled(this); }
+
+    /** Urus trust hanya bila face unlock diaktifkan & muka berdaftar. */
+    private void updateManaging() {
+        boolean r = ready();
+        try {
+            if (!r) revokeTrust();
+            setManagingTrust(r);
+        } catch (Exception e) { Log.w(TAG, "managing", e); }
+    }
+
+    /** Dipanggil FaceActivity selepas daftar/padam/aktif/nyahaktif (proses yang sama). */
+    static void settingsChanged() {
+        FaceTrustAgent a = sInstance;
+        if (a != null) a.updateManaging();
+    }
 
     /** Pengguna berjaya buka dengan PIN/corak/kata laluan. */
     @Override
@@ -45,6 +60,7 @@ public class FaceTrustAgent extends TrustAgentService {
         locked = false;
         FaceScanService.sFails = 0;
         FaceScanService.stop(this);
+        updateManaging();
         armRenewableTrust();
     }
 
@@ -52,6 +68,7 @@ public class FaceTrustAgent extends TrustAgentService {
     public void onDeviceLocked() {
         locked = true;
         FaceScanService.sFails = 0;   // skrin dimatikan -> beri peluang semula
+        updateManaging();
     }
 
     /** Skrin kunci dipaparkan & pengguna mungkin mahu buka (skrin hidup). */

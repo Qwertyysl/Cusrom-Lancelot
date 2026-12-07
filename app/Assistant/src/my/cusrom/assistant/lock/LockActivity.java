@@ -13,16 +13,25 @@ import android.view.Gravity;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import my.cusrom.assistant.helper.SystemHelperService;
 
 /** Skrin kunci app: menutup app dengan latar penuh dan meminta pengesahan sistem. */
 public class LockActivity extends Activity {
     private String pkg;
     private CancellationSignal cancel;
+    /** true selepas pengesahan berjaya (app dibuka secara sah). */
+    private boolean authenticated;
+    /** targetSdk 36: Back ramalan tidak memanggil onBackPressed(), jadi daftar panggilan balik sendiri. */
+    private final OnBackInvokedCallback backCb = this::goHome;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         pkg = getIntent().getStringExtra("pkg");
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCb);
         PackageManager pm = getPackageManager();
         Ui.Pal p = Ui.pal(this);
         getWindow().setDecorFitsSystemWindows(false);
@@ -74,6 +83,7 @@ public class LockActivity extends Activity {
         p.authenticate(cancel, getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
                 AppLock.markUnlocked(pkg);
+                authenticated = true;
                 cancel = null;
                 finish();
                 overridePendingTransition(0, 0);
@@ -90,11 +100,30 @@ public class LockActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        // Batal = kembali ke skrin utama, bukan ke app terkunci
+    public void onBackPressed() { goHome(); }
+
+    /** Batal = kembali ke skrin utama, bukan ke app terkunci. */
+    private void goHome() {
         startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         finish();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Ditutup tanpa pengesahan (Back, Recents, skrin mati): app terkunci mesti dikunci semula
+        // bila muncul lagi walaupun ia masih dikira "di depan" oleh pembantu sistem.
+        if (!authenticated) {
+            SystemHelperService s = SystemHelperService.get();
+            if (s != null) s.requestRecheck();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCb); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     @Override

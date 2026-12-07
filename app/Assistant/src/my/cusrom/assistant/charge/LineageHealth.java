@@ -5,9 +5,9 @@ import android.os.Parcel;
 
 /**
  * Klien binder mentah untuk perkhidmatan "lineagehealth" (lineageos.health.IHealthInterface).
- * Kawalan cas LineageOS memutuskan cas melalui input_suspend — dalam kernel ProjectSiKucing
- * input_suspend hanya MENGHENTIKAN cas bateri (kuasa USB terus ke sistem = bypass), bukan
- * memutuskan pengecas.
+ * Kawalan cas LineageOS menjeda cas melalui HAL kesihatan peranti; ini bukan pass-through
+ * (bypass) sebenar — tampalan kernel bypass sudah dibuang, jadi bateri mungkin turun sedikit
+ * lalu dicas semula. Setter pulang true jika berjaya; binder tiada/ralat -> false.
  */
 public final class LineageHealth {
     static final String DESC = "lineageos.health.IHealthInterface";

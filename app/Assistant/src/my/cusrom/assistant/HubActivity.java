@@ -58,7 +58,8 @@ public class HubActivity extends Activity {
     protected void onResume() {
         super.onResume();
         boolean snd = SoundEngine.prefs(this).getBoolean("enabled", true);
-        soundSub.setText(snd ? (String) SoundEngine.SPEAKER[SoundEngine.prefs(this).getInt("sp_preset", 0)][0] : "Mati");
+        int sp = Math.max(0, Math.min(SoundEngine.prefs(this).getInt("sp_preset", 0), SoundEngine.SPEAKER.length - 1));
+        soundSub.setText(snd ? (String) SoundEngine.SPEAKER[sp][0] : "Mati");
         gameSub.setText(Features.on(this, "game_enabled", true) ? "Aktif automatik" : "Mati");
         Intent bi = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int lvl = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_LEVEL, 0);
@@ -73,7 +74,7 @@ public class HubActivity extends Activity {
         themeSub.setText("Fon & bentuk ikon");
         int rs = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
         boolean bp = my.cusrom.assistant.charge.ChargeGuard.prefs(this).getBoolean("bypass", false);
-        chgSub.setText(rs == 1 ? "Ditahan: panas" : rs == 2 ? "Bypass aktif" : bp ? "Bypass sedia" : "Bypass & had suhu");
+        chgSub.setText(rs == 1 ? "Ditahan: panas" : rs == 2 ? "Cas dijeda" : bp ? "Jeda cas sedia" : "Jeda cas & had suhu");
         pcSub.setText(my.cusrom.assistant.pc.PcMode.on(this) ? "Aktif" : "Mati");
         String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
         kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"

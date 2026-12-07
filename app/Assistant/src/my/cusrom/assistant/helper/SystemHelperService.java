@@ -23,13 +23,26 @@ public class SystemHelperService extends AccessibilityService {
     private AppLock lock;
     private Pocket pocket;
     private String fg = "";
+    /**
+     * Kunci app perlu disemak semula untuk app di depan walaupun nama pakejnya sama dengan 'fg'
+     * (selepas skrin mati/hidup, atau skrin kunci app ditutup tanpa pengesahan). 'fg' sendiri
+     * tidak dikosongkan kerana ia juga mengawal Game Space (elak mula semula sesi game).
+     */
+    private boolean recheckLock;
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                recheckLock = true;
                 lock.onScreenOff();
                 pocket.onScreenOff();
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
                 pocket.onScreenOn();
+            } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
+                // skrin kunci dibuka: app terakhir di depan muncul semula (mungkin tanpa peristiwa baharu)
+                if (recheckLock && !fg.isEmpty()) {
+                    recheckLock = false;
+                    lock.onForeground(fg);
+                }
             }
         }
     };
@@ -44,6 +57,7 @@ public class SystemHelperService extends AccessibilityService {
         pocket = new Pocket(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
     }
 
@@ -52,14 +66,26 @@ public class SystemHelperService extends AccessibilityService {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
-        if (pkg.equals(fg) || pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
+        if (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
                 || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
+        if (pkg.equals(fg)) {
+            // app yang sama kembali ke depan: hanya kunci app disemak semula (Game Space tidak diulang)
+            if (recheckLock) {
+                recheckLock = false;
+                lock.onForeground(pkg);
+            }
+            return;
+        }
         fg = pkg;
+        recheckLock = false;
         lock.onForeground(pkg);
         game.onForeground(pkg);
     }
 
     public String foreground() { return fg; }
+
+    /** Skrin kunci app ditutup tanpa pengesahan: semak semula bila app itu muncul lagi. */
+    public void requestRecheck() { recheckLock = true; }
 
     @Override public void onInterrupt() { }
 

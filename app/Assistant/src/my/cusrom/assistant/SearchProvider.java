@@ -34,7 +34,7 @@ public class SearchProvider extends SearchIndexablesProvider {
             "bateri battery health kesihatan kapasiti capacity kitaran cycle suhu haus mah", ".health.BatteryHealthActivity"},
         {"cusrom_charge", "Paparan cas (watt)", "Notifikasi watt, voltan & arus semasa mengecas",
             "cas charging charge watt voltan arus pengecas laju notifikasi", ".charge.ChargingActivity"},
-        {"cusrom_bypass", "Bypass charging", "Main sambil cas tanpa mengecas bateri",
+        {"cusrom_bypass", "Jeda cas pada paras semasa", "Hentikan cas pada paras semasa ketika main sambil cas",
             "bypass charging main sambil cas game pengecasan bateri panas pass through", ".charge.ChargingActivity"},
         {"cusrom_tempguard", "Had cas ikut suhu", "Henti cas bila bateri panas",
             "suhu temperature panas had limit cas charging haba", ".charge.ChargingActivity"},

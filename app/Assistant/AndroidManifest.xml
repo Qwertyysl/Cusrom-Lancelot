@@ -64,7 +64,10 @@
         android:icon="@drawable/ic_bolt"
         android:allowBackup="false">
 
-        <receiver android:name=".BootReceiver" android:exported="true">
+        <!-- DUMP: hanya pengirim sistem (BOOT_COMPLETED / POWER_CONNECTED / MY_PACKAGE_REPLACED) & adb shell
+             (lancelot-tool: GSF_ID) boleh menghantar; app pihak ketiga tak dapat membaca ID GSF. -->
+        <receiver android:name=".BootReceiver" android:exported="true"
+            android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
@@ -175,7 +178,7 @@
             </intent-filter>
             <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.battery" />
             <meta-data android:name="com.android.settings.title" android:value="Pengecasan CusRom" />
-            <meta-data android:name="com.android.settings.summary" android:value="Bypass charging, had suhu, charging boost" />
+            <meta-data android:name="com.android.settings.summary" android:value="Jeda cas, had suhu, paparan cas" />
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_bolt" />
         </activity>
         <activity android:name=".pc.PcModeActivity" android:label="Mod PC" android:exported="true"

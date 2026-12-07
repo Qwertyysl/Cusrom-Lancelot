@@ -52,10 +52,29 @@ public final class GameSpace {
     private volatile float fps = -1;
     private Object fpsCb;
     private int savedBrightMode = -1;
+    /** Mod kecerahan asal disimpan juga dalam prefs supaya boleh dipulihkan jika proses mati semasa game. */
+    private static final String KEY_SAVED_BRIGHT = "game_saved_bright_mode";
 
     public GameSpace(AccessibilityService s) {
         svc = s;
         wm = s.getSystemService(WindowManager.class);
+        recoverStaleState();
+    }
+
+    /**
+     * Dipanggil bila servis pembantu bersambung (tiada game aktif lagi): bersihkan keadaan yang
+     * tersangkut jika proses mati semasa bermain (bendera game & mod kecerahan).
+     */
+    private void recoverStaleState() {
+        gameFlag(false);
+        try {
+            int saved = Features.prefs(svc).getInt(KEY_SAVED_BRIGHT, -1);
+            if (saved >= 0) {
+                Settings.System.putInt(svc.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, saved);
+                Log.i(TAG, "mod kecerahan dipulihkan selepas proses mati: " + saved);
+            }
+            Features.prefs(svc).edit().remove(KEY_SAVED_BRIGHT).apply();
+        } catch (Exception e) { Log.w(TAG, "pulih kecerahan", e); }
     }
 
     public static boolean isGame(Context c, String pkg) {
@@ -154,12 +173,17 @@ public final class GameSpace {
     private void lockBrightness(boolean on) {
         try {
             if (on) {
-                savedBrightMode = Settings.System.getInt(svc.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE);
+                // simpan hanya mod asal (jangan tulis ganti dengan MANUAL yang kita set sendiri)
+                if (savedBrightMode < 0) {
+                    savedBrightMode = Settings.System.getInt(svc.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE);
+                    Features.prefs(svc).edit().putInt(KEY_SAVED_BRIGHT, savedBrightMode).commit();
+                }
                 Settings.System.putInt(svc.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
                         Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
             } else if (savedBrightMode >= 0) {
                 Settings.System.putInt(svc.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, savedBrightMode);
                 savedBrightMode = -1;
+                Features.prefs(svc).edit().remove(KEY_SAVED_BRIGHT).apply();
             }
         } catch (Exception e) { Log.w(TAG, "brightness", e); }
     }

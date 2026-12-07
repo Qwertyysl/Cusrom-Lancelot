@@ -2,8 +2,9 @@ package my.cusrom.assistant.face;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.ComponentName;
+import android.app.KeyguardManager;
 import android.content.ContentResolver;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -26,7 +28,7 @@ import java.util.List;
 public class FaceActivity extends Activity implements CameraFrames.Listener {
     private static final int TARGET = 20;           // bilangan templat semasa daftar
     private static final long GAP_MS = 250;         // jarak masa antara sampel
-    private static final String KEY_AGENTS = "enabled_trust_agents";
+    private static final int REQ_CONFIRM = 2;
     private static final String KEY_WAKE = "active_unlock_on_wake";
     private static final String KEY_INTENT = "active_unlock_on_unlock_intent";
 
@@ -42,6 +44,9 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
     private TextView status, info;
     private TextView enrollBtn, testBtn, deleteBtn;
     private Switch enableSw;
+    private SeekBar sensBar;
+    /** Tindakan sensitif yang menunggu pengesahan PIN/corak/kata laluan. */
+    private Runnable pending;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -68,7 +73,13 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, Ui.dp(this, 16), 0, 0);
         hero.addView(status, new LinearLayout.LayoutParams(-1, -2));
-        enrollBtn = Ui.button(hero, "Daftar muka", Ui.BTN_FILLED, () -> startMode(Mode.ENROLL));
+        enrollBtn = Ui.button(hero, "Daftar muka", Ui.BTN_FILLED, () -> {
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                startMode(Mode.ENROLL);   // minta kebenaran kamera dahulu
+                return;
+            }
+            confirmThen("Sahkan untuk mendaftar muka", () -> startMode(Mode.ENROLL));
+        });
         testBtn = Ui.button(hero, "Uji pengecaman", Ui.BTN_TONAL, () -> startMode(Mode.TEST));
 
         Ui.section(root, "Tetapan");
@@ -78,17 +89,61 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
                     FaceStore.setEnabled(this, on);
                     applySystemSettings(on && FaceStore.enrolled(this));
                 });
-        Ui.slider(g, "Kepekaan", 6, Math.round((FaceStore.sensitivity(this) - 1f) * 10),
+        sensBar = Ui.slider(g, "Kepekaan", 6, sensStep(),
                 v -> v <= 1 ? "Ketat" : v >= 5 ? "Mudah" : "Sederhana",
-                (v, done) -> FaceStore.setSensitivity(this, 1f + v / 10f));
-        deleteBtn = Ui.button(root, "Padam data muka", Ui.BTN_TEXT, () -> {
-            stopCam();
-            FaceStore.clear(this);
-            applySystemSettings(false);
-            refresh("Muka dipadam. Face unlock dimatikan.");
-        });
+                (v, done) -> {
+                    if (!done) return;
+                    if (v <= sensStep()) {          // lebih ketat: selamat, terus simpan
+                        FaceStore.setSensitivity(this, 1f + v / 10f);
+                        return;
+                    }
+                    // lebih mudah dibuka: wajib sahkan PIN dahulu
+                    sensBar.setProgress(sensStep());
+                    confirmThen("Sahkan untuk ubah kepekaan", () -> {
+                        FaceStore.setSensitivity(this, 1f + v / 10f);
+                        sensBar.setProgress(v);
+                    });
+                });
+        deleteBtn = Ui.button(root, "Padam data muka", Ui.BTN_TEXT, () ->
+                confirmThen("Sahkan untuk padam data muka", () -> {
+                    stopCam();
+                    FaceStore.clear(this);
+                    applySystemSettings(false);
+                    refresh("Muka dipadam. Face unlock dimatikan.");
+                }));
         info = Ui.note(root, "");
         refresh(null);
+    }
+
+    private int sensStep() { return Math.round((FaceStore.sensitivity(this) - 1f) * 10); }
+
+    /**
+     * Daftar/padam muka & longgarkan kepekaan hanya selepas PIN/corak/kata laluan peranti disahkan.
+     * Tiada kunci skrin selamat (intent null) -> terus (face unlock sendiri perlukan PIN).
+     */
+    private void confirmThen(String title, Runnable action) {
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        Intent ci = km == null ? null
+                : km.createConfirmDeviceCredentialIntent(title, "Masukkan PIN, corak atau kata laluan anda");
+        if (ci == null) { action.run(); return; }
+        pending = action;
+        try {
+            startActivityForResult(ci, REQ_CONFIRM);
+        } catch (Exception e) {
+            pending = null;
+            Log.w(FaceTrustAgent.TAG, "pengesahan PIN", e);
+            status.setText("Tidak dapat membuka pengesahan PIN");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_CONFIRM) return;
+        Runnable r = pending;
+        pending = null;
+        if (res == RESULT_OK && r != null) r.run();
+        else status.setText("Pengesahan dibatalkan");
     }
 
     private void refresh(String msg) {
@@ -182,16 +237,15 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
     @Override
     public void onError(String msg) { runOnUiThread(() -> { stopCam(); status.setText(msg); }); }
 
-    /** Daftarkan agent & hidupkan "Active Unlock" SystemUI (pencetus imbasan bila skrin hidup / bouncer). */
+    /**
+     * Hidupkan "Active Unlock" SystemUI (pencetus imbasan bila skrin hidup / bouncer) & maklumkan
+     * agent supaya ia hanya mengurus trust bila muka berdaftar & diaktifkan. (Senarai trust agent
+     * dibaca TrustManager dari LockSettings, bukan Settings.Secure — jadi tidak ditulis di sini.)
+     */
     private void applySystemSettings(boolean on) {
+        FaceTrustAgent.settingsChanged();
         ContentResolver cr = getContentResolver();
-        String me = new ComponentName(this, FaceTrustAgent.class).flattenToString();
         try {
-            String cur = Settings.Secure.getString(cr, KEY_AGENTS);
-            List<String> list = new ArrayList<>();
-            if (cur != null) for (String s : cur.split(",")) if (!s.isEmpty() && !s.equals(me) && !s.startsWith("my.cusrom.battery/")) list.add(s);
-            if (on) list.add(me);
-            Settings.Secure.putString(cr, KEY_AGENTS, String.join(",", list));
             // Jangan imbas semasa skrin baru hidup (bersaing dengan proses bangun -> lag/menu power).
             Settings.Secure.putInt(cr, KEY_WAKE, 0);
             Settings.Secure.putInt(cr, KEY_INTENT, on ? 1 : 0);

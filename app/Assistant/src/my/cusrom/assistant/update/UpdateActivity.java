@@ -55,8 +55,9 @@ public class UpdateActivity extends Activity {
         Ui.value(g, "Versi", "CusRom " + ContributorsActivity.prop("ro.lineage.version"));
         long local = UpdateCheckService.localDate();
         Ui.value(g, "Tarikh build", local == 0 ? "–" : DateFormat.format("d MMM yyyy, HH:mm", local * 1000).toString());
-        Ui.value(g, "Kernel", ContributorsActivity.prop("ro.cusrom.kernel").isEmpty() ? "ProjectSiKucing"
-                : ContributorsActivity.prop("ro.cusrom.kernel"));
+        String kern = ContributorsActivity.prop("ro.cusrom.kernel");
+        if (kern.isEmpty()) kern = System.getProperty("os.version", "");
+        Ui.value(g, "Kernel", kern.isEmpty() ? "–" : kern);
 
         Ui.section(root, "Lain-lain");
         LinearLayout o = Ui.group(root);
@@ -87,9 +88,15 @@ public class UpdateActivity extends Activity {
 
     private void show(JSONObject best, Exception err) {
         if (isFinishing() || isDestroyed()) return;
-        if (err != null || best == null) {
+        if (err != null) {
             status.setText("Tidak dapat menyemak");
             detail.setText("Pastikan internet tersambung, kemudian cuba lagi.");
+            return;
+        }
+        if (best == null) {   // senarai OTA kosong ([])
+            status.setText("Tiada kemas kini");
+            detail.setText("Kemas kini terus dari phone tidak tersedia. Untuk versi baharu, gunakan "
+                    + "lancelot-tool dari PC (pilihan 3-UPDATE-ROM).");
             return;
         }
         long remote = best.optLong("datetime");
@@ -102,8 +109,10 @@ public class UpdateActivity extends Activity {
         long size = best.optLong("size", 0);
         JSONArray files = best.optJSONArray("files");
         if (size == 0 && files != null && files.length() > 0) size = files.optJSONObject(0).optLong("size", 0);
-        status.setText("CusRom " + best.optString("version", "") + " tersedia");
-        detail.setText("Build " + when + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : ""));
+        String ver = best.optString("version", "");
+        status.setText("Kemas kini tersedia");
+        detail.setText((ver.isEmpty() ? "" : "Versi " + ver + " · ") + "Build " + when
+                + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : ""));
         action.setText("Muat turun & pasang");
         action.setOnClickListener(v -> openUpdater());
     }

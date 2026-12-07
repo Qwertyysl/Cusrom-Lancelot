@@ -33,11 +33,16 @@ public final class CameraFrames {
 
     private final Context ctx;
     private final Listener listener;
+    private final Object lock = new Object();
     private HandlerThread thread;
     private Handler handler;
     private CameraDevice camera;
     private CameraCaptureSession session;
     private ImageReader reader;
+    /** stop() sudah dipanggil: kamera yang terbuka lewat mesti terus ditutup. */
+    private volatile boolean stopped;
+    /** openCamera() sedang menunggu panggilan balik (thread pengendali belum boleh dihentikan). */
+    private boolean opening;
     private int rotation;
     private volatile boolean busy;
     private android.util.Range<Integer> fpsRange;
@@ -50,9 +55,11 @@ public final class CameraFrames {
     public CameraFrames(Context ctx, Listener l) { this.ctx = ctx; this.listener = l; }
 
     public void start(SurfaceTexture preview) {
-        thread = new HandlerThread("face-cam");
-        thread.start();
-        handler = new Handler(thread.getLooper());
+        stopped = false;
+        final HandlerThread t = new HandlerThread("face-cam");
+        t.start();
+        synchronized (lock) { thread = t; opening = false; }
+        handler = new Handler(t.getLooper());
         CameraManager cm = ctx.getSystemService(CameraManager.class);
         try {
             String id = null;
@@ -71,21 +78,50 @@ public final class CameraFrames {
             rotation = o == null ? 270 : o;
             reader = ImageReader.newInstance(W, H, ImageFormat.YUV_420_888, 2);
             reader.setOnImageAvailableListener(this::onImage, handler);
+            synchronized (lock) { opening = true; }
             cm.openCamera(id, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice d) { camera = d; createSession(preview); }
-                @Override public void onDisconnected(CameraDevice d) { d.close(); }
-                @Override public void onError(CameraDevice d, int e) { d.close(); listener.onError("Kamera ralat " + e); }
+                @Override public void onOpened(CameraDevice d) {
+                    boolean drop;
+                    synchronized (lock) {
+                        opening = false;
+                        drop = stopped;
+                        if (!drop) camera = d;
+                    }
+                    if (drop) { closeLate(d, t); return; }
+                    createSession(preview);
+                }
+                @Override public void onDisconnected(CameraDevice d) {
+                    boolean late;
+                    synchronized (lock) { opening = false; late = stopped; }
+                    if (late) closeLate(d, t); else d.close();
+                }
+                @Override public void onError(CameraDevice d, int e) {
+                    boolean late;
+                    synchronized (lock) { opening = false; late = stopped; }
+                    if (late) { closeLate(d, t); return; }
+                    d.close();
+                    listener.onError("Kamera ralat " + e);
+                }
             }, handler);
         } catch (SecurityException e) {
+            synchronized (lock) { opening = false; }
             listener.onError("Tiada kebenaran kamera");
         } catch (Exception e) {
+            synchronized (lock) { opening = false; }
             Log.w(TAG, "start", e);
             listener.onError("Kamera gagal: " + e.getMessage());
         }
     }
 
+    /** Kamera dibuka/ralat selepas stop(): tutup peranti, kemudian baru hentikan thread. */
+    private static void closeLate(CameraDevice d, HandlerThread t) {
+        try { d.close(); } catch (Exception ignored) { }
+        t.quitSafely();
+    }
+
     @SuppressWarnings("deprecation")
     private void createSession(SurfaceTexture preview) {
+        if (stopped) return;
         try {
             List<Surface> outs = new ArrayList<>();
             outs.add(reader.getSurface());
@@ -98,6 +134,7 @@ public final class CameraFrames {
             final Surface pvFinal = pv;
             camera.createCaptureSession(outs, new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession s) {
+                    if (stopped) { try { s.close(); } catch (Exception ignored) { } return; }
                     session = s;
                     try {
                         CaptureRequest.Builder b = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
@@ -106,17 +143,21 @@ public final class CameraFrames {
                         b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
                         if (fpsRange != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
                         s.setRepeatingRequest(b.build(), null, handler);
-                    } catch (Exception e) { listener.onError("Sesi kamera gagal"); }
+                    } catch (Exception e) { if (!stopped) listener.onError("Sesi kamera gagal"); }
                 }
-                @Override public void onConfigureFailed(CameraCaptureSession s) { listener.onError("Konfigurasi kamera gagal"); }
+                @Override public void onConfigureFailed(CameraCaptureSession s) {
+                    if (!stopped) listener.onError("Konfigurasi kamera gagal");
+                }
             }, handler);
         } catch (Exception e) {
-            listener.onError("Sesi kamera gagal: " + e.getMessage());
+            if (!stopped) listener.onError("Sesi kamera gagal: " + e.getMessage());
         }
     }
 
     private void onImage(ImageReader r) {
-        Image img = r.acquireLatestImage();
+        if (stopped) return;
+        Image img;
+        try { img = r.acquireLatestImage(); } catch (IllegalStateException e) { return; }
         if (img == null) return;
         long now = android.os.SystemClock.elapsedRealtime();
         if (busy || now - lastFrame < minGapMs) { img.close(); return; }
@@ -159,10 +200,20 @@ public final class CameraFrames {
     }
 
     public void stop() {
-        try { if (session != null) session.close(); } catch (Exception ignored) { }
-        try { if (camera != null) camera.close(); } catch (Exception ignored) { }
-        try { if (reader != null) reader.close(); } catch (Exception ignored) { }
-        if (thread != null) thread.quitSafely();
-        session = null; camera = null; reader = null; thread = null;
+        CameraCaptureSession s;
+        CameraDevice c;
+        ImageReader r;
+        HandlerThread t;
+        boolean pending;
+        synchronized (lock) {
+            stopped = true;
+            s = session; c = camera; r = reader; t = thread; pending = opening;
+            session = null; camera = null; reader = null; thread = null;
+        }
+        try { if (s != null) s.close(); } catch (Exception ignored) { }
+        try { if (c != null) c.close(); } catch (Exception ignored) { }
+        try { if (r != null) r.close(); } catch (Exception ignored) { }
+        // openCamera() belum menjawab: thread dihentikan oleh panggilan balik selepas kamera ditutup
+        if (t != null && !pending) t.quitSafely();
     }
 }

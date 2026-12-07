@@ -105,7 +105,7 @@ public class ChargeService extends Service {
             eta = ms > 0 ? "Penuh dalam " + fmt(ms) : "Mengira masa penuh...";
         }
         int held = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
-        if (held != 0) eta = held == 1 ? "Ditahan: bateri panas" : "Bypass: main sambil cas";
+        if (held != 0) eta = held == 1 ? "Ditahan: bateri panas" : "Cas dijeda pada paras semasa";
         String title = String.format(Locale.US, "⚡ %.1f W · %d%%", watts, pct);
         String text = String.format(Locale.US, "%s · %.2f V · %.2f A · %.1f°C", eta, volts, amps, temp / 10.0);
         nm.notify(ID, build(title, text));

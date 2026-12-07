@@ -10,11 +10,13 @@ import android.util.Log;
 
 /**
  * Pengawal cas CusRom (berjalan dalam proses persistent Assistant):
- *  - Had ikut suhu: bila bateri mencecah suhu had, cas ditahan (bypass) sehingga sejuk semula.
- *  - Main sambil cas (bypass): bateri ditahan pada paras semasa, kuasa USB terus ke sistem
- *    -> bateri tidak panas & tidak haus semasa main game sambil cas.
+ *  - Had ikut suhu: bila bateri mencecah suhu had, cas dijeda sehingga sejuk semula.
+ *  - Jeda cas pada paras semasa (kunci pilihan masih "bypass"): cas dihentikan pada paras semasa
+ *    ketika main sambil cas. Ini BUKAN pass-through sebenar — bergantung pada HAL kesihatan,
+ *    bateri mungkin turun sedikit (~1%) lalu dicas semula (kitaran kecil).
  * Kedua-duanya meminjam kawalan cas LineageOS (mod LIMIT pada paras semasa); tetapan asal
- * pengguna disimpan & dipulihkan bila pengawal dilepaskan.
+ * pengguna disimpan & dipulihkan bila pengawal dilepaskan. Jika kawalan cas tiada/gagal,
+ * pengawal tidak aktif dan tiada status "ditahan" dipaparkan.
  */
 public final class ChargeGuard extends BroadcastReceiver {
     static final String TAG = "CusRomCharge";
@@ -27,6 +29,8 @@ public final class ChargeGuard extends BroadcastReceiver {
     /** Sebab pengawal aktif sekarang (untuk paparan): 0 tiada, 1 panas, 2 bypass. */
     private int reason;
     private int heldAt = -1;
+    /** Percubaan terakhir mengaktifkan kawalan cas gagal (elak cuba & pulih berulang setiap tick). */
+    private boolean failed;
 
     private ChargeGuard(Context c) { ctx = c.getApplicationContext(); }
 
@@ -39,7 +43,10 @@ public final class ChargeGuard extends BroadcastReceiver {
         return c.getApplicationContext().getSharedPreferences("charge", Context.MODE_PRIVATE);
     }
 
-    /** Kernel ProjectSiKucing dengan tampalan bypass (input_suspend tidak putuskan USB). */
+    /**
+     * Prop untuk kernel dengan tampalan bypass sebenar (input_suspend tidak putuskan USB). Tampalan
+     * itu sudah dibuang, jadi kini sentiasa false; dikekalkan untuk tampalan masa depan.
+     */
     public static boolean kernelBypass() {
         return "1".equals(my.cusrom.assistant.about.ContributorsActivity.prop("ro.cusrom.bypass_charging"));
     }
@@ -55,6 +62,7 @@ public final class ChargeGuard extends BroadcastReceiver {
 
     /** Panggil selepas pengguna menukar pilihan. */
     public void refresh() {
+        failed = false;   // pengguna menukar pilihan -> cuba sekali lagi
         Intent i = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (i != null) onReceive(ctx, i);
     }
@@ -88,9 +96,19 @@ public final class ChargeGuard extends BroadcastReceiver {
             if (p.getBoolean("engaged", false)) release();
             reason = 0;
             heldAt = -1;
+            failed = false;
             return;
         }
+        if (failed) return;   // sudah gagal untuk keadaan ini; tunggu cabut pengecas / tukar pilihan
         if (!p.getBoolean("engaged", false)) {
+            // kawalan cas tiada: jangan simpan nilai -1 sebagai tetapan asal pengguna
+            if (!LineageHealth.supported()) {
+                Log.w(TAG, "kawalan cas LineageOS tiada/tidak disokong — pengawal tidak aktif");
+                failed = true;
+                reason = 0;
+                heldAt = -1;
+                return;
+            }
             // simpan tetapan kawalan cas asal pengguna sekali sahaja
             p.edit().putBoolean("engaged", true)
                     .putBoolean("u_enabled", LineageHealth.enabled())
@@ -98,11 +116,21 @@ public final class ChargeGuard extends BroadcastReceiver {
                     .putInt("u_limit", LineageHealth.limit()).commit();
         }
         if (reason != want || heldAt < 0) {
-            heldAt = Math.max(level, 1);
-            LineageHealth.setMode(LineageHealth.MODE_LIMIT);
-            LineageHealth.setLimit(heldAt);
-            LineageHealth.setEnabled(true);
-            Log.i(TAG, (want == 1 ? "panas " + temp + "°C" : "bypass") + " -> tahan pada " + heldAt + "%");
+            int at = Math.max(level, 1);
+            boolean okMode = LineageHealth.setMode(LineageHealth.MODE_LIMIT);
+            boolean okLimit = okMode && LineageHealth.setLimit(at);
+            boolean okEnabled = okLimit && LineageHealth.setEnabled(true);
+            if (!okEnabled) {
+                Log.w(TAG, "kawalan cas gagal: setMode=" + okMode + " setLimit=" + okLimit
+                        + " setEnabled=" + okEnabled + " -> pulihkan tetapan asal");
+                if (p.getBoolean("engaged", false)) release();
+                failed = true;
+                reason = 0;
+                heldAt = -1;
+                return;
+            }
+            heldAt = at;
+            Log.i(TAG, (want == 1 ? "panas " + temp + "°C" : "jeda cas") + " -> tahan pada " + heldAt + "%");
         }
         reason = want;
     }
