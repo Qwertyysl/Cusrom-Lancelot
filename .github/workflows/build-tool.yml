@@ -63,7 +63,11 @@ jobs:
         run: |
           V=$(grep -m1 '^version' tool/Cargo.toml | cut -d'"' -f2)
           TAG="tool-v$V"
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" --title "lancelot-tool v$V" --latest=false \
+          # Jangan tukar binari release sedia ada secara senyap: naikkan versi dalam tool/Cargo.toml
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::warning::Release $TAG sudah wujud — naikkan versi dalam tool/Cargo.toml untuk release baharu"
+            exit 0
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "lancelot-tool v$V" --latest=false \
             --notes "Muat turun **lancelot-tool-windows.zip**, extract, double-click **MENU.bat**. Lihat README." \
             dist/lancelot-tool-*
