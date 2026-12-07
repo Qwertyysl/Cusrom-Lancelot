@@ -67,6 +67,8 @@ public final class SoundEngine {
     private float builtFrame;
     /** Game Space: game sedang di depan (dalam memori sahaja; proses mati = kembali biasa). */
     private volatile boolean gameActive;
+    /** Ralat terakhir semasa membina kesan (dipaparkan di halaman Bunyi), null = tiada. */
+    public volatile String lastError;
 
     public static synchronized SoundEngine get(Context c) {
         if (sInstance == null) sInstance = new SoundEngine(c.getApplicationContext());
@@ -120,24 +122,59 @@ public final class SoundEngine {
         return prefs(ctx).getBoolean("enabled", true) && gameAudio() != GAME_AUDIO_OFF;
     }
 
+    /** Jalur "bass" yang boleh dihasilkan: fon kepala 44-177 Hz, speaker 177-707 Hz. Kejelasan 1.4-5.7 kHz. */
+    public static int[] bassBands(boolean hp) { return hp ? new int[]{1, 2} : new int[]{3, 4}; }
+    public static final int[] CLARITY_BANDS = {6, 7};
+
+    /** Nilai asal pratetap untuk gelangsar (dB): {bass, kejelasan, kekuatan}. */
+    public static float[] presetLevels(boolean hp, int idx) {
+        Object[][] presets = hp ? HEADPHONE : SPEAKER;
+        idx = Math.max(0, Math.min(idx, presets.length - 1));
+        float[] eq = (float[]) presets[idx][2];
+        return new float[]{mean(eq, bassBands(hp)), mean(eq, CLARITY_BANDS), (Float) presets[idx][1]};
+    }
+
+    private static float mean(float[] v, int[] idx) {
+        float s = 0;
+        for (int i : idx) s += v[i];
+        return s / idx.length;
+    }
+
+    /**
+     * Satu sumber kebenaran untuk enjin, gelangsar & graf: lengkung EQ akhir (dB x10) dan gandaan masuk.
+     * Offset pengguna (dB) disimpan sebagai k+"bass_db", k+"clarity_db", k+"loud_db"; sifar = nilai pratetap.
+     */
+    public static float[] curve(SharedPreferences p, boolean hp, int game, float[] inGainOut) {
+        String k = hp ? "hp_" : "sp_";
+        Object[][] presets = hp ? HEADPHONE : SPEAKER;
+        int idx = Math.min(p.getInt(k + "preset", 0), presets.length - 1);
+        if (game == GAME_AUDIO_IMMERSIVE) idx = hp ? 1 /* bass */ : 2 /* filem */;
+        float inGain = (Float) presets[idx][1];
+        float[] eq = ((float[]) presets[idx][2]).clone();
+        boolean steps = game == GAME_AUDIO_STEPS;
+        if (steps) { eq = (hp ? GAME_STEP_HEAD : GAME_STEP_SPEAKER).clone(); inGain = hp ? -1f : 0f; }
+        for (int i = 0; i < eq.length; i++) eq[i] += p.getFloat(k + "eq" + i, 0f);
+        if (!steps) {
+            float b = p.getFloat(k + "bass_db", 0f), c = p.getFloat(k + "clarity_db", 0f);
+            for (int i : bassBands(hp)) eq[i] += b;
+            for (int i : CLARITY_BANDS) eq[i] += c;
+        }
+        for (int i = 0; i < eq.length; i++) eq[i] = clamp(eq[i], -15, 12);
+        if (inGainOut != null) inGainOut[0] = inGain + p.getFloat(k + "loud_db", 0f);
+        return eq;
+    }
+
+    public int currentGame() { return gameAudio(); }
+
     /** Bina semula & kenakan konfigurasi ikut tetapan semasa. Selamat dipanggil berulang. */
     public synchronized void apply() {
         SharedPreferences p = prefs(ctx);
         headphone = detectHeadphone();
         if (!wanted()) { release(); return; }
         int game = gameAudio();
-        String k = headphone ? "hp_" : "sp_";
-        Object[][] presets = headphone ? HEADPHONE : SPEAKER;
-        int idx = Math.min(p.getInt(k + "preset", 0), presets.length - 1);
-        if (game == GAME_AUDIO_IMMERSIVE) idx = headphone ? 1 /* bass */ : 2 /* filem */;
-        float inGain = (Float) presets[idx][1];
-        float[] eq = ((float[]) presets[idx][2]).clone();
         boolean steps = game == GAME_AUDIO_STEPS;
-        if (steps) { eq = (headphone ? GAME_STEP_HEAD : GAME_STEP_SPEAKER).clone(); inGain = headphone ? -1f : 0f; }
-        for (int i = 0; i < eq.length; i++) eq[i] += p.getFloat(k + "eq" + i, 0f);  // tambahan pengguna
-        float bass = p.getFloat(k + "bass", 0.5f);      // 0..1
-        float loud = p.getFloat(k + "loud", 0.5f);      // 0..1
-        float clarity = p.getFloat(k + "clarity", 0.5f);
+        float[] g = new float[1];
+        float[] eq = curve(p, headphone, game, g);
         float frame = game == GAME_AUDIO_NORMAL ? FRAME_NORMAL_MS : FRAME_GAME_MS;
 
         try {
@@ -150,16 +187,11 @@ public final class SoundEngine {
                 dp = new DynamicsProcessing(Integer.MAX_VALUE, 0, cfg);
                 builtFrame = frame;
             }
-            dp.setInputGainAllChannelsTo(inGain + (loud - 0.5f) * 8f);   // -4..+4 dB (ganti siling limiter -4 dB)
+            dp.setInputGainAllChannelsTo(clamp(g[0], -12, 8));
 
             DynamicsProcessing.Eq pre = new DynamicsProcessing.Eq(true, true, FREQ.length);
             for (int i = 0; i < FREQ.length; i++) {
-                float g = eq[i];
-                if (!steps) {
-                    if (headphone ? (i == 1 || i == 2) : (i == 3 || i == 4)) g += (bass - 0.5f) * 6f; // bass yang mampu dihasilkan
-                    if (i == 6 || i == 7) g += (clarity - 0.5f) * 5f;   // 1.4-5.7 kHz: kejelasan suara
-                }
-                pre.setBand(i, new DynamicsProcessing.EqBand(true, FREQ[i], clamp(g, -15, 12)));
+                pre.setBand(i, new DynamicsProcessing.EqBand(true, FREQ[i], eq[i]));
             }
             dp.setPreEqAllChannelsTo(pre);
 
@@ -189,13 +221,20 @@ public final class SoundEngine {
                     ? new DynamicsProcessing.Limiter(true, true, 0, 1, 60, 10f, -3f, 0)
                     : new DynamicsProcessing.Limiter(true, true, 0, 1, 60, 20f, -4f, 0));
             dp.setEnabled(true);
-            Log.i(TAG, (headphone ? "fon kepala" : "speaker") + " pratetap=" + presets[idx][0]
-                    + " game=" + game + " bingkai=" + dp.getConfig().getPreferredFrameDuration() + "ms");
+            lastError = null;
         } catch (Throwable t) {
             Log.w(TAG, "DynamicsProcessing gagal", t);
+            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
             release();
+            return;
         }
+        // log berasingan: ralat di sini tidak boleh mematikan kesan
+        try {
+            Log.i(TAG, (headphone ? "fon kepala" : "speaker") + " pratetap=" + p.getInt(headphone ? "hp_preset" : "sp_preset", 0)
+                    + " game=" + game + " bingkai=" + dp.getConfig().getPreferredFrameDuration() + "ms aktif=" + dp.getEnabled());
+        } catch (Throwable ignored) { }
     }
+
 
     public synchronized boolean active() { return dp != null && dp.getEnabled(); }
 

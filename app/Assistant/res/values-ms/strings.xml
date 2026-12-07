@@ -184,7 +184,7 @@
     <string name="face_confirm_open_failed">Tidak dapat membuka pengesahan PIN</string>
     <string name="face_confirm_cancelled">Pengesahan dibatalkan</string>
     <string name="face_reenroll">Daftar semula</string>
-    <string name="face_info">Face unlock aktif sebaik selesai didaftar. Android sendiri wajibkan PIN sekali selepas setiap restart; selepas itu face unlock kekal aktif selagi anda buka kunci sekurang-kurangnya sekali setiap 8 jam, dan PIN diperlukan semula sekurang-kurangnya sekali setiap 24 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan berhenti selepas 3 cubaan gagal. Ini face unlock kelas lemah — gambar/video muka mungkin boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.</string>
+    <string name="face_info">Face unlock aktif sebaik selesai didaftar. Android sendiri wajibkan PIN sekali selepas setiap restart; selepas itu face unlock kekal aktif selagi anda buka kunci sekurang-kurangnya sekali setiap 8 jam, dan PIN diperlukan semula sekurang-kurangnya sekali setiap 24 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan berhenti dan tunjuk PIN selepas 3 cubaan gagal (muka dikesan tetapi tak padan). Ini face unlock kelas lemah — gambar/video muka mungkin boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.</string>
     <string name="face_enrolled">Muka berdaftar</string>
     <string name="face_look_enroll">Pandang skrin, gerakkan kepala sedikit kiri/kanan…</string>
     <string name="face_look">Pandang skrin…</string>
@@ -437,4 +437,9 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_snd_steps_sub">Potong dengung bass, naikkan 1.4–11 kHz (klik langkah) dan kuatkan bunyi perlahan sambil tahan letupan. Nilai permulaan daripada riset; belum dilaras pada telefon ini.</string>
     <string name="game_snd_immersive_sub">Bass dan kesan lebih penuh (Filem pada speaker, Bass pada fon kepala) dengan pemprosesan lebih pantas.</string>
     <string name="game_snd_off_sub">Matikan CusRom Sound semasa game dibuka. Sama ada game dapat laluan audio latensi rendah bergantung pada bila ia buka audionya; belum disemak pada telefon ini.</string>
+    <string name="pc_status_copied">Ralat disalin</string>
+    <string name="face_swipe">Leret untuk buka selepas dikenali</string>
+    <string name="face_swipe_sub">Seperti iPhone: ikon mangga di skrin kunci terbuka bila muka dikenali, kemudian leret ke atas. Mati = terus buka.</string>
+    <string name="face_pin_after">Tunjuk PIN selepas 3 kali gagal</string>
+    <string name="face_pin_after_sub">Hanya dikira bila muka dikesan tetapi tak padan</string>
 </resources>

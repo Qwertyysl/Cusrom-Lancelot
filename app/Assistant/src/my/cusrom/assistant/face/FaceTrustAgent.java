@@ -24,6 +24,8 @@ public class FaceTrustAgent extends TrustAgentService {
      * dimulakan semula) -> jangan hidupkan kamera sia-sia.
      */
     private volatile boolean armed;
+    /** Pad PIN sudah ditunjukkan dalam kitaran kunci ini. */
+    private volatile boolean bouncerShown;
     /** Masa trust boleh-baharu terakhir dipasang/diperbaharui (elapsedRealtime). */
     private volatile long armedAt;
     /**
@@ -109,6 +111,7 @@ public class FaceTrustAgent extends TrustAgentService {
     @Override
     public void onDeviceLocked() {
         locked = true;
+        bouncerShown = false;
         FaceScanService.sFails = 0;   // skrin dimatikan -> beri peluang semula
         updateManaging();
     }
@@ -149,13 +152,40 @@ public class FaceTrustAgent extends TrustAgentService {
         } catch (Exception e) { Log.w(TAG, "tak dapat mula imbasan", e); }
     }
 
+    /**
+     * Imbasan gagal (muka dikesan, tak padan). Cuba semula automatik dalam celik skrin yang sama;
+     * pada kali ke-3, tarik trust & buka pad PIN — sekali sahaja setiap kitaran kunci.
+     */
+    static void onScanFailed(int fails) {
+        FaceTrustAgent a = sInstance;
+        if (a == null || !a.deviceLocked()) return;
+        if (fails < FaceScanService.MAX_FAILS) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);
+                if (a.deviceLocked() && pm != null && pm.isInteractive()) a.startScan("ulang " + (fails + 1));
+            }, 400);
+            return;
+        }
+        if (a.bouncerShown || !a.getSharedPreferences("face", MODE_PRIVATE).getBoolean("pin_after_fails", true)) return;
+        a.bouncerShown = true;
+        Log.i(TAG, fails + " kali gagal — tunjuk PIN");
+        try { a.revokeTrust(); } catch (Exception e) { Log.w(TAG, "revoke", e); }
+        a.armed = false;   // dipulihkan oleh onUnlockAttempt(true)/onDeviceUnlocked selepas PIN
+        try {
+            a.startActivity(new Intent(a, BouncerActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (Exception e) { Log.w(TAG, "tak dapat buka PIN", e); }
+    }
+
     /** Dipanggil FaceScanService bila muka padan. */
     static void onFaceMatched() {
         FaceTrustAgent a = sInstance;
         if (a == null) return;
         try {
+            // Mod "leret" (seperti iPhone): mangga di skrin kunci bertukar terbuka, pengguna leret untuk masuk
+            boolean swipe = a.getSharedPreferences("face", MODE_PRIVATE).getBoolean("swipe", false);
             a.grantTrust(a.getString(R.string.face_trust_recognized), 0,
-                    FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE | FLAG_GRANT_TRUST_DISMISS_KEYGUARD);
+                    FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE | (swipe ? 0 : FLAG_GRANT_TRUST_DISMISS_KEYGUARD));
             Log.i(TAG, "muka padan -> buka kunci");
             // Grant diabaikan senyap bila sistem sudah tarik trust (tamat 24 jam / dasar).
             // Kalau masih terkunci selepas 2 s DAN tiada onDeviceUnlocked sejak grant (yang

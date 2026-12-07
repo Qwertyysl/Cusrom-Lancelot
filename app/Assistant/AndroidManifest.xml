@@ -3,8 +3,8 @@
      kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.assistant"
-    android:versionCode="16"
-    android:versionName="4.6">
+    android:versionCode="17"
+    android:versionName="4.7">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -95,6 +95,14 @@
                 android:value="charging_status_display" />
         </service>
 
+        <activity
+            android:name=".face.BouncerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".face.FaceActivity"
             android:label="@string/face_name"

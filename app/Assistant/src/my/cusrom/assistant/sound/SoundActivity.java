@@ -4,16 +4,27 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.Locale;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 
-/** Bunyi › CusRom Sound */
+/**
+ * Bunyi › CusRom Sound. Gelangsar menunjukkan nilai SEBENAR (dB) = nilai pratetap + laras pengguna,
+ * jadi ia bergerak bila pratetap ditukar. Graf & enjin guna SoundEngine.curve() yang sama.
+ */
 public class SoundActivity extends Activity {
+    /** Julat gelangsar: -12..+12 dB, langkah 0.5 dB. */
+    private static final float MIN_DB = -12f, STEP = 0.5f;
+    private static final int MAX = 48;
+    private static final String[] KEYS = {"bass_db", "clarity_db", "loud_db"};
+
     private SoundEngine eng;
     private SharedPreferences p;
     private TextView heroTitle, heroSub;
+    private EqGraph graph;
+    private final SeekBar[][] bars = new SeekBar[2][3];   // [fon kepala?][bass, kejelasan, kekuatan]
 
     @Override
     protected void onCreate(Bundle b) {
@@ -28,6 +39,10 @@ public class SoundActivity extends Activity {
         heroSub = Ui.text(this, "", 14, Ui.alpha(pal.onPrimaryC, 0.8f), false);
         hero.addView(heroTitle);
         hero.addView(heroSub);
+        graph = new EqGraph(this, pal.onPrimaryC, Ui.alpha(pal.onPrimaryC, 0.55f));
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 120));
+        gl.topMargin = Ui.dp(this, 14);
+        hero.addView(graph, gl);
 
         LinearLayout g0 = Ui.group(root);
         ((LinearLayout.LayoutParams) g0.getLayoutParams()).topMargin = Ui.dp(this, 12);
@@ -36,19 +51,25 @@ public class SoundActivity extends Activity {
 
         Ui.section(root, getString(R.string.sound_sec_speaker));
         LinearLayout sp = Ui.group(root);
-        Ui.chips(sp, getString(R.string.sound_presets), names(SoundEngine.SPEAKER_NAMES), p.getInt("sp_preset", 0), i -> choose("sp_", i));
-        slider(sp, getString(R.string.sound_bass), "sp_bass");
-        slider(sp, getString(R.string.sound_clarity_voice), "sp_clarity");
-        slider(sp, getString(R.string.sound_loudness), "sp_loud");
+        Ui.chips(sp, getString(R.string.sound_presets), names(SoundEngine.SPEAKER_NAMES), p.getInt("sp_preset", 0), i -> choose(false, i));
+        bars[0][0] = slider(sp, getString(R.string.sound_bass), false, 0);
+        bars[0][1] = slider(sp, getString(R.string.sound_clarity_voice), false, 1);
+        bars[0][2] = slider(sp, getString(R.string.sound_loudness), false, 2);
 
         Ui.section(root, getString(R.string.sound_sec_head));
         LinearLayout hp = Ui.group(root);
-        Ui.chips(hp, getString(R.string.sound_presets), names(SoundEngine.HEADPHONE_NAMES), p.getInt("hp_preset", 0), i -> choose("hp_", i));
-        slider(hp, getString(R.string.sound_bass), "hp_bass");
-        slider(hp, getString(R.string.sound_clarity), "hp_clarity");
-        slider(hp, getString(R.string.sound_loudness), "hp_loud");
+        Ui.chips(hp, getString(R.string.sound_presets), names(SoundEngine.HEADPHONE_NAMES), p.getInt("hp_preset", 0), i -> choose(true, i));
+        bars[1][0] = slider(hp, getString(R.string.sound_bass), true, 0);
+        bars[1][1] = slider(hp, getString(R.string.sound_clarity), true, 1);
+        bars[1][2] = slider(hp, getString(R.string.sound_loudness), true, 2);
 
         Ui.note(root, getString(R.string.sound_note));
+        refresh();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
         refresh();
     }
 
@@ -58,17 +79,41 @@ public class SoundActivity extends Activity {
         return n;
     }
 
-    private void choose(String k, int i) {
-        p.edit().putInt(k + "preset", i).apply();
+    private static String k(boolean hp) { return hp ? "hp_" : "sp_"; }
+
+    private float base(boolean hp, int which) {
+        return SoundEngine.presetLevels(hp, p.getInt(k(hp) + "preset", 0))[which];
+    }
+
+    private float valueDb(boolean hp, int which) {
+        return base(hp, which) + p.getFloat(k(hp) + KEYS[which], 0f);
+    }
+
+    private static int toPos(float db) { return Math.max(0, Math.min(MAX, Math.round((db - MIN_DB) / STEP))); }
+    private static float toDb(int pos) { return MIN_DB + pos * STEP; }
+
+    /** Pratetap baharu: laras pengguna dikosongkan, gelangsar bergerak ke nilai pratetap. */
+    private void choose(boolean hp, int i) {
+        SharedPreferences.Editor e = p.edit().putInt(k(hp) + "preset", i);
+        for (String key : KEYS) e.remove(k(hp) + key);
+        e.apply();
+        for (int w = 0; w < 3; w++) bars[hp ? 1 : 0][w].setProgress(toPos(valueDb(hp, w)));
         eng.apply();
         refresh();
     }
 
-    /** 0..100 dipaparkan sebagai -50..+50 (tengah = asal pratetap). */
-    private void slider(LinearLayout g, String label, String key) {
-        Ui.slider(g, label, 100, Math.round(p.getFloat(key, 0.5f) * 100),
-                v -> v == 50 ? getString(R.string.sound_default) : String.format(Locale.US, "%+d", v - 50),
-                (v, done) -> { p.edit().putFloat(key, v / 100f).apply(); if (done) { eng.apply(); refresh(); } });
+    private SeekBar slider(LinearLayout g, String label, boolean hp, int which) {
+        return Ui.slider(g, label, MAX, toPos(valueDb(hp, which)),
+                v -> {
+                    float db = toDb(v);
+                    String s = String.format(Locale.US, "%+.1f dB", db);
+                    return Math.abs(db - base(hp, which)) < 0.01f ? s + " · " + getString(R.string.sound_default) : s;
+                },
+                (v, done) -> {
+                    p.edit().putFloat(k(hp) + KEYS[which], toDb(v) - base(hp, which)).apply();
+                    if (hp == eng.isHeadphone()) graph.set(SoundEngine.curve(p, hp, eng.currentGame(), null));
+                    if (done) { eng.apply(); refresh(); }
+                });
     }
 
     private void refresh() {
@@ -77,9 +122,13 @@ public class SoundActivity extends Activity {
         int[] set = head ? SoundEngine.HEADPHONE_NAMES : SoundEngine.SPEAKER_NAMES;
         int idx = p.getInt(head ? "hp_preset" : "sp_preset", 0);
         heroTitle.setText(!en ? R.string.state_off : set[Math.max(0, Math.min(idx, set.length - 1))]);
+        String err = eng.lastError;
         heroSub.setText(!en ? getString(R.string.sound_off_sub)
                 : eng.active() ? getString(R.string.sound_active,
                         getString(head ? R.string.sound_out_head : R.string.sound_out_speaker))
+                : err != null ? getString(R.string.sound_unavailable) + "\n" + err
                 : getString(R.string.sound_unavailable));
+        graph.set(SoundEngine.curve(p, head, eng.currentGame(), null));
+        graph.setAlpha(en && eng.active() ? 1f : 0.4f);
     }
 }

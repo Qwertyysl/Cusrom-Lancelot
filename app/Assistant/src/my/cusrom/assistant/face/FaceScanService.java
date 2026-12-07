@@ -19,7 +19,7 @@ import my.cusrom.assistant.R;
 public class FaceScanService extends Service implements CameraFrames.Listener {
     private static final String CH = "face_scan";
     private static final long MAX_MS = 3000;
-    /** Selepas 3 imbasan gagal berturut-turut, berhenti sehingga skrin dimatikan/dibuka kunci. */
+    /** Selepas 3 imbasan gagal (muka dikesan, tak padan), berhenti & tunjuk PIN sehingga dikunci semula. */
     static final int MAX_FAILS = 3;
     static volatile int sFails;
     private static final int NEED_MATCHES = 2;  // 2 bingkai berturut-turut mesti padan
@@ -64,6 +64,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         if (sFails >= MAX_FAILS) { Log.i(FaceTrustAgent.TAG, "gagal berulang — tunggu skrin dimatikan"); finish(); return START_NOT_STICKY; }
         scanning = true;
         matched = false;
+        sawFace = false;
         // Jangan hidupkan kamera dalam poket/beg: semak sensor jarak dahulu (maks 300 ms).
         proximityThenScan();
         return START_NOT_STICKY;
@@ -92,7 +93,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         main.postDelayed(() -> { if (!done[0]) { done[0] = true; sm.unregisterListener(prox); openCamera(); } }, 300);
     }
 
-    private boolean matched, scanning;
+    private boolean matched, scanning, sawFace;
 
     private void openCamera() {
         if (sRunning != this) return;
@@ -107,6 +108,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         if (flip) rotate180(gray);
         FaceEngine.Result r = FaceEngine.extract(gray, w, h);
         if (r.feature == null) { streak = 0; return; }
+        sawFace = true;
         float d = FaceStore.bestDistance(templates, r.feature);
         boolean ok = d < threshold;
         Log.d(FaceTrustAgent.TAG, String.format("jarak=%.3f ambang=%.3f %s", d, threshold, ok ? "PADAN" : "-"));
@@ -137,10 +139,17 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
             try { getSystemService(android.hardware.SensorManager.class).unregisterListener(prox); } catch (Exception ignored) { }
             prox = null;
         }
-        if (cam != null) { cam.stop(); cam = null; if (!matched) sFails++; }
+        // Hanya kira percubaan bila muka DIKESAN tetapi tak padan: telefon terjaga di atas meja
+        // (tiada muka) tidak dikira, jadi pad PIN tidak timbul sendiri.
+        boolean failedWithFace = false;
+        if (cam != null) {
+            cam.stop(); cam = null;
+            if (!matched && sawFace && FaceTrustAgent.isLocked()) { sFails++; failedWithFace = true; }
+        }
         if (sRunning == this) sRunning = null;
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
+        if (failedWithFace) FaceTrustAgent.onScanFailed(sFails);
     }
 
     @Override public void onDestroy() { if (cam != null) { cam.stop(); cam = null; } super.onDestroy(); }

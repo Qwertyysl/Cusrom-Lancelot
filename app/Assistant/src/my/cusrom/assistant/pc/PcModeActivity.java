@@ -66,6 +66,23 @@ public class PcModeActivity extends Activity {
         String dec = Settings.Global.getString(getContentResolver(), "cusrom_desktop_decision");
         Ui.value(st, getString(R.string.pc_status_decision), dec == null ? getString(R.string.pc_status_none) : dec);
         Ui.value(st, getString(R.string.pc_status_live), getString(live ? R.string.state_on : R.string.state_off));
+        String err = Settings.Global.getString(getContentResolver(), "cusrom_gesture_error");
+        if (err != null && !err.isEmpty()) {
+            // 6 baris pertama surih ralat; tekan lama untuk salin penuh
+            String[] ln = err.split("\n");
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < Math.min(6, ln.length); i++) sb.append(i > 0 ? "\n" : "").append(ln[i].trim());
+            TextView et = Ui.text(this, sb.toString(), 12, Ui.pal(this).onSurfaceVar, false);
+            et.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 14));
+            et.setTextIsSelectable(true);
+            et.setOnLongClickListener(v -> {
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                        android.content.ClipData.newPlainText("cusrom", err));
+                android.widget.Toast.makeText(this, R.string.pc_status_copied, android.widget.Toast.LENGTH_SHORT).show();
+                return true;
+            });
+            st.addView(et);
+        }
 
         Ui.note(root, getString(R.string.pc_note));
     }
@@ -85,7 +102,7 @@ public class PcModeActivity extends Activity {
      * launcher sahaja ("ui"), atau mula semula lembut ("soft"). Jika servis tiada, reboot biasa.
      */
     private void askReboot(boolean on) {
-        boolean svc = Settings.Secure.getInt(getContentResolver(), "cusrom_gesture_service", 0) == 1;
+        boolean svc = Settings.Global.getInt(getContentResolver(), "cusrom_pc_service", 0) == 1;
         AlertDialog.Builder d = new AlertDialog.Builder(this)
                 .setTitle(on ? R.string.pc_dlg_on : R.string.pc_dlg_off)
                 .setNegativeButton(R.string.pc_later, null);

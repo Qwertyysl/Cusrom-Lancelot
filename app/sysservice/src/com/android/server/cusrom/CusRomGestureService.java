@@ -50,6 +50,10 @@ public final class CusRomGestureService extends SystemService {
     /** Untuk cermin peringkat ke Settings.Global (app tak boleh baca prop sys.*). */
     private static volatile Context sCtx;
     static final String KEY_STAGE = "cusrom_gesture_stage";
+    /** Surih tindanan penuh ralat terakhir (Settings.Global) — dipaparkan dalam status Mod PC. */
+    static final String KEY_ERROR = "cusrom_gesture_error";
+    /** Pemerhati Mod PC sedia (bebas daripada pendaftaran sentuhan 3 jari). */
+    static final String KEY_PC_READY = "cusrom_pc_service";
     private volatile boolean enabled = true, inGame;
     private float threshold;          // jarak leret (px)
 
@@ -88,6 +92,15 @@ public final class CusRomGestureService extends SystemService {
 
     private static void fail(String where, Throwable e) {
         try { Slog.e(TAG, where, e); } catch (Throwable ignored) { }
+        try {
+            Context c = sCtx;
+            if (c != null) {
+                java.io.StringWriter sw = new java.io.StringWriter();
+                e.printStackTrace(new java.io.PrintWriter(sw));
+                String t = where + "\n" + sw;
+                Settings.Global.putString(c.getContentResolver(), KEY_ERROR, t.length() > 4000 ? t.substring(0, 4000) : t);
+            }
+        } catch (Throwable ignored) { }
         Throwable root = e;
         while (root.getCause() != null && root.getCause() != root) root = root.getCause();
         stage("gagal " + where + ": " + root.getClass().getSimpleName() + ": " + root.getMessage());
@@ -120,6 +133,12 @@ public final class CusRomGestureService extends SystemService {
         String step = "fasa600";
         try {
             Context c = getContext();
+            // jangan biar nilai 1 lama kekal bila boot ini gagal (ralat di sini tak halang pemerhati)
+            try {
+                Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 0);
+                Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 0);
+                Settings.Global.putString(c.getContentResolver(), KEY_ERROR, null);
+            } catch (Throwable ignored) { }
             step = "skrin";
             threshold = 110 * c.getResources().getDisplayMetrics().density;
             step = "pemerhati";
@@ -137,6 +156,7 @@ public final class CusRomGestureService extends SystemService {
                         @Override public void onChange(boolean self) { applyPc(); }
                     });
             readSettings();
+            Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 1);
             step = "daftar";
             register();
             step = "simpan";

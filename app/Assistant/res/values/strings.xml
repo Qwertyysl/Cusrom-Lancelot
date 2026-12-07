@@ -200,7 +200,7 @@
     <string name="face_confirm_open_failed">Couldn\'t open PIN confirmation</string>
     <string name="face_confirm_cancelled">Confirmation cancelled</string>
     <string name="face_reenroll">Enroll again</string>
-    <string name="face_info">Face unlock works as soon as you finish setting it up. Android itself requires your PIN once after every restart; after that face unlock keeps working as long as you unlock at least once every 8 hours, and the PIN is needed again at least once every 24 hours. The camera only turns on when you turn on the screen yourself, not in a pocket, and stops after 3 failed attempts. This is a weak-class face unlock — a photo/video of your face may fool it, so banking apps still ask for fingerprint/PIN. All face data stays on the phone.</string>
+    <string name="face_info">Face unlock works as soon as you finish setting it up. Android itself requires your PIN once after every restart; after that face unlock keeps working as long as you unlock at least once every 8 hours, and the PIN is needed again at least once every 24 hours. The camera only turns on when you turn on the screen yourself, not in a pocket, and stops and shows the PIN pad after 3 failed attempts (a face was seen but didn\'t match). This is a weak-class face unlock — a photo/video of your face may fool it, so banking apps still ask for fingerprint/PIN. All face data stays on the phone.</string>
     <string name="face_enrolled">Face enrolled</string>
     <string name="face_look_enroll">Look at the screen, move your head slightly left/right…</string>
     <string name="face_look">Look at the screen…</string>
@@ -453,4 +453,9 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_snd_steps_sub">Cuts bass rumble, lifts 1.4–11 kHz (step clicks) and raises quiet sounds while holding back explosions. Starting values from research; not yet tuned on this phone.</string>
     <string name="game_snd_immersive_sub">Fuller bass and effects (Movies on speaker, Bass on headphones) with faster processing.</string>
     <string name="game_snd_off_sub">Turns CusRom Sound off while the game is open. Whether the game then gets the low-latency audio path depends on when it opened its audio; not yet checked on this phone.</string>
+    <string name="pc_status_copied">Error copied</string>
+    <string name="face_swipe">Swipe to open after recognizing</string>
+    <string name="face_swipe_sub">Like iPhone: the lock-screen padlock opens when your face is recognized, then you swipe up. Off = unlock straight away.</string>
+    <string name="face_pin_after">Show PIN after 3 failed scans</string>
+    <string name="face_pin_after_sub">Only counts when a face was seen but didn\'t match</string>
 </resources>

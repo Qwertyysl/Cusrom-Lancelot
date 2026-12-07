@@ -282,6 +282,19 @@ public final class GameSpace {
             }));
         }
         box.addView(row2);
+        // Bunyi game: tekan untuk kitar Ikut Bunyi -> Tapak kaki -> Imersif -> Tanpa kesan
+        LinearLayout row3 = new LinearLayout(svc);
+        final Button[] sb = new Button[1];
+        sb[0] = btn(soundLabel(), () -> {
+            int m = (Features.prefs(svc).getInt("game_audio", 0) + 1) % 4;
+            Features.prefs(svc).edit().putInt("game_audio", m).apply();
+            my.cusrom.assistant.sound.SoundEngine.get(svc).apply();
+            sb[0].setText(soundLabel());
+            h.removeCallbacksAndMessages(null);
+            h.postDelayed(this::hidePanel, 8000);
+        });
+        row3.addView(sb[0]);
+        box.addView(row3);
         try {
             wm.addView(box, lp(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                     Gravity.START | Gravity.CENTER_VERTICAL));
@@ -289,6 +302,12 @@ public final class GameSpace {
             updatePanel();
             h.postDelayed(this::hidePanel, 8000);
         } catch (Exception e) { Log.w(TAG, "panel", e); }
+    }
+
+    private String soundLabel() {
+        int[] n = {R.string.game_snd_normal, R.string.game_snd_steps, R.string.game_snd_immersive, R.string.game_snd_off};
+        int m = Math.max(0, Math.min(3, Features.prefs(svc).getInt("game_audio", 0)));
+        return "♪ " + svc.getString(n[m]);
     }
 
     private TextView text(LinearLayout box, int size) {
