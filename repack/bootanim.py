@@ -1,119 +1,111 @@
 #!/usr/bin/env python3
-"""Jana bootanimation.zip CusRom (reka bentuk A: tulisan dilukis + tiga titik berdenyut).
+"""Jana bootanimation.zip CusRom: kucing duduk (siluet asal) dengan ekor bergoyang, mata berkelip,
+dan tulisan CusRom.
 
-Guna: bootanim.py <fon.ttf> <keluaran.zip> [lebar tinggi_kanvas]
+Guna: bootanim.py <fon.ttf> <keluaran.zip>
 
-Format bootanimation Android: desc.txt + folder part*/ berisi PNG, zip TANPA mampatan.
-Kanvas lebih kecil daripada skrin (1080x640) — bootanimation meletakkannya di tengah atas latar
-hitam, jadi fail kecil & laju dibaca semasa boot. Fon: Outfit (SIL OFL, sama seperti overlay fon).
+Kucing dilukis dalam SVG (vektor, tajam pada 1080 px) dan dirasterkan dengan rsvg-convert;
+tulisan dilukis Pillow dengan fon Outfit (SIL OFL). Format bootanimation Android: desc.txt +
+part*/ berisi PNG, zip TANPA mampatan. Kanvas 1080x1200 di tengah skrin atas latar hitam.
+  part0 (sekali, 1.2 s): kucing pudar masuk, mata menyala, tulisan muncul
+  part1 (ulang sehingga boot siap, 2 s): ekor bergoyang, kelip mata sekali
 """
 import io
+import math
+import os
+import subprocess
 import sys
+import tempfile
 import zipfile
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1080, 640
-FPS = 30
-TEXT = "CusRom"
-OUTLINE = (206, 203, 246)     # lilac muda
-FILL = (238, 237, 254)
-DOT = (175, 169, 236)
-BG = (0, 0, 0)
+W, H, FPS = 1080, 1200, 30
+CAT_W = 560                     # lebar kucing (px)
+BODY = "#CECBF6"
+EYE = "#FAC775"
+TEXT = (238, 237, 254)
+
+
+def cat_svg(op, sway, eye_op, blink):
+    """Siluet kucing duduk, viewBox 200x260. sway = anjakan hujung ekor; blink = skala-y mata."""
+    s = sway
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260" width="{CAT_W}" height="{int(CAT_W * 1.3)}">
+<g opacity="{op:.3f}">
+<g fill="{BODY}">
+<ellipse cx="134" cy="216" rx="30" ry="34"/>
+<path d="M88 122 C80 146 74 174 74 204 C74 228 80 244 92 250 L136 250 C150 250 158 240 156 226 C152 196 138 160 120 122 Z"/>
+<path d="M70 94 L71 52 Q72 46 77 50 L96 68 Z"/>
+<path d="M130 94 L129 52 Q128 46 123 50 L104 68 Z"/>
+<ellipse cx="100" cy="97" rx="36" ry="31"/>
+</g>
+<path d="M156 238 C140 256 86 258 {66 + s:.2f} 248 C{58 + s:.2f} 244 {60 + s:.2f} 236 {68 + s:.2f} 238" fill="none" stroke="{BODY}" stroke-width="9" stroke-linecap="round"/>
+<path d="M92 226 L92 246 M106 228 L106 246" stroke="#000" stroke-width="2.5" stroke-linecap="round" opacity="0.3"/>
+<g opacity="{eye_op:.3f}" transform="translate(0,98) scale(1,{blink:.3f}) translate(0,-98)">
+<g fill="{EYE}"><path d="M80 98 Q88 90 96 98 Q88 104 80 98 Z"/><path d="M104 98 Q112 90 120 98 Q112 104 104 98 Z"/></g>
+<g fill="#000"><ellipse cx="88" cy="98" rx="1.6" ry="5"/><ellipse cx="112" cy="98" rx="1.6" ry="5"/></g>
+</g></g></svg>'''
+
+
+def raster(svg, tmp):
+    p = os.path.join(tmp, "f.svg")
+    with open(p, "w") as f:
+        f.write(svg)
+    out = subprocess.run(["rsvg-convert", p], capture_output=True, check=True).stdout
+    return Image.open(io.BytesIO(out)).convert("RGBA")
 
 
 def font(path, size):
     f = ImageFont.truetype(path, size)
     try:
-        f.set_variation_by_axes([500])        # fon boleh ubah: berat 500
+        f.set_variation_by_axes([500])
     except Exception:
         pass
     return f
 
 
-def text_layers(fpath):
-    f = font(fpath, 168)
-    box = ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), TEXT, font=f)
-    tw, th = box[2] - box[0], box[3] - box[1]
-    x, y = (W - tw) // 2 - box[0], (H - th) // 2 - box[1] - 40
-    outline = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(outline).text((x, y), TEXT, font=f, fill=0, stroke_width=3, stroke_fill=255)
-    fill = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(fill).text((x, y), TEXT, font=f, fill=255)
-    outline = ImageChops.subtract(outline, fill)      # garis luar sahaja
-    return outline, fill, x, x + tw, y + th
-
-
-def reveal_mask(x0, x1, p, edge=70):
-    """Topeng kiri->kanan dengan hujung lembut (kesan 'dilukis')."""
-    m = Image.new("L", (W, H), 0)
-    d = ImageDraw.Draw(m)
-    front = x0 + (x1 - x0 + edge) * p
-    d.rectangle([0, 0, max(0, int(front - edge)), H], fill=255)
-    for i in range(edge):
-        v = int(255 * (1 - i / edge))
-        xx = int(front - edge + i)
-        if 0 <= xx < W:
-            d.line([(xx, 0), (xx, H)], fill=v)
-    return m
-
-
-def compose(outline_a, fill_a, dots):
-    img = Image.new("RGB", (W, H), BG)
-    img.paste(Image.new("RGB", (W, H), OUTLINE), mask=outline_a)
-    img.paste(Image.new("RGB", (W, H), FILL), mask=fill_a)
-    d = ImageDraw.Draw(img)
-    for (cx, cy, r, a) in dots:
-        c = tuple(int(BG[i] + (DOT[i] - BG[i]) * a) for i in range(3))
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c)
-    return img
-
-
-def ease(t):
-    return t * t * (3 - 2 * t)
-
-
-def png(img):
+def frame(cat, fnt, text_op):
+    img = Image.new("RGB", (W, H), (0, 0, 0))
+    img.paste(cat, ((W - cat.width) // 2, 40), cat)
+    if text_op > 0:
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        box = d.textbbox((0, 0), "CusRom", font=fnt)
+        x = (W - (box[2] - box[0])) // 2 - box[0]
+        d.text((x, 40 + cat.height + 40), "CusRom", font=fnt, fill=TEXT + (int(255 * text_op),))
+        img.paste(layer, (0, 0), layer)
     b = io.BytesIO()
     img.save(b, "PNG", optimize=True)
     return b.getvalue()
 
 
-def build(fpath, out):
-    outline, fill, x0, x1, ybot = text_layers(fpath)
-    dy = ybot + 110
-    gap = 44
-    frames0, frames1 = [], []
-    # part0: lukis garis (1.0 s) lalu isi pudar masuk + titik muncul (0.6 s)
-    n_draw, n_fill = 30, 18
-    for i in range(n_draw):
-        p = ease((i + 1) / n_draw)
-        frames0.append(compose(ImageChops.multiply(outline, reveal_mask(x0, x1, p)),
-                               Image.new("L", (W, H), 0), []))
-    for i in range(n_fill):
-        a = ease((i + 1) / n_fill)
-        fa = fill.point(lambda v, a=a: int(v * a))
-        oa = outline.point(lambda v, a=a: int(v * (1 - a)))
-        dots = [(W // 2 + (k - 1) * gap, dy, 7, a * 0.4) for k in range(3)]
-        frames0.append(compose(oa, fa, dots))
-    # part1 (ulang sehingga boot siap): tiga titik berdenyut berselang
-    import math
-    n_loop = 36
-    for i in range(n_loop):
-        dots = []
-        for k in range(3):
-            ph = (i / n_loop - k * 0.17) % 1.0
-            s = 0.5 - 0.5 * math.cos(2 * math.pi * ph)        # 0..1..0
-            dots.append((W // 2 + (k - 1) * gap, dy, 6 + 4 * s, 0.4 + 0.6 * s))
-        frames1.append(compose(Image.new("L", (W, H), 0), fill, dots))
+def ease(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
 
-    desc = f"{W} {H} {FPS}\np 1 0 part0\np 0 0 part1\n"
+
+def build(fpath, out):
+    fnt = font(fpath, 120)
+    p0, p1 = [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        n0 = 36
+        for i in range(n0):
+            t = i / (n0 - 1)
+            cat = raster(cat_svg(ease(t / 0.5), 0, ease((t - 0.35) / 0.35), 1.0), tmp)
+            p0.append(frame(cat, fnt, ease((t - 0.5) / 0.5)))
+        n1 = 60
+        for i in range(n1):
+            t = i / n1
+            sway = 6 * math.sin(2 * math.pi * t)
+            blink = 0.12 if 0.48 <= t < 0.54 else 1.0
+            cat = raster(cat_svg(1, sway, 1, blink), tmp)
+            p1.append(frame(cat, fnt, 1))
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-        z.writestr("desc.txt", desc)
-        for part, frames in (("part0", frames0), ("part1", frames1)):
-            for i, f in enumerate(frames):
-                z.writestr(f"{part}/{i:05d}.png", png(f))
-    print(f"[bootanim] {out}: {len(frames0)} + {len(frames1)} bingkai, {W}x{H}@{FPS}")
+        z.writestr("desc.txt", f"{W} {H} {FPS}\np 1 0 part0\np 0 0 part1\n")
+        for name, frames in (("part0", p0), ("part1", p1)):
+            for i, data in enumerate(frames):
+                z.writestr(f"{name}/{i:05d}.png", data)
+    print(f"[bootanim] {out}: {len(p0)} + {len(p1)} bingkai, {W}x{H}@{FPS}")
 
 
 if __name__ == "__main__":

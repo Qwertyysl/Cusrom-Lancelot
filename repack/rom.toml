@@ -55,6 +55,9 @@ system_ext = [
 # NOTA: JANGAN guna debug.sf.use_phase_offsets_as_durations — SF FATAL jika vendor set
 # ro.surface_flinger.vsync_*_phase_offset_ns / debug.sf.high_fps_* (VsyncConfiguration.cpp).
 "ro.surface_flinger.vsync_event_phase_offset_ns" = "1000000"
+# Wallpaper lalai CusRom (Ombak malam); dipasang oleh repack dari overlays/build.sh
+"ro.config.wallpaper" = "/product/media/wallpaper/cusrom_default.png"
+"ro.config.lock_wallpaper" = "/product/media/wallpaper/cusrom_default.png"
 # HWUI/SurfaceFlinger hantar masa kerja setiap frame ke power HAL (ADPF) -> boost thread UI
 # tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py)
 "debug.hwui.use_hint_manager" = "true"

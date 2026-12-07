@@ -264,6 +264,13 @@ def main():
         fc = fc.replace("</fonts-modification>", extra + "</fonts-modification>", 1)
         (tree / "etc").mkdir(parents=True)
         (tree / "etc" / "fonts_customization.xml").write_text(fc)
+        # wallpaper gelap CusRom: pakej untuk pemilih wallpaper + wallpaper lalai (ro.config.wallpaper)
+        if (ov / "app" / "CusRomWallpapers").is_dir():
+            shutil.copytree(ov / "app", tree / "app")
+        if (ov / "wallpaper" / "default.png").is_file():
+            (tree / "media" / "wallpaper").mkdir(parents=True)
+            shutil.copy(ov / "wallpaper" / "default.png", tree / "media" / "wallpaper" / "cusrom_default.png")
+            apps.append("Wallpaper")
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
         apps.append("Fon+BentukIkon")
 

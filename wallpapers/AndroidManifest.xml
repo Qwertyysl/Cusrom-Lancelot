@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pakej wallpaper CusRom: pemilih "Wallpaper & gaya" membaca array partner_wallpapers dari
+     app sistem yang mempunyai penerima PARTNER_CUSTOMIZATION. Tiada kod (hasCode=false). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="my.cusrom.wallpapers" android:versionCode="1" android:versionName="1.0">
+    <application android:label="Wallpaper CusRom" android:hasCode="false">
+        <receiver android:name=".Partner" android:exported="false">
+            <intent-filter>
+                <action android:name="com.android.launcher3.action.PARTNER_CUSTOMIZATION" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

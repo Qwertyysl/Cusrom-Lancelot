@@ -12,7 +12,7 @@ on:
         required: true
   push:
     branches: [main]
-    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "keys/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "wallpapers/**", "keys/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -145,7 +145,7 @@ jobs:
           df -h /
 
       - name: Pasang keperluan
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs openssl python3-pil
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs openssl python3-pil librsvg2-bin
 
       - uses: actions/download-artifact@v4
         with: { name: gapps, path: gapps }

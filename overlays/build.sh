@@ -25,6 +25,16 @@ for d in "$W"/gen/src/*/; do
   "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/overlay/$n/$n.apk" "$W/$n.a.apk"
   rm -f "$OUT/overlay/$n/$n.apk.idsig"
 done
+# Pakej wallpaper CusRom (APK tanpa kod) + wallpaper lalai
+WP="$HERE/../wallpapers"
+"$BT/aapt2" compile --dir "$WP/res" -o "$W/wp.zip"
+"$BT/aapt2" link -I "$JAR" --manifest "$WP/AndroidManifest.xml" -o "$W/wp.u.apk" \
+  --min-sdk-version 33 --target-sdk-version 36 "$W/wp.zip"
+"$BT/zipalign" -f -p 4 "$W/wp.u.apk" "$W/wp.a.apk"
+mkdir -p "$OUT/app/CusRomWallpapers" "$OUT/wallpaper"
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/app/CusRomWallpapers/CusRomWallpapers.apk" "$W/wp.a.apk"
+rm -f "$OUT/app/CusRomWallpapers/CusRomWallpapers.apk.idsig"
+cp "$WP/res/drawable-nodpi/cusrom_ombak_malam.png" "$OUT/wallpaper/default.png"
 mkdir -p "$OUT/fonts"
 cp "$HERE"/fonts/*.ttf "$OUT/fonts/"
 cp "$W/gen/fonts_families.xml" "$OUT/"

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="partner_wallpapers" translatable="false">
+        <item>cusrom_ombak_malam</item>
+        <item>cusrom_bentuk_gelap</item>
+        <item>cusrom_bukit_malam</item>
+        <item>cusrom_kucing_bulan</item>
+    </string-array>
+</resources>
