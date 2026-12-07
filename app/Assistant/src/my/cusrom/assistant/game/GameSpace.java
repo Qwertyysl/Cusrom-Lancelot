@@ -47,6 +47,8 @@ public final class GameSpace {
     private final AccessibilityService svc;
     private final WindowManager wm;
     private final Handler h = new Handler(Looper.getMainLooper());
+    /** Handler berasingan: hidePanel() mengosongkan semua mesej pada h. */
+    private final Handler sh = new Handler(Looper.getMainLooper());
     private String game;
     private View handle, panel;
     private TextView fpsView, infoView;
@@ -68,7 +70,7 @@ public final class GameSpace {
      */
     private void recoverStaleState() {
         gameFlag(false);
-        sound(false);
+        soundNow(false);
         try {
             int saved = Features.prefs(svc).getInt(KEY_SAVED_BRIGHT, -1);
             if (saved >= 0) {
@@ -131,6 +133,12 @@ public final class GameSpace {
 
     /** Profil bunyi game (tapak kaki / imersif / tanpa kesan) — lihat SoundEngine. */
     private void sound(boolean on) {
+        sh.removeCallbacksAndMessages(null);
+        // Tamat ditangguh: tetingkap sementara (dialog kebenaran dsb.) tidak membina semula kesan bolak-balik
+        if (on) soundNow(true); else sh.postDelayed(() -> soundNow(false), 1500);
+    }
+
+    private void soundNow(boolean on) {
         try { my.cusrom.assistant.sound.SoundEngine.get(svc).setGame(on); }
         catch (Throwable t) { Log.w(TAG, "bunyi", t); }
     }

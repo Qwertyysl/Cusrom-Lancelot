@@ -78,7 +78,7 @@ public class GameSpaceActivity extends Activity {
         String[] modes = {getString(R.string.game_snd_normal), getString(R.string.game_snd_steps),
                 getString(R.string.game_snd_immersive), getString(R.string.game_snd_off)};
         TextView sndSub = Ui.text(this, "", 13, p.onSurfaceVar, false);
-        int cur = Features.prefs(this).getInt("game_audio", SoundEngine.GAME_AUDIO_STEPS);
+        int cur = Features.prefs(this).getInt("game_audio", SoundEngine.GAME_AUDIO_NORMAL);
         Ui.chips(snd, getString(R.string.game_snd_title), modes, cur, i -> {
             Features.prefs(this).edit().putInt("game_audio", i).apply();
             sndSub.setText(SND_SUB[i]);

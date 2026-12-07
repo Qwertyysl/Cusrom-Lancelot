@@ -112,7 +112,7 @@ public final class SoundEngine {
     }
 
     private int gameAudio() {
-        return gameActive ? Features.prefs(ctx).getInt("game_audio", GAME_AUDIO_STEPS) : GAME_AUDIO_NORMAL;
+        return gameActive ? Features.prefs(ctx).getInt("game_audio", GAME_AUDIO_NORMAL) : GAME_AUDIO_NORMAL;
     }
 
     /** Patutkah kesan berjalan sekarang (hidup & bukan mod game "tanpa kesan"). */
@@ -190,7 +190,7 @@ public final class SoundEngine {
                     : new DynamicsProcessing.Limiter(true, true, 0, 1, 60, 20f, -4f, 0));
             dp.setEnabled(true);
             Log.i(TAG, (headphone ? "fon kepala" : "speaker") + " pratetap=" + presets[idx][0]
-                    + " game=" + game + " bingkai=" + frame + "ms");
+                    + " game=" + game + " bingkai=" + dp.getConfig().getPreferredFrameDuration() + "ms");
         } catch (Throwable t) {
             Log.w(TAG, "DynamicsProcessing gagal", t);
             release();
