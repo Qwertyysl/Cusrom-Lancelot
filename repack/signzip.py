@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Tandatangan "whole-file" zip OTA (format signapk -w) supaya recovery mengesahkannya
-dengan sijil dalam otacerts.zip (lihat ramdisk.py addcert).
+dengan sijil dalam otacerts.zip. NOTA: recovery Lineage asal hanya kenal kunci Lineage, jadi zip
+CusRom ditolak semasa OTA automatik (lihat AUDIT-2026-12-07.md #2).
 
   signzip.py sign   <in.zip> <out.zip> <kunci.pem> <sijil.x509.pem>
   signzip.py verify <zip> <sijil.x509.pem>      (logik sama seperti bootable/recovery verifier)

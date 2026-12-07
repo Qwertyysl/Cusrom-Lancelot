@@ -83,7 +83,7 @@ def info(path):
     print(f"header v{h['header_version']}  page {h['page_size']}  fail {len(data)} bait")
     for n, s in secs.items():
         print(f"  {n:14} {len(s):>10} bait")
-    print(f"  cmdline: {h['cmdline'].rstrip(b'\\0').decode(errors='replace')}")
+    print(f"  cmdline: {h['cmdline'].rstrip(b'\0').decode(errors='replace')}")
     avb = data[-64:]
     print(f"  AVB footer: {'ada' if avb[:4] == b'AVBf' else 'tiada'}")
 
