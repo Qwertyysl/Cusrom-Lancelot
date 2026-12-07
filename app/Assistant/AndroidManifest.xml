@@ -3,8 +3,8 @@
      kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.assistant"
-    android:versionCode="11"
-    android:versionName="4.1">
+    android:versionCode="12"
+    android:versionName="4.2">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 

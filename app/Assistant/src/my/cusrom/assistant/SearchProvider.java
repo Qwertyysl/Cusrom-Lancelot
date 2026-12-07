@@ -38,8 +38,6 @@ public class SearchProvider extends SearchIndexablesProvider {
             "bypass charging main sambil cas game pengecasan bateri panas pass through", ".charge.ChargingActivity"},
         {"cusrom_tempguard", "Had cas ikut suhu", "Henti cas bila bateri panas",
             "suhu temperature panas had limit cas charging haba", ".charge.ChargingActivity"},
-        {"cusrom_boost", "Charging boost", "Cas lebih laju (2.4 A)",
-            "charging boost cas laju fast charge arus pengecas", ".charge.ChargingActivity"},
         {"cusrom_pc", "Mod PC", "Tetingkap desktop, bar tugas, tetikus & papan kekunci",
             "pc mode desktop komputer tetingkap window freeform taskbar bar tugas tetikus mouse dex miracast tv", ".pc.PcModeActivity"},
         {"cusrom_keyboard", "Papan kekunci", "HeliBoard atau Gboard",

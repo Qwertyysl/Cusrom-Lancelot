@@ -27,11 +27,10 @@ public class ChargingActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Pengecasan", "Bypass, had suhu & charging boost");
+        LinearLayout root = Ui.page(this, "Pengecasan", "Bypass charging & had suhu (aktif manual)");
         Ui.Pal p = Ui.pal(this);
         ChargeGuard g = ChargeGuard.get(this);
         boolean ccOk = LineageHealth.supported();
-        boolean kb = ChargeGuard.kernelBypass();
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
         LinearLayout r = Ui.hrow(hero);
@@ -45,8 +44,7 @@ public class ChargingActivity extends Activity {
         LinearLayout bg = Ui.group(root);
         Ui.toggle(bg, R.drawable.ic_m_plug, "Bypass charging",
                 !ccOk ? "Kawalan cas tidak disokong dalam build ini"
-                      : kb ? "Kuasa USB terus ke sistem, bateri ditahan pada paras semasa"
-                           : "Bateri ditahan pada paras semasa (kernel lama: tanpa bypass penuh)",
+                      : "Tahan bateri pada paras semasa ketika main sambil cas",
                 ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_BYPASS, false), on -> {
                     ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_BYPASS, on).apply();
                     g.refresh();
@@ -57,7 +55,7 @@ public class ChargingActivity extends Activity {
         LinearLayout tg = Ui.group(root);
         Ui.toggle(tg, R.drawable.ic_m_thermo, "Henti cas bila panas",
                 "Sambung semula bila suhu turun " + ChargeGuard.HYST + "°C",
-                ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_TEMP, true), on -> {
+                ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_TEMP, false), on -> {
                     ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_TEMP, on).apply();
                     g.refresh();
                     refresh();
@@ -69,11 +67,6 @@ public class ChargingActivity extends Activity {
             g.refresh();
             refresh();
         });
-
-        Ui.section(root, "Charging boost");
-        LinearLayout cb = Ui.group(root);
-        Ui.value(cb, "Arus cas maksimum", kb ? "2.4 A (asal 2.0 A)" : "Asal kernel");
-        Ui.value(cb, "Status", kb ? "Aktif · kernel ProjectSiKucing" : "Tiada dalam kernel ini");
 
         Ui.section(root, "Lain-lain");
         LinearLayout o = Ui.group(root);
@@ -89,12 +82,12 @@ public class ChargingActivity extends Activity {
                     catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
                 });
 
-        Ui.note(root, "Bypass: semasa main game sambil cas, pengecas membekal kuasa terus kepada sistem "
-                + "dan bateri tidak dicas — kurang panas & bateri tidak haus. Gunakan pengecas sekurang-"
-                + "kurangnya 10 W supaya bekalan mencukupi.\n\nCharging boost menaikkan had arus pengecas "
-                + "dinding kepada 2.4 A. Perlindungan haba kernel & had suhu di atas masih aktif, jadi arus "
-                + "diturunkan sendiri bila panas.\n\nSemasa bypass atau had suhu aktif, tetapan kawalan cas "
-                + "LineageOS dipinjam sementara dan dipulihkan bila dilepaskan.");
+        Ui.note(root, "Kedua-dua pilihan MATI secara lalai dan hanya berfungsi selepas anda hidupkan.\n\n"
+                + "Bypass charging: bateri berhenti dicas pada paras semasa supaya tidak panas dan tidak haus "
+                + "ketika main game sambil cas. Bateri boleh turun 1% sebelum dicas semula ke paras asal.\n\n"
+                + "Had suhu: cas dijeda bila bateri mencapai suhu had dan disambung bila sejuk.\n\n"
+                + "Kedua-duanya menggunakan kawalan cas LineageOS sedia ada (tiada perubahan kernel). "
+                + "Tetapan had cas anda dipinjam sementara dan dipulihkan bila dimatikan.");
     }
 
     @Override protected void onResume() { super.onResume(); h.post(tick); }

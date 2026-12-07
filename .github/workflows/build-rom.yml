@@ -38,8 +38,9 @@ jobs:
       - name: Kemas kini CIP 4.19 SLTS terkini
         run: bash kernel/cip-update.sh kernel-src || true
 
-      - name: Tampalan CusRom (bypass charging, charging boost)
+      - name: Tampalan CusRom (kernel/patches, jika ada)
         run: |
+          shopt -s nullglob
           : > cusrom-patches.txt
           for p in kernel/patches/*.patch; do
             if git -C kernel-src apply "$PWD/$p" || patch -d kernel-src -p1 --fuzz=2 --no-backup-if-mismatch < "$p"; then
@@ -75,6 +76,7 @@ jobs:
             echo "::warning::Compile dengan tampalan CIP gagal — guna kernel tanpa tampalan baharu"
             git -C kernel-src checkout -q . && git -C kernel-src clean -qfd -e .cip-update.txt
             # kenakan semula tampalan CusRom atas source asal
+            shopt -s nullglob
             : > cusrom-patches.txt
             for p in kernel/patches/*.patch; do
               git -C kernel-src apply "$PWD/$p" && echo "$(basename $p)" >> cusrom-patches.txt

@@ -73,7 +73,7 @@ public class HubActivity extends Activity {
         themeSub.setText("Fon & bentuk ikon");
         int rs = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
         boolean bp = my.cusrom.assistant.charge.ChargeGuard.prefs(this).getBoolean("bypass", false);
-        chgSub.setText(rs == 1 ? "Ditahan: panas" : rs == 2 ? "Bypass aktif" : bp ? "Bypass sedia" : "Had suhu & boost");
+        chgSub.setText(rs == 1 ? "Ditahan: panas" : rs == 2 ? "Bypass aktif" : bp ? "Bypass sedia" : "Bypass & had suhu");
         pcSub.setText(my.cusrom.assistant.pc.PcMode.on(this) ? "Aktif" : "Mati");
         String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
         kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"

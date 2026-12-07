@@ -76,7 +76,7 @@ public final class ChargeGuard extends BroadcastReceiver {
         float temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
 
         int stop = p.getInt(KEY_STOP, DEF_STOP);
-        if (p.getBoolean(KEY_TEMP, true)) {
+        if (p.getBoolean(KEY_TEMP, false)) {
             hot = hot ? temp > stop - HYST : temp >= stop;
         } else {
             hot = false;
