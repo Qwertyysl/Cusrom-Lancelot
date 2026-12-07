@@ -40,6 +40,9 @@ public final class CusRomGestureService extends SystemService {
     static final String PROP_DESKTOP = "persist.wm.debug.desktop_mode_enforce_device_restrictions";
 
     private Handler handler;
+    /** Untuk cermin peringkat ke Settings.Global (app tak boleh baca prop sys.*). */
+    private static volatile Context sCtx;
+    static final String KEY_STAGE = "cusrom_gesture_stage";
     private volatile boolean enabled = true, inGame;
     private float threshold;          // jarak leret (px)
 
@@ -50,6 +53,7 @@ public final class CusRomGestureService extends SystemService {
 
     public CusRomGestureService(Context context) {
         super(context);
+        sCtx = context;
         stage("dimuatkan");
     }
 
@@ -69,6 +73,10 @@ public final class CusRomGestureService extends SystemService {
         try {
             SystemProperties.set(PROP_STAGE, s.length() > 90 ? s.substring(0, 90) : s);
         } catch (Throwable ignored) { }
+        try {
+            Context c = sCtx;
+            if (c != null) Settings.Global.putString(c.getContentResolver(), KEY_STAGE, s);
+        } catch (Throwable ignored) { }
     }
 
     private static void fail(String where, Throwable e) {
@@ -86,6 +94,10 @@ public final class CusRomGestureService extends SystemService {
         try {
             boolean pc = Settings.Global.getInt(getContext().getContentResolver(), KEY_PC, -1) == 1;
             String want = pc ? "false" : "true";
+            try {
+                Settings.Global.putString(getContext().getContentResolver(), "cusrom_desktop_decision",
+                        "PC=" + (pc ? 1 : 0) + " -> " + want + " @" + SystemClock.elapsedRealtime() / 1000 + "s");
+            } catch (Throwable ignored) { }
             if (!want.equals(SystemProperties.get(PROP_DESKTOP, "true"))) {
                 SystemProperties.set(PROP_DESKTOP, want);
                 Slog.i(TAG, "mod desktop " + (pc ? "layak" : "dimatikan") + " (berkesan selepas reboot)");

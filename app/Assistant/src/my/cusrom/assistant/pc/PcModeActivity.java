@@ -53,12 +53,15 @@ public class PcModeActivity extends Activity {
         // Status dalaman (untuk diagnosis — screenshot bahagian ini ganti arahan adb)
         Ui.section(root, getString(R.string.pc_status));
         LinearLayout st = Ui.group(root);
-        String svc = prop("sys.cusrom.gesture");
+        String svc = Settings.Global.getString(getContentResolver(), "cusrom_gesture_stage");
+        if (svc == null || svc.isEmpty()) svc = prop("sys.cusrom.gesture");
         Ui.value(st, getString(R.string.pc_status_service), svc.isEmpty() ? getString(R.string.pc_status_none) : svc);
         String enf = prop("persist.wm.debug.desktop_mode_enforce_device_restrictions");
         Ui.value(st, getString(R.string.pc_status_prop), enf.isEmpty() ? getString(R.string.pc_status_none) : enf);
         Ui.value(st, getString(R.string.pc_status_setting), String.valueOf(
                 Settings.Global.getInt(getContentResolver(), PcMode.OVERRIDE, -1)));
+        String dec = Settings.Global.getString(getContentResolver(), "cusrom_desktop_decision");
+        Ui.value(st, getString(R.string.pc_status_decision), dec == null ? getString(R.string.pc_status_none) : dec);
         Ui.value(st, getString(R.string.pc_status_live), getString(live ? R.string.state_on : R.string.state_off));
 
         Ui.note(root, getString(R.string.pc_note));

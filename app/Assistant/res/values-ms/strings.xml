@@ -395,7 +395,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="callrec_mic">Mikrofon</string>
     <string name="callrec_mic_sub">Guna jika rakaman talian senyap. Suara pihak sana jelas hanya dengan pembesar suara.</string>
     <string name="callrec_dialer">Tetapan app Telefon</string>
-    <string name="callrec_dialer_sub">Format rakaman dan butang rakam ada di sini</string>
+    <string name="callrec_dialer_sub">Format rakaman. Butang rakam ada pada skrin panggilan.</string>
     <string name="callrec_dialer_missing">Tetapan app Telefon tidak dijumpai</string>
     <string name="callrec_failed">Tidak dapat menukar sumber audio</string>
     <string name="callrec_note">Tekan butang rakam semasa panggilan. Rakaman disimpan dalam Recordings/Call recordings. Perubahan berkesan pada rakaman seterusnya, tanpa restart.</string>
@@ -412,10 +412,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="theme_undo">Undur</string>
     <string name="theme_applied_undo">Dah guna · Undur</string>
     <string name="theme_confirm_title">Guna gaya ini?</string>
-    <string name="theme_confirm_msg">Fon: %1$s
-Bentuk ikon: %2$s
-
-Skrin dimuat semula dalam beberapa saat.</string>
+    <string name="theme_confirm_msg">Fon: %1$s\nBentuk ikon: %2$s\n\nSkrin dimuat semula dalam beberapa saat.</string>
     <string name="game_your_games">Game anda</string>
     <string name="game_week">Minggu ini · %1$s bermain</string>
     <string name="game_none">Tiada game lagi. Tekan + untuk tambah.</string>
@@ -426,4 +423,5 @@ Skrin dimuat semula dalam beberapa saat.</string>
     <string name="game_dur_hm">%1$d j %2$d m</string>
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tekan game untuk main. Tekan lama untuk buang. Game juga dikesan automatik (kategori Game).</string>
+    <string name="pc_status_decision">Keputusan servis (boot)</string>
 </resources>

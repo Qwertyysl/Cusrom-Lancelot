@@ -411,7 +411,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="callrec_mic">Microphone</string>
     <string name="callrec_mic_sub">Use if recordings from the call line are silent. The other side is clear only on speaker.</string>
     <string name="callrec_dialer">Phone app settings</string>
-    <string name="callrec_dialer_sub">Recording format and the record button live here</string>
+    <string name="callrec_dialer_sub">Recording format. The record button is on the call screen.</string>
     <string name="callrec_dialer_missing">Phone app settings not found</string>
     <string name="callrec_failed">Could not change the audio source</string>
     <string name="callrec_note">Tap the record button during a call. Recordings are saved in Recordings/Call recordings. The change applies to the next recording, no restart needed.</string>
@@ -428,10 +428,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="theme_undo">Undo</string>
     <string name="theme_applied_undo">Applied · Undo</string>
     <string name="theme_confirm_title">Apply this style?</string>
-    <string name="theme_confirm_msg">Font: %1$s
-Icon shape: %2$s
-
-The screen refreshes in a few seconds.</string>
+    <string name="theme_confirm_msg">Font: %1$s\nIcon shape: %2$s\n\nThe screen refreshes in a few seconds.</string>
     <string name="game_your_games">Your games</string>
     <string name="game_week">This week · %1$s played</string>
     <string name="game_none">No games yet. Tap + to add one.</string>
@@ -442,4 +439,5 @@ The screen refreshes in a few seconds.</string>
     <string name="game_dur_hm">%1$d h %2$d m</string>
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tap a game to play. Long-press to remove it. Games are also detected automatically (Game category).</string>
+    <string name="pc_status_decision">Service decision (boot)</string>
 </resources>

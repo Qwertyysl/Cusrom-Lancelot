@@ -41,7 +41,13 @@ final class ThemePreview extends View {
         pal = Ui.pal(c);
         sampleTitle = c.getString(R.string.theme_prev_title);
         sampleBody = c.getString(R.string.theme_prev_body);
-        loadApps(c);
+        // Senarai app dimuat di latar (boleh lambat bila banyak app); lukis semula bila siap
+        new Thread(() -> {
+            List<Bitmap> ic = new ArrayList<>();
+            List<String> lb = new ArrayList<>();
+            loadApps(c, ic, lb);
+            post(() -> { icons.addAll(ic); labels.addAll(lb); invalidate(); });
+        }, "theme-preview").start();
         setShape(null);
         setMinimumHeight(Ui.dp(c, 360));
     }
@@ -69,11 +75,10 @@ final class ThemePreview extends View {
     }
 
     /** 8 app pelancar pertama (ikut label), lapisan ikon adaptif dilukis tanpa topeng sistem. */
-    private void loadApps(Context c) {
+    private void loadApps(Context c, List<Bitmap> icons, List<String> labels) {
         PackageManager pm = c.getPackageManager();
         List<ResolveInfo> ri = pm.queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        ri.sort((a, b) -> String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm))));
         int px = Ui.dp(c, 48);
         for (ResolveInfo r : ri) {
             if (icons.size() >= 8) break;

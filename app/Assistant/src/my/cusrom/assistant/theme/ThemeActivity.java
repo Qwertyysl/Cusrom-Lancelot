@@ -111,6 +111,7 @@ public class ThemeActivity extends Activity {
         }
         Ui.note(root, getString(R.string.theme_note));
         refresh();
+        showUndo();
     }
 
     @Override
@@ -154,22 +155,41 @@ public class ThemeActivity extends Activity {
                 .show();
     }
 
+    /**
+     * Overlay fon/bentuk menukar laluan aset -> activity ini dicipta semula dalam beberapa saat.
+     * Nilai sebelum + masa tamat Undur disimpan dalam prefs supaya butang kekal selepas itu.
+     */
+    private android.content.SharedPreferences undoPrefs() {
+        return getSharedPreferences("theme_undo", MODE_PRIVATE);
+    }
+
     private void applyPending() {
         JSONObject before = current();
-        final String oldFont = emptyNull(before.optString(CAT_FONT, null));
-        final String oldShape = emptyNull(before.optString(CAT_SHAPE, null));
+        undoPrefs().edit()
+                .putString("font", emptyNull(before.optString(CAT_FONT, null)))
+                .putString("shape", emptyNull(before.optString(CAT_SHAPE, null)))
+                .putLong("until", android.os.SystemClock.elapsedRealtime() + 10_000)
+                .apply();
         applyBoth(pendFont, pendShape);
         refresh();
+        showUndo();
+    }
+
+    private void showUndo() {
+        long left = undoPrefs().getLong("until", 0) - android.os.SystemClock.elapsedRealtime();
+        if (left <= 0) { undoBtn.setVisibility(View.GONE); return; }
         undoBtn.setText(getString(R.string.theme_applied_undo));
         undoBtn.setOnClickListener(v -> {
-            applyBoth(oldFont, oldShape);
-            pendFont = oldFont; pendShape = oldShape;
+            String f = undoPrefs().getString("font", null), sh = undoPrefs().getString("shape", null);
+            undoPrefs().edit().clear().apply();
+            applyBoth(f, sh);
+            pendFont = f; pendShape = sh;
             undoBtn.setVisibility(View.GONE);
             refresh();
         });
         undoBtn.setVisibility(View.VISIBLE);
         h.removeCallbacksAndMessages(null);
-        h.postDelayed(() -> undoBtn.setVisibility(View.GONE), 10_000);
+        h.postDelayed(() -> undoBtn.setVisibility(View.GONE), left);
     }
 
     /** Pratonton: fon dipasang sebagai keluarga bernama dalam fonts_customization.xml. */
