@@ -79,7 +79,11 @@ public final class CusRomGestureService extends SystemService {
     }
 
     /** Catat peringkat ke prop sistem (kekal walaupun buffer log berpusing) + buffer log "system". */
+    /** Laluan pendaftaran yang berjaya (untuk status). */
+    private static volatile String sVia = "?";
+
     private static void stage(String s) {
+        if (s.startsWith("daftar: ")) sVia = s.substring(8);
         try { Slog.i(TAG, s); } catch (Throwable ignored) { }
         try {
             SystemProperties.set(PROP_STAGE, s.length() > 90 ? s.substring(0, 90) : s);
@@ -161,7 +165,7 @@ public final class CusRomGestureService extends SystemService {
             register();
             step = "simpan";
             Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 1);
-            stage("sedia (ambang " + Math.round(threshold) + " px)");
+            stage("sedia (ambang " + Math.round(threshold) + " px, " + sVia + ")");
         } catch (Throwable e) {
             fail(step, e);
         }
@@ -226,17 +230,98 @@ public final class CusRomGestureService extends SystemService {
         } catch (Throwable ignored) { }
     }
 
-    /** WindowManagerService.registerPointerEventListener(PointerEventListener, displayId) melalui refleksi. */
+    /**
+     * Daftar pendengar sentuhan paparan lalai. services.jar ROM asas dioptimumkan R8: kaedah
+     * WindowManagerService.registerPointerEventListener(listener, displayId) telah dibuang
+     * ("tiada" pada lancelot), jadi cuba beberapa laluan dalaman mengikut JENIS, bukan nama sahaja:
+     *   1. WMS.registerPointerEventListener(l, 0)          (jika wujud)
+     *   2. DisplayContent.registerPointerEventListener(l)   (paparan lalai melalui mRoot)
+     *   3. DisplayContent.<PointerEventDispatcher>.registerInputEventListener(l)
+     */
     private void register() throws Exception {
-        IBinder wm = (IBinder) Class.forName("android.os.ServiceManager")
+        Object wm = Class.forName("android.os.ServiceManager")
                 .getMethod("getService", String.class).invoke(null, Context.WINDOW_SERVICE);
-        Method reg = null;
-        for (Method m : wm.getClass().getMethods()) {
-            if (m.getName().equals("registerPointerEventListener") && m.getParameterCount() == 2) { reg = m; break; }
+        Class<?> iface = Class.forName("android.view.WindowManagerPolicyConstants$PointerEventListener");
+        Object listener = makeListener(iface);
+        StringBuilder why = new StringBuilder();
+
+        Method m = findMethod(wm.getClass(), "registerPointerEventListener", iface, int.class);
+        if (m != null) {
+            try { m.invoke(wm, listener, 0 /* DEFAULT_DISPLAY */); stage("daftar: WMS"); return; }
+            catch (Throwable t) { why.append("WMS:").append(rootMsg(t)).append("; "); }
+        } else why.append("WMS:tiada; ");
+
+        Object dc = defaultDisplay(wm, why);
+        if (dc == null) throw new IllegalStateException("DisplayContent tiada — " + why);
+        m = findMethod(dc.getClass(), "registerPointerEventListener", iface);
+        if (m != null) {
+            try { m.invoke(dc, listener); stage("daftar: DisplayContent"); return; }
+            catch (Throwable t) { why.append("DC:").append(rootMsg(t)).append("; "); }
+        } else why.append("DC:tiada; ");
+
+        Object ped = fieldOfType(dc, "PointerEventDispatcher");
+        if (ped == null) throw new IllegalStateException("PointerEventDispatcher tiada — " + why);
+        m = findMethod(ped.getClass(), "registerInputEventListener", iface);
+        if (m == null) throw new IllegalStateException("registerInputEventListener tiada — " + why);
+        m.invoke(ped, listener);
+        stage("daftar: PointerEventDispatcher");
+    }
+
+    /** DisplayContent lalai: mRoot.getDisplayContent(0), atau WMS.getDefaultDisplayContentLocked(). */
+    private static Object defaultDisplay(Object wm, StringBuilder why) {
+        try {
+            Object root = fieldOfType(wm, "RootWindowContainer");
+            if (root != null) {
+                Method g = findMethod(root.getClass(), "getDisplayContent", int.class);
+                if (g == null) g = findMethod(root.getClass(), "getDefaultDisplay");
+                if (g != null) {
+                    Object dc = g.getParameterCount() == 1 ? g.invoke(root, 0) : g.invoke(root);
+                    if (dc != null) return dc;
+                }
+                why.append("root:tiada kaedah; ");
+            } else why.append("mRoot:tiada; ");
+        } catch (Throwable t) { why.append("root:").append(rootMsg(t)).append("; "); }
+        try {
+            Method g = findMethod(wm.getClass(), "getDefaultDisplayContentLocked");
+            if (g != null) return g.invoke(wm);
+            why.append("getDefaultDisplayContentLocked:tiada; ");
+        } catch (Throwable t) { why.append("defDC:").append(rootMsg(t)).append("; "); }
+        return null;
+    }
+
+    /** Kaedah diisytihar (termasuk bukan awam) dalam kelas atau induknya. */
+    private static Method findMethod(Class<?> c, String name, Class<?>... params) {
+        for (Class<?> k = c; k != null; k = k.getSuperclass()) {
+            try {
+                Method m = k.getDeclaredMethod(name, params);
+                m.setAccessible(true);
+                return m;
+            } catch (NoSuchMethodException ignored) { }
         }
-        if (reg == null) throw new IllegalStateException("registerPointerEventListener tiada");
-        Class<?> iface = reg.getParameterTypes()[0];
-        Object listener = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (proxy, method, args) -> {
+        return null;
+    }
+
+    /** Nilai medan pertama yang nama jenisnya berakhir dengan simpleName (kelas & induk). */
+    private static Object fieldOfType(Object o, String simpleName) throws IllegalAccessException {
+        for (Class<?> k = o.getClass(); k != null; k = k.getSuperclass()) {
+            for (java.lang.reflect.Field f : k.getDeclaredFields()) {
+                if (f.getType().getName().endsWith("." + simpleName)) {
+                    f.setAccessible(true);
+                    Object v = f.get(o);
+                    if (v != null) return v;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String rootMsg(Throwable t) {
+        while (t.getCause() != null && t.getCause() != t) t = t.getCause();
+        return t.getClass().getSimpleName() + ":" + t.getMessage();
+    }
+
+    private Object makeListener(Class<?> iface) {
+        return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "onPointerEvent":
                     // Berjalan dalam thread input system_server: JANGAN biar sebarang ralat terlepas
@@ -269,7 +354,6 @@ public final class CusRomGestureService extends SystemService {
                 }
             }
         });
-        reg.invoke(wm, listener, 0 /* DEFAULT_DISPLAY */);
     }
 
     private void onPointer(MotionEvent e) {
