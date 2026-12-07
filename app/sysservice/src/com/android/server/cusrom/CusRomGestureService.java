@@ -182,8 +182,19 @@ public final class CusRomGestureService extends SystemService {
     }
 
     private void applyTabletDensity() {
+        android.content.ContentResolver cr = getContext().getContentResolver();
+        int dpi = Settings.Global.getInt(cr, KEY_TABLET_DENSITY, 0);
+        boolean on = dpi > 0;
+        // Hidup: bar tugas dahulu, kemudian ketumpatan (launcher bina semula sekali). Mati: sebaliknya.
+        String tb = "";
+        if (on) tb = setTaskbar(cr, true);
+        String den = setDensity(dpi);
+        if (!on) tb = setTaskbar(cr, false);
+        stage("mod tablet: " + den + tb);
+    }
+
+    private String setDensity(int dpi) {
         try {
-            int dpi = Settings.Global.getInt(getContext().getContentResolver(), KEY_TABLET_DENSITY, 0);
             Object wm = Class.forName("android.os.ServiceManager")
                     .getMethod("getService", String.class).invoke(null, Context.WINDOW_SERVICE);
             int user = -2; // UserHandle.USER_CURRENT
@@ -197,32 +208,35 @@ public final class CusRomGestureService extends SystemService {
                 if (m == null) throw new IllegalStateException("setForcedDisplayDensityForUser tiada");
                 m.invoke(wm, 0, dpi, user);
             }
-            // Launcher Lineage hanya tunjuk bar tugas bila LineageSettings.System enable_taskbar=1
-            boolean on = Settings.Global.getInt(getContext().getContentResolver(), KEY_TABLET_DENSITY, 0) > 0;
-            String tb = "";
-            try {
-                android.os.Bundle arg = new android.os.Bundle();
-                arg.putString("value", on ? "1" : Settings.Global.getString(getContext().getContentResolver(),
-                        "cusrom_tablet_prev_taskbar") == null ? "0" : Settings.Global.getString(
-                        getContext().getContentResolver(), "cusrom_tablet_prev_taskbar"));
-                arg.putInt("_user", 0);
-                if (on && Settings.Global.getString(getContext().getContentResolver(), "cusrom_tablet_prev_taskbar") == null) {
-                    android.os.Bundle got = getContext().getContentResolver().call(
-                            android.net.Uri.parse("content://lineagesettings/system"), "GET_system", "enable_taskbar", null);
-                    String prev = got == null ? null : got.getString("value");
-                    Settings.Global.putString(getContext().getContentResolver(), "cusrom_tablet_prev_taskbar",
-                            prev == null ? "0" : prev);
-                }
-                getContext().getContentResolver().call(android.net.Uri.parse("content://lineagesettings/system"),
-                        "PUT_system", "enable_taskbar", arg);
-                if (!on) Settings.Global.putString(getContext().getContentResolver(), "cusrom_tablet_prev_taskbar", null);
-                tb = ", bar tugas " + (on ? "hidup" : "dipulihkan");
-            } catch (Throwable t) {
-                tb = ", bar tugas gagal: " + rootMsg(t);
-            }
-            stage("mod tablet: ketumpatan " + (dpi == 0 ? "asal" : dpi + " dpi") + tb);
+            return "ketumpatan " + (dpi == 0 ? "asal" : dpi + " dpi");
         } catch (Throwable e) {
             fail("ketumpatan tablet", e);
+            return "ketumpatan gagal";
+        }
+    }
+
+    /** Launcher Lineage hanya tunjuk bar tugas bila LineageSettings.System enable_taskbar=1. */
+    private static String setTaskbar(android.content.ContentResolver cr, boolean on) {
+        android.net.Uri uri = android.net.Uri.parse("content://lineagesettings/system");
+        String prevKey = "cusrom_tablet_prev_taskbar";
+        if (on && Settings.Global.getString(cr, prevKey) == null) {
+            String prev = "0";
+            try {   // bacaan pilihan: ralat di sini tidak menghalang penulisan
+                android.os.Bundle got = cr.call(uri, "GET_system", "enable_taskbar", null);
+                if (got != null && got.getString("value") != null) prev = got.getString("value");
+            } catch (Throwable ignored) { }
+            try { Settings.Global.putString(cr, prevKey, prev); } catch (Throwable ignored) { }
+        }
+        try {
+            String v = on ? "1" : Settings.Global.getString(cr, prevKey);
+            android.os.Bundle arg = new android.os.Bundle();
+            arg.putString("value", v == null ? "0" : v);
+            arg.putInt("_user", 0);
+            cr.call(uri, "PUT_system", "enable_taskbar", arg);
+            if (!on) Settings.Global.putString(cr, prevKey, null);
+            return ", bar tugas " + (on ? "hidup" : "dipulihkan");
+        } catch (Throwable t) {
+            return ", bar tugas gagal: " + rootMsg(t);
         }
     }
 
