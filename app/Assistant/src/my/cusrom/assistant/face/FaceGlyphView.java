@@ -34,12 +34,12 @@ public class FaceGlyphView extends View {
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
-        stroke.setStrokeWidth(2.4f * d);
+        stroke.setStrokeWidth(1.8f * d);
         stroke.setColor(0xFFFFFFFF);
         fill.setColor(0xFFFFFFFF);
         glow.setStyle(Paint.Style.STROKE);
         glow.setStrokeCap(Paint.Cap.ROUND);
-        glow.setStrokeWidth(3f * d);
+        glow.setStrokeWidth(2.2f * d);
         setLayerType(LAYER_TYPE_HARDWARE, null);
     }
 
@@ -76,7 +76,7 @@ public class FaceGlyphView extends View {
         shakeAnim = ValueAnimator.ofFloat(0f, 1f).setDuration(420);
         shakeAnim.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
-            shake = (float) (Math.sin(t * Math.PI * 6) * (1 - t) * 7 * d);
+            shake = (float) (Math.sin(t * Math.PI * 6) * (1 - t) * 4 * d);
             invalidate();
         });
         shakeAnim.start();
@@ -92,7 +92,7 @@ public class FaceGlyphView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float cx = getWidth() / 2f, cy = getHeight() / 2f, s = Math.min(getWidth(), getHeight()) / 2f - 3 * d;
+        float cx = getWidth() / 2f, cy = getHeight() / 2f, s = Math.min(getWidth(), getHeight()) / 2f - 2 * d;
         if (mix < 1f) draw(c, prev, cx, cy, s, 1f - mix, 1f - 0.15f * mix);
         draw(c, state, cx, cy, s, mix, 0.85f + 0.15f * mix + (state == OPEN ? popScale() : 0f));
     }
@@ -152,6 +152,6 @@ public class FaceGlyphView extends View {
         c.drawLine(-sw / 2, legTop, -sw / 2, legBot, stroke);
         c.drawLine(sw / 2, legTop, sw / 2, top + s * 0.1f - (open ? lift : 0), stroke);
         c.restore();
-        stroke.setStrokeWidth(2.4f * d);
+        stroke.setStrokeWidth(1.8f * d);
     }
 }

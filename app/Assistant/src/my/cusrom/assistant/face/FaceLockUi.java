@@ -79,14 +79,14 @@ public final class FaceLockUi {
         if (view != null && owner == s && view.isAttachedToWindow()) return true;
         hideNow();
         try {
-            int size = Math.round(44 * s.getResources().getDisplayMetrics().density);
+            int size = Math.round(30 * s.getResources().getDisplayMetrics().density);   // kecil: elak bertindih teks skrin kunci
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = statusBar(s) + Math.round(6 * s.getResources().getDisplayMetrics().density);
+            lp.y = statusBar(s) + Math.round(2 * s.getResources().getDisplayMetrics().density);
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             lp.setFitInsetsTypes(0);   // y diukur dari tepi atas skrin
             lp.setTitle("CusRomFaceGlyph");
