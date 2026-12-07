@@ -33,6 +33,9 @@ for p in "$W"/p/*.patch; do
     bad=$((bad+1)); echo "SKIP $(sed -n 's/^Subject: //p' "$p" | head -1)" >> "$K/.cip-update.txt"
   fi
 done
-echo "${latest#v4.19-}" > "$K/localversion-st"
+# Format asal Lineage: "-stNN". Jika ada tampalan konflik yang dilangkau, tanda versi supaya
+# nama kernel/manifest tidak mendakwa CIP penuh (contoh -st22+3skip).
+suffix=""; [ "$bad" -gt 0 ] && suffix="+${bad}skip"
+echo "-${latest#v4.19-}${suffix}" > "$K/localversion-st"
 echo "[cip] ${latest#v4.19-}: diguna=$ok sudah_ada=$have konflik_dilangkau=$bad" | tee -a "$K/.cip-update.txt"
 rm -rf "$W"
