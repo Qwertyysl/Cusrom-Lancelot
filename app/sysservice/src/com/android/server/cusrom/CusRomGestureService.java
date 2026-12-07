@@ -6,8 +6,9 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.SystemClock;
+import android.os.SystemProperties;
 import android.provider.Settings;
-import android.util.Log;
+import android.util.Slog;
 import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyCharacterMap;
@@ -31,6 +32,12 @@ public final class CusRomGestureService extends SystemService {
     static final String KEY_ON = "cusrom_three_finger_screenshot";
     static final String KEY_GAME = "cusrom_game_active";
     static final String KEY_READY = "cusrom_gesture_service";
+    /** Diagnostik: peringkat terakhir / ralat (adb shell getprop sys.cusrom.gesture). */
+    static final String PROP_STAGE = "sys.cusrom.gesture";
+    /** Mod PC (Assistant) menulis tetapan ini; 1 = mod desktop dihidupkan. */
+    static final String KEY_PC = "override_desktop_mode_features";
+    /** Phone layak mod desktop hanya bila "false" (dibaca SystemUI/WM semasa boot). */
+    static final String PROP_DESKTOP = "persist.wm.debug.desktop_mode_enforce_device_restrictions";
 
     private Handler handler;
     private volatile boolean enabled = true, inGame;
@@ -43,7 +50,7 @@ public final class CusRomGestureService extends SystemService {
 
     public CusRomGestureService(Context context) {
         super(context);
-        Log.i(TAG, "dimuatkan oleh SystemServer");
+        stage("dimuatkan");
     }
 
     @Override
@@ -51,25 +58,69 @@ public final class CusRomGestureService extends SystemService {
         HandlerThread t = new HandlerThread(TAG);
         t.start();
         handler = new Handler(t.getLooper());
+        // Sebelum SystemUI bermula: garis "app handle" (mod desktop) hanya bila Mod PC dihidupkan
+        syncDesktopProp();
+        stage("mula");
+    }
+
+    /** Catat peringkat ke prop sistem (kekal walaupun buffer log berpusing) + buffer log "system". */
+    private static void stage(String s) {
+        try { Slog.i(TAG, s); } catch (Throwable ignored) { }
+        try {
+            SystemProperties.set(PROP_STAGE, s.length() > 90 ? s.substring(0, 90) : s);
+        } catch (Throwable ignored) { }
+    }
+
+    private static void fail(String where, Throwable e) {
+        try { Slog.e(TAG, where, e); } catch (Throwable ignored) { }
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        stage("gagal " + where + ": " + root.getClass().getSimpleName() + ": " + root.getMessage());
+    }
+
+    /**
+     * Mod desktop Android 17 tidak boleh dimatikan melalui override_desktop_mode_features bila
+     * phone layak; jadi kelayakan (prop persist) diikat pada suis Mod PC. Berkesan selepas reboot.
+     */
+    private void syncDesktopProp() {
+        try {
+            boolean pc = Settings.Global.getInt(getContext().getContentResolver(), KEY_PC, -1) == 1;
+            String want = pc ? "false" : "true";
+            if (!want.equals(SystemProperties.get(PROP_DESKTOP, "true"))) {
+                SystemProperties.set(PROP_DESKTOP, want);
+                Slog.i(TAG, "mod desktop " + (pc ? "layak" : "dimatikan") + " (berkesan selepas reboot)");
+            }
+        } catch (Throwable e) {
+            try { Slog.w(TAG, "prop desktop", e); } catch (Throwable ignored) { }
+        }
     }
 
     @Override
     public void onBootPhase(int phase) {
         if (phase != PHASE_THIRD_PARTY_APPS_CAN_START) return;
+        String step = "fasa600";
         try {
             Context c = getContext();
+            step = "skrin";
             threshold = 110 * c.getResources().getDisplayMetrics().density;
+            step = "pemerhati";
             ContentObserver obs = new ContentObserver(handler) {
                 @Override public void onChange(boolean self) { readSettings(); }
             };
             c.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY_ON), false, obs);
             c.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY_GAME), false, obs);
+            c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_PC), false,
+                    new ContentObserver(handler) {
+                        @Override public void onChange(boolean self) { syncDesktopProp(); }
+                    });
             readSettings();
+            step = "daftar";
             register();
+            step = "simpan";
             Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 1);
-            Log.i(TAG, "sedia (ambang " + Math.round(threshold) + " px)");
+            stage("sedia (ambang " + Math.round(threshold) + " px)");
         } catch (Throwable e) {
-            Log.e(TAG, "gagal mula", e);
+            fail(step, e);
         }
     }
 
@@ -101,7 +152,7 @@ public final class CusRomGestureService extends SystemService {
                         }
                     } catch (Throwable t) {
                         tracking = false;
-                        Log.w(TAG, "onPointer", t);
+                        fail("sentuhan", t);
                     }
                     return null;
                 case "hashCode": return System.identityHashCode(proxy);
@@ -154,6 +205,7 @@ public final class CusRomGestureService extends SystemService {
                 if (minDy > threshold && maxDx < threshold) {
                     tracking = false;
                     fired = true;
+                    stage("leret dikesan");
                     handler.post(this::screenshot);
                 }
                 break;
@@ -178,9 +230,9 @@ public final class CusRomGestureService extends SystemService {
                         KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
                 inject.invoke(im, k, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */);
             }
-            Log.i(TAG, "screenshot 3 jari");
+            stage("screenshot 3 jari");
         } catch (Throwable t) {
-            Log.w(TAG, "screenshot", t);
+            fail("screenshot", t);
         }
     }
 }

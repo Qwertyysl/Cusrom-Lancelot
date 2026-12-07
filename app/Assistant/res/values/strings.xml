@@ -53,7 +53,7 @@
     <string name="theme_title_short">Fonts &amp; icons</string>
     <string name="hub_section_system">System</string>
     <string name="update_title">CusRom updates</string>
-    <string name="update_entry_sub">Check for new releases · install via lancelot-tool on PC</string>
+    <string name="update_entry_sub">Check, download &amp; install new releases</string>
     <string name="hub_pin_title">Auto-confirm PIN</string>
     <string name="hub_pin_sub">Unlock right after the last digit (4 digits or more)</string>
     <string name="hub_hidden_note">Hidden apps: long-press the home screen › Home settings › Hidden apps.</string>
@@ -106,19 +106,18 @@
     <string name="update_changelog">Changelog</string>
     <string name="update_changelog_sub">Release notes on GitHub</string>
     <string name="update_downloads">Downloads &amp; history</string>
-    <string name="update_downloads_sub">Download progress, export &amp; auto-check settings</string>
-    <string name="update_note">Assistant checks for updates once a day over Wi-Fi and lets you know when a new version is out. Updates are not installed from the phone: to install a new version, use lancelot-tool on a PC (3-UPDATE-ROM). Your data is kept.</string>
+    <string name="update_downloads_sub">Download updates, progress &amp; auto-check settings</string>
+    <string name="update_note">Assistant checks for updates once a day over Wi-Fi. To install from the phone: download in Updater, then tap Install here — the phone restarts into recovery, where you choose \"Install anyway\" and then \"Reboot system now\". lancelot-tool on a PC (3-UPDATE-ROM) also works. Your data is kept.</string>
     <string name="update_check_failed">Couldn\'t check</string>
     <string name="update_check_failed_detail">Make sure you\'re connected to the internet, then try again.</string>
     <string name="update_none">No updates</string>
-    <string name="update_none_detail">Updating directly from the phone isn\'t available. For new versions, use lancelot-tool from a PC (option 3-UPDATE-ROM).</string>
+    <string name="update_none_detail">No new version yet. You can also update with lancelot-tool from a PC (option 3-UPDATE-ROM).</string>
     <string name="update_latest">CusRom is up to date</string>
     <string name="update_installed">Build %1$s is already installed.</string>
     <string name="update_available">Update available</string>
     <string name="update_version_fmt">Version %1$s</string>
     <string name="update_build_fmt">Build %1$s</string>
-    <string name="update_install_hint">Install it with lancelot-tool on a PC (3-UPDATE-ROM).</string>
-    <string name="update_view_release">View new release</string>
+    <string name="update_install_hint">Download it in Updater, then tap Install here. You can also use lancelot-tool on a PC (3-UPDATE-ROM).</string>
     <string name="update_channel_desc">Alerts when a new CusRom version is available</string>
     <string name="update_notif_title">CusRom update available</string>
     <string name="update_notif_tap">tap for details</string>
@@ -188,7 +187,7 @@
     <string name="face_confirm_enroll">Confirm to enroll a face</string>
     <string name="face_test">Test recognition</string>
     <string name="face_unlock_toggle">Unlock with face</string>
-    <string name="face_unlock_toggle_sub">After the first PIN after a restart</string>
+    <string name="face_unlock_toggle_sub">Works right after setup — no restart needed</string>
     <string name="face_sensitivity">Sensitivity</string>
     <string name="face_sens_strict">Strict</string>
     <string name="face_sens_easy">Easy</string>
@@ -201,7 +200,7 @@
     <string name="face_confirm_open_failed">Couldn\'t open PIN confirmation</string>
     <string name="face_confirm_cancelled">Confirmation cancelled</string>
     <string name="face_reenroll">Enroll again</string>
-    <string name="face_info">After a restart, the first unlock must use your PIN; after that face unlock works for up to ~4 hours. The camera only turns on when you turn on the screen yourself, not in a pocket, and stops after 3 failed attempts. This is a weak-class face unlock — a photo/video of your face may fool it, so banking apps still ask for fingerprint/PIN. All face data stays on the phone.</string>
+    <string name="face_info">Face unlock works as soon as you finish setting it up. Android itself requires your PIN once after every restart; after that face unlock works for up to ~4 hours. The camera only turns on when you turn on the screen yourself, not in a pocket, and stops after 3 failed attempts. This is a weak-class face unlock — a photo/video of your face may fool it, so banking apps still ask for fingerprint/PIN. All face data stays on the phone.</string>
     <string name="face_enrolled">Face enrolled</string>
     <string name="face_look_enroll">Look at the screen, move your head slightly left/right…</string>
     <string name="face_look">Look at the screen…</string>
@@ -381,4 +380,19 @@
     <string name="snd_balanced">Balanced</string>
     <string name="snd_clear">Clear</string>
     <string name="snd_flat">Flat</string>
+    <string name="update_install">Install</string>
+    <string name="update_download">Download in Updater</string>
+    <string name="update_install_go">Restart &amp; install</string>
+    <string name="update_battery_low">Battery is too low. Charge to at least %1$d%% or plug in the charger first.</string>
+    <string name="update_install_steps">First download the update in Updater (step 1) and wait until it says it is verified.
+
+The phone will then prepare the file (a few minutes) and restart into recovery:
+1. When it shows \"Signature verification failed — Install anyway?\", choose Yes (volume keys to move, power to select). This is expected: recovery only knows LineageOS keys.
+2. Wait until it finishes, then choose \"Reboot system now\".
+
+Your data is kept.</string>
+    <string name="update_preparing">Preparing update…</string>
+    <string name="update_preparing_pct">Preparing the file: %1$d%%</string>
+    <string name="update_install_failed">Couldn\'t prepare the update</string>
+    <string name="update_install_failed_detail">Make sure the update has finished downloading in Updater, then try again. Error: %1$s</string>
 </resources>

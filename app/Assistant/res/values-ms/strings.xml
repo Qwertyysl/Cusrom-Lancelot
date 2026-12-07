@@ -37,7 +37,7 @@
     <string name="theme_title_short">Fon &amp; ikon</string>
     <string name="hub_section_system">Sistem</string>
     <string name="update_title">Kemas kini CusRom</string>
-    <string name="update_entry_sub">Semak keluaran baharu · pasang melalui lancelot-tool di PC</string>
+    <string name="update_entry_sub">Semak, muat turun &amp; pasang keluaran baharu</string>
     <string name="hub_pin_title">Auto-confirm PIN</string>
     <string name="hub_pin_sub">Buka terus selepas digit terakhir (4 digit ke atas)</string>
     <string name="hub_hidden_note">App tersembunyi: tekan lama skrin utama › Tetapan Home › App tersembunyi.</string>
@@ -90,19 +90,18 @@
     <string name="update_changelog">Senarai perubahan</string>
     <string name="update_changelog_sub">Nota keluaran di GitHub</string>
     <string name="update_downloads">Muat turun &amp; sejarah</string>
-    <string name="update_downloads_sub">Kemajuan muat turun, eksport &amp; tetapan auto-semak</string>
-    <string name="update_note">Assistant menyemak kemas kini sekali sehari melalui Wi-Fi dan memberitahu bila ada versi baharu. Kemas kini tidak dipasang dari phone: untuk memasang versi baharu, gunakan lancelot-tool di PC (3-UPDATE-ROM). Data anda kekal.</string>
+    <string name="update_downloads_sub">Muat turun kemas kini, kemajuan &amp; tetapan auto-semak</string>
+    <string name="update_note">Assistant semak kemas kini sekali sehari melalui Wi-Fi. Untuk pasang dari phone: muat turun dalam Updater, kemudian tekan Pasang di sini — phone restart ke recovery, pilih \"Install anyway\" dan kemudian \"Reboot system now\". lancelot-tool di PC (3-UPDATE-ROM) juga boleh. Data anda kekal.</string>
     <string name="update_check_failed">Tidak dapat menyemak</string>
     <string name="update_check_failed_detail">Pastikan internet tersambung, kemudian cuba lagi.</string>
     <string name="update_none">Tiada kemas kini</string>
-    <string name="update_none_detail">Kemas kini terus dari phone tidak tersedia. Untuk versi baharu, gunakan lancelot-tool dari PC (pilihan 3-UPDATE-ROM).</string>
+    <string name="update_none_detail">Belum ada versi baharu. Boleh juga kemas kini dengan lancelot-tool dari PC (pilihan 3-UPDATE-ROM).</string>
     <string name="update_latest">CusRom terkini</string>
     <string name="update_installed">Build %1$s sudah dipasang.</string>
     <string name="update_available">Kemas kini tersedia</string>
     <string name="update_version_fmt">Versi %1$s</string>
     <string name="update_build_fmt">Build %1$s</string>
-    <string name="update_install_hint">Pasang melalui lancelot-tool di PC (3-UPDATE-ROM).</string>
-    <string name="update_view_release">Lihat keluaran baharu</string>
+    <string name="update_install_hint">Muat turun dalam Updater, kemudian tekan Pasang di sini. Boleh juga guna lancelot-tool di PC (3-UPDATE-ROM).</string>
     <string name="update_channel_desc">Makluman bila versi CusRom baharu tersedia</string>
     <string name="update_notif_title">Kemas kini CusRom tersedia</string>
     <string name="update_notif_tap">ketik untuk butiran</string>
@@ -172,7 +171,7 @@
     <string name="face_confirm_enroll">Sahkan untuk mendaftar muka</string>
     <string name="face_test">Uji pengecaman</string>
     <string name="face_unlock_toggle">Buka kunci dengan muka</string>
-    <string name="face_unlock_toggle_sub">Selepas PIN pertama selepas restart</string>
+    <string name="face_unlock_toggle_sub">Aktif terus selepas didaftar — tak perlu restart</string>
     <string name="face_sensitivity">Kepekaan</string>
     <string name="face_sens_strict">Ketat</string>
     <string name="face_sens_easy">Mudah</string>
@@ -185,7 +184,7 @@
     <string name="face_confirm_open_failed">Tidak dapat membuka pengesahan PIN</string>
     <string name="face_confirm_cancelled">Pengesahan dibatalkan</string>
     <string name="face_reenroll">Daftar semula</string>
-    <string name="face_info">Selepas restart, kali pertama wajib guna PIN; selepas itu face unlock aktif sehingga ~4 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan berhenti selepas 3 cubaan gagal. Ini face unlock kelas lemah — gambar/video muka mungkin boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.</string>
+    <string name="face_info">Face unlock aktif sebaik selesai didaftar. Android sendiri wajibkan PIN sekali selepas setiap restart; selepas itu face unlock aktif sehingga ~4 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan berhenti selepas 3 cubaan gagal. Ini face unlock kelas lemah — gambar/video muka mungkin boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.</string>
     <string name="face_enrolled">Muka berdaftar</string>
     <string name="face_look_enroll">Pandang skrin, gerakkan kepala sedikit kiri/kanan…</string>
     <string name="face_look">Pandang skrin…</string>
@@ -365,4 +364,19 @@
     <string name="snd_balanced">Seimbang</string>
     <string name="snd_clear">Jelas</string>
     <string name="snd_flat">Rata</string>
+    <string name="update_install">Pasang</string>
+    <string name="update_download">Muat turun dalam Updater</string>
+    <string name="update_install_go">Restart &amp; pasang</string>
+    <string name="update_battery_low">Bateri terlalu rendah. Cas sehingga sekurang-kurangnya %1$d%% atau pasang pengecas dahulu.</string>
+    <string name="update_install_steps">Muat turun kemas kini dalam Updater dahulu (langkah 1) dan tunggu sehingga ia tunjuk sudah disahkan.
+
+Phone kemudian akan menyediakan fail (beberapa minit) dan restart ke recovery:
+1. Bila keluar \"Signature verification failed — Install anyway?\", pilih Yes (butang volume untuk alih, power untuk pilih). Ini dijangka: recovery hanya kenal kunci LineageOS.
+2. Tunggu sehingga siap, kemudian pilih \"Reboot system now\".
+
+Data anda kekal.</string>
+    <string name="update_preparing">Menyediakan kemas kini…</string>
+    <string name="update_preparing_pct">Menyediakan fail: %1$d%%</string>
+    <string name="update_install_failed">Tak dapat sediakan kemas kini</string>
+    <string name="update_install_failed_detail">Pastikan kemas kini sudah siap dimuat turun dalam Updater, kemudian cuba lagi. Ralat: %1$s</string>
 </resources>

@@ -62,9 +62,9 @@ system_ext = [
 # tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py)
 "debug.hwui.use_hint_manager" = "true"
 "debug.sf.enable_adpf_cpu_hint" = "true"
-# Mod PC (Assistant › Mod PC): phone layak untuk tetingkap desktop AOSP. Ia kekal MATI sehingga
-# pengguna hidupkan dari Assistant (Settings.Global override_desktop_mode_features).
-"persist.wm.debug.desktop_mode_enforce_device_restrictions" = "false"
+# Mod PC: JANGAN set persist.wm.debug.desktop_mode_enforce_device_restrictions di sini. Jika
+# "false", Android 17 hidupkan mod desktop (garis "app handle" di atas SETIAP app) dan suis Mod PC
+# tidak dapat mematikannya. Servis CusRom dalam system_server set prop itu ikut suis Mod PC.
 # Papan kekunci lalai CusRom (HeliBoard, sumber terbuka GPL-3.0)
 "ro.cusrom.keyboard" = "helium314.keyboard"
 

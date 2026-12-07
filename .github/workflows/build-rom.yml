@@ -221,9 +221,10 @@ jobs:
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
         env:
           GH_TOKEN: "${{ github.token }}"
-          # Kemas kini dari dalam phone DIMATIKAN secara lalai: recovery Lineage asal hanya kenal
-          # kunci Lineage dan MENOLAK zip CusRom semasa OTA automatik (AUDIT-2026-12-07.md #2).
-          # Set pemboleh ubah repo CUSROM_OTA_ENABLE=1 hanya selepas recovery menerima kunci CusRom.
+          # Kemas kini dari phone: Updater muat turun & sahkan (sijil CusRom dalam otacerts sistem),
+          # kemudian Assistant > Kemas kini > Pasang hantar ke recovery asal dengan --show_text
+          # ("Install anyway?"). Set pemboleh ubah repo CUSROM_OTA_ENABLE=1 untuk menerbitkan feed;
+          # phone mesti sudah memasang build yang mempunyai Assistant 4.4+ (melalui lancelot-tool).
           OTA_ENABLE: ${{ vars.CUSROM_OTA_ENABLE }}
         run: |
           TAG=$(cat out/TAG)
@@ -242,7 +243,7 @@ jobs:
               print("::warning::Zip tidak ditandatangani (rahsia CUSROM_OTA_KEY tiada) — OTA dari phone dimatikan")
               entry = []
           elif os.environ.get("OTA_ENABLE") != "1":
-              print("::notice::OTA dari phone dimatikan (recovery asal menolak zip CusRom) — kemas kini guna lancelot-tool")
+              print("::notice::Feed OTA tidak diterbitkan (CUSROM_OTA_ENABLE != 1) — kemas kini guna lancelot-tool")
               entry = []
           open(f"out/{m['device']}.json", "w").write(json.dumps(entry, indent=2))
           print(json.dumps(entry, indent=2))

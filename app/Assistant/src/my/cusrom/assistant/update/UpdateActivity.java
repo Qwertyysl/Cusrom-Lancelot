@@ -1,6 +1,7 @@
 package my.cusrom.assistant.update;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -20,12 +21,14 @@ import org.json.JSONObject;
 
 /**
  * Kemas kini CusRom (gantian muka depan Updater LineageOS): kucing CusRom, versi semasa, semakan
- * terus ke GitHub. OTA dari phone dimatikan: versi baharu dipasang melalui lancelot-tool di PC
- * (3-UPDATE-ROM); skrin ini hanya memaklumkan & membuka halaman keluaran.
+ * terus ke GitHub. Kemas kini dari phone: Updater LineageOS memuat turun & mengesahkan zip, kemudian
+ * butang "Pasang" di sini menghantar phone ke recovery asal dengan --show_text (lihat
+ * {@link RecoveryInstall}). lancelot-tool di PC (3-UPDATE-ROM) kekal sebagai jalan alternatif.
  */
 public class UpdateActivity extends Activity {
     private TextView status, detail;
-    private TextView action;
+    private TextView action, install;
+    private volatile boolean installing;
     private final Handler h = new Handler(Looper.getMainLooper());
 
     @Override
@@ -49,6 +52,8 @@ public class UpdateActivity extends Activity {
         detail.setPadding(0, Ui.dp(this, 6), 0, 0);
         hero.addView(detail);
         action = Ui.button(hero, getString(R.string.update_recheck), Ui.BTN_FILLED, this::check);
+        install = Ui.button(hero, getString(R.string.update_install), Ui.BTN_TONAL, () -> { });
+        install.setVisibility(android.view.View.GONE);
 
         Ui.section(root, getString(R.string.update_section_phone));
         LinearLayout g = Ui.group(root);
@@ -70,6 +75,8 @@ public class UpdateActivity extends Activity {
     }
 
     private void check() {
+        if (installing) return;
+        install.setVisibility(android.view.View.GONE);
         status.setText(R.string.update_checking);
         detail.setText("");
         action.setText(R.string.update_recheck);
@@ -107,14 +114,65 @@ public class UpdateActivity extends Activity {
         JSONArray files = best.optJSONArray("files");
         if (size == 0 && files != null && files.length() > 0) size = files.optJSONObject(0).optLong("size", 0);
         String ver = best.optString("version", "");
+        String filename = best.optString("filename", "");
+        if (filename.isEmpty() && files != null && files.length() > 0) {
+            filename = files.optJSONObject(0).optString("filename", "");
+        }
+        final String fname = filename;
         status.setText(R.string.update_available);
-        // OTA dari phone dimatikan: tunjuk versi & arahkan ke lancelot-tool di PC (sama seperti senarai kosong)
         detail.setText((ver.isEmpty() ? "" : getString(R.string.update_version_fmt, ver) + " · ")
                 + getString(R.string.update_build_fmt, when)
                 + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : "")
                 + "\n" + getString(R.string.update_install_hint));
-        action.setText(R.string.update_view_release);
-        action.setOnClickListener(v -> openReleases());
+        // Langkah 1: muat turun & sahkan dalam Updater LineageOS; langkah 2: pasang dari sini
+        action.setText(R.string.update_download);
+        action.setOnClickListener(v -> openUpdater());
+        if (!fname.isEmpty()) {
+            install.setVisibility(android.view.View.VISIBLE);
+            install.setOnClickListener(v -> confirmInstall(fname));
+        }
+    }
+
+    private void confirmInstall(String filename) {
+        if (!RecoveryInstall.batteryOk(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.update_install)
+                    .setMessage(getString(R.string.update_battery_low, RecoveryInstall.MIN_BATTERY))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.update_install)
+                .setMessage(R.string.update_install_steps)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.update_install_go, (d, w) -> doInstall(filename))
+                .show();
+    }
+
+    private void doInstall(String filename) {
+        if (installing) return;
+        installing = true;
+        action.setEnabled(false);
+        install.setEnabled(false);
+        status.setText(R.string.update_preparing);
+        detail.setText("");
+        new Thread(() -> {
+            try {
+                RecoveryInstall.install(this, RecoveryInstall.packageFile(filename),
+                        p -> h.post(() -> detail.setText(getString(R.string.update_preparing_pct, p))));
+            } catch (Exception e) {
+                final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                h.post(() -> {
+                    installing = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    action.setEnabled(true);
+                    install.setEnabled(true);
+                    status.setText(R.string.update_install_failed);
+                    detail.setText(getString(R.string.update_install_failed_detail, msg));
+                });
+            }
+        }, "update-install").start();
     }
 
     private void openReleases() {

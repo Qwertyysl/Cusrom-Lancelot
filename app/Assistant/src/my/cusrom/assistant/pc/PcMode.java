@@ -16,7 +16,9 @@ import my.cusrom.assistant.R;
  *  - enable_freeform_support / force_resizable_activities : semua app boleh jadi tetingkap
  *  - ketumpatan paparan PC: lebar terkecil >= 600dp -> Launcher3 masuk mod tablet (bar tugas
  *    di bawah, butang desktop, app sebelah-menyebelah) — dipulihkan bila mod PC dimatikan.
- * ROM menetapkan persist.wm.debug.desktop_mode_enforce_device_restrictions=false supaya phone layak.
+ * Kelayakan (persist.wm.debug.desktop_mode_enforce_device_restrictions) diurus servis CusRom dalam
+ * system_server ikut tetapan OVERRIDE: "false" hanya bila Mod PC dihidupkan -> tiada garis app handle
+ * pada app biasa bila Mod PC mati.
  */
 public final class PcMode {
     static final String TAG = "CusRomPc";
@@ -48,9 +50,9 @@ public final class PcMode {
         }
     }
 
+    /** Kelayakan kini diurus servis CusRom dalam system_server (bukan prop ROM). */
     public static boolean eligible() {
-        return "false".equals(my.cusrom.assistant.about.ContributorsActivity
-                .prop("persist.wm.debug.desktop_mode_enforce_device_restrictions"));
+        return true;
     }
 
     public static void set(Context c, boolean on) {

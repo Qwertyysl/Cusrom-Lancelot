@@ -44,10 +44,22 @@ public class FaceTrustAgent extends TrustAgentService {
         } catch (Exception e) { Log.w(TAG, "managing", e); }
     }
 
-    /** Dipanggil FaceActivity selepas daftar/padam/aktif/nyahaktif (proses yang sama). */
+    /**
+     * Dipanggil FaceActivity selepas daftar/padam/aktif/nyahaktif (proses yang sama). Pengguna baru
+     * sahaja sahkan PIN untuk mendaftar & phone tidak terkunci -> terus sedia (tanpa reboot / tanpa
+     * perlu buka dengan PIN sekali lagi).
+     */
     static void settingsChanged() {
         FaceTrustAgent a = sInstance;
-        if (a != null) a.updateManaging();
+        if (a == null) return;
+        a.updateManaging();
+        try {
+            android.app.KeyguardManager km = a.getSystemService(android.app.KeyguardManager.class);
+            if (a.ready() && km != null && !km.isDeviceLocked()) {
+                a.locked = false;
+                a.armRenewableTrust();
+            }
+        } catch (Exception e) { Log.w(TAG, "arm selepas tetapan", e); }
     }
 
     /** Pengguna berjaya buka dengan PIN/corak/kata laluan. */

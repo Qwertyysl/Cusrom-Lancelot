@@ -3,8 +3,8 @@
      kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.assistant"
-    android:versionCode="13"
-    android:versionName="4.3">
+    android:versionCode="14"
+    android:versionName="4.4">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -49,6 +49,8 @@
     <uses-permission android:name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
     <!-- privileged: mula semula selepas mod PC ditukar -->
     <uses-permission android:name="android.permission.REBOOT" />
+    <!-- Pasang kemas kini dari phone: uncrypt + arahan recovery (update/RecoveryInstall) -->
+    <uses-permission android:name="android.permission.RECOVERY" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
