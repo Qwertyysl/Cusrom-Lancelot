@@ -466,13 +466,14 @@ def main():
     zname = f"{name}-{dev}-{stamp}.zip"
     replaced = {f"{p}.new.dat.br": work / f"{p}.new.dat.br" for p in EDIT_PARTS}
     replaced |= {f"{p}.transfer.list": work / f"{p}.transfer.list" for p in EDIT_PARTS}
-    # recovery: tambah sijil OTA CusRom -> zip CusRom yang ditandatangani diterima tanpa soalan
     replaced |= {"boot.img": work / "boot.img", "vbmeta.img": work / "vbmeta.img"}
-    if ota_cert is not None:
-        run(sys.executable, "-I", HERE / "ramdisk.py", "addcert", work / "recovery.img", ota_cert,
-            work / "recovery.new.img")
-        os.replace(work / "recovery.new.img", work / "recovery.img")
-        replaced["recovery.img"] = work / "recovery.img"
+    # recovery: JANGAN ubah. Recovery bukan A/B disahkan oleh bootloader melalui AVB footer di
+    # hujung imej; imej yang diubah (tanpa footer sah) membuat LK panic -> bootloop tanpa jalan ke
+    # fastboot (rom-20261207-12/13). Recovery Lineage asal dipasang semula setiap OTA supaya phone
+    # yang sudah menerima recovery rosak dibaiki. Zip CusRom: recovery tanya "install anyway?".
+    rec = (work / "recovery.img").read_bytes()
+    if rec[-64:-60] != b"AVBf":
+        sys.exit("recovery.img tiada AVB footer — bootloader tidak akan dapat memuatkannya")
     banner = (f'ui_print("==============================");\n'
               f'ui_print("  {name} untuk Redmi 9 ({dev})");\n'
               f'ui_print("  versi {stamp} | kernel {kernel_note}");\n'
@@ -492,8 +493,8 @@ def main():
             elif n == "META-INF/com/google/android/updater-script":
                 s = zin.read(n).decode()
                 dt = 'package_extract_file("dtbo.img", "/dev/block/by-name/dtbo");\n'
-                if ota_cert is not None and "recovery.img" in zin.namelist() and dt in s:
-                    # pasang recovery CusRom (dengan sijil OTA) -> kemas kini dari dalam ROM berfungsi
+                if "recovery.img" in zin.namelist() and dt in s:
+                    # pulihkan recovery Lineage ASAL (dengan AVB footer) pada setiap kemas kini
                     s = s.replace(dt, dt + 'package_extract_file("recovery.img", "/dev/block/by-name/recovery");\n', 1)
                 zo.writestr(ni, banner + s)
             else:
