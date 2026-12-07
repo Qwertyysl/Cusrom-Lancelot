@@ -200,7 +200,7 @@
     <string name="face_confirm_open_failed">Couldn\'t open PIN confirmation</string>
     <string name="face_confirm_cancelled">Confirmation cancelled</string>
     <string name="face_reenroll">Enroll again</string>
-    <string name="face_info">Face unlock works as soon as you finish setting it up. Android itself requires your PIN once after every restart; after that face unlock works for up to ~4 hours. The camera only turns on when you turn on the screen yourself, not in a pocket, and stops after 3 failed attempts. This is a weak-class face unlock — a photo/video of your face may fool it, so banking apps still ask for fingerprint/PIN. All face data stays on the phone.</string>
+    <string name="face_info">Face unlock works as soon as you finish setting it up. Android itself requires your PIN once after every restart; after that face unlock keeps working as long as you unlock at least once every 8 hours, and the PIN is needed again at least once every 24 hours. The camera only turns on when you turn on the screen yourself, not in a pocket, and stops after 3 failed attempts. This is a weak-class face unlock — a photo/video of your face may fool it, so banking apps still ask for fingerprint/PIN. All face data stays on the phone.</string>
     <string name="face_enrolled">Face enrolled</string>
     <string name="face_look_enroll">Look at the screen, move your head slightly left/right…</string>
     <string name="face_look">Look at the screen…</string>

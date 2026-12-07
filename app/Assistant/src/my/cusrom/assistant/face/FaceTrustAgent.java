@@ -158,8 +158,12 @@ public class FaceTrustAgent extends TrustAgentService {
                     FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE | FLAG_GRANT_TRUST_DISMISS_KEYGUARD);
             Log.i(TAG, "muka padan -> buka kunci");
             // Grant diabaikan senyap bila sistem sudah tarik trust (tamat 24 jam / dasar).
-            // Kalau masih terkunci selepas 2 s, berhenti imbas sehingga PIN dimasukkan.
+            // Kalau masih terkunci selepas 2 s DAN tiada onDeviceUnlocked sejak grant (yang
+            // memperbaharui armedAt), berhenti imbas sehingga PIN dimasukkan. Semakan armedAt
+            // elak salah-kesan bila pengguna kunci semula dalam 2 s selepas buka kunci berjaya.
+            final long grantAt = android.os.SystemClock.elapsedRealtime();
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (a.armedAt >= grantAt) return;
                 if (a.deviceLocked()) {
                     a.armed = false;
                     Log.i(TAG, "grant diabaikan sistem — PIN diperlukan, imbasan dihentikan");

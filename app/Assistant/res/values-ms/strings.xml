@@ -184,7 +184,7 @@
     <string name="face_confirm_open_failed">Tidak dapat membuka pengesahan PIN</string>
     <string name="face_confirm_cancelled">Pengesahan dibatalkan</string>
     <string name="face_reenroll">Daftar semula</string>
-    <string name="face_info">Face unlock aktif sebaik selesai didaftar. Android sendiri wajibkan PIN sekali selepas setiap restart; selepas itu face unlock aktif sehingga ~4 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan berhenti selepas 3 cubaan gagal. Ini face unlock kelas lemah — gambar/video muka mungkin boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.</string>
+    <string name="face_info">Face unlock aktif sebaik selesai didaftar. Android sendiri wajibkan PIN sekali selepas setiap restart; selepas itu face unlock kekal aktif selagi anda buka kunci sekurang-kurangnya sekali setiap 8 jam, dan PIN diperlukan semula sekurang-kurangnya sekali setiap 24 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan berhenti selepas 3 cubaan gagal. Ini face unlock kelas lemah — gambar/video muka mungkin boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.</string>
     <string name="face_enrolled">Muka berdaftar</string>
     <string name="face_look_enroll">Pandang skrin, gerakkan kepala sedikit kiri/kanan…</string>
     <string name="face_look">Pandang skrin…</string>
