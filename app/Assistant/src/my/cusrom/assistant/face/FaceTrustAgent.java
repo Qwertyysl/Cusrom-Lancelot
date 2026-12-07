@@ -115,6 +115,7 @@ public class FaceTrustAgent extends TrustAgentService {
     public void onDeviceLocked() {
         locked = true;
         bouncerShown = false;
+        FaceLockUi.reset();
         userSwiped = false;
         FaceScanService.sNoFace = 0;
         FaceScanService.sFails = 0;   // skrin dimatikan -> beri peluang semula
@@ -129,6 +130,7 @@ public class FaceTrustAgent extends TrustAgentService {
     @Override
     public void onUserRequestedUnlock(boolean dismissKeyguard) {
         userSwiped = true;
+        FaceLockUi.suppress();   // pad PIN di depan: ikon tidak bertindih teks PIN
         startScan("requested");
     }
 

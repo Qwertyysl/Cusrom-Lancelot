@@ -21,6 +21,8 @@ public final class FaceLockUi {
     private static FaceGlyphView view;
     private static SystemHelperService owner;
     private static final Runnable HIDE = FaceLockUi::hideNow;
+    /** Pengguna dah leret ke pad PIN: jangan lukis di atas teks PIN sehingga skrin mati / dikunci semula. */
+    private static volatile boolean suppressed;
 
     private FaceLockUi() { }
 
@@ -30,9 +32,9 @@ public final class FaceLockUi {
 
     /** Kamera dibuka: muka dalam bulatan + lengkok berputar. */
     static void scanning(Context c) {
-        if (!enabled(c)) return;
+        if (!enabled(c) || suppressed) return;
         main.post(() -> {
-            if (!FaceTrustAgent.isLocked() || !ensure()) return;
+            if (suppressed || !FaceTrustAgent.isLocked() || !ensure()) return;
             main.removeCallbacks(HIDE);
             view.set(FaceGlyphView.SCAN);
         });
@@ -73,20 +75,26 @@ public final class FaceLockUi {
     /** Skrin mati / kunci dibuka (dari SystemHelperService). */
     public static void hide() { main.post(HIDE); }
 
+    /** Pad PIN dibuka oleh pengguna. */
+    static void suppress() { suppressed = true; hide(); }
+
+    /** Skrin mati / peranti dikunci semula: ikon boleh muncul lagi. */
+    public static void reset() { suppressed = false; hide(); }
+
     private static boolean ensure() {
         SystemHelperService s = SystemHelperService.get();
         if (s == null) return false;
         if (view != null && owner == s && view.isAttachedToWindow()) return true;
         hideNow();
         try {
-            int size = Math.round(30 * s.getResources().getDisplayMetrics().density);   // kecil: elak bertindih teks skrin kunci
+            int size = Math.round(38 * s.getResources().getDisplayMetrics().density);   // kecil: elak bertindih teks skrin kunci
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.y = statusBar(s) + Math.round(2 * s.getResources().getDisplayMetrics().density);
+            lp.y = statusBar(s);   // tetingkap 38 dp, glyph 26 dp di tengah: ruang untuk gegaran
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             lp.setFitInsetsTypes(0);   // y diukur dari tepi atas skrin
             lp.setTitle("CusRomFaceGlyph");

@@ -92,7 +92,7 @@ public class FaceGlyphView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float cx = getWidth() / 2f, cy = getHeight() / 2f, s = Math.min(getWidth(), getHeight()) / 2f - 2 * d;
+        float cx = getWidth() / 2f, cy = getHeight() / 2f, s = Math.min(getWidth(), getHeight()) / 2f - 6 * d;   // 6 dp: ruang gegaran (4 dp) + garis
         if (mix < 1f) draw(c, prev, cx, cy, s, 1f - mix, 1f - 0.15f * mix);
         draw(c, state, cx, cy, s, mix, 0.85f + 0.15f * mix + (state == OPEN ? popScale() : 0f));
     }

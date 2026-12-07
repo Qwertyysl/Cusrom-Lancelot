@@ -261,7 +261,7 @@ public final class GameSpace {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         p.gravity = gravity;
-        p.x = dp(10);   // jarak dari tepi kiri (abaikan bila tengah)
+        p.x = dp(10);   // jarak dari tepi kiri (untuk graviti tengah: anjakan dari tengah)
         p.y = y;
         // jangan sekali-kali di kawasan takuk kamera (lancelot: titisan air tengah atas)
         p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
@@ -383,7 +383,7 @@ public final class GameSpace {
                 applyStates();
                 refreshCard();
             }),
-            tile(R.drawable.ic_m_eq, a == 3 ? 0 : 1, () -> {
+            tile(R.drawable.ic_m_sound, a == 3 ? 0 : 1, () -> {
                 Features.prefs(svc).edit().putInt("game_audio", (audio() + 1) % 4).apply();
                 my.cusrom.assistant.sound.SoundEngine.get(svc).apply();
                 refreshCard();
@@ -432,6 +432,7 @@ public final class GameSpace {
         info.setGravity(Gravity.CENTER);
         info.setPadding(0, dp(6), 0, 0);
         info.setSingleLine(true);
+        info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         box.addView(info, new LinearLayout.LayoutParams(-1, -2));
 
         try {

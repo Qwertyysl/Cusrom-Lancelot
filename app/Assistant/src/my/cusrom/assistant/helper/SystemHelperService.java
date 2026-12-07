@@ -33,7 +33,7 @@ public class SystemHelperService extends AccessibilityService {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 recheckLock = true;
-                my.cusrom.assistant.face.FaceLockUi.hide();
+                my.cusrom.assistant.face.FaceLockUi.reset();
                 lock.onScreenOff();
                 pocket.onScreenOff();
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
