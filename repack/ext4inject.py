@@ -25,20 +25,29 @@ def dbg(img, cmd):
     return r.stdout
 
 
+# laluan yang dibuang dalam panggilan ini (semakan wujud dibuat atas imej ASAL, sebelum skrip
+# debugfs dijalankan) -> anggap tiada supaya --remove + --add laluan sama berfungsi
+REMOVED = set()
+
+
 def exists(img, path):
-    out = subprocess.run([DEBUGFS, "-R", f"stat {path}", img], capture_output=True, text=True)
+    p = "/" + path.strip("/")
+    if any(p == r or p.startswith(r.rstrip("/") + "/") for r in REMOVED):
+        return False
+    out = subprocess.run([DEBUGFS, "-R", f"stat {q(path)}", img], capture_output=True, text=True)
     return "Inode:" in out.stdout
 
 
 def list_dir(img, path):
     """Pulang [(name, is_dir)] guna 'ls -p' (format /ino/mode/uid/gid/name/size/)."""
     items = []
-    for line in dbg(img, f"ls -p {path}").splitlines():
+    for line in dbg(img, f"ls -p {q(path)}").splitlines():
         f = line.strip().split("/")
         if len(f) < 7:
             continue
-        mode, name = f[2], f[5]
-        if name in (".", ".."):
+        ino, mode, name = f[1], f[2], f[5]
+        # slot direktori kosong (selepas fail dipadam) muncul sebagai /0/000000/0/0//0/
+        if name in (".", "..", "") or ino == "0":
             continue
         items.append((name, mode.startswith("04")))
     return items
@@ -50,8 +59,8 @@ def remove_cmds(img, path, cmds):
         if is_dir:
             remove_cmds(img, child, cmds)
         else:
-            cmds.append(f'rm "{child}"')
-    cmds.append(f'rmdir "{path}"')
+            cmds.append(f"rm {q(child)}")
+    cmds.append(f"rmdir {q(path)}")
 
 
 def q(p):
@@ -101,11 +110,13 @@ def main():
         if not exists(a.image, p):
             print(f"[ext4] (tiada, langkau) {p}")
             continue
-        is_dir = "Type: directory" in dbg(a.image, f"stat {p}")
+        is_dir = "Type: directory" in dbg(a.image, f"stat {q(p)}")
         if is_dir:
             remove_cmds(a.image, p, cmds)
+            REMOVED.add(p)
         else:
             cmds.append(f"rm {q(p)}")
+        REMOVED.add(p)
         print(f"[ext4] buang {p}")
 
     with tempfile.TemporaryDirectory() as td:
