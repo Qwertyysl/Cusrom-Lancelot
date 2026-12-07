@@ -379,4 +379,8 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="update_preparing_pct">Menyediakan fail: %1$d%%</string>
     <string name="update_install_failed">Tak dapat sediakan kemas kini</string>
     <string name="update_install_failed_detail">Pastikan kemas kini sudah siap dimuat turun dan disahkan dalam Updater. Jika sudah pernah mencuba, padam muat turun dalam Updater dan muat turun semula. Ralat: %1$s</string>
+    <string name="health_sleep_history">Sejarah (%1$d)</string>
+    <string name="health_sleep_hide">Sembunyi sejarah (%1$d)</string>
+    <string name="health_sleep_clear">Padam sejarah</string>
+    <string name="health_sleep_clear_q">Padam semua rekod susut semasa tidur?</string>
 </resources>

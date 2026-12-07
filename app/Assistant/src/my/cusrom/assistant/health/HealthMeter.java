@@ -128,6 +128,9 @@ public final class HealthMeter extends BroadcastReceiver {
     /** {masa, minit tidur, dari%, ke%} 14 tidur terakhir (>= 30 min). */
     public static List<long[]> sleeps(Context c) { return rows(c, "sleep", "t", "min", "from", "to"); }
 
+    /** Padam sejarah "semasa tidur". */
+    public static void clearSleeps(Context c) { prefs(c).edit().remove("sleep").apply(); }
+
     /** {masa, dari%, ke%, saat, mAh keluar} pembetulan gauge terakhir. */
     public static List<long[]> corrections(Context c) { return rows(c, "corr", "t", "from", "to", "sec", "used"); }
 

@@ -18,11 +18,20 @@ public class FaceTrustAgent extends TrustAgentService {
     static final String TAG = "CusRomFace";
     private static volatile FaceTrustAgent sInstance;
     private volatile boolean locked;
+    /**
+     * Trust boleh-diperbaharui sudah diberi dalam sambungan agent ini (selepas PIN/cap jari).
+     * Tanpanya Android tidak akan menerima face (selepas reboot, trust tamat, atau proses agent
+     * dimulakan semula) -> jangan hidupkan kamera sia-sia.
+     */
+    private volatile boolean armed;
 
     @Override
     public void onCreate() {
         super.onCreate();
         sInstance = this;
+        // Agent boleh dicipta semula semasa phone terkunci (reboot / proses dimulakan semula)
+        locked = deviceLocked();
+        armed = false;
         updateManaging();
         Log.i(TAG, "agent aktif, muka berdaftar=" + FaceStore.enrolled(this));
     }
@@ -35,11 +44,18 @@ public class FaceTrustAgent extends TrustAgentService {
 
     private boolean ready() { return FaceStore.enabled(this) && FaceStore.enrolled(this); }
 
+    private boolean deviceLocked() {
+        try {
+            android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+            return km != null && km.isDeviceLocked();
+        } catch (Exception e) { return true; }
+    }
+
     /** Urus trust hanya bila face unlock diaktifkan & muka berdaftar. */
     private void updateManaging() {
         boolean r = ready();
         try {
-            if (!r) revokeTrust();
+            if (!r) { revokeTrust(); armed = false; }
             setManagingTrust(r);
         } catch (Exception e) { Log.w(TAG, "managing", e); }
     }
@@ -93,17 +109,22 @@ public class FaceTrustAgent extends TrustAgentService {
     public void onUserRequestedUnlock(boolean dismissKeyguard) { startScan("requested"); }
 
     @Override
-    public void onTrustTimeout() { Log.i(TAG, "trust tamat masa — PIN diperlukan"); }
+    public void onTrustTimeout() {
+        armed = false;
+        Log.i(TAG, "trust tamat masa — PIN diperlukan");
+    }
 
     private void armRenewableTrust() {
-        if (!ready()) { revokeTrust(); return; }
+        if (!ready()) { revokeTrust(); armed = false; return; }
         try {
             grantTrust(getString(R.string.face_trust_ready), 0, FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE);
+            armed = true;
         } catch (Exception e) { Log.w(TAG, "arm", e); }
     }
 
     private void startScan(String why) {
         if (!ready() || FaceScanService.sFails >= FaceScanService.MAX_FAILS) return;
+        if (!armed) { Log.i(TAG, "PIN diperlukan dahulu (selepas restart / trust tamat) — tidak imbas"); return; }
         Log.i(TAG, "mula imbas (" + why + ")");
         try {
             startForegroundService(new Intent(this, FaceScanService.class));
@@ -121,5 +142,8 @@ public class FaceTrustAgent extends TrustAgentService {
         } catch (Exception e) { Log.w(TAG, "grant", e); }
     }
 
-    static boolean isLocked() { FaceTrustAgent a = sInstance; return a == null || a.locked; }
+    static boolean isLocked() {
+        FaceTrustAgent a = sInstance;
+        return a == null || a.locked || a.deviceLocked();
+    }
 }

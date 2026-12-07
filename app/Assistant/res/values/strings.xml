@@ -395,4 +395,8 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="update_preparing_pct">Preparing the file: %1$d%%</string>
     <string name="update_install_failed">Couldn\'t prepare the update</string>
     <string name="update_install_failed_detail">Make sure the update finished downloading and was verified in Updater. If you already tried once, delete the download in Updater and download it again. Error: %1$s</string>
+    <string name="health_sleep_history">History (%1$d)</string>
+    <string name="health_sleep_hide">Hide history (%1$d)</string>
+    <string name="health_sleep_clear">Clear history</string>
+    <string name="health_sleep_clear_q">Clear all sleep drain records?</string>
 </resources>

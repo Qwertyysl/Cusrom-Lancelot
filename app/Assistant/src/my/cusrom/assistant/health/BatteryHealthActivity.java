@@ -76,21 +76,40 @@ public class BatteryHealthActivity extends Activity {
         temp = Ui.value(now, getString(R.string.health_temp), "-");
         status = Ui.value(now, getString(R.string.health_status), "-");
 
-        // ---- tidur: kadar susut semasa skrin mati (>= 30 min)
+        // ---- tidur: kadar susut semasa skrin mati (>= 30 min). Terkini sahaja; tekan untuk sejarah.
         List<long[]> sl = HealthMeter.sleeps(this);
         if (!sl.isEmpty()) {
             Ui.section(root, getString(R.string.health_sec_sleep));
             LinearLayout sg = Ui.group(root);
-            long mins = 0, drop = 0;
-            for (long[] r : sl) { mins += r[1]; drop += Math.max(0, r[2] - r[3]); }
-            Ui.value(sg, getString(R.string.health_sleep_avg), mins > 0
-                    ? String.format(Locale.US, getString(R.string.health_sleep_rate), drop * 60.0 / mins) : "-");
-            for (int i = sl.size() - 1; i >= Math.max(0, sl.size() - 4); i--) {
-                long[] r = sl.get(i);
-                Ui.value(sg, DateFormat.format("d MMM, HH:mm", r[0]) + " · "
-                        + String.format(Locale.US, getString(R.string.duration_hm_short), r[1] / 60, r[1] % 60),
-                        r[2] + "% → " + r[3] + "%");
+            long[] last = sl.get(sl.size() - 1);
+            Ui.value(sg, sleepLabel(last), sleepValue(last));
+            if (sl.size() > 1) {
+                LinearLayout hist = new LinearLayout(this);
+                hist.setOrientation(LinearLayout.VERTICAL);
+                hist.setVisibility(android.view.View.GONE);
+                long mins = 0, drop = 0;
+                for (long[] r : sl) { mins += r[1]; drop += Math.max(0, r[2] - r[3]); }
+                Ui.value(hist, getString(R.string.health_sleep_avg), mins > 0
+                        ? String.format(Locale.US, getString(R.string.health_sleep_rate), drop * 60.0 / mins) : "-");
+                for (int i = sl.size() - 2; i >= 0; i--) Ui.value(hist, sleepLabel(sl.get(i)), sleepValue(sl.get(i)));
+                Ui.Row more = Ui.nav(sg, 0, getString(R.string.health_sleep_history, sl.size() - 1), null, null);
+                more.view.setOnClickListener(v -> {
+                    boolean show = hist.getVisibility() != android.view.View.VISIBLE;
+                    hist.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+                    more.title.setText(getString(show ? R.string.health_sleep_hide : R.string.health_sleep_history,
+                            sl.size() - 1));
+                });
+                sg.addView(hist);
             }
+            Ui.nav(sg, 0, getString(R.string.health_sleep_clear), null, () ->
+                    new android.app.AlertDialog.Builder(this)
+                            .setMessage(R.string.health_sleep_clear_q)
+                            .setNegativeButton(R.string.cancel, null)
+                            .setPositiveButton(R.string.health_sleep_clear, (d, w) -> {
+                                HealthMeter.clearSleeps(this);
+                                recreate();
+                            })
+                            .show());
         }
         // ---- pembetulan peratus oleh gauge (bukan kehabisan sebenar)
         List<long[]> co = HealthMeter.corrections(this);
@@ -167,4 +186,11 @@ public class BatteryHealthActivity extends Activity {
             default: return R.string.hs_unknown;
         }
     }
+
+    private String sleepLabel(long[] r) {
+        return DateFormat.format("d MMM, HH:mm", r[0]) + " · "
+                + String.format(Locale.US, getString(R.string.duration_hm_short), r[1] / 60, r[1] % 60);
+    }
+
+    private static String sleepValue(long[] r) { return r[2] + "% → " + r[3] + "%"; }
 }
