@@ -135,7 +135,7 @@ Semua arahan direkod dalam folder `logs/`. Fail log ni berguna kalau kau perlu m
 | Simptom | Buat apa |
 |---|---|
 | Tool tak nampak phone | Guna kabel data asal dan port USB 2.0 belakang PC. Kemudian pasang [Google USB Driver](https://developer.android.com/studio/run/win-usb) |
-| "Signature verification failed" di recovery | Normal untuk ROM custom. Pilih **Yes** |
+| "Signature verification failed" di recovery | Normal untuk ROM custom (sideload). Pilih **Yes** |
 | Sideload berhenti di 47% | Normal. Tunggu skrin phone tunjuk siap |
 | Bootloop | `4-DOKTOR.bat` |
 | Tiada signal / IMEI null | `4-DOKTOR.bat`, kemudian Restore IMEI/NV |
@@ -186,16 +186,16 @@ Tetapan → Keselamatan → Kunci skrin → **PIN** → masukkan PIN 4 digit →
 > Nota: skrin kunci akan "tahu" panjang PIN anda (4 digit). Ini sama seperti Pixel dengan PIN 6 digit.
 > Boot pertama selepas update ini mungkin lambat 1–2 minit (Android kompil semula `services.jar`).
 
-## Kemas kini terus dari phone (tanpa PC)
+## Kemas kini terus dari phone (tanpa PC) — DIMATIKAN buat masa ini
 
-**Settings → Sistem → Kemas kini CusRom** (atau Settings → CusRom). Phone semak GitHub, muat turun,
-sahkan tandatangan & SHA256, kemudian restart ke recovery dan pasang sendiri.
+Buat masa ini **kemas kini mesti dibuat melalui PC** dengan `3-UPDATE-ROM.bat`. Data kau kekal.
 
-- Perlu **sekali** pasang build ini (atau lebih baharu) melalui PC (`3-UPDATE-ROM`) — build ini membawa
-  recovery yang mengenali tandatangan CusRom. Selepas itu semua kemas kini boleh dibuat dari phone.
-- Zip CusRom ditandatangani dengan kunci peribadi anda yang disimpan sebagai **rahsia GitHub**
-  (`CUSROM_OTA_KEY` + `CUSROM_OTA_CERT`, format PEM) — kunci tidak pernah masuk ke repo awam.
-  Tanpa rahsia ini, build tetap jadi tetapi kemas kini dari phone dimatikan.
+Kenapa ia dimatikan:
+- Recovery yang dipasang ialah recovery LineageOS asal. Ia sengaja tidak diubah, kerana recovery yang diubah tanpa AVB footer yang sah membuat phone bootloop tanpa jalan ke fastboot.
+- Recovery asal hanya kenal kunci LineageOS. Semasa kemas kini automatik dari phone, ia **menolak** zip CusRom tanpa bertanya, dan phone boot semula tanpa update.
+- Sideload melalui lancelot-tool tetap berfungsi, sebab di situ recovery bertanya "install anyway?" dan kau boleh pilih **Yes**.
+
+Untuk pemilik repo: rahsia `CUSROM_OTA_KEY` + `CUSROM_OTA_CERT` (PEM) masih digunakan untuk menandatangani zip. Pemboleh ubah repo `CUSROM_OTA_ENABLE=1` akan menghidupkan semula OTA, tetapi **hanya** selepas recovery boleh menerima kunci CusRom (lihat `AUDIT-2026-12-07.md` #2).
 
 ## Ciri CusROM dalam Settings
 

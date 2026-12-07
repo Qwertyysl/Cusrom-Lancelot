@@ -12,7 +12,7 @@ on:
         required: true
   push:
     branches: [main]
-    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "wallpapers/**", "keys/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -182,9 +182,12 @@ jobs:
         env:
           CUSROM_OTA_KEY: ${{ secrets.CUSROM_OTA_KEY }}
           CUSROM_OTA_CERT: ${{ secrets.CUSROM_OTA_CERT }}
+          BASE_BUILD: ${{ github.event.inputs.base_build }}
         run: |
-          if [ "${{ github.event.inputs.base_build }}" != "" ]; then
-            sed -i "s/^build = .*/build = \"${{ github.event.inputs.base_build }}\"/" repack/rom.toml
+          if [ -n "$BASE_BUILD" ]; then
+            # hanya "latest" atau tarikh YYYYMMDD (elak suntikan ke rom.toml/shell)
+            [[ "$BASE_BUILD" =~ ^(latest|[0-9]{8})$ ]] || { echo "::error::base_build tak sah: $BASE_BUILD"; exit 1; }
+            sed -i "s/^build = .*/build = \"$BASE_BUILD\"/" repack/rom.toml
           fi
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
@@ -212,26 +215,34 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           TAG=$(cat out/TAG)
-          gh release create "$TAG" --title "CusROM $TAG" --notes-file out/NOTES.md \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "CusROM $TAG" --notes-file out/NOTES.md \
             out/*.zip out/*.img out/manifest.json out/SHA256SUMS
 
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          # Kemas kini dari dalam phone DIMATIKAN secara lalai: recovery Lineage asal hanya kenal
+          # kunci Lineage dan MENOLAK zip CusRom semasa OTA automatik (AUDIT-2026-12-07.md #2).
+          # Set pemboleh ubah repo CUSROM_OTA_ENABLE=1 hanya selepas recovery menerima kunci CusRom.
+          OTA_ENABLE: ${{ vars.CUSROM_OTA_ENABLE }}
         run: |
           TAG=$(cat out/TAG)
           python3 - "$TAG" "${{ github.repository }}" <<'EOF2'
-          import json, sys
+          import json, os, sys
           tag, repo = sys.argv[1], sys.argv[2]
           m = json.load(open('out/manifest.json'))
           z = m['files'][m['zip']]
           entry = [{
-              "datetime": m['datetime'], "type": "nightly", "version": "1.0",
+              "datetime": m['datetime'], "type": "nightly", "version": m['version'],
               "files": [{"filename": m['zip'], "sha256": z['sha256'], "size": z['size'],
                          "url": f"https://github.com/{repo}/releases/download/{tag}/{m['zip']}",
                          "os_sdk_level": m['sdk'], "os_patch_level": m['spl']}],
           }]
           if not m.get('ota_signed'):
               print("::warning::Zip tidak ditandatangani (rahsia CUSROM_OTA_KEY tiada) — OTA dari phone dimatikan")
+              entry = []
+          elif os.environ.get("OTA_ENABLE") != "1":
+              print("::notice::OTA dari phone dimatikan (recovery asal menolak zip CusRom) — kemas kini guna lancelot-tool")
               entry = []
           open(f"out/{m['device']}.json", "w").write(json.dumps(entry, indent=2))
           print(json.dumps(entry, indent=2))
