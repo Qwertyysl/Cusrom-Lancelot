@@ -323,7 +323,7 @@
     <string name="pc_cast_sub">Miracast / paparan wayarles</string>
     <string name="pc_input">Tetikus &amp; papan kekunci</string>
     <string name="pc_input_sub">Bluetooth atau USB OTG</string>
-    <string name="pc_note">Cara guna: sambung tetikus &amp; papan kekunci (Bluetooth atau kabel OTG), pusingkan phone melintang atau pancar ke TV. Dalam mod PC, tarik pemegang di atas app ke bawah atau tekan butang \'Desktop\' untuk buka dalam tetingkap; tarik sudut tetingkap untuk ubah saiz.\n\nSaiz \'PC\' mengecilkan paparan supaya pelancar masuk susun atur tablet dengan bar tugas. Pilih \'Asal\' jika tulisan terlalu kecil.\n\nRedmi 9 tiada output video melalui USB-C, jadi paparan luaran adalah melalui Miracast (TV/dongle yang menyokong paparan wayarles).</string>
+    <string name="pc_note">Cara guna: Mod Tablet terus berkesan — pelancar bertukar ke susun atur tablet dengan bar tugas, dan app boleh sebelah-menyebelah (app terkini → pisah). Pilih saiz lebih kecil jika tulisan terlalu kecil. Sambung tetikus &amp; papan kekunci melalui Bluetooth atau OTG jika mahu.\n\nTetingkap desktop berasingan dan masih eksperimen: perlu mula semula SystemUI.\n\nRedmi 9 tiada output video melalui USB-C, jadi paparan luaran hanya melalui Miracast (TV/dongle yang menyokong paparan wayarles).</string>
     <string name="pc_dlg_on">Mod PC dihidupkan</string>
     <string name="pc_dlg_off">Mod PC dimatikan</string>
     <string name="pc_dlg_msg">Mula semula phone sekarang supaya semua app menggunakan tetapan baharu?</string>
@@ -449,4 +449,17 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_btn_dnd">DND</string>
     <string name="game_btn_calls">Panggilan</string>
     <string name="game_btn_bright">Kecerahan</string>
+    <string name="tab_title">Mod Tablet</string>
+    <string name="tab_on">Mod Tablet hidup</string>
+    <string name="tab_off">Mod Tablet mati</string>
+    <string name="tab_hero_desc">Susun atur tablet dengan bar tugas di bawah, app sebelah-menyebelah dan tetingkap boleh ubah saiz. Terus berkesan, tanpa restart.</string>
+    <string name="tab_enable">Hidupkan Mod Tablet</string>
+    <string name="tab_enable_sub">Terus berkesan. Sesetengah app yang terbuka akan dimuat semula.</string>
+    <string name="tab_size_title">Saiz paparan tablet</string>
+    <string name="tab_size_600">Standard</string>
+    <string name="tab_size_660">Luas</string>
+    <string name="tab_size_720">Paling luas</string>
+    <string name="pc_desk_title">Tetingkap desktop (eksperimen)</string>
+    <string name="pc_desk_enable">Tetingkap gaya desktop</string>
+    <string name="pc_desk_sub">Tetingkap terapung dengan bar tajuk, macam PC. Perlu mula semula SystemUI (beberapa saat).</string>
 </resources>

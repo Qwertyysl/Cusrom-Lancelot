@@ -45,6 +45,12 @@ public final class CusRomGestureService extends SystemService {
      * (DesktopModeHelper static) -> mod "ui" sedikit kurang lengkap sehingga boot seterusnya.
      */
     static final String KEY_PC_APPLY = "cusrom_pc_apply";
+    /**
+     * Mod Tablet (tanpa restart): Assistant tulis ketumpatan sasaran (dpi; 0 = asal). Servis ini
+     * memanggil WMS.setForcedDisplayDensityForUser dalam proses (uid sistem) — konfigurasi baharu
+     * dihantar terus ke SystemUI/launcher/app (lebar terkecil >= 600dp = susun atur tablet + bar tugas).
+     */
+    static final String KEY_TABLET_DENSITY = "cusrom_tablet_density";
 
     private Handler handler;
     /** Untuk cermin peringkat ke Settings.Global (app tak boleh baca prop sys.*). */
@@ -155,6 +161,10 @@ public final class CusRomGestureService extends SystemService {
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { syncDesktopProp(); }
                     });
+            c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_TABLET_DENSITY), false,
+                    new ContentObserver(handler) {
+                        @Override public void onChange(boolean self) { applyTabletDensity(); }
+                    });
             c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_PC_APPLY), false,
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { applyPc(); }
@@ -168,6 +178,28 @@ public final class CusRomGestureService extends SystemService {
             stage("sedia (ambang " + Math.round(threshold) + " px, " + sVia + ")");
         } catch (Throwable e) {
             fail(step, e);
+        }
+    }
+
+    private void applyTabletDensity() {
+        try {
+            int dpi = Settings.Global.getInt(getContext().getContentResolver(), KEY_TABLET_DENSITY, 0);
+            Object wm = Class.forName("android.os.ServiceManager")
+                    .getMethod("getService", String.class).invoke(null, Context.WINDOW_SERVICE);
+            int user = -2; // UserHandle.USER_CURRENT
+            if (dpi < 0) dpi = -dpi;   // pulihkan "Saiz paparan" pengguna sebelum Mod Tablet
+            if (dpi == 0) {
+                Method m = findMethod(wm.getClass(), "clearForcedDisplayDensityForUser", int.class, int.class);
+                if (m == null) throw new IllegalStateException("clearForcedDisplayDensityForUser tiada");
+                m.invoke(wm, 0, user);
+            } else {
+                Method m = findMethod(wm.getClass(), "setForcedDisplayDensityForUser", int.class, int.class, int.class);
+                if (m == null) throw new IllegalStateException("setForcedDisplayDensityForUser tiada");
+                m.invoke(wm, 0, dpi, user);
+            }
+            stage("mod tablet: ketumpatan " + (dpi == 0 ? "asal" : dpi + " dpi"));
+        } catch (Throwable e) {
+            fail("ketumpatan tablet", e);
         }
     }
 

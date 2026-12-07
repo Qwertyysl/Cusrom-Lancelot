@@ -17,34 +17,40 @@ public class PcModeActivity extends Activity {
         super.onCreate(b);
         LinearLayout root = Ui.page(this, getString(R.string.pc_title), getString(R.string.pc_sub));
         Ui.Pal p = Ui.pal(this);
-        boolean ok = PcMode.eligible();
         boolean want = PcMode.on(this);
         // DesktopModeFlags sentiasa "true" pada build ini (bendera read-only), jadi status sebenar
         // ialah prop sekatan yang ditetapkan servis: "false" = mod desktop layak.
         boolean live = "false".equals(prop("persist.wm.debug.desktop_mode_enforce_device_restrictions"));
 
+        boolean tab = PcMode.tabletOn(this);
         LinearLayout hero = Ui.hero(root, Ui.TONE_TERTIARY);
-        TextView h = Ui.text(this, getString(want ? (live ? R.string.pc_on : R.string.pc_pending)
-                : R.string.pc_off), 22, p.onTertiaryC, false);
+        TextView h = Ui.text(this, getString(tab ? R.string.tab_on : R.string.tab_off), 22, p.onTertiaryC, false);
         hero.addView(h);
-        TextView hs = Ui.text(this, getString(R.string.pc_hero_desc), 14, Ui.alpha(p.onTertiaryC, 0.85f), false);
+        TextView hs = Ui.text(this, getString(R.string.tab_hero_desc), 14, Ui.alpha(p.onTertiaryC, 0.85f), false);
         hs.setPadding(0, Ui.dp(this, 8), 0, 0);
         hero.addView(hs);
 
-        Ui.section(root, getString(R.string.pc_title));
+        Ui.section(root, getString(R.string.tab_title));
         LinearLayout g = Ui.group(root);
-        Ui.toggle(g, R.drawable.ic_m_desktop, getString(R.string.pc_enable),
-                getString(ok ? R.string.pc_enable_sub : R.string.needs_newer_build),
+        Ui.toggle(g, R.drawable.ic_m_desktop, getString(R.string.tab_enable), getString(R.string.tab_enable_sub),
+                tab, on -> {
+                    PcMode.setTablet(this, on);
+                    h.setText(on ? R.string.tab_on : R.string.tab_off);
+                });
+        String[] sizes = new String[PcMode.TABLET_LABEL.length];
+        for (int k = 0; k < sizes.length; k++) sizes[k] = getString(PcMode.TABLET_LABEL[k]);
+        Ui.chips(g, getString(R.string.tab_size_title), sizes, PcMode.prefs(this).getInt("tablet_size", 0), i -> {
+            PcMode.prefs(this).edit().putInt("tablet_size", i).apply();
+            if (PcMode.tabletOn(this)) PcMode.setTablet(this, true);
+        });
+
+        Ui.section(root, getString(R.string.pc_desk_title));
+        LinearLayout dg = Ui.group(root);
+        Ui.toggle(dg, R.drawable.ic_m_desktop, getString(R.string.pc_desk_enable), getString(R.string.pc_desk_sub),
                 want, on -> {
-                    PcMode.set(this, on);
+                    PcMode.setDesktop(this, on);
                     askReboot(on);
                 });
-        String[] dens = new String[PcMode.DENSITY_LABEL.length];
-        for (int k = 0; k < dens.length; k++) dens[k] = getString(PcMode.DENSITY_LABEL[k]);
-        Ui.chips(g, getString(R.string.pc_density_title), dens, PcMode.prefs(this).getInt("density", 2), i -> {
-            PcMode.prefs(this).edit().putInt("density", i).apply();
-            if (PcMode.on(this)) PcMode.applyDensity(this, i);
-        });
 
         Ui.section(root, getString(R.string.pc_sec_display));
         LinearLayout d = Ui.group(root);

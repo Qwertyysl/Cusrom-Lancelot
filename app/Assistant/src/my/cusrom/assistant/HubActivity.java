@@ -79,7 +79,7 @@ public class HubActivity extends Activity {
         boolean bp = my.cusrom.assistant.charge.ChargeGuard.prefs(this).getBoolean("bypass", false);
         chgSub.setText(getString(rs == 1 ? R.string.hub_chg_hot : rs == 2 ? R.string.hub_chg_paused
                 : bp ? R.string.hub_chg_ready : R.string.hub_chg_default));
-        pcSub.setText(getString(my.cusrom.assistant.pc.PcMode.on(this) ? R.string.state_on : R.string.state_off));
+        pcSub.setText(getString((my.cusrom.assistant.pc.PcMode.on(this) || my.cusrom.assistant.pc.PcMode.tabletOn(this)) ? R.string.state_on : R.string.state_off));
         String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
         kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"
                 : kb.equals(my.cusrom.assistant.keyboard.Keyboards.GBOARD) ? "Gboard" : getString(R.string.kb_choose));

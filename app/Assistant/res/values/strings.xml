@@ -339,7 +339,7 @@
     <string name="pc_cast_sub">Miracast / wireless display</string>
     <string name="pc_input">Mouse &amp; keyboard</string>
     <string name="pc_input_sub">Bluetooth or USB OTG</string>
-    <string name="pc_note">How to use: connect a mouse &amp; keyboard (Bluetooth or OTG cable), rotate the phone to landscape or cast to a TV. In PC mode, drag the handle at the top of an app down or press the \'Desktop\' button to open it in a window; drag a window corner to resize it.\n\nThe \'PC\' size shrinks the display so the launcher switches to the tablet layout with a taskbar. Choose \'Default\' if text is too small.\n\nThe Redmi 9 has no video output over USB-C, so an external display works through Miracast (a TV/dongle that supports wireless display).</string>
+    <string name="pc_note">How to use: Tablet mode works straight away — the launcher switches to the tablet layout with a taskbar, and apps can sit side by side (recent apps → split). Pick a smaller size if text is too small. Connect a mouse &amp; keyboard over Bluetooth or OTG if you like.\n\nDesktop windows are separate and experimental: they need SystemUI to restart.\n\nThe Redmi 9 has no video output over USB-C, so an external screen only works over Miracast (a TV/dongle that supports wireless display).</string>
     <string name="pc_dlg_on">PC mode turned on</string>
     <string name="pc_dlg_off">PC mode turned off</string>
     <string name="pc_dlg_msg">Restart the phone now so all apps use the new settings?</string>
@@ -465,4 +465,17 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_btn_dnd">DND</string>
     <string name="game_btn_calls">Calls</string>
     <string name="game_btn_bright">Brightness</string>
+    <string name="tab_title">Tablet mode</string>
+    <string name="tab_on">Tablet mode on</string>
+    <string name="tab_off">Tablet mode off</string>
+    <string name="tab_hero_desc">Tablet layout with a taskbar at the bottom, apps side by side and resizable windows. Takes effect immediately, no restart.</string>
+    <string name="tab_enable">Turn on tablet mode</string>
+    <string name="tab_enable_sub">Applies immediately. Some open apps reload.</string>
+    <string name="tab_size_title">Tablet display size</string>
+    <string name="tab_size_600">Standard</string>
+    <string name="tab_size_660">Wide</string>
+    <string name="tab_size_720">Widest</string>
+    <string name="pc_desk_title">Desktop windows (experimental)</string>
+    <string name="pc_desk_enable">Desktop-style windows</string>
+    <string name="pc_desk_sub">Floating windows with a title bar, like a PC. Needs SystemUI to restart (a few seconds).</string>
 </resources>

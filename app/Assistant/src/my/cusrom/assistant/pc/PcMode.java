@@ -4,7 +4,6 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.os.IBinder;
 import android.os.PowerManager;
-import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
 import java.lang.reflect.Method;
@@ -23,11 +22,10 @@ import my.cusrom.assistant.R;
 public final class PcMode {
     static final String TAG = "CusRomPc";
     public static final String OVERRIDE = "override_desktop_mode_features";
-    public static final int[] DENSITY = {0, 300, 280, 260};
-    /** Label DENSITY (R.string). */
-    public static final int[] DENSITY_LABEL = {
-        R.string.pc_density_default, R.string.pc_density_medium, R.string.pc_density_pc, R.string.pc_density_wide,
-    };
+    /** Lebar terkecil sasaran (dp) Mod Tablet: >= 600dp = susun atur tablet Launcher3 + bar tugas. */
+    public static final int[] TABLET_SW = {600, 660, 720};
+    public static final int[] TABLET_LABEL = {R.string.tab_size_600, R.string.tab_size_660, R.string.tab_size_720};
+    public static final String KEY_TABLET_DENSITY = "cusrom_tablet_density";
 
     private PcMode() { }
 
@@ -55,25 +53,66 @@ public final class PcMode {
         return true;
     }
 
-    public static void set(Context c, boolean on) {
-        ContentResolver cr = c.getContentResolver();
-        Settings.Global.putInt(cr, OVERRIDE, on ? 1 : 0);
-        Settings.Global.putInt(cr, "enable_freeform_support", on ? 1 : 0);
-        Settings.Global.putInt(cr, "force_resizable_activities", on ? 1 : 0);
-        applyDensity(c, on ? prefs(c).getInt("density", 2) : 0);
+    /** Tetingkap desktop (AOSP desktop windowing) — perlu mula semula SystemUI. */
+    public static void setDesktop(Context c, boolean on) {
+        Settings.Global.putInt(c.getContentResolver(), OVERRIDE, on ? 1 : 0);
+        if (on) setResizable(c, true);
+        else if (!tabletOn(c)) setResizable(c, false);
     }
 
-    /** idx ke dalam DENSITY; 0 = ketumpatan asal peranti. */
-    public static void applyDensity(Context c, int idx) {
+    private static void setResizable(Context c, boolean on) {
+        ContentResolver cr = c.getContentResolver();
+        Settings.Global.putInt(cr, "enable_freeform_support", on ? 1 : 0);   // WMS memerhati: terus berkesan
+        Settings.Global.putInt(cr, "force_resizable_activities", on ? 1 : 0);
+    }
+
+    public static boolean tabletOn(Context c) {
+        return Settings.Global.getInt(c.getContentResolver(), KEY_TABLET_DENSITY, 0) > 0;
+    }
+
+    /** dpi supaya lebar terkecil skrin = sw dp (dikira dari piksel sebenar paparan). */
+    public static int densityFor(Context c, int sw) {
+        android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+        c.getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(m);
+        int minPx = Math.min(m.widthPixels, m.heightPixels);
+        return Math.max(160, minPx * 160 / sw);
+    }
+
+    /**
+     * Mod Tablet tanpa restart: servis CusRom (system_server) tukar ketumpatan paparan — SystemUI,
+     * launcher & app menerima konfigurasi baharu serta-merta. Jika servis tiada, cuba terus dari app.
+     */
+    public static void setTablet(Context c, boolean on) {
+        int idx = Math.max(0, Math.min(prefs(c).getInt("tablet_size", 0), TABLET_SW.length - 1));
+        int dpi;
+        if (on) {
+            // simpan "Saiz paparan" pengguna sebelum Mod Tablet (sekali), untuk dipulihkan bila dimatikan
+            if (!tabletOn(c)) {
+                String cur = Settings.Secure.getString(c.getContentResolver(), "display_density_forced");
+                int prev = 0;
+                try { prev = cur == null || cur.isEmpty() ? 0 : Integer.parseInt(cur.trim()); } catch (NumberFormatException ignored) { }
+                prefs(c).edit().putInt("prev_density", prev).apply();
+            }
+            dpi = densityFor(c, TABLET_SW[idx]);
+        } else {
+            int prev = prefs(c).getInt("prev_density", 0);
+            dpi = prev > 0 ? -prev : 0;   // < 0 = pulihkan ketumpatan pengguna; 0 = asal peranti
+        }
+        setResizable(c, on || Settings.Global.getInt(c.getContentResolver(), OVERRIDE, -1) == 1);
+        Settings.Global.putInt(c.getContentResolver(), KEY_TABLET_DENSITY, dpi);
+        if (Settings.Global.getInt(c.getContentResolver(), "cusrom_pc_service", 0) != 1) applyDensityDirect(dpi);
+    }
+
+    private static void applyDensityDirect(int dpi) {
+        if (dpi < 0) dpi = -dpi;
         try {
             Object wm = wm();
-            int user = Process.myUserHandle().hashCode();
-            if (idx <= 0) {
-                wm.getClass().getMethod("clearForcedDisplayDensityForUser", int.class, int.class)
-                        .invoke(wm, 0, user);
+            int user = -2; // USER_CURRENT
+            if (dpi <= 0) {
+                wm.getClass().getMethod("clearForcedDisplayDensityForUser", int.class, int.class).invoke(wm, 0, user);
             } else {
                 wm.getClass().getMethod("setForcedDisplayDensityForUser", int.class, int.class, int.class)
-                        .invoke(wm, 0, DENSITY[idx], user);
+                        .invoke(wm, 0, dpi, user);
             }
         } catch (Throwable t) {
             Log.e(TAG, "density", t);
