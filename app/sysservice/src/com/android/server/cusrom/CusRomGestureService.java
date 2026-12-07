@@ -158,10 +158,11 @@ public final class CusRomGestureService extends SystemService {
             stage("mod PC: mula semula lembut");
             handler.postDelayed(() -> {
                 try {
+                    // getMethod pada kelas abstrak awam: kelas pelaksana (LocalService) bukan public
+                    Class<?> amiCls = Class.forName("android.app.ActivityManagerInternal");
                     Object ami = Class.forName("com.android.server.LocalServices")
-                            .getMethod("getService", Class.class)
-                            .invoke(null, Class.forName("android.app.ActivityManagerInternal"));
-                    ami.getClass().getMethod("restart").invoke(ami);
+                            .getMethod("getService", Class.class).invoke(null, amiCls);
+                    amiCls.getMethod("restart").invoke(ami);
                 } catch (Throwable e) {
                     fail("restart lembut", e);
                     try { SystemProperties.set("ctl.restart", "zygote"); } catch (Throwable ignored) { }
