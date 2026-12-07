@@ -122,11 +122,13 @@ foreach ($inf in @({wrong_list})) {{
 }}
 $out += "SIMPAN: $(($pk | Select-Object -First 1).Driver) v$(($pk | Select-Object -First 1).Version)"
 $out | Set-Content -Encoding UTF8 '{report}'
-"#, report = report.display(),
-        wrong_list = wrong.iter().map(|w| format!("'{}'", w.1)).collect::<Vec<_>>().join(","));
+"#, report = report.display().to_string().replace('\'', "''"),
+        wrong_list = wrong.iter().map(|w| format!("'{}'", w.1.replace('\'', "''"))).collect::<Vec<_>>().join(","));
     fs::write(&script, body).map_err(|e| e.to_string())?;
-    let launch = format!("$p = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{}' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
-        script.display());
+    // laporan lama tak boleh disangka hasil larian ini (cth UAC ditolak)
+    let _ = fs::remove_file(&report);
+    let launch = format!("$p = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',{} -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+        crate::setup::ps_arg(&script.to_string_lossy()));
     ui::warn("Windows akan tanya kebenaran Admin (UAC) — tekan 'Yes'.");
     ps(&launch, 600);
     match fs::read_to_string(&report) {

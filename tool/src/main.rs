@@ -42,7 +42,7 @@ pub fn now_stamp() -> String {
 pub fn exit_wait(code: i32) -> ! {
     // launcher .bat sudah ada 'pause' sendiri -> elak tanya dua kali
     if std::env::var_os("LANCELOT_LAUNCHER").is_none() {
-        ui::pause("Tekan ENTER untuk keluar");
+        ui::pause_soft("Tekan ENTER untuk keluar");
     }
     std::process::exit(code)
 }
@@ -129,7 +129,7 @@ fn main() {
         let msg = format!("RALAT DALAMAN (tool crash): {info}");
         ui::err(&msg);
         ui::err("Ambil gambar skrin ini / hantar fail dalam folder logs.");
-        if std::env::var_os("LANCELOT_LAUNCHER").is_none() { ui::pause("Tekan ENTER untuk keluar"); }
+        if std::env::var_os("LANCELOT_LAUNCHER").is_none() { ui::pause_soft("Tekan ENTER untuk keluar"); }
     }));
     println!("\x1b[1mlancelot-tool v{}\x1b[0m", env!("CARGO_PKG_VERSION"));
     release::check_tool_update();

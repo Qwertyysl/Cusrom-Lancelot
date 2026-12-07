@@ -3,11 +3,10 @@
 use crate::backup;
 use crate::cmd;
 use crate::device::{Allow, Dev, Mode, CODENAMES};
+use crate::env::{self, Env};
 use crate::release::{self, Release};
 use crate::ui;
 use std::fs;
-use std::io::BufRead;
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -67,11 +66,23 @@ pub fn preflight(dev: &Dev, need_backup: bool) -> Result<Checks, String> {
         }
     } else if mode == Mode::Fastboot {
         let p = dev.fb_var("product");
-        if !p.is_empty() && !CODENAMES.contains(&p.as_str()) {
+        if p.is_empty() {
+            return Err("Tak dapat baca 'product' dari fastboot — tak dapat sahkan phone ini lancelot.\n   \
+                BAIKI: cabut & sambung semula kabel (port USB 2.0 belakang PC), kemudian cuba lagi.".into());
+        }
+        if !CODENAMES.contains(&p.as_str()) {
             return Err(format!("Fastboot lapor product '{p}', bukan lancelot. Berhenti."));
         }
-        if dev.fb_var("unlocked") == "no" {
-            return Err("Bootloader TERKUNCI. Unlock dulu dengan Mi Unlock.".into());
+        match dev.fb_var("unlocked").as_str() {
+            "yes" => {}
+            "no" => return Err("Bootloader TERKUNCI. Unlock dulu dengan Mi Unlock.".into()),
+            u => {
+                // Sesetengah bootloader MTK tak kenal 'getvar unlocked' -> jangan sekat terus, tanya
+                ui::warn(&format!("Fastboot tak sahkan status unlock (lapor '{u}')."));
+                if !ui::yes("Anda PASTI bootloader phone ini sudah di-unlock (Mi Unlock)?", false) {
+                    return Err("Dibatalkan. Hidupkan phone ke Android & guna USB debugging supaya tool boleh semak.".into());
+                }
+            }
         }
         ui::ok("Fastboot: lancelot, unlocked");
         ui::warn("Phone dalam fastboot — tak dapat semak bateri & firmware. Pastikan bateri > 50%.");
@@ -174,16 +185,9 @@ pub fn monitor_boot(dev: &Dev, minutes: u64, adb_expected: bool) -> bool {
     if !adb_expected {
         ui::info("Tekan ENTER bila nampak skrin Setup / Home. Tool akan kesan sendiri kalau phone bootloop.");
     }
-    let (tx, rx) = mpsc::channel();
-    if !adb_expected {
-        thread::spawn(move || {
-            let mut s = String::new();
-            // hanya ENTER sebenar dikira (EOF / stdin tertutup bukan pengesahan)
-            if std::io::stdin().lock().read_line(&mut s).map(|n| n > 0).unwrap_or(false) {
-                let _ = tx.send(());
-            }
-        });
-    }
+    // ENTER yang ditaip SEBELUM ini (tersesat) tidak dikira sebagai "dah boot".
+    // Input dibaca melalui pembaca stdin tunggal (ui) -> tiada jawapan seterusnya ditelan.
+    let mut listen = !adb_expected && !ui::drain_input();
     let t0 = Instant::now();
     // Phone mungkin masih dalam recovery/fastboot sehingga pengguna tekan reboot.
     // Bootloop hanya dikira SELEPAS phone keluar dari mod itu sekurang-kurangnya sekali.
@@ -191,7 +195,6 @@ pub fn monitor_boot(dev: &Dev, minutes: u64, adb_expected: bool) -> bool {
     let mut reminded = false;
     let mut seen_bad = 0;
     while t0.elapsed() < Duration::from_secs(minutes * 60) {
-        if rx.try_recv().is_ok() { return true; }
         match dev.mode() {
             Mode::Android => {
                 departed = true;
@@ -209,13 +212,30 @@ pub fn monitor_boot(dev: &Dev, minutes: u64, adb_expected: bool) -> bool {
             }
             _ => departed = true, // tiada sambungan = sedang reboot
         }
-        thread::sleep(Duration::from_secs(4));
+        if listen {
+            // tunggu 4s sambil dengar ENTER (hanya ENTER sebenar dikira; EOF bukan pengesahan)
+            match ui::try_line(Duration::from_secs(4)) {
+                Ok(Some(_)) => { ui::log(">> ENTER: pengguna sahkan boot"); return true; }
+                Ok(None) => listen = false,
+                Err(()) => {}
+            }
+        } else {
+            thread::sleep(Duration::from_secs(4));
+        }
     }
     if adb_expected {
+        if departed && seen_bad == 0 {
+            // USB debugging mati / kabel dicabut: JANGAN terus flash boot lama pada phone yang mungkin sihat
+            ui::warn("Phone tak kembali ke fastboot/recovery, tetapi adb tak dapat sahkan boot.");
+            ui::warn("(USB debugging mungkin mati selepas update, atau kabel tercabut.)");
+            ui::drain_input();
+            return ui::yes("Tool tak dapat sahkan melalui adb. Phone dah sampai skrin Home?", false);
+        }
         ui::err("Android tak siap boot dalam masa yang dijangka.");
         return false;
     }
-    ui::yes("Phone dah sampai skrin Setup/Home?", true)
+    ui::drain_input();
+    ui::yes("Phone dah sampai skrin Setup/Home?", false)
 }
 
 // ------------------------------------------------------------------ known-good
@@ -238,23 +258,48 @@ pub fn save_known_good(dev: &Dev, rel: &Release) {
     for f in ["boot.img", "dtbo.img", "vbmeta.img", "recovery.img"] {
         let _ = fs::copy(rel.file(f), kg.join(f));
     }
-    let _ = fs::write(dev.env.dir("state").join("current.json"),
-        format!("{{\"tag\":\"{}\",\"version\":\"{}\",\"zip\":\"{}\"}}\n", rel.tag, rel.version(), rel.zip().display()));
+    // serde_json: laluan Windows (\\) mesti di-escape supaya JSON sah
+    let cur = serde_json::json!({"tag": rel.tag, "version": rel.version(), "zip": rel.zip().to_string_lossy()});
+    let _ = fs::write(dev.env.dir("state").join("current.json"), format!("{cur}\n"));
     ui::ok("Imej semasa disimpan sebagai 'known-good' untuk pemulihan automatik.");
 }
 
+/// Tag release yang terpasang (dari state/current.json), jika ada.
+pub fn current_tag(env: &Env) -> Option<String> {
+    let t = fs::read_to_string(env.home.join("state").join("current.json")).ok()?;
+    parse_current_tag(&t)
+}
+
+fn parse_current_tag(t: &str) -> Option<String> {
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
+        return v["tag"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
+    }
+    // fail lama ditulis tanpa escape (laluan Windows '\' -> JSON tak sah): cari "tag":"..." terus
+    let i = t.find("\"tag\":\"")? + 7;
+    let tag: String = t[i..].chars().take_while(|c| *c != '"').collect();
+    (!tag.is_empty()).then_some(tag)
+}
+
 /// Pembaikan automatik tahap 1: flash semula boot/dtbo/vbmeta yang diketahui baik.
-pub fn auto_fix_boot(dev: &Dev, rel: &Release) -> Result<(), String> {
+/// Ok(true) jika sekurang-kurangnya satu imej known-good LAMA (berbeza dari release ini) digunakan.
+pub fn auto_fix_boot(dev: &Dev, rel: &Release) -> Result<bool, String> {
     ui::fix("Pembaikan automatik: flash semula boot, dtbo & vbmeta yang sah...");
     let kg = dev.env.dir("state").join("known_good");
     to_fastboot(dev)?;
+    let mut used_old = false;
     for part in ["vbmeta", "dtbo", "boot"] {
         let mut img = kg.join(format!("{part}.img"));
-        if !img.is_file() { img = rel.file(&format!("{part}.img")); }
+        let new = rel.file(&format!("{part}.img"));
+        if img.is_file() {
+            let same = env::sha256_file(&img).ok().zip(env::sha256_file(&new).ok()).map(|(a, b)| a == b).unwrap_or(false);
+            if !same { used_old = true; }
+        } else {
+            img = new;
+        }
         dev.flash(part, &img, Allow::Normal)?;
     }
     dev.fb(&["reboot"], Allow::Normal);
-    Ok(())
+    Ok(used_old)
 }
 
 /// Pembaikan automatik tahap 1b: kernel custom disyaki — guna boot & vbmeta ASAL (stok).
@@ -310,10 +355,12 @@ pub fn install(dev: &Dev) -> Result<(), String> {
     println!("\n   Dalam recovery pilih  \x1b[1mReboot system now\x1b[0m\n");
     let mut booted = monitor_boot(dev, 20, false);
     let mut stock_kernel = false;
+    let mut fixed_by_old = false;
     if !booted {
         ui::fix("Cuba pembaikan automatik (data tak terjejas)...");
-        auto_fix_boot(dev, &rel)?;
+        let used_old = auto_fix_boot(dev, &rel)?;
         booted = monitor_boot(dev, 15, false);
+        fixed_by_old = booted && used_old;
     }
     if !booted && fallback_stock_kernel(dev, &rel)? {
         booted = monitor_boot(dev, 15, false);
@@ -326,6 +373,10 @@ pub fn install(dev: &Dev) -> Result<(), String> {
     if stock_kernel {
         ui::warn("Phone hidup dengan kernel ASAL — kernel custom release ini bermasalah pada phone anda.");
         ui::warn("Jalankan '5-LAPORAN-LOG' dan hantar LAPORAN.txt supaya kernel dibaiki.");
+    } else if fixed_by_old {
+        // imej release ini bootloop -> JANGAN timpa known-good yang lama dengannya
+        ui::warn("Phone hidup dengan boot/kernel known-good LAMA — imej boot release ini bermasalah pada phone anda.");
+        ui::warn("Known-good lama dikekalkan. Jalankan '5-LAPORAN-LOG' dan hantar LAPORAN.txt supaya release dibaiki.");
     } else {
         save_known_good(dev, &rel);
     }
@@ -397,4 +448,16 @@ pub fn update(dev: &Dev) -> Result<(), String> {
         return Ok(());
     }
     Err("Masih gagal. Guna menu Doktor untuk pasang semula versi sebelum ini.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_current_tag;
+    #[test]
+    fn current_json() {
+        assert_eq!(parse_current_tag("{\"tag\":\"rom-20261207-15\",\"version\":\"1\",\"zip\":\"C:\\\\a\\\\b.zip\"}"), Some("rom-20261207-15".into()));
+        // format lama (laluan Windows tanpa escape = JSON tak sah)
+        assert_eq!(parse_current_tag("{\"tag\":\"rom-20261206-3\",\"version\":\"1\",\"zip\":\"C:\\a\\b.zip\"}\n"), Some("rom-20261206-3".into()));
+        assert_eq!(parse_current_tag("rosak"), None);
+    }
 }

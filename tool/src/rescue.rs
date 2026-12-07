@@ -71,10 +71,16 @@ fn health_check(dev: &Dev) -> Result<(), String> {
 }
 
 fn pick_release(dev: &Dev, need_zip: bool) -> Result<release::Release, String> {
-    if let Some(c) = release::cached(dev.env).into_iter().next() {
-        let need: Vec<String> = release::needs(false).into_iter()
-            .filter(|n| !c.manifest["files"][n.as_str()].is_null()).collect();
-        if c.verify(&need).is_ok() && (!need_zip || c.zip().is_file()) {
+    // utamakan release yang TERPASANG (state/current.json), bukan sekadar yang terbaru
+    let cache = release::cached(dev.env);
+    let cur = flash::current_tag(dev.env);
+    let pos = cur.as_deref().and_then(|t| cache.iter().position(|r| r.tag == t)).unwrap_or(0);
+    if let Some(c) = cache.into_iter().nth(pos) {
+        if Some(c.tag.as_str()) == cur.as_deref() {
+            ui::info(&format!("Guna release yang terpasang: {}", c.tag));
+        }
+        // zip turut disemak SHA256 (bukan sekadar wujud) bila akan di-sideload
+        if c.verify(&release::resolve(&c, need_zip)).is_ok() {
             return Ok(c);
         }
     }
@@ -157,7 +163,20 @@ pub fn miui_restore(dev: &Dev) -> Result<(), String> {
     let folder = if p.is_file() { extract_tgz(dev, &p)? } else { p };
     let script = find_script(&folder).ok_or("flash_all.sh/.bat tak dijumpai dalam folder itu.")?;
     let root = script.parent().unwrap().to_path_buf();
-    let cmds = parse_flash_script(&fs::read_to_string(&script).map_err(|e| e.to_string())?, &root);
+    let (cmds, products) = parse_flash_script(&fs::read_to_string(&script).map_err(|e| e.to_string())?, &root);
+    // WAJIB: ROM ini memang untuk lancelot (preloader/lk peranti lain = brick, hanya BROM boleh pulih)
+    let want = check_rom_product(&products)?;
+    ui::ok(&format!("Skrip ROM untuk '{want}' — sepadan dengan Redmi 9."));
+    // tapis arahan yang disekat penapis keselamatan SEBELUM pengesahan & sebelum apa-apa ditulis,
+    // supaya proses tidak berhenti separuh jalan
+    let (cmds, skipped): (Vec<_>, Vec<_>) = cmds.into_iter().partition(|c| {
+        let a: Vec<&str> = c.iter().map(|s| s.as_str()).collect();
+        crate::device::forbidden(&a, Allow::MiuiRestore).is_none()
+    });
+    if !skipped.is_empty() {
+        ui::info(&format!("Dilangkau (partition dilindungi, tidak akan disentuh): {}",
+            skipped.iter().map(|c| format!("{} {}", c[0], c[1])).collect::<Vec<_>>().join(", ")));
+    }
     if cmds.is_empty() { return Err("Tiada arahan flash dalam skrip.".into()); }
     let missing: Vec<_> = cmds.iter().filter_map(|c| c.get(2)).filter(|f| !Path::new(f).is_file()).collect();
     if !missing.is_empty() { return Err(format!("Fail imej tiada: {:?}", missing)); }
@@ -169,7 +188,11 @@ pub fn miui_restore(dev: &Dev) -> Result<(), String> {
         dev.wait_patient(&[Mode::Fastboot], 120, "Menunggu fastboot...").ok_or("Masuk fastboot: Volume DOWN + Power.")?;
     }
     let p = dev.fb_var("product");
-    if !p.is_empty() && !crate::device::CODENAMES.contains(&p.as_str()) {
+    if p.is_empty() {
+        return Err("Tak dapat baca 'product' dari fastboot — tak dapat pastikan phone ini lancelot.\n   \
+            BAIKI: cabut & sambung semula kabel (port USB 2.0), kemudian cuba lagi. Tiada apa-apa ditulis.".into());
+    }
+    if !crate::device::CODENAMES.contains(&p.as_str()) {
         return Err(format!("Phone lapor '{p}', bukan lancelot. Berhenti."));
     }
     for (i, c) in cmds.iter().enumerate() {
@@ -179,7 +202,7 @@ pub fn miui_restore(dev: &Dev) -> Result<(), String> {
             dev.flash(&c[1], Path::new(&c[2]), Allow::MiuiRestore)?;
         } else {
             let o = dev.fb(&args, Allow::MiuiRestore);
-            if o.code == -9 { continue; } // disekat oleh penapis keselamatan — langkau
+            if o.code == -9 { continue; } // (sudah ditapis di atas) disekat penapis keselamatan — langkau
             if !o.ok() { ui::warn(&format!("Amaran: {}", o.text.lines().last().unwrap_or(""))); }
         }
     }
@@ -212,12 +235,44 @@ fn find_script(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Tukar baris skrip flash_all kepada senarai arahan fastboot selamat.
-pub fn parse_flash_script(text: &str, root: &Path) -> Vec<Vec<String>> {
+/// Pastikan skrip ROM memang untuk lancelot. Ok(nama produk) atau Err (berhenti).
+pub fn check_rom_product(products: &[String]) -> Result<String, String> {
+    if products.is_empty() {
+        return Err("Skrip flash_all tiada semakan 'getvar product' — tak dapat pastikan ROM ini untuk lancelot.\n   \
+            Berhenti untuk keselamatan. Guna Fastboot ROM RASMI Xiaomi untuk Redmi 9 (lancelot).".into());
+    }
+    if let Some(bad) = products.iter().find(|p| !crate::device::CODENAMES.contains(&p.as_str())) {
+        return Err(format!("ROM ini untuk '{bad}', BUKAN Redmi 9 (lancelot). Berhenti — flash ROM peranti lain akan BRICK phone."));
+    }
+    Ok(products[0].clone())
+}
+
+/// Produk yang diwajibkan oleh baris semakan Xiaomi, contoh:
+///   `fastboot $* getvar product 2>&1 | grep "^product: *lancelot"`
+///   `fastboot %* getvar product 2>&1 | findstr /r /c:"^product: *lancelot"`
+/// Pulang "?" jika baris semakan ada tetapi nama tak dapat dibaca (akan ditolak).
+fn product_of_line(l: &str) -> Option<String> {
+    let low = l.to_lowercase();
+    let g = low.find("getvar product")?;
+    let after = &low[g + "getvar product".len()..];
+    let Some(i) = after.find("product:") else { return Some("?".into()) };
+    let name: String = after[i + "product:".len()..].trim_start_matches([' ', '*'])
+        .chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    Some(if name.is_empty() { "?".into() } else { name })
+}
+
+/// Tukar baris skrip flash_all kepada senarai arahan fastboot selamat,
+/// berserta senarai produk yang diwajibkan skrip (baris `getvar product`).
+pub fn parse_flash_script(text: &str, root: &Path) -> (Vec<Vec<String>>, Vec<String>) {
     let mut out = vec![];
+    let mut products: Vec<String> = vec![];
     for line in text.lines() {
         let l = line.trim();
         if l.starts_with('#') || l.starts_with("::") || l.to_lowercase().starts_with("rem ") { continue; }
+        if let Some(p) = product_of_line(l) {
+            if !products.contains(&p) { products.push(p); }
+            continue;
+        }
         let Some(pos) = l.find("fastboot ") else { continue };
         // buang awalan laluan skrip ('`dirname $0`' ada ruang — mesti dibuang sebelum dipecah)
         let rest = l[pos + 9..].replace("`dirname $0`/", "").replace("$(dirname $0)/", "")
@@ -243,7 +298,7 @@ pub fn parse_flash_script(text: &str, root: &Path) -> Vec<Vec<String>> {
             _ => {}
         }
     }
-    out
+    (out, products)
 }
 
 #[cfg(test)]
@@ -257,14 +312,43 @@ mod tests {
                   fastboot $* flash super `dirname $0`/images/super.img\n\
                   fastboot $* oem lock\n\
                   fastboot $* reboot\n";
-        let c = parse_flash_script(sh, Path::new("/r"));
+        let (c, prod) = parse_flash_script(sh, Path::new("/r"));
+        assert_eq!(prod, vec!["lancelot".to_string()]);
         assert_eq!(c.len(), 3);
         let p = |f: &str| Path::new("/r").join("images").join(f).to_string_lossy().to_string();
         assert_eq!(c[0], vec!["flash".to_string(), "preloader".into(), p("preloader_lancelot.bin")]);
         assert_eq!(c[1], vec!["erase", "userdata"]);
         let bat = "fastboot %* flash lk %~dp0images\\lk.img || @echo \"Flash lk error\" && exit /B 1\r\n\
                    fastboot %* flashing lock\r\n";
-        let c = parse_flash_script(bat, Path::new("/r"));
+        let (c, prod) = parse_flash_script(bat, Path::new("/r"));
         assert_eq!(c, vec![vec!["flash".to_string(), "lk".into(), p("lk.img")]]);
+        assert!(prod.is_empty());
+        assert!(check_rom_product(&prod).is_err()); // tiada semakan produk -> tolak
+    }
+
+    #[test]
+    fn rom_product_check() {
+        let prod = |t: &str| parse_flash_script(t, Path::new("/r")).1;
+        // .sh (Linux)
+        let sh = "fastboot $* getvar product 2>&1 | grep \"^product: *lancelot\"\nif [ $? -ne 0 ] ; then echo \"Missmatching image and device\"; exit 1; fi\n";
+        assert_eq!(check_rom_product(&prod(sh)).unwrap(), "lancelot");
+        // .bat (Windows)
+        let bat = "fastboot %* getvar product 2>&1 | findstr /r /c:\"^product: *lancelot\" || echo Missmatching image and device\r\n\
+                   fastboot %* getvar product 2>&1 | findstr /r /c:\"^product: *lancelot\" || exit /B 1\r\n";
+        assert_eq!(prod(bat), vec!["lancelot".to_string()]);
+        assert!(check_rom_product(&prod(bat)).is_ok());
+        // ROM peranti lain
+        let dand = "fastboot $* getvar product 2>&1 | grep \"^product: *dandelion\"\nfastboot $* flash lk `dirname $0`/images/lk.img\n";
+        assert!(check_rom_product(&prod(dand)).unwrap_err().contains("dandelion"));
+        let bat2 = "fastboot %* getvar product 2>&1 | findstr /r /c:\"^product: *angelica\" || exit /B 1\r\n";
+        assert!(check_rom_product(&prod(bat2)).is_err());
+        // campuran (satu sepadan, satu lain) -> tolak
+        let mix = format!("{sh}{dand}");
+        assert!(check_rom_product(&prod(&mix)).is_err());
+        // komen tidak dikira; tiada baris semakan -> tolak
+        assert!(check_rom_product(&prod("# fastboot getvar product | grep \"^product: *lancelot\"\nfastboot $* reboot\n")).is_err());
+        // baris semakan tanpa nama yang boleh dibaca -> tolak
+        assert!(check_rom_product(&prod("fastboot $* getvar product 2>&1\n")).is_err());
+        assert!(check_rom_product(&[]).is_err());
     }
 }

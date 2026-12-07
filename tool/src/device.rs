@@ -116,19 +116,7 @@ impl<'a> Dev<'a> {
 
     pub fn mode(&self) -> Mode {
         let o = self.adb(&["devices"]);
-        for l in o.text.lines().skip(1) {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            if f.len() >= 2 {
-                return match f[1] {
-                    "device" => Mode::Android,
-                    "unauthorized" => Mode::Unauthorized,
-                    "recovery" => Mode::Recovery,
-                    "sideload" => Mode::Sideload,
-                    "offline" => Mode::Offline,
-                    _ => Mode::None,
-                };
-            }
-        }
+        if let Some(m) = parse_adb_devices(&o.text) { return m; }
         let f = cmd::run(&self.env.fastboot, &["devices"], 15);
         if f.text.lines().any(|l| l.contains("fastboot")) {
             return Mode::Fastboot;
@@ -224,6 +212,31 @@ impl<'a> Dev<'a> {
     }
 }
 
+/// Mod phone dari output `adb devices`. Abaikan baris daemon ('* daemon started successfully'),
+/// tajuk 'List of devices attached' dan mesej 'adb server ...' / 'adb: ...'.
+pub fn parse_adb_devices(text: &str) -> Option<Mode> {
+    for l in text.lines() {
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('*') || t.starts_with("List of devices")
+            || t.starts_with("adb server") || t.starts_with("adb:") {
+            continue;
+        }
+        let f: Vec<&str> = t.split_whitespace().collect();
+        if f.len() >= 2 {
+            return Some(match f[1] {
+                "device" => Mode::Android,
+                "unauthorized" => Mode::Unauthorized,
+                "recovery" => Mode::Recovery,
+                "sideload" => Mode::Sideload,
+                "offline" => Mode::Offline,
+                // baris lain (mesej ralat adb, 'gagal jalankan ...') -> bukan peranti, teruskan
+                _ => continue,
+            });
+        }
+    }
+    None
+}
+
 /// Baca 'level:' (dan 'scale:' jika ada) dari output `dumpsys battery`.
 pub fn parse_dumpsys_level(text: &str) -> Option<u32> {
     let get = |k: &str| text.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.trim().parse::<u32>().ok()));
@@ -232,7 +245,9 @@ pub fn parse_dumpsys_level(text: &str) -> Option<u32> {
     Some((level * 100 / scale).min(100))
 }
 
-fn forbidden(args: &[&str], allow: Allow) -> Option<&'static str> {
+/// Penapis keselamatan: Some(sebab) jika arahan fastboot ini DISEKAT.
+/// Dikongsi oleh `fb()` dan semakan awal (contoh pulih MIUI) supaya peraturan sama di semua tempat.
+pub fn forbidden(args: &[&str], allow: Allow) -> Option<&'static str> {
     let a: Vec<String> = args.iter().map(|s| s.to_lowercase()).collect();
     let has = |w: &str| a.iter().any(|x| x == w);
     if (has("oem") || has("flashing")) && a.iter().any(|x| x.starts_with("lock")) {
@@ -274,6 +289,17 @@ mod tests {
         assert!(forbidden(&["flash", "nvdata", "x"], Allow::NvRestore).is_none());
         assert!(forbidden(&["oem", "unlock"], Allow::Normal).is_none());
         assert!(forbidden(&["flash", "efuse", "x"], Allow::MiuiRestore).is_some());
+    }
+    #[test]
+    fn adb_devices_parse() {
+        let daemon = "* daemon not running; starting now at tcp:5037\n* daemon started successfully\nList of devices attached\nabc123\tdevice\n";
+        assert_eq!(parse_adb_devices(daemon), Some(Mode::Android));
+        assert_eq!(parse_adb_devices("* daemon started successfully\nList of devices attached\n\n"), None);
+        assert_eq!(parse_adb_devices("adb server version (41) doesn't match this client (39); killing...\n* daemon started successfully\nList of devices attached\nx\tsideload\n"), Some(Mode::Sideload));
+        assert_eq!(parse_adb_devices("adb: failed to check server version\n"), None);
+        assert_eq!(parse_adb_devices("List of devices attached\nx\tunauthorized\n"), Some(Mode::Unauthorized));
+        assert_eq!(parse_adb_devices("error: cannot connect to daemon\n"), None);
+        assert_eq!(parse_adb_devices("gagal jalankan adb: No such file or directory\n"), None);
     }
     #[test]
     fn battery_parse() {

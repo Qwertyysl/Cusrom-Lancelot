@@ -75,10 +75,26 @@ fn mtkclient_ok(dev: &Dev) -> bool {
 
 // ------------------------------------------------------------------ pemasang (Windows perlu izin Admin / UAC)
 
+/// Satu elemen `-ArgumentList` untuk `Start-Process` (dalam string PowerShell '...').
+/// Start-Process menyambung elemen dengan ruang TANPA petik, jadi laluan berruang
+/// (cth `C:\Users\Ahmad Ali\...`) mesti dibungkus "..." di dalam string itu.
+#[cfg(any(windows, test))]
+pub(crate) fn ps_arg(a: &str) -> String {
+    let inner = if a.contains(' ') || a.contains('\t') {
+        // '\' di hujung akan escape '"' penutup -> gandakan
+        let trail = a.len() - a.trim_end_matches('\\').len();
+        format!("\"{a}{}\"", "\\".repeat(trail))
+    } else {
+        a.to_string()
+    };
+    format!("'{}'", inner.replace('\'', "''"))
+}
+
 #[cfg(windows)]
 fn elevated(prog: &str, args: &[String]) -> Result<(), String> {
-    let list = args.iter().map(|a| format!("'{}'", a.replace('\'', "''"))).collect::<Vec<_>>().join(",");
-    let ps = format!("$p = Start-Process -FilePath '{prog}' -ArgumentList {list} -Verb RunAs -Wait -PassThru; exit $p.ExitCode");
+    let list = args.iter().map(|a| ps_arg(a)).collect::<Vec<_>>().join(",");
+    let ps = format!("$p = Start-Process -FilePath '{}' -ArgumentList {list} -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+        prog.replace('\'', "''"));
     ui::warn("Windows akan tanya kebenaran Admin (UAC) — tekan 'Yes'.");
     let o = cmd::run(Path::new("powershell"), &["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps], 900);
     if o.ok() { Ok(()) } else { Err(format!("pemasangan gagal / dibatalkan: {}", o.text.trim())) }
@@ -215,8 +231,16 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
         let code = dev.prop("ro.product.device");
         v.push(Item { name: "Model Redmi 9 (lancelot)", ok: CODENAMES.contains(&code.as_str()),
             detail: format!("{} / {code}", dev.prop("ro.product.model")), required: true, fix: None });
-        v.push(Item { name: "Bootloader unlocked", ok: dev.prop("ro.boot.flash.locked") == "0",
-            detail: "Mi Unlock".into(), required: purpose == Purpose::Install, fix: None });
+        // sama dengan flash::preflight: TERKUNCI hanya jika flash.locked == "1" (atau verifiedbootstate green);
+        // prop kosong/tak dikenali = "tak pasti", tidak menyekat
+        let locked = dev.prop("ro.boot.flash.locked");
+        let green = dev.prop("ro.boot.verifiedbootstate") == "green";
+        let (ok, detail) = match locked.as_str() {
+            _ if locked == "1" || green => (false, "TERKUNCI — unlock dengan Mi Unlock".to_string()),
+            "0" => (true, "unlocked".to_string()),
+            _ => (true, "tak pasti — pastikan sudah unlock dengan Mi Unlock".to_string()),
+        };
+        v.push(Item { name: "Bootloader unlocked", ok, detail, required: purpose == Purpose::Install, fix: None });
         let (ok, detail) = match dev.battery() {
             Some(b) => (b >= 50, format!("{b}%")),
             // tak dapat dibaca: jangan sekat, tapi beri amaran
@@ -234,8 +258,9 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
             required: false, fix: None });
     }
     if purpose == Purpose::Backup { return v; }
-    v.push(Item { name: "Backup IMEI/NV", ok: backup::has_valid(dev).is_some(),
-        detail: backup::has_valid(dev).map(|p| p.file_name().unwrap().to_string_lossy().to_string()).unwrap_or("belum".into()),
+    let bk = backup::has_valid(dev); // sekali sahaja (semakan SHA256 ambil masa)
+    v.push(Item { name: "Backup IMEI/NV", ok: bk.is_some(),
+        detail: bk.map(|p| p.file_name().unwrap().to_string_lossy().to_string()).unwrap_or("belum".into()),
         required: purpose == Purpose::Install, fix: Some(do_backup) });
     v
 }
@@ -279,5 +304,18 @@ pub fn ensure_ready(dev: &Dev, purpose: Purpose) -> Result<(), String> {
             if let Err(e) = (it.fix.unwrap())(dev) { ui::err(&format!("{}: {e}", it.name)); }
         }
         // ulang semakan selepas pemasangan
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn ps_arg_quoting() {
+        use super::ps_arg;
+        assert_eq!(ps_arg("/install"), "'/install'");
+        assert_eq!(ps_arg(r"C:\Users\Ahmad Ali\x.inf"), r#"'"C:\Users\Ahmad Ali\x.inf"'"#);
+        assert_eq!(ps_arg(r"C:\Users\O'Neil Ali\x.inf"), r#"'"C:\Users\O''Neil Ali\x.inf"'"#);
+        assert_eq!(ps_arg(r"C:\Users\O'Neil\x.inf"), r"'C:\Users\O''Neil\x.inf'");
+        assert_eq!(ps_arg(r"C:\a b\"), r#"'"C:\a b\\"'"#);
     }
 }

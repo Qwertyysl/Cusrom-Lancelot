@@ -133,9 +133,16 @@ fn platform_tools(home: &Path) -> (PathBuf, PathBuf) {
 
 // ------------------------------------------------------------------ mtkclient (Python)
 
-const MTK_ZIP: &str = "https://github.com/bkerler/mtkclient/archive/refs/heads/main.zip";
+// Dipin pada commit tertentu (bukan cawangan 'main' yang boleh berubah bila-bila masa).
+// Kemas kini: git ls-remote https://github.com/bkerler/mtkclient refs/heads/main
+const MTK_ZIP: &str = "https://github.com/bkerler/mtkclient/archive/f591dcffa90684ea6e6973c373dd06a8a0a5c640.zip";
 const MTK_DEPS: [&str; 5] = ["pyusb", "pycryptodome", "pycryptodomex", "colorama", "pyserial"];
 const PY_EMBED: &str = "https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip";
+/// SHA256 rasmi python-3.12.8-embed-amd64.zip (python.org). Jika Some, muat turun disahkan.
+/// TODO: isi nilai ini — python.org disekat semasa kemas kini 1.4.0, jadi hash belum dapat
+/// disahkan dari sumber rasmi (JANGAN isi dari ingatan; ambil dari halaman release python.org).
+const PY_EMBED_SHA256: Option<&str> = None;
+// get-pip.py tiada versi tetap (fail berubah setiap keluaran pip) -> HTTPS sahaja, tiada SHA256.
 const GET_PIP: &str = "https://bootstrap.pypa.io/get-pip.py";
 
 /// Pulangkan (python, args awalan) untuk jalankan mtkclient. Pasang jika perlu.
@@ -208,6 +215,13 @@ fn install_embedded_python(env: &Env) -> Result<(), String> {
     ui::info("Pasang Python mudah alih (dalam folder tool sahaja, tak ganggu sistem)...");
     let z = dir.join("python.zip");
     download(PY_EMBED, &z, "python")?;
+    if let Some(want) = PY_EMBED_SHA256 {
+        let got = sha256_file(&z).map_err(|e| e.to_string())?;
+        if !got.eq_ignore_ascii_case(want) {
+            let _ = fs::remove_file(&z);
+            return Err("Python yang dimuat turun ROSAK / diubah (SHA256 tak sepadan). Cuba semula.".into());
+        }
+    }
     unzip(&z, &dir)?;
     let _ = fs::remove_file(&z);
     // benarkan site-packages (perlu untuk pip)
