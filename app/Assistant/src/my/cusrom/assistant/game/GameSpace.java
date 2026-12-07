@@ -25,7 +25,6 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.window.TaskFpsCallback;
@@ -227,13 +226,12 @@ public final class GameSpace {
         fps = -1;
     }
 
-    // ---------------------------------------------------------------- HUD atas + kad (reka bentuk B + BOOST)
+    // ---------------------------------------------------------------- pil penjuru + kad mini (reka bentuk D + G)
     private static final int TEAL = 0xFF3DD6C4, AMBER = 0xFFF2B33D, ORANGE = 0xFFE5763A,
             GLASS = 0xE00E1116, CELL = 0xFF232830, CELL_ON = 0xFF1F3B38, TXT = 0xFFE8ECF1, DIM = 0xFF9AA4B2;
     private final Handler tick = new Handler(Looper.getMainLooper());
     private LinearLayout hud;
-    private TextView hudFps, hudTemp, hudBatt, hudMode;
-    private android.widget.ImageView hudBolt;
+    private TextView hudFps, hudTemp, hudBatt;
     private LinearLayout card;
     private boolean dndOn, brightOn;
 
@@ -263,6 +261,7 @@ public final class GameSpace {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         p.gravity = gravity;
+        p.x = dp(10);   // jarak dari tepi kiri (abaikan bila tengah)
         p.y = y;
         // jangan sekali-kali di kawasan takuk kamera (lancelot: titisan air tengah atas)
         p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
@@ -298,33 +297,24 @@ public final class GameSpace {
 
     private void gap(LinearLayout row, int dpW) { row.addView(new View(svc), new LinearLayout.LayoutParams(dp(dpW), 1)); }
 
-    /** Pil kecil di tengah atas: FPS, suhu, bateri, mod. Sentuh untuk kad penuh. */
+    /** Pil kecil di penjuru kiri atas (reka bentuk D): FPS, suhu, bateri. Sentuh untuk kad mini. */
     private void showHud() {
         if (hud != null) return;
         LinearLayout pill = new LinearLayout(svc);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(14), dp(6), dp(14), dp(6));
+        pill.setPadding(dp(9), dp(3), dp(9), dp(3));
         pill.setBackground(round(GLASS, 999));
-        hudFps = label("--", 16, TEAL, true);
+        hudFps = label("--", 14, TEAL, true);
         pill.addView(hudFps);
-        gap(pill, 4);
-        pill.addView(label("FPS", 11, DIM, false));
-        gap(pill, 12);
-        pill.addView(icon(R.drawable.ic_m_thermo, DIM, 14));
-        hudTemp = label("", 12, TXT, false);
+        gap(pill, 6);
+        hudTemp = label("", 10, DIM, false);
         pill.addView(hudTemp);
-        gap(pill, 10);
-        pill.addView(icon(R.drawable.ic_m_battery, DIM, 14));
-        hudBatt = label("", 12, TXT, false);
+        gap(pill, 5);
+        hudBatt = label("", 10, DIM, false);
         pill.addView(hudBatt);
-        gap(pill, 10);
-        hudBolt = icon(R.drawable.ic_m_bolt, AMBER, 14);
-        pill.addView(hudBolt);
-        hudMode = label("", 12, AMBER, true);
-        pill.addView(hudMode);
         pill.setOnClickListener(x -> { if (card == null) showCard(); else hideCard(); });
-        try { wm.addView(pill, lp(Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(8))); hud = pill; }
+        try { wm.addView(pill, lp(Gravity.TOP | Gravity.START, dp(6))); hud = pill; }
         catch (Exception e) { Log.w(TAG, "hud", e); return; }
         updateHud();
         tick.post(new Runnable() {
@@ -343,9 +333,11 @@ public final class GameSpace {
         return svc.getString(m == 2 ? R.string.game_mode_perf : m == 3 ? R.string.game_mode_saver : R.string.game_mode_standard);
     }
 
+    private int audio() { return Math.max(0, Math.min(3, Features.prefs(svc).getInt("game_audio", 0))); }
+
     private String soundName() {
         int[] n = {R.string.game_snd_normal, R.string.game_snd_steps, R.string.game_snd_immersive, R.string.game_snd_off};
-        return svc.getString(n[Math.max(0, Math.min(3, Features.prefs(svc).getInt("game_audio", 0)))]);
+        return svc.getString(n[audio()]);
     }
 
     private void updatePanel() { updateHud(); }
@@ -356,156 +348,122 @@ public final class GameSpace {
         Intent bi = svc.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         float temp = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
         int lvl = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_LEVEL, 0);
-        hudTemp.setText(String.format(java.util.Locale.US, " %.0f°C", temp));
-        hudTemp.setTextColor(temp >= 45 ? 0xFFFF6B5B : temp >= 41 ? AMBER : TXT);
-        hudBatt.setText(" " + lvl + "%");
-        int m = mode();
-        boolean hot = boost() || m == 2;
-        hudMode.setText(" " + (boost() ? svc.getString(R.string.game_boost) : modeName(m)));
-        hudMode.setTextColor(hot ? AMBER : TXT);
-        hudBolt.setImageTintList(android.content.res.ColorStateList.valueOf(hot ? AMBER : DIM));
+        hudTemp.setText(String.format(java.util.Locale.US, "%.0f°", temp));
+        hudTemp.setTextColor(temp >= 45 ? 0xFFFF6B5B : temp >= 41 ? AMBER : DIM);
+        hudBatt.setText(lvl + "%");
+        hudBatt.setTextColor(lvl <= 15 ? 0xFFFF6B5B : DIM);
     }
 
-    /** Kad di bawah pil: BOOST, Prestasi, Bunyi, butang pantas Material. Tutup sendiri selepas 8 s. */
+    /**
+     * Kad mini (reka bentuk G) di bawah pil: grid 4x2 ikon tanpa label + satu baris mod semasa.
+     * Ikon berwarna = hidup. Tutup sendiri selepas 6 s; setiap sentuhan melanjutkan masa.
+     */
     private void showCard() {
         if (card != null) return;
         LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12), dp(12), dp(12), dp(10));
-        box.setBackground(round(GLASS, 20));
-        box.setMinimumWidth(dp(320));
+        box.setPadding(dp(8), dp(8), dp(8), dp(7));
+        box.setBackground(round(GLASS, 16));
 
-        // BOOST
-        LinearLayout b = new LinearLayout(svc);
-        b.setOrientation(LinearLayout.HORIZONTAL);
-        b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(dp(12), dp(10), dp(12), dp(10));
-        boolean on = boost();
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                on ? new int[]{AMBER, ORANGE} : new int[]{CELL, CELL});
-        bg.setCornerRadius(dp(14));
-        b.setBackground(bg);
-        int fg = on ? 0xFF2A1503 : TXT;
-        b.addView(icon(R.drawable.ic_m_bolt, on ? 0xFF2A1503 : AMBER, 22));
-        gap(b, 8);
-        LinearLayout bt = new LinearLayout(svc);
-        bt.setOrientation(LinearLayout.VERTICAL);
-        bt.addView(label(svc.getString(R.string.game_boost), 15, fg, true));
-        TextView bs = label(svc.getString(R.string.game_boost_sub), 11, on ? 0xCC2A1503 : DIM, false);
-        bs.setPadding(0, dp(3), 0, 0);
-        bt.addView(bs);
-        b.addView(bt, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView st = label(svc.getString(on ? R.string.state_on : R.string.state_off), 11, fg, true);
-        st.setPadding(dp(10), dp(4), dp(10), dp(4));
-        st.setBackground(round(on ? 0x2E000000 : 0xFF2E343D, 999));
-        b.addView(st);
-        b.setOnClickListener(x -> {
-            put("game_boost", !boost());
-            applyStates();
-            refreshCard();
-        });
-        box.addView(b, new LinearLayout.LayoutParams(-1, -2));
-
-        // Prestasi + Bunyi (sentuh untuk kitar)
-        LinearLayout two = new LinearLayout(svc);
-        two.setPadding(0, dp(8), 0, 0);
-        two.addView(cell(svc.getString(R.string.game_card_perf), modeName(mode()), R.drawable.ic_m_bolt,
-                boost() ? AMBER : (mode() == 2 ? AMBER : TXT), () -> {
-                    if (boost()) put("game_boost", false);   // pilih mod sendiri = keluar BOOST
-                    int[] cyc = {3, 1, 2};
-                    int cur = Features.prefs(svc).getInt("game_mode", 2), i = 0;
-                    while (i < 3 && cyc[i] != cur) i++;
-                    Features.prefs(svc).edit().putInt("game_mode", cyc[(i + 1) % 3]).apply();
-                    applyStates();
-                    refreshCard();
-                }), new LinearLayout.LayoutParams(0, -2, 1));
-        gap(two, 8);
-        two.addView(cell(svc.getString(R.string.game_card_sound), soundName(), R.drawable.ic_m_eq, TEAL, () -> {
-            int m = (Features.prefs(svc).getInt("game_audio", 0) + 1) % 4;
-            Features.prefs(svc).edit().putInt("game_audio", m).apply();
-            my.cusrom.assistant.sound.SoundEngine.get(svc).apply();
-            refreshCard();
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        box.addView(two);
-
-        // Butang pantas
-        LinearLayout row = new LinearLayout(svc);
-        row.setPadding(0, dp(10), 0, 0);
-        row.addView(quick(R.drawable.ic_m_dnd, R.string.game_btn_dnd, dndOn, () -> {
-            put("game_dnd", !dndOn);          // ikut apa yang kelihatan, bukan pref tersimpan
-            if (boost()) put("game_boost", false);
-            applyStates();
-            refreshCard();
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(quick(R.drawable.ic_m_call_off, R.string.game_btn_calls, Features.on(svc, "game_block_calls", false), () -> {
-            put("game_block_calls", !Features.on(svc, "game_block_calls", false));
-            try { ruleId(svc, svc.getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
-            refreshCard();
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(quick(R.drawable.ic_m_camera, R.string.game_btn_screenshot, false, () -> {
-            hideHud();   // pil tidak masuk dalam tangkapan skrin
-            h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> { if (game != null && Features.on(svc, "game_panel", true)) showHud(); }, 1500);
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(quick(R.drawable.ic_m_record, R.string.game_btn_record, false, () -> {
-            hideCard();
-            svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(quick(R.drawable.ic_m_sun, R.string.game_btn_bright, brightOn, () -> {
-            put("game_bright", !brightOn);
-            if (boost()) put("game_boost", false);
-            applyStates();
-            refreshCard();
-        }), new LinearLayout.LayoutParams(0, -2, 1));
-        box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        boolean b = boost();
+        int m = mode(), a = audio();
+        boolean calls = Features.on(svc, "game_block_calls", false);
+        View[] t = {
+            tile(R.drawable.ic_m_bolt, b ? 2 : 0, () -> {
+                put("game_boost", !boost());
+                applyStates();
+                refreshCard();
+            }),
+            tile(R.drawable.ic_m_speed, m == 2 ? 3 : m == 3 ? 0 : 1, () -> {
+                if (boost()) put("game_boost", false);   // pilih mod sendiri = keluar BOOST
+                int[] cyc = {3, 1, 2};
+                int cur = Features.prefs(svc).getInt("game_mode", 2), i = 0;
+                while (i < 3 && cyc[i] != cur) i++;
+                Features.prefs(svc).edit().putInt("game_mode", cyc[(i + 1) % 3]).apply();
+                applyStates();
+                refreshCard();
+            }),
+            tile(R.drawable.ic_m_eq, a == 3 ? 0 : 1, () -> {
+                Features.prefs(svc).edit().putInt("game_audio", (audio() + 1) % 4).apply();
+                my.cusrom.assistant.sound.SoundEngine.get(svc).apply();
+                refreshCard();
+            }),
+            tile(R.drawable.ic_m_dnd, dndOn ? 1 : 0, () -> {
+                put("game_dnd", !dndOn);          // ikut apa yang kelihatan, bukan pref tersimpan
+                if (boost()) put("game_boost", false);
+                applyStates();
+                refreshCard();
+            }),
+            tile(R.drawable.ic_m_call_off, calls ? 1 : 0, () -> {
+                put("game_block_calls", !Features.on(svc, "game_block_calls", false));
+                try { ruleId(svc, svc.getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
+                refreshCard();
+            }),
+            tile(R.drawable.ic_m_camera, 0, () -> {
+                hideHud();   // pil & kad tidak masuk dalam tangkapan skrin
+                h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> { if (game != null && Features.on(svc, "game_panel", true)) showHud(); }, 1500);
+            }),
+            tile(R.drawable.ic_m_record, 0, () -> {
+                hideCard();
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
+            }),
+            tile(R.drawable.ic_m_sun, brightOn ? 1 : 0, () -> {
+                put("game_bright", !brightOn);
+                if (boost()) put("game_boost", false);
+                applyStates();
+                refreshCard();
+            }),
+        };
+        int[] desc = {R.string.game_boost, R.string.game_card_perf, R.string.game_card_sound, R.string.game_btn_dnd,
+                R.string.game_btn_calls, R.string.game_btn_screenshot, R.string.game_btn_record, R.string.game_btn_bright};
+        for (int i = 0; i < t.length; i++) t[i].setContentDescription(svc.getString(desc[i]));
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(svc);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            if (r > 0) row.setPadding(0, dp(5), 0, 0);
+            for (int c = 0; c < 4; c++) {
+                if (c > 0) gap(row, 5);
+                row.addView(t[r * 4 + c], new LinearLayout.LayoutParams(dp(34), dp(34)));
+            }
+            box.addView(row);
+        }
+        TextView info = label((b ? svc.getString(R.string.game_boost) : modeName(m)) + " · " + soundName(), 10, DIM, false);
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(0, dp(6), 0, 0);
+        info.setSingleLine(true);
+        box.addView(info, new LinearLayout.LayoutParams(-1, -2));
 
         try {
-            wm.addView(box, lp(Gravity.TOP | Gravity.CENTER_HORIZONTAL, dp(52)));
+            wm.addView(box, lp(Gravity.TOP | Gravity.START, dp(36)));
             card = box;
             h.removeCallbacksAndMessages(null);
-            h.postDelayed(this::hideCard, 8000);
+            h.postDelayed(this::hideCard, 6000);
         } catch (Exception e) { Log.w(TAG, "kad", e); }
     }
 
-    /** Bina semula kad selepas perubahan (ringkas; kad kecil) & lanjutkan masa tutup. */
+    /** Bina semula kad selepas perubahan (kad kecil) & lanjutkan masa tutup. */
     private void refreshCard() {
         hideCard();
         showCard();
         updateHud();
     }
 
-    private View cell(String title, String value, int iconRes, int valueColor, Runnable r) {
-        LinearLayout c = new LinearLayout(svc);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(10), dp(8), dp(10), dp(8));
-        c.setBackground(round(CELL, 12));
-        TextView t = label(title.toUpperCase(java.util.Locale.ROOT), 9, DIM, false);
-        t.setLetterSpacing(0.08f);
-        c.addView(t);
-        LinearLayout v = new LinearLayout(svc);
-        v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setPadding(0, dp(4), 0, 0);
-        v.addView(icon(iconRes, valueColor, 16));
-        gap(v, 4);
-        v.addView(label(value, 13, valueColor, true));
-        c.addView(v);
-        c.setOnClickListener(x -> r.run());
-        return c;
-    }
-
-    private View quick(int iconRes, int text, boolean active, Runnable r) {
+    /** Petak ikon. state: 0 = mati, 1 = hidup (teal), 2 = BOOST (gradien jingga), 3 = Prestasi (amber). */
+    private View tile(int iconRes, int state, Runnable r) {
         LinearLayout q = new LinearLayout(svc);
-        q.setOrientation(LinearLayout.VERTICAL);
-        q.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout circle = new LinearLayout(svc);
-        circle.setGravity(Gravity.CENTER);
-        circle.setBackground(round(active ? CELL_ON : CELL, 12));
-        circle.addView(icon(iconRes, active ? TEAL : TXT, 18));
-        q.addView(circle, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        TextView t = label(svc.getString(text), 10, active ? TEAL : DIM, false);
-        t.setPadding(0, dp(4), 0, 0);
-        t.setSingleLine(true);
-        q.addView(t);
+        q.setGravity(Gravity.CENTER);
+        int tint;
+        if (state == 2) {
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{AMBER, ORANGE});
+            g.setCornerRadius(dp(10));
+            q.setBackground(g);
+            tint = 0xFF2A1503;
+        } else {
+            q.setBackground(round(state == 0 ? CELL : CELL_ON, 10));
+            tint = state == 3 ? AMBER : state == 1 ? TEAL : 0xFFC3CBD6;
+        }
+        q.addView(icon(iconRes, tint, 18));
         q.setOnClickListener(x -> r.run());
         return q;
     }

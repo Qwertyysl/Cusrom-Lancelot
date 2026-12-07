@@ -215,7 +215,7 @@
     <string name="game_auto_sub">Aktif sendiri bila game dibuka</string>
     <string name="game_sec_playing">Semasa bermain</string>
     <string name="game_panel">Panel terapung</string>
-    <string name="game_panel_sub">Ketik garisan di tepi kiri: FPS, suhu, screenshot, mod</string>
+    <string name="game_panel_sub">Pil FPS kecil di penjuru kiri atas. Sentuh untuk butang pantas</string>
     <string name="game_dnd">Jangan Ganggu</string>
     <string name="game_dnd_sub">Sekat notifikasi timbul</string>
     <string name="game_block_calls">Sekat panggilan masuk</string>

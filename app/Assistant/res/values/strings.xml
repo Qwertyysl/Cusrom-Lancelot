@@ -231,7 +231,7 @@
     <string name="game_auto_sub">Turns on by itself when a game opens</string>
     <string name="game_sec_playing">While playing</string>
     <string name="game_panel">Floating panel</string>
-    <string name="game_panel_sub">Tap the line on the left edge: FPS, temperature, screenshot, mode</string>
+    <string name="game_panel_sub">Small FPS pill in the top-left corner. Tap for quick buttons</string>
     <string name="game_dnd">Do Not Disturb</string>
     <string name="game_dnd_sub">Block pop-up notifications</string>
     <string name="game_block_calls">Block incoming calls</string>
