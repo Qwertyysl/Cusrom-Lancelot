@@ -41,7 +41,10 @@ public final class CusRomGestureService extends SystemService {
     private long downTime;
     private final float[] startY = new float[3], startX = new float[3];
 
-    public CusRomGestureService(Context context) { super(context); }
+    public CusRomGestureService(Context context) {
+        super(context);
+        Log.i(TAG, "dimuatkan oleh SystemServer");
+    }
 
     @Override
     public void onStart() {
@@ -90,12 +93,34 @@ public final class CusRomGestureService extends SystemService {
         Object listener = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "onPointerEvent":
-                    if (args != null && args.length > 0 && args[0] instanceof MotionEvent) onPointer((MotionEvent) args[0]);
+                    // Berjalan dalam thread input system_server: JANGAN biar sebarang ralat terlepas
+                    // (ralat di sini akan menjatuhkan system_server setiap kali skrin disentuh).
+                    try {
+                        if (args != null && args.length > 0 && args[0] instanceof MotionEvent) {
+                            onPointer((MotionEvent) args[0]);
+                        }
+                    } catch (Throwable t) {
+                        tracking = false;
+                        Log.w(TAG, "onPointer", t);
+                    }
                     return null;
                 case "hashCode": return System.identityHashCode(proxy);
-                case "equals": return proxy == args[0];
+                case "equals": return args != null && args.length > 0 && proxy == args[0];
                 case "toString": return TAG;
-                default: return null;
+                default: {
+                    // kaedah antara muka baharu (versi Android akan datang): pulangkan nilai lalai
+                    // yang sah supaya tiada NPE semasa unboxing
+                    Class<?> r = method.getReturnType();
+                    if (r == boolean.class) return Boolean.FALSE;
+                    if (r == int.class) return 0;
+                    if (r == long.class) return 0L;
+                    if (r == float.class) return 0f;
+                    if (r == double.class) return 0d;
+                    if (r == short.class) return (short) 0;
+                    if (r == byte.class) return (byte) 0;
+                    if (r == char.class) return (char) 0;
+                    return null;
+                }
             }
         });
         reg.invoke(wm, listener, 0 /* DEFAULT_DISPLAY */);
