@@ -24,6 +24,14 @@ public class FaceTrustAgent extends TrustAgentService {
      * dimulakan semula) -> jangan hidupkan kamera sia-sia.
      */
     private volatile boolean armed;
+    /** Masa trust boleh-baharu terakhir dipasang/diperbaharui (elapsedRealtime). */
+    private volatile long armedAt;
+    /**
+     * TrustManagerService: trust boleh-baharu tamat selepas 8 jam tanpa diperbaharui (atau 24 jam
+     * tanpa PIN) dengan setUntrustable() — agent TIDAK diberitahu. Selepas itu grant di skrin kunci
+     * diabaikan senyap. Jadi berhenti imbas sendiri selepas 8 jam; PIN seterusnya pasang semula.
+     */
+    private static final long RENEW_IDLE_MS = 8L * 60 * 60 * 1000;
 
     @Override
     public void onCreate() {
@@ -124,11 +132,16 @@ public class FaceTrustAgent extends TrustAgentService {
         try {
             grantTrust(getString(R.string.face_trust_ready), 0, FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE);
             armed = true;
+            armedAt = android.os.SystemClock.elapsedRealtime();
         } catch (Exception e) { Log.w(TAG, "arm", e); }
     }
 
     private void startScan(String why) {
         if (!ready() || FaceScanService.sFails >= FaceScanService.MAX_FAILS) return;
+        if (armed && android.os.SystemClock.elapsedRealtime() - armedAt > RENEW_IDLE_MS) {
+            armed = false;
+            Log.i(TAG, "trust boleh-baharu tamat (8 jam) — PIN diperlukan");
+        }
         if (!armed) { Log.i(TAG, "PIN diperlukan dahulu (selepas restart / trust tamat) — tidak imbas"); return; }
         Log.i(TAG, "mula imbas (" + why + ")");
         try {
@@ -144,6 +157,16 @@ public class FaceTrustAgent extends TrustAgentService {
             a.grantTrust(a.getString(R.string.face_trust_recognized), 0,
                     FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE | FLAG_GRANT_TRUST_DISMISS_KEYGUARD);
             Log.i(TAG, "muka padan -> buka kunci");
+            // Grant diabaikan senyap bila sistem sudah tarik trust (tamat 24 jam / dasar).
+            // Kalau masih terkunci selepas 2 s, berhenti imbas sehingga PIN dimasukkan.
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (a.deviceLocked()) {
+                    a.armed = false;
+                    Log.i(TAG, "grant diabaikan sistem — PIN diperlukan, imbasan dihentikan");
+                } else {
+                    a.armedAt = android.os.SystemClock.elapsedRealtime();
+                }
+            }, 2000);
         } catch (Exception e) { Log.w(TAG, "grant", e); }
     }
 
