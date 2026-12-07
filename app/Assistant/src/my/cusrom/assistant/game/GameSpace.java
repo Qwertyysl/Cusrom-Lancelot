@@ -239,6 +239,9 @@ public final class GameSpace {
 
     private boolean boost() { return Features.on(svc, "game_boost", false); }
 
+    /** Tulis terus (bukan Features.put): sync() menulis senarai kebolehcapaian & boleh mengikat semula servis ini. */
+    private void put(String k, boolean v) { Features.prefs(svc).edit().putBoolean(k, v).apply(); }
+
     private int mode() { return boost() ? 2 : Features.prefs(svc).getInt("game_mode", 2); }
 
     /** Keadaan berkesan: BOOST memaksa Prestasi + Jangan Ganggu + kunci kecerahan. */
@@ -246,7 +249,11 @@ public final class GameSpace {
         if (game != null) setGameMode(game, mode());
         boolean wantDnd = boost() || Features.on(svc, "game_dnd", true);
         boolean wantBright = boost() || Features.on(svc, "game_bright", false);
-        if (wantDnd != dndOn) { dnd(wantDnd); dndOn = wantDnd; }
+        if (wantDnd != dndOn) {
+            dnd(wantDnd);
+            // tanpa akses Jangan Ganggu, dnd() tidak berbuat apa-apa: jangan tunjuk sebagai hidup
+            dndOn = wantDnd && svc.getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
+        }
         if (wantBright != brightOn) { lockBrightness(wantBright); brightOn = wantBright; }
     }
 
@@ -257,8 +264,8 @@ public final class GameSpace {
                 PixelFormat.TRANSLUCENT);
         p.gravity = gravity;
         p.y = y;
-        // elak takuk kamera (mod lalai) — pil di tengah atas
-        p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+        // jangan sekali-kali di kawasan takuk kamera (lancelot: titisan air tengah atas)
+        p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
         return p;
     }
 
@@ -393,7 +400,7 @@ public final class GameSpace {
         st.setBackground(round(on ? 0x2E000000 : 0xFF2E343D, 999));
         b.addView(st);
         b.setOnClickListener(x -> {
-            Features.put(svc, "game_boost", !boost());
+            put("game_boost", !boost());
             applyStates();
             refreshCard();
         });
@@ -404,7 +411,7 @@ public final class GameSpace {
         two.setPadding(0, dp(8), 0, 0);
         two.addView(cell(svc.getString(R.string.game_card_perf), modeName(mode()), R.drawable.ic_m_bolt,
                 boost() ? AMBER : (mode() == 2 ? AMBER : TXT), () -> {
-                    if (boost()) Features.put(svc, "game_boost", false);   // pilih mod sendiri = keluar BOOST
+                    if (boost()) put("game_boost", false);   // pilih mod sendiri = keluar BOOST
                     int[] cyc = {3, 1, 2};
                     int cur = Features.prefs(svc).getInt("game_mode", 2), i = 0;
                     while (i < 3 && cyc[i] != cur) i++;
@@ -425,27 +432,28 @@ public final class GameSpace {
         LinearLayout row = new LinearLayout(svc);
         row.setPadding(0, dp(10), 0, 0);
         row.addView(quick(R.drawable.ic_m_dnd, R.string.game_btn_dnd, dndOn, () -> {
-            Features.put(svc, "game_dnd", !Features.on(svc, "game_dnd", true));
-            if (boost()) Features.put(svc, "game_boost", false);
+            put("game_dnd", !dndOn);          // ikut apa yang kelihatan, bukan pref tersimpan
+            if (boost()) put("game_boost", false);
             applyStates();
             refreshCard();
         }), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(quick(R.drawable.ic_m_call_off, R.string.game_btn_calls, Features.on(svc, "game_block_calls", false), () -> {
-            Features.put(svc, "game_block_calls", !Features.on(svc, "game_block_calls", false));
+            put("game_block_calls", !Features.on(svc, "game_block_calls", false));
             try { ruleId(svc, svc.getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
             refreshCard();
         }), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(quick(R.drawable.ic_m_camera, R.string.game_btn_screenshot, false, () -> {
-            hideCard();
+            hideHud();   // pil tidak masuk dalam tangkapan skrin
             h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> { if (game != null && Features.on(svc, "game_panel", true)) showHud(); }, 1500);
         }), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(quick(R.drawable.ic_m_record, R.string.game_btn_record, false, () -> {
             hideCard();
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
         }), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(quick(R.drawable.ic_m_sun, R.string.game_btn_bright, brightOn, () -> {
-            Features.put(svc, "game_bright", !Features.on(svc, "game_bright", false));
-            if (boost()) Features.put(svc, "game_boost", false);
+            put("game_bright", !brightOn);
+            if (boost()) put("game_boost", false);
             applyStates();
             refreshCard();
         }), new LinearLayout.LayoutParams(0, -2, 1));
