@@ -33,7 +33,12 @@ public class FaceTrustAgent extends TrustAgentService {
         locked = deviceLocked();
         armed = false;
         updateManaging();
-        Log.i(TAG, "agent aktif, muka berdaftar=" + FaceStore.enrolled(this));
+        // Agent dicipta semula semasa phone TIDAK terkunci (contoh proses dibunuh): pengguna
+        // sudah sahkan PIN sejak boot, jadi pasang semula trust boleh-baharu supaya kunci
+        // seterusnya masih boleh dibuka dengan muka. TrustAgentService menangguhkan grant
+        // sehingga sambungan siap.
+        if (!locked) armRenewableTrust();
+        Log.i(TAG, "agent aktif, muka berdaftar=" + FaceStore.enrolled(this) + " armed=" + armed);
     }
 
     @Override
