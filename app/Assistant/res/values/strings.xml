@@ -458,4 +458,11 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="face_swipe_sub">Like iPhone: the lock-screen padlock opens when your face is recognized, then you swipe up. Off = unlock straight away.</string>
     <string name="face_pin_after">Show PIN after 3 failed scans</string>
     <string name="face_pin_after_sub">Only counts when a face was seen but didn\'t match</string>
+    <string name="game_boost">BOOST</string>
+    <string name="game_boost_sub">Performance · Do Not Disturb · brightness lock</string>
+    <string name="game_card_perf">Performance</string>
+    <string name="game_card_sound">Sound</string>
+    <string name="game_btn_dnd">DND</string>
+    <string name="game_btn_calls">Calls</string>
+    <string name="game_btn_bright">Brightness</string>
 </resources>

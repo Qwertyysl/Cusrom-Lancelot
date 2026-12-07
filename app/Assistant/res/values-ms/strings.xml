@@ -442,4 +442,11 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="face_swipe_sub">Seperti iPhone: ikon mangga di skrin kunci terbuka bila muka dikenali, kemudian leret ke atas. Mati = terus buka.</string>
     <string name="face_pin_after">Tunjuk PIN selepas 3 kali gagal</string>
     <string name="face_pin_after_sub">Hanya dikira bila muka dikesan tetapi tak padan</string>
+    <string name="game_boost">BOOST</string>
+    <string name="game_boost_sub">Prestasi · Jangan Ganggu · kunci kecerahan</string>
+    <string name="game_card_perf">Prestasi</string>
+    <string name="game_card_sound">Bunyi</string>
+    <string name="game_btn_dnd">DND</string>
+    <string name="game_btn_calls">Panggilan</string>
+    <string name="game_btn_bright">Kecerahan</string>
 </resources>

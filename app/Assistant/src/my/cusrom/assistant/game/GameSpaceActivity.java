@@ -67,10 +67,11 @@ public class GameSpaceActivity extends Activity {
         // Semasa bermain: 4 jubin togol
         Ui.section(root, getString(R.string.game_sec_playing));
         Ui.Grid tiles = Ui.grid(root);
-        tile(tiles, R.drawable.ic_m_shield, R.string.game_dnd, "game_dnd", true, Ui.TONE_PRIMARY);
-        tile(tiles, R.drawable.ic_m_phone, R.string.game_block_calls, "game_block_calls", false, Ui.TONE_TERTIARY);
+        tile(tiles, R.drawable.ic_m_dnd, R.string.game_dnd, "game_dnd", true, Ui.TONE_PRIMARY);
+        tile(tiles, R.drawable.ic_m_call_off, R.string.game_block_calls, "game_block_calls", false, Ui.TONE_TERTIARY);
         tile(tiles, R.drawable.ic_m_game, R.string.game_panel, "game_panel", true, Ui.TONE_SECONDARY);
-        tile(tiles, R.drawable.ic_m_thermo, R.string.game_bright, "game_bright", false, Ui.TONE_SURFACE);
+        tile(tiles, R.drawable.ic_m_sun, R.string.game_bright, "game_bright", false, Ui.TONE_SURFACE);
+        tile(tiles, R.drawable.ic_m_bolt, R.string.game_boost, "game_boost", false, Ui.TONE_TERTIARY);
 
         // Bunyi semasa bermain (SoundEngine): tapak kaki / imersif / tanpa kesan
         Ui.section(root, getString(R.string.game_sec_sound));
