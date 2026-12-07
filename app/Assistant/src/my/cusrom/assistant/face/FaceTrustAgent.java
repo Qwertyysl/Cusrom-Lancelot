@@ -26,6 +26,8 @@ public class FaceTrustAgent extends TrustAgentService {
     private volatile boolean armed;
     /** Pad PIN sudah ditunjukkan dalam kitaran kunci ini. */
     private volatile boolean bouncerShown;
+    /** Pengguna sudah leret ke pad PIN sendiri dalam kitaran ini: jangan buka PIN di atasnya. */
+    private volatile boolean userSwiped;
     /** Masa trust boleh-baharu terakhir dipasang/diperbaharui (elapsedRealtime). */
     private volatile long armedAt;
     /**
@@ -103,6 +105,7 @@ public class FaceTrustAgent extends TrustAgentService {
     public void onDeviceUnlocked() {
         locked = false;
         FaceScanService.sFails = 0;
+        FaceScanService.sNoFace = 0;
         FaceScanService.stop(this);
         updateManaging();
         armRenewableTrust();
@@ -112,6 +115,8 @@ public class FaceTrustAgent extends TrustAgentService {
     public void onDeviceLocked() {
         locked = true;
         bouncerShown = false;
+        userSwiped = false;
+        FaceScanService.sNoFace = 0;
         FaceScanService.sFails = 0;   // skrin dimatikan -> beri peluang semula
         updateManaging();
     }
@@ -122,7 +127,10 @@ public class FaceTrustAgent extends TrustAgentService {
 
     /** Pengguna leret/ketik untuk buka. */
     @Override
-    public void onUserRequestedUnlock(boolean dismissKeyguard) { startScan("requested"); }
+    public void onUserRequestedUnlock(boolean dismissKeyguard) {
+        userSwiped = true;
+        startScan("requested");
+    }
 
     @Override
     public void onTrustTimeout() {
@@ -141,6 +149,10 @@ public class FaceTrustAgent extends TrustAgentService {
 
     private void startScan(String why) {
         if (!ready() || FaceScanService.sFails >= FaceScanService.MAX_FAILS) return;
+        if (FaceScanService.sNoFace >= FaceScanService.MAX_NO_FACE) {
+            Log.i(TAG, "tiada muka " + FaceScanService.sNoFace + " kali — kamera tidak dihidupkan lagi kitaran ini");
+            return;
+        }
         if (armed && android.os.SystemClock.elapsedRealtime() - armedAt > RENEW_IDLE_MS) {
             armed = false;
             Log.i(TAG, "trust boleh-baharu tamat (8 jam) — PIN diperlukan");
@@ -166,7 +178,7 @@ public class FaceTrustAgent extends TrustAgentService {
             }, 400);
             return;
         }
-        if (a.bouncerShown || !a.getSharedPreferences("face", MODE_PRIVATE).getBoolean("pin_after_fails", true)) return;
+        if (a.bouncerShown || a.userSwiped || !a.getSharedPreferences("face", MODE_PRIVATE).getBoolean("pin_after_fails", true)) return;
         a.bouncerShown = true;
         Log.i(TAG, fails + " kali gagal — tunjuk PIN");
         try { a.revokeTrust(); } catch (Exception e) { Log.w(TAG, "revoke", e); }

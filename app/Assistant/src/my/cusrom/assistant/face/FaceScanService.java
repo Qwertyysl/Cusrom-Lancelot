@@ -64,7 +64,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         if (sFails >= MAX_FAILS) { Log.i(FaceTrustAgent.TAG, "gagal berulang — tunggu skrin dimatikan"); finish(); return START_NOT_STICKY; }
         scanning = true;
         matched = false;
-        sawFace = false;
+        faceFrames = 0;
         // Jangan hidupkan kamera dalam poket/beg: semak sensor jarak dahulu (maks 300 ms).
         proximityThenScan();
         return START_NOT_STICKY;
@@ -93,7 +93,11 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         main.postDelayed(() -> { if (!done[0]) { done[0] = true; sm.unregisterListener(prox); openCamera(); } }, 300);
     }
 
-    private boolean matched, scanning, sawFace;
+    private boolean matched, scanning;
+    private int faceFrames;
+    /** Imbasan tanpa muka dalam kitaran kunci ini (had berasingan; tidak buka PIN). */
+    static volatile int sNoFace;
+    static final int MAX_NO_FACE = 3;
 
     private void openCamera() {
         if (sRunning != this) return;
@@ -108,7 +112,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         if (flip) rotate180(gray);
         FaceEngine.Result r = FaceEngine.extract(gray, w, h);
         if (r.feature == null) { streak = 0; return; }
-        sawFace = true;
+        faceFrames++;
         float d = FaceStore.bestDistance(templates, r.feature);
         boolean ok = d < threshold;
         Log.d(FaceTrustAgent.TAG, String.format("jarak=%.3f ambang=%.3f %s", d, threshold, ok ? "PADAN" : "-"));
@@ -144,7 +148,9 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         boolean failedWithFace = false;
         if (cam != null) {
             cam.stop(); cam = null;
-            if (!matched && sawFace && FaceTrustAgent.isLocked()) { sFails++; failedWithFace = true; }
+            // >= 2 bingkai bermuka: satu bingkai palsu (corak/bayang) tidak dikira cubaan
+            if (!matched && faceFrames >= 2 && FaceTrustAgent.isLocked()) { sFails++; failedWithFace = true; }
+            else if (!matched) sNoFace++;
         }
         if (sRunning == this) sRunning = null;
         stopForeground(STOP_FOREGROUND_REMOVE);

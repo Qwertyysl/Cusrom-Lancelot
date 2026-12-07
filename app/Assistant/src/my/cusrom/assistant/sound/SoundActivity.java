@@ -15,9 +15,9 @@ import my.cusrom.assistant.ui.Ui;
  * jadi ia bergerak bila pratetap ditukar. Graf & enjin guna SoundEngine.curve() yang sama.
  */
 public class SoundActivity extends Activity {
-    /** Julat gelangsar: -12..+12 dB, langkah 0.5 dB. */
-    private static final float MIN_DB = -12f, STEP = 0.5f;
-    private static final int MAX = 48;
+    /** Julat gelangsar (langkah 0.5 dB): bass/kejelasan -12..+12 dB; kekuatan -6..+4 dB (limiter RMS). */
+    private static final float STEP = 0.5f;
+    private static final float[] MIN_DB = {-12f, -12f, -6f}, MAX_DB = {12f, 12f, 4f};
     private static final String[] KEYS = {"bass_db", "clarity_db", "loud_db"};
 
     private SoundEngine eng;
@@ -89,28 +89,29 @@ public class SoundActivity extends Activity {
         return base(hp, which) + p.getFloat(k(hp) + KEYS[which], 0f);
     }
 
-    private static int toPos(float db) { return Math.max(0, Math.min(MAX, Math.round((db - MIN_DB) / STEP))); }
-    private static float toDb(int pos) { return MIN_DB + pos * STEP; }
+    private static int max(int w) { return Math.round((MAX_DB[w] - MIN_DB[w]) / STEP); }
+    private static int toPos(int w, float db) { return Math.max(0, Math.min(max(w), Math.round((db - MIN_DB[w]) / STEP))); }
+    private static float toDb(int w, int pos) { return MIN_DB[w] + pos * STEP; }
 
     /** Pratetap baharu: laras pengguna dikosongkan, gelangsar bergerak ke nilai pratetap. */
     private void choose(boolean hp, int i) {
         SharedPreferences.Editor e = p.edit().putInt(k(hp) + "preset", i);
         for (String key : KEYS) e.remove(k(hp) + key);
         e.apply();
-        for (int w = 0; w < 3; w++) bars[hp ? 1 : 0][w].setProgress(toPos(valueDb(hp, w)));
+        for (int w = 0; w < 3; w++) bars[hp ? 1 : 0][w].setProgress(toPos(w, valueDb(hp, w)));
         eng.apply();
         refresh();
     }
 
     private SeekBar slider(LinearLayout g, String label, boolean hp, int which) {
-        return Ui.slider(g, label, MAX, toPos(valueDb(hp, which)),
+        return Ui.slider(g, label, max(which), toPos(which, valueDb(hp, which)),
                 v -> {
-                    float db = toDb(v);
+                    float db = toDb(which, v);
                     String s = String.format(Locale.US, "%+.1f dB", db);
                     return Math.abs(db - base(hp, which)) < 0.01f ? s + " · " + getString(R.string.sound_default) : s;
                 },
                 (v, done) -> {
-                    p.edit().putFloat(k(hp) + KEYS[which], toDb(v) - base(hp, which)).apply();
+                    p.edit().putFloat(k(hp) + KEYS[which], toDb(which, v) - base(hp, which)).apply();
                     if (hp == eng.isHeadphone()) graph.set(SoundEngine.curve(p, hp, eng.currentGame(), null));
                     if (done) { eng.apply(); refresh(); }
                 });

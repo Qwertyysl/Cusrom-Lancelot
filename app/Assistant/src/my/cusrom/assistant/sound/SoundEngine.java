@@ -131,8 +131,11 @@ public final class SoundEngine {
         Object[][] presets = hp ? HEADPHONE : SPEAKER;
         idx = Math.max(0, Math.min(idx, presets.length - 1));
         float[] eq = (float[]) presets[idx][2];
-        return new float[]{mean(eq, bassBands(hp)), mean(eq, CLARITY_BANDS), (Float) presets[idx][1]};
+        return new float[]{snap(mean(eq, bassBands(hp))), snap(mean(eq, CLARITY_BANDS)), snap((Float) presets[idx][1])};
     }
+
+    /** Ikut grid gelangsar 0.5 dB supaya kedudukan asal tepat "Lalai". */
+    private static float snap(float v) { return Math.round(v * 2f) / 2f; }
 
     private static float mean(float[] v, int[] idx) {
         float s = 0;
@@ -187,7 +190,7 @@ public final class SoundEngine {
                 dp = new DynamicsProcessing(Integer.MAX_VALUE, 0, cfg);
                 builtFrame = frame;
             }
-            dp.setInputGainAllChannelsTo(clamp(g[0], -12, 8));
+            dp.setInputGainAllChannelsTo(clamp(g[0], -6, 4));   // limiter RMS: elak pecah
 
             DynamicsProcessing.Eq pre = new DynamicsProcessing.Eq(true, true, FREQ.length);
             for (int i = 0; i < FREQ.length; i++) {
