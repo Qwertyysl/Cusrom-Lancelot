@@ -55,10 +55,11 @@ STATIC_MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 # Jenama CusRom: tukar label "LineageOS" yang nampak kepada pengguna (Settings > Tentang phone)
 BRANDING = {
     "lineageos.platform": {
-        "lineage_version": "Versi CusRom",
-        "lineage_api_level": "Tahap API CusRom",
-        "lineage_updates": "Kemas kini CusRom",
-        "lineageos_system_label": "Sistem CusRom",
+        # (English lalai, Bahasa Melayu values-ms): ikut bahasa sistem
+        "lineage_version": ("CusRom version", "Versi CusRom"),
+        "lineage_api_level": ("CusRom API level", "Tahap API CusRom"),
+        "lineage_updates": ("CusRom updates", "Kemas kini CusRom"),
+        "lineageos_system_label": ("CusRom system", "Sistem CusRom"),
     },
     # App Updater asli: kemas kini CusRom dari dalam ROM
     "org.lineageos.updater": {
@@ -121,10 +122,13 @@ def main(out):
         d = os.path.join(src, f"CusRomBranding{i}")
         write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
             pkg=f"my.cusrom.overlay.branding{i}", target=target, prio=10 + i, label="CusRom"))
-        write(os.path.join(d, "res/values/strings.xml"),
-              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' +
-              "".join(f'    <string name="{k}">{esc(v)}</string>\n' for k, v in strings.items()) +
-              "</resources>\n")
+        # Nilai tuple = (English, Melayu); rentetan biasa = sama untuk semua bahasa
+        for qual, idx in (("values", 0), ("values-ms", 1)):
+            write(os.path.join(d, f"res/{qual}/strings.xml"),
+                  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' +
+                  "".join(f'    <string name="{k}">{esc(v[idx] if isinstance(v, tuple) else v)}</string>\n'
+                          for k, v in strings.items()) +
+                  "</resources>\n")
     # Mulakan servis gerak isyarat CusRom dalam system_server (dex disuntik ke services.jar oleh
     # repack). build_rom.py hanya memasang overlay ini jika suntikan dex berjaya.
     d = os.path.join(src, "CusRomGesture")
