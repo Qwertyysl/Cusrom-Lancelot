@@ -103,6 +103,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         if (sRunning != this) return;
         cam = new CameraFrames(this, this).maxFps(8);
         cam.start(null);
+        FaceLockUi.scanning(this);
         main.postDelayed(this::finish, MAX_MS);
     }
 
@@ -121,6 +122,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
             Log.i(FaceTrustAgent.TAG, "padan dalam " + (SystemClock.elapsedRealtime() - started) + " ms");
             matched = true;
             sFails = 0;
+            FaceLockUi.matched();
             FaceTrustAgent.onFaceMatched();
             main.post(this::finish);
         }
@@ -155,6 +157,8 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         if (sRunning == this) sRunning = null;
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
+        if (failedWithFace) FaceLockUi.failed(sFails >= MAX_FAILS);
+        else if (!matched) FaceLockUi.idle();
         if (failedWithFace) FaceTrustAgent.onScanFailed(sFails);
     }
 

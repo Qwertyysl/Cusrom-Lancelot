@@ -92,6 +92,8 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         android.content.SharedPreferences fp = getSharedPreferences("face", MODE_PRIVATE);
         Ui.toggle(g, R.drawable.ic_m_shield, getString(R.string.face_swipe), getString(R.string.face_swipe_sub),
                 fp.getBoolean("swipe", false), on -> fp.edit().putBoolean("swipe", on).apply());
+        Ui.toggle(g, R.drawable.ic_m_face, getString(R.string.face_lock_icon), getString(R.string.face_lock_icon_sub),
+                fp.getBoolean("lock_icon", true), on -> fp.edit().putBoolean("lock_icon", on).apply());
         Ui.toggle(g, R.drawable.ic_m_shield, getString(R.string.face_pin_after), getString(R.string.face_pin_after_sub),
                 fp.getBoolean("pin_after_fails", true), on -> fp.edit().putBoolean("pin_after_fails", on).apply());
         sensBar = Ui.slider(g, getString(R.string.face_sensitivity), 6, sensStep(),

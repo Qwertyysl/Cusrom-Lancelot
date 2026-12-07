@@ -33,11 +33,13 @@ public class SystemHelperService extends AccessibilityService {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 recheckLock = true;
+                my.cusrom.assistant.face.FaceLockUi.hide();
                 lock.onScreenOff();
                 pocket.onScreenOff();
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
                 pocket.onScreenOn();
             } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
+                my.cusrom.assistant.face.FaceLockUi.hide();
                 // skrin kunci dibuka: app terakhir di depan muncul semula (mungkin tanpa peristiwa baharu)
                 if (recheckLock && !fg.isEmpty()) {
                     recheckLock = false;
@@ -94,6 +96,7 @@ public class SystemHelperService extends AccessibilityService {
         try { unregisterReceiver(screen); } catch (Exception ignored) { }
         if (game != null) game.stop();
         if (pocket != null) pocket.onScreenOff();
+        my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
         super.onDestroy();
     }

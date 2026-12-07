@@ -159,6 +159,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # sejarah + tag untuk changelog
 
       - name: Kosongkan ruang disk runner
         run: |
@@ -194,11 +195,21 @@ jobs:
           python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K
           rm -rf work
 
+      - name: Changelog (commit sejak release sebelumnya)
+        run: |
+          PREV=$(git tag -l 'rom-*' --sort=-creatordate --merged HEAD | head -1)
+          RANGE=${PREV:+$PREV..}HEAD
+          echo "Changelog dari ${PREV:-awal} (maks 40)"
+          git log --no-merges --format='%s' $RANGE | grep -v '^Merge' | head -40 > out/CHANGELOG.txt || true
+          [ -s out/CHANGELOG.txt ] || echo "Pembaikan kecil & kemas kini binaan" > out/CHANGELOG.txt
+          cat out/CHANGELOG.txt
+
       - name: Nota release
         run: |
           python3 - <<'EOF'
           import json
           m = json.load(open('out/manifest.json'))
+          log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
           notes = [f"## {m['name']} {m['version']} — Redmi 9 (lancelot)", "",
                    f"- Android {m['android']} | kernel: **{m['kernel']}**",
                    f"- Asas: `{m['base']['file']}`",
@@ -206,7 +217,8 @@ jobs:
                    f"- Tuning prestasi: **{m.get('tuning','asal')}** | App: {', '.join(m.get('apps', [])) or 'tiada'}",
                    f"- Firmware diperlukan sebelum install kali pertama: **{m['required_firmware']}**", "",
                    "### Cara pasang", "Guna **lancelot-tool** (lihat README) — pilih *Pasang ROM*.",
-                   "Tool akan download, semak checksum dan flash secara automatik."]
+                   "Tool akan download, semak checksum dan flash secara automatik.", "",
+                   "### Perubahan"] + [f"- {l}" for l in log]
           open('out/NOTES.md', 'w').write("\n".join(notes))
           open('out/TAG', 'w').write(f"rom-{m['version']}-{__import__('os').environ['GITHUB_RUN_NUMBER']}")
           EOF
@@ -238,6 +250,8 @@ jobs:
               "files": [{"filename": m['zip'], "sha256": z['sha256'], "size": z['size'],
                          "url": f"https://github.com/{repo}/releases/download/{tag}/{m['zip']}",
                          "os_sdk_level": m['sdk'], "os_patch_level": m['spl']}],
+              # Medan tambahan (Updater LineageOS abaikan); Assistant > Kemas kini paparkannya
+              "changelog": [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()],
           }]
           if not m.get('ota_signed'):
               print("::warning::Zip tidak ditandatangani (rahsia CUSROM_OTA_KEY tiada) — OTA dari phone dimatikan")

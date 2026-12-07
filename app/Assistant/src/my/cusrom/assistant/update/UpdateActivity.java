@@ -29,6 +29,10 @@ public class UpdateActivity extends Activity {
     private TextView status, detail;
     private TextView action, install;
     private volatile boolean installing;
+    private LinearLayout logBox;
+    private String[] log = new String[0];
+    private String logVer = "";
+    private boolean wantLog;   // dibuka dari menu Changelog Updater
     private final Handler h = new Handler(Looper.getMainLooper());
 
     @Override
@@ -55,6 +59,12 @@ public class UpdateActivity extends Activity {
         install = Ui.button(hero, getString(R.string.update_install), Ui.BTN_TONAL, () -> { });
         install.setVisibility(android.view.View.GONE);
 
+        // Changelog terus dari feed OTA (medan "changelog"), tanpa perlu ke GitHub
+        Ui.section(root, getString(R.string.update_whats_new));
+        logBox = Ui.group(root);
+        logBox.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
+        logBox.addView(Ui.text(this, getString(R.string.update_checking), 14, p.onSurfaceVar, false));
+
         Ui.section(root, getString(R.string.update_section_phone));
         LinearLayout g = Ui.group(root);
         Ui.value(g, getString(R.string.update_version), "CusRom " + ContributorsActivity.prop("ro.lineage.version"));
@@ -67,10 +77,12 @@ public class UpdateActivity extends Activity {
         Ui.section(root, getString(R.string.section_other));
         LinearLayout o = Ui.group(root);
         Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_changelog), getString(R.string.update_changelog_sub),
-                this::openReleases);
+                this::showChangelog);
         Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_downloads), getString(R.string.update_downloads_sub),
                 this::openUpdater);
         Ui.note(root, getString(R.string.update_note));
+        android.net.Uri u = getIntent().getData();
+        wantLog = u != null && "/changelog".equals(u.getPath());
         check();
     }
 
@@ -93,6 +105,8 @@ public class UpdateActivity extends Activity {
 
     private void show(JSONObject best, Exception err) {
         if (isFinishing() || isDestroyed()) return;
+        fillLog(best);
+        if (wantLog) { wantLog = false; if (log.length > 0) showChangelog(); }
         if (err != null) {
             status.setText(R.string.update_check_failed);
             detail.setText(R.string.update_check_failed_detail);
@@ -173,6 +187,46 @@ public class UpdateActivity extends Activity {
                 });
             }
         }, "update-install").start();
+    }
+
+    private void fillLog(JSONObject best) {
+        JSONArray a = best == null ? null : best.optJSONArray("changelog");
+        log = new String[a == null ? 0 : a.length()];
+        for (int i = 0; i < log.length; i++) log[i] = a.optString(i, "");
+        logVer = best == null ? "" : best.optString("version", "");
+        logBox.removeAllViews();
+        Ui.Pal p = Ui.pal(this);
+        if (log.length == 0) {
+            logBox.addView(Ui.text(this, getString(R.string.update_log_none), 14, p.onSurfaceVar, false));
+            return;
+        }
+        int n = Math.min(log.length, 6);
+        for (int i = 0; i < n; i++) logBox.addView(bullet(log[i], p));
+        if (log.length > n) {
+            TextView more = Ui.text(this, getString(R.string.update_log_more, log.length - n), 14, p.primary, true);
+            more.setPadding(0, Ui.dp(this, 8), 0, 0);
+            more.setOnClickListener(v -> showChangelog());
+            logBox.addView(more);
+        }
+    }
+
+    private TextView bullet(String line, Ui.Pal p) {
+        TextView t = Ui.text(this, "\u2022  " + line, 14, p.onSurface, false);
+        t.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+        return t;
+    }
+
+    private void showChangelog() {
+        if (log.length == 0) { openReleases(); return; }
+        StringBuilder sb = new StringBuilder();
+        for (String l : log) sb.append("\u2022  ").append(l).append("\n\n");
+        new AlertDialog.Builder(this)
+                .setTitle(logVer.isEmpty() ? getString(R.string.update_whats_new)
+                        : getString(R.string.update_whats_new) + " · " + logVer)
+                .setMessage(sb.toString().trim())
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(R.string.update_log_github, (d, w) -> openReleases())
+                .show();
     }
 
     private void openReleases() {

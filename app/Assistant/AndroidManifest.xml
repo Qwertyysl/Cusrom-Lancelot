@@ -3,8 +3,8 @@
      kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.assistant"
-    android:versionCode="19"
-    android:versionName="4.9">
+    android:versionCode="20"
+    android:versionName="4.10">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -214,7 +214,14 @@
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_m_keyboard" />
         </activity>
         <activity android:name=".update.UpdateActivity" android:label="@string/update_title" android:exported="true"
-            android:theme="@style/Theme.Assistant" />
+            android:theme="@style/Theme.Assistant">
+            <!-- Menu "Changelog" dalam Updater LineageOS (menu_changelog_url = cusrom://update/changelog) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="cusrom" android:host="update" />
+            </intent-filter>
+        </activity>
         <activity android:name=".gesture.GestureActivity" android:label="@string/gesture_settings_title" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <intent-filter>

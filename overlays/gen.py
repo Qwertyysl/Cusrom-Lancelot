@@ -66,7 +66,7 @@ BRANDING = {
         "brand_name": "CusRom",
         "header_build_version": "CusRom %1$s",
         "header_download_url": "github.com/Qwertyysl/Cusrom-Lancelot",
-        "menu_changelog_url": "https://github.com/Qwertyysl/Cusrom-Lancelot/releases",
+        "menu_changelog_url": "cusrom://update/changelog",   # buka Assistant > Kemas kini, bukan GitHub
         "updater_server_url": "https://raw.githubusercontent.com/Qwertyysl/Cusrom-Lancelot/ota/{device}.json",
         "export_path": "CusRom updates/",
     },
