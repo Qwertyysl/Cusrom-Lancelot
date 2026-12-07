@@ -390,6 +390,13 @@ def main():
                 else:
                     sj, changed, pin4_note = pinned, True, "ya"
             if want_gesture:
+                # Diagnostik: nama kaedah yang servis gerak isyarat cari (R8 boleh membuangnya)
+                with zipfile.ZipFile(sj) as z:
+                    blob = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+                for sym in ("registerPointerEventListener", "registerInputEventListener",
+                            "PointerEventDispatcher", "getDefaultDisplayContentLocked"):
+                    print(f"   services.jar {sym}: {'ADA' if sym.encode() in blob else 'TIADA'}")
+                del blob
                 with zipfile.ZipFile(sj) as z:
                     names = set(z.namelist())
                     want_hash = hashlib.sha256(Path(a.sysdex).read_bytes()).hexdigest()

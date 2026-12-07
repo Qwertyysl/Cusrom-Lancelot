@@ -251,8 +251,10 @@ public final class CusRomGestureService extends SystemService {
             catch (Throwable t) { why.append("WMS:").append(rootMsg(t)).append("; "); }
         } else why.append("WMS:tiada; ");
 
+        why.append(wm.getClass().getName()).append(pointerMembers(wm.getClass())).append("; ");
         Object dc = defaultDisplay(wm, why);
         if (dc == null) throw new IllegalStateException("DisplayContent tiada — " + why);
+        why.append("DC").append(pointerMembers(dc.getClass())).append("; ");
         m = findMethod(dc.getClass(), "registerPointerEventListener", iface);
         if (m != null) {
             try { m.invoke(dc, listener); stage("daftar: DisplayContent"); return; }
@@ -313,6 +315,18 @@ public final class CusRomGestureService extends SystemService {
             }
         }
         return null;
+    }
+
+    /** Nama kaedah & jenis medan mengandungi "Pointer" (diagnostik bila semua laluan gagal). */
+    private static String pointerMembers(Class<?> c) {
+        StringBuilder b = new StringBuilder("[");
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            for (Method m : k.getDeclaredMethods())
+                if (m.getName().contains("Pointer")) b.append(m.getName()).append('/').append(m.getParameterCount()).append(' ');
+            for (java.lang.reflect.Field f : k.getDeclaredFields())
+                if (f.getType().getName().contains("Pointer")) b.append(f.getName()).append(':').append(f.getType().getSimpleName()).append(' ');
+        }
+        return b.append(']').toString();
     }
 
     private static String rootMsg(Throwable t) {

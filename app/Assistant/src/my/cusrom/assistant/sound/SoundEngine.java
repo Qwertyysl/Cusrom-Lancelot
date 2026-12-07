@@ -173,7 +173,7 @@ public final class SoundEngine {
     public synchronized void apply() {
         SharedPreferences p = prefs(ctx);
         headphone = detectHeadphone();
-        if (!wanted()) { release(); return; }
+        if (!wanted()) { Log.i(TAG, "dimatikan (tetapan/mod game)"); release(); return; }
         int game = gameAudio();
         boolean steps = game == GAME_AUDIO_STEPS;
         float[] g = new float[1];
