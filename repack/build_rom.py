@@ -30,7 +30,9 @@ KPATCHES = ""
 
 def kpatch(name):
     """Tampalan kernel CusRom yang benar-benar masuk (kout/cusrom-patches.txt)."""
-    return name in KPATCHES
+    return name in KPATCHES.split()
+
+
 API = "https://download.lineageos.org/api/v2/devices/{dev}/builds"
 BASE_PARTS = ("product", "system_ext")
 APP_DIR = HERE.parent / "app" / "system"
@@ -135,6 +137,7 @@ def main():
     EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ()) + ("system",)
     zin = zipfile.ZipFile(base_zip)
     names = zin.namelist()
+    names_all = set(names)
     zmeta_meta = dict(l.split("=", 1) for l in zin.read("META-INF/com/android/metadata").decode().splitlines()
                       if "=" in l)
     for p in EDIT_PARTS:
@@ -178,8 +181,10 @@ def main():
              # Jenama: dipapar di Settings > Tentang phone (mengatasi nilai asal dalam /system)
              "ro.lineage.version": f'{disp} ({stamp})',
              "ro.lineage.display.version": disp,
+             # nama kernel custom HANYA jika kernel custom benar-benar dipasang (langkah 4);
+             # kosong = kernel asal -> Assistant papar versi kernel sebenar (os.version)
+             "ro.cusrom.kernel": br.get("kernel", "") if (cfg["kernel"]["custom"] and a.kernel) else "",
              "ro.build.display.id": f'{disp} lancelot {stamp}',
-             "ro.cusrom.kernel": br.get("kernel", ""),
              # ciri kernel ProjectSiKucing (Assistant guna untuk papar/aktifkan pilihan berkaitan)
              "ro.cusrom.bypass_charging": "1" if kpatch("0001-cusrom-bypass-boost") else "0",
              # identiti release GitHub (sama seperti tag): pengemas kini dalam ROM membandingkan ini
@@ -262,6 +267,11 @@ def main():
         ba = work / "bootanimation.zip"
         try:
             run(sys.executable, "-I", HERE / "bootanim.py", HERE.parent / "overlays" / "fonts" / "Outfit-VF.ttf", ba)
+        except Exception as e:  # boot animation bukan kritikal
+            print(f"   AMARAN: boot animation gagal dijana ({e}) -> kekal asal")
+            ba = None
+        # ext4inject di LUAR try: jika suntikan gagal separuh jalan imej mungkin rosak -> build mesti gagal
+        if ba is not None and ba.is_file():
             # ganti di mana sahaja Lineage meletakkannya; jika tiada, letak di /product/media
             placed = False
             for part, d in (("product", "/media"), ("system", "/system/media"), ("system", "/media")):
@@ -281,8 +291,6 @@ def main():
                 shutil.copy(ba, t / "bootanimation.zip")
                 run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "batree_product")
             bootanim_note = "CusRom"
-        except Exception as e:  # boot animation bukan kritikal
-            print(f"   AMARAN: boot animation gagal ({e}) -> kekal asal")
 
     # ---------------------------------------------------------- 3b2. fon & bentuk ikon (overlay tema)
     if a.overlays and Path(a.overlays, "overlay").is_dir():
@@ -384,7 +392,13 @@ def main():
             if want_gesture:
                 with zipfile.ZipFile(sj) as z:
                     names = set(z.namelist())
-                if any(n.endswith(".dex") and "CusRomGesture" in n for n in names):
+                    want_hash = hashlib.sha256(Path(a.sysdex).read_bytes()).hexdigest()
+                    dup = any(n.endswith(".dex") and hashlib.sha256(z.read(n)).hexdigest() == want_hash
+                              for n in names)
+                if "classes.dex" not in names:
+                    # dex dibuang (odex sahaja) -> menambah classesN.dex & membuang odex akan bootloop
+                    print("   AMARAN: services.jar tiada classes.dex -> langkau gerak isyarat")
+                elif dup:
                     print("   services.jar sudah ada servis gerak isyarat")
                 else:
                     k = 2
@@ -436,6 +450,8 @@ def main():
 
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
+        if f not in names_all:
+            sys.exit(f"{f} tiada dalam zip asas — format zip asas dah berubah, semak manual")
         zin.extract(f, work)
     # simpan boot & vbmeta ASAL — lancelot-tool guna sebagai jalan keluar jika kernel custom bermasalah
     shutil.copy(work / "boot.img", out / "boot-stock.img")

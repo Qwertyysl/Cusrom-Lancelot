@@ -85,7 +85,8 @@ heliboard_url = "https://github.com/Helium314/HeliBoard/releases/download/v4.2/H
 heliboard_sha256 = "69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86"
 
 [kernel]
-# true = guna kernel custom (dari workflow "Build Kernel"). false = kernel asal.
+# true = guna kernel custom (job "Kernel custom" dalam workflow Build CusROM). false = kernel asal.
+# Jika kernel gagal compile, ROM tetap dibina dengan kernel asal (ro.cusrom.kernel kosong).
 custom = true
 
 [framework]
