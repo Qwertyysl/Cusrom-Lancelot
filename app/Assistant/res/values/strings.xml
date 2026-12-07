@@ -328,7 +328,7 @@
     <string name="pc_density_wide">Wide</string>
     <string name="pc_sub">Desktop windows like a computer</string>
     <string name="pc_on">PC mode on</string>
-    <string name="pc_pending">PC mode turns on after a restart</string>
+    <string name="pc_pending">PC mode is waiting to be applied</string>
     <string name="pc_off">PC mode off</string>
     <string name="pc_hero_desc">Open apps in resizable windows, with a taskbar at the bottom and full mouse &amp; keyboard support.</string>
     <string name="pc_enable">Turn on PC mode</string>
@@ -440,4 +440,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tap a game to play. Long-press to remove it. Games are also detected automatically (Game category).</string>
     <string name="pc_status_decision">Service decision (boot)</string>
+    <string name="pc_dlg_msg2">Apply now: the screen restarts for a few seconds (system bar and home screen). Open apps stay open.\n\nFull restart: closes all apps, about 20 seconds, everything applied fully.</string>
+    <string name="pc_apply_now">Apply now</string>
+    <string name="pc_apply_soft">Full restart</string>
 </resources>

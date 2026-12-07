@@ -18,7 +18,10 @@ public class PcModeActivity extends Activity {
         LinearLayout root = Ui.page(this, getString(R.string.pc_title), getString(R.string.pc_sub));
         Ui.Pal p = Ui.pal(this);
         boolean ok = PcMode.eligible();
-        boolean want = PcMode.on(this), live = PcMode.live();
+        boolean want = PcMode.on(this);
+        // DesktopModeFlags sentiasa "true" pada build ini (bendera read-only), jadi status sebenar
+        // ialah prop sekatan yang ditetapkan servis: "false" = mod desktop layak.
+        boolean live = "false".equals(prop("persist.wm.debug.desktop_mode_enforce_device_restrictions"));
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_TERTIARY);
         TextView h = Ui.text(this, getString(want ? (live ? R.string.pc_on : R.string.pc_pending)
@@ -77,13 +80,28 @@ public class PcModeActivity extends Activity {
         }
     }
 
+    /**
+     * Tanpa reboot: servis CusRom (system_server) set prop, kemudian mula semula SystemUI +
+     * launcher sahaja ("ui"), atau mula semula lembut ("soft"). Jika servis tiada, reboot biasa.
+     */
     private void askReboot(boolean on) {
-        new AlertDialog.Builder(this)
+        boolean svc = Settings.Secure.getInt(getContentResolver(), "cusrom_gesture_service", 0) == 1;
+        AlertDialog.Builder d = new AlertDialog.Builder(this)
                 .setTitle(on ? R.string.pc_dlg_on : R.string.pc_dlg_off)
-                .setMessage(R.string.pc_dlg_msg)
-                .setPositiveButton(R.string.pc_restart, (x, y) -> PcMode.reboot(this))
-                .setNegativeButton(R.string.pc_later, null)
-                .show();
+                .setNegativeButton(R.string.pc_later, null);
+        if (svc) {
+            d.setMessage(R.string.pc_dlg_msg2)
+                    .setPositiveButton(R.string.pc_apply_now, (x, y) -> request("ui"))
+                    .setNeutralButton(R.string.pc_apply_soft, (x, y) -> request("soft"));
+        } else {
+            d.setMessage(R.string.pc_dlg_msg)
+                    .setPositiveButton(R.string.pc_restart, (x, y) -> PcMode.reboot(this));
+        }
+        d.show();
+    }
+
+    private void request(String mode) {
+        Settings.Global.putString(getContentResolver(), "cusrom_pc_apply", mode + ":" + System.currentTimeMillis());
     }
 
     private void open(Intent i) {

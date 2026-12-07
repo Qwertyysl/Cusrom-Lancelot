@@ -38,6 +38,13 @@ public final class CusRomGestureService extends SystemService {
     static final String KEY_PC = "override_desktop_mode_features";
     /** Phone layak mod desktop hanya bila "false" (dibaca SystemUI/WM semasa boot). */
     static final String PROP_DESKTOP = "persist.wm.debug.desktop_mode_enforce_device_restrictions";
+    /**
+     * Assistant minta Mod PC digunakan tanpa reboot penuh: "ui:<masa>" = mula semula SystemUI +
+     * launcher (kedua-duanya baca prop sekali per proses); "soft:<masa>" = mula semula lembut
+     * system_server (semua app ditutup, konsisten penuh). system_server sendiri baca prop sekali
+     * (DesktopModeHelper static) -> mod "ui" sedikit kurang lengkap sehingga boot seterusnya.
+     */
+    static final String KEY_PC_APPLY = "cusrom_pc_apply";
 
     private Handler handler;
     /** Untuk cermin peringkat ke Settings.Global (app tak boleh baca prop sys.*). */
@@ -125,6 +132,10 @@ public final class CusRomGestureService extends SystemService {
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { syncDesktopProp(); }
                     });
+            c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_PC_APPLY), false,
+                    new ContentObserver(handler) {
+                        @Override public void onChange(boolean self) { applyPc(); }
+                    });
             readSettings();
             step = "daftar";
             register();
@@ -133,6 +144,57 @@ public final class CusRomGestureService extends SystemService {
             stage("sedia (ambang " + Math.round(threshold) + " px)");
         } catch (Throwable e) {
             fail(step, e);
+        }
+    }
+
+    private void applyPc() {
+        String req;
+        try {
+            req = Settings.Global.getString(getContext().getContentResolver(), KEY_PC_APPLY);
+        } catch (Throwable e) { return; }
+        if (req == null || req.isEmpty()) return;
+        syncDesktopProp();
+        if (req.startsWith("soft:")) {
+            stage("mod PC: mula semula lembut");
+            handler.postDelayed(() -> {
+                try {
+                    Object ami = Class.forName("com.android.server.LocalServices")
+                            .getMethod("getService", Class.class)
+                            .invoke(null, Class.forName("android.app.ActivityManagerInternal"));
+                    ami.getClass().getMethod("restart").invoke(ami);
+                } catch (Throwable e) {
+                    fail("restart lembut", e);
+                    try { SystemProperties.set("ctl.restart", "zygote"); } catch (Throwable ignored) { }
+                }
+            }, 600);
+        } else if (req.startsWith("ui:")) {
+            stage("mod PC: mula semula SystemUI + launcher");
+            handler.postDelayed(this::restartUi, 600);
+        }
+    }
+
+    /** SystemUI (persistent -> AMS mulakan semula sendiri) + launcher (HOME, kembali sendiri). */
+    private void restartUi() {
+        Context c = getContext();
+        try {
+            android.app.ActivityManager am = c.getSystemService(android.app.ActivityManager.class);
+            String home = null;
+            try {
+                android.content.pm.ResolveInfo ri = c.getPackageManager().resolveActivity(
+                        new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                                .addCategory(android.content.Intent.CATEGORY_HOME), 0);
+                if (ri != null && ri.activityInfo != null) home = ri.activityInfo.packageName;
+            } catch (Throwable ignored) { }
+            if (home != null && !"android".equals(home)) {
+                try {
+                    am.getClass().getMethod("forceStopPackage", String.class).invoke(am, home);
+                } catch (Throwable e) { fail("henti launcher", e); }
+            }
+            for (android.app.ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
+                if ("com.android.systemui".equals(p.processName)) android.os.Process.killProcess(p.pid);
+            }
+        } catch (Throwable e) {
+            fail("mula semula UI", e);
         }
     }
 
