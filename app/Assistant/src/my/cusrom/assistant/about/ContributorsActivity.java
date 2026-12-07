@@ -15,19 +15,19 @@ public class ContributorsActivity extends Activity {
     private final long[] hits = new long[7];
 
     /** Projek sumber terbuka yang menjadi asas CusRom (atribusi dikehendaki lesen). */
-    static final String[][] UPSTREAM = {
-        {"Android Open Source Project", "Asas sistem Android · Apache 2.0"},
-        {"LineageOS", "Asas ROM & sokongan peranti lancelot · Apache 2.0"},
-        {"Penyelenggara peranti Redmi 9 (lancelot)", "Pokok peranti, vendor & kernel asas · GPL-2.0"},
-        {"Civil Infrastructure Platform", "Patch keselamatan kernel 4.19 SLTS · GPL-2.0"},
-        {"MindTheGapps", "Perkhidmatan Google minimum"},
-        {"Fon Inter, Manrope, Lexend, Nunito, Outfit", "SIL Open Font License 1.1"},
+    static final int[][] UPSTREAM = {   // {nama, keterangan} (R.string)
+        {R.string.up_aosp, R.string.up_aosp_desc},
+        {R.string.up_lineage, R.string.up_lineage_desc},
+        {R.string.up_maint, R.string.up_maint_desc},
+        {R.string.up_cip, R.string.up_cip_desc},
+        {R.string.up_mtg, R.string.up_mtg_desc},
+        {R.string.up_fonts, R.string.up_fonts_license},
     };
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Penyumbang", "CusRom " + prop("ro.lineage.version"));
+        LinearLayout root = Ui.page(this, getString(R.string.contributors_page), "CusRom " + prop("ro.lineage.version"));
         Ui.Pal p = Ui.pal(this);
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
@@ -45,22 +45,22 @@ public class ContributorsActivity extends Activity {
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(Ui.dp(this, 16), 0, 0, 0);
         names.addView(Ui.text(this, BUILDER, 20, p.onPrimaryC, true));
-        names.addView(Ui.text(this, "Pembina CusRom & kernel ProjectSiKucing", 14, Ui.alpha(p.onPrimaryC, 0.8f), false));
+        names.addView(Ui.text(this, getString(R.string.contrib_builder_role), 14, Ui.alpha(p.onPrimaryC, 0.8f), false));
         row.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         hero.addView(row);
         // 7 ketukan pantas pada kad pembina -> easter egg
         hero.setOnClickListener(v -> tap());
 
-        Ui.section(root, "Dibina di atas");
+        Ui.section(root, getString(R.string.contrib_built_on));
         LinearLayout g = Ui.group(root);
-        for (String[] u : UPSTREAM) Ui.row(g, 0, u[0], u[1], null);
+        for (int[] u : UPSTREAM) Ui.row(g, 0, getString(u[0]), getString(u[1]), null);
 
-        Ui.section(root, "Ciri CusRom");
+        Ui.section(root, getString(R.string.contrib_features));
         LinearLayout f = Ui.group(root);
-        Ui.row(f, R.drawable.ic_m_sound, "CusRom Sound, Game Space, Assistant", "Ditulis khas untuk CusRom", null);
-        Ui.row(f, R.drawable.ic_m_battery, "Kernel ProjectSiKucing", "Kernel " + System.getProperty("os.version", ""), null);
-        Ui.note(root, "Notis lesen penuh: Tentang phone › Maklumat undang-undang. Sumber kernel tersedia "
-                + "di repositori projek mengikut GPL-2.0.");
+        Ui.row(f, R.drawable.ic_m_sound, "CusRom Sound, Game Space, Assistant", getString(R.string.contrib_written), null);
+        Ui.row(f, R.drawable.ic_m_battery, getString(R.string.contrib_kernel),
+                getString(R.string.kernel_fmt, System.getProperty("os.version", "")), null);
+        Ui.note(root, getString(R.string.contrib_note));
     }
 
     private void tap() {

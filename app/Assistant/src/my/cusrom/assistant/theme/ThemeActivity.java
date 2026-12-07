@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.graphics.Typeface;
 import java.util.ArrayList;
 import java.util.List;
+import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 import org.json.JSONObject;
 
@@ -22,21 +23,27 @@ public class ThemeActivity extends Activity {
     private static final String CAT_FONT = "android.theme.customization.font";
     private static final String CAT_SHAPE = "android.theme.customization.adaptive_icon_shape";
 
+    /** {nama keluarga fon (pratonton), pakej overlay}; baris pakej null = lalai (label R.string.theme_font_default). */
     static final String[][] FONTS = {
-        {"Lalai (Google Sans Flex)", null},
+        {null, null},
         {"Inter", "my.cusrom.overlay.font.inter"},
         {"Manrope", "my.cusrom.overlay.font.manrope"},
         {"Lexend", "my.cusrom.overlay.font.lexend"},
         {"Nunito", "my.cusrom.overlay.font.nunito"},
         {"Outfit", "my.cusrom.overlay.font.outfit"},
     };
+    /** {kunci, pakej overlay}; label dalam SHAPE_NAMES (indeks sepadan). */
     static final String[][] SHAPES = {
-        {"Lalai (bulat)", null},
-        {"Squircle", "my.cusrom.overlay.shape.squircle"},
-        {"Segi empat bucu bulat", "my.cusrom.overlay.shape.roundedrect"},
-        {"Titisan air", "my.cusrom.overlay.shape.teardrop"},
-        {"Batu kerikil", "my.cusrom.overlay.shape.pebble"},
-        {"Silinder", "my.cusrom.overlay.shape.cylinder"},
+        {"default", null},
+        {"squircle", "my.cusrom.overlay.shape.squircle"},
+        {"roundedrect", "my.cusrom.overlay.shape.roundedrect"},
+        {"teardrop", "my.cusrom.overlay.shape.teardrop"},
+        {"pebble", "my.cusrom.overlay.shape.pebble"},
+        {"cylinder", "my.cusrom.overlay.shape.cylinder"},
+    };
+    static final int[] SHAPE_NAMES = {
+        R.string.theme_shape_default, R.string.theme_shape_squircle, R.string.theme_shape_roundedrect,
+        R.string.theme_shape_teardrop, R.string.theme_shape_pebble, R.string.theme_shape_cylinder,
     };
 
     private final List<Ui.Row> fontRows = new ArrayList<>(), shapeRows = new ArrayList<>();
@@ -44,27 +51,30 @@ public class ThemeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Fon & ikon", "Ikut gaya sistem, terus tanpa restart");
-        Ui.section(root, "Fon sistem");
+        LinearLayout root = Ui.page(this, getString(R.string.theme_title_short), getString(R.string.theme_page_sub));
+        Ui.section(root, getString(R.string.theme_sec_font));
         LinearLayout fg = Ui.group(root);
         for (String[] f : FONTS) if (f[1] == null || installed(f[1])) {
-            Ui.Row r = Ui.choice(fg, f[0], null, () -> { apply(CAT_FONT, f[1]); refresh(); });
-            Typeface tf = previewFont(f[0]);
+            String label = f[1] == null ? getString(R.string.theme_font_default) : f[0];
+            Ui.Row r = Ui.choice(fg, label, null, () -> { apply(CAT_FONT, f[1]); refresh(); });
+            Typeface tf = f[1] == null ? null : previewFont(f[0]);
             if (tf != null) r.title.setTypeface(tf);
             fontRows.add(r);
         }
-        Ui.section(root, "Bentuk ikon");
+        Ui.section(root, getString(R.string.theme_sec_shape));
         LinearLayout sg = Ui.group(root);
-        for (String[] sh : SHAPES) if (sh[1] == null || installed(sh[1]))
-            shapeRows.add(Ui.choice(sg, sh[0], null, () -> { apply(CAT_SHAPE, sh[1]); refresh(); }));
-        Ui.note(root, "Sistem mengenakan perubahan dalam beberapa saat. Sesetengah app perlu dibuka semula. "
-                + "Fon berlesen SIL Open Font License.");
+        for (int i = 0; i < SHAPES.length; i++) {
+            final String pkg = SHAPES[i][1];
+            if (pkg == null || installed(pkg))
+                shapeRows.add(Ui.choice(sg, getString(SHAPE_NAMES[i]), null, () -> { apply(CAT_SHAPE, pkg); refresh(); }));
+        }
+        Ui.note(root, getString(R.string.theme_note));
         refresh();
     }
 
     /** Pratonton: fon dipasang sebagai keluarga bernama dalam fonts_customization.xml. */
     private static Typeface previewFont(String name) {
-        if (name.startsWith("Lalai")) return null;
+        if (name == null) return null;
         Typeface t = Typeface.create(name.toLowerCase(), Typeface.NORMAL);
         return t == Typeface.DEFAULT ? null : t;
     }

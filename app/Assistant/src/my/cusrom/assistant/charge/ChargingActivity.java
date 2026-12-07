@@ -30,42 +30,40 @@ public class ChargingActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Pengecasan", "Jeda cas & had suhu (aktif manual)");
+        LinearLayout root = Ui.page(this, getString(R.string.charging_title), getString(R.string.charging_sub));
         Ui.Pal p = Ui.pal(this);
         ChargeGuard g = ChargeGuard.get(this);
         boolean ccOk = LineageHealth.supported();
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
         LinearLayout r = Ui.hrow(hero);
-        watt = Ui.stat(r, "Kuasa masuk", "–", p.onPrimaryC);
-        tempV = Ui.stat(r, "Suhu bateri", "–", p.onPrimaryC);
+        watt = Ui.stat(r, getString(R.string.charging_power_in), "–", p.onPrimaryC);
+        tempV = Ui.stat(r, getString(R.string.charging_batt_temp), "–", p.onPrimaryC);
         state = Ui.text(this, "", 14, Ui.alpha(p.onPrimaryC, 0.85f), false);
         state.setPadding(0, Ui.dp(this, 12), 0, 0);
         hero.addView(state);
 
-        Ui.section(root, "Main sambil cas");
+        Ui.section(root, getString(R.string.charging_sec_play));
         LinearLayout bg = Ui.group(root);
-        Switch pauseSw = Ui.toggle(bg, R.drawable.ic_m_plug, "Jeda cas pada paras semasa",
-                !ccOk ? "Tidak tersedia: kawalan cas LineageOS tiada dalam build ini"
-                      : "Cas berhenti pada paras semasa; bateri mungkin turun sedikit lalu dicas semula",
+        Switch pauseSw = Ui.toggle(bg, R.drawable.ic_m_plug, getString(R.string.charge_pause_title),
+                !ccOk ? getString(R.string.charging_unavailable) : getString(R.string.charging_pause_sub),
                 ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_BYPASS, false), on -> {
                     ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_BYPASS, on).apply();
                     g.refresh();
                     refresh();
                 });
 
-        Ui.section(root, "Had ikut suhu");
+        Ui.section(root, getString(R.string.charging_sec_temp));
         LinearLayout tg = Ui.group(root);
-        Switch tempSw = Ui.toggle(tg, R.drawable.ic_m_thermo, "Henti cas bila panas",
-                !ccOk ? "Tidak tersedia: kawalan cas LineageOS tiada dalam build ini"
-                      : "Sambung semula bila suhu turun " + ChargeGuard.HYST + "°C",
+        Switch tempSw = Ui.toggle(tg, R.drawable.ic_m_thermo, getString(R.string.charging_temp_title),
+                !ccOk ? getString(R.string.charging_unavailable) : getString(R.string.charging_temp_sub, ChargeGuard.HYST),
                 ChargeGuard.prefs(this).getBoolean(ChargeGuard.KEY_TEMP, false), on -> {
                     ChargeGuard.prefs(this).edit().putBoolean(ChargeGuard.KEY_TEMP, on).apply();
                     g.refresh();
                     refresh();
                 });
         int stop = ChargeGuard.prefs(this).getInt(ChargeGuard.KEY_STOP, ChargeGuard.DEF_STOP);
-        SeekBar tempBar = Ui.slider(tg, "Suhu had", 9, stop - 36, v -> (v + 36) + "°C", (v, done) -> {
+        SeekBar tempBar = Ui.slider(tg, getString(R.string.charging_temp_limit), 9, stop - 36, v -> (v + 36) + "°C", (v, done) -> {
             if (!done) return;
             ChargeGuard.prefs(this).edit().putInt(ChargeGuard.KEY_STOP, v + 36).apply();
             g.refresh();
@@ -79,27 +77,21 @@ public class ChargingActivity extends Activity {
             ((View) tempBar.getParent()).setAlpha(0.5f);
         }
 
-        Ui.section(root, "Lain-lain");
+        Ui.section(root, getString(R.string.section_other));
         LinearLayout o = Ui.group(root);
-        Ui.toggle(o, R.drawable.ic_bolt, "Paparan cas", "Watt, voltan & arus dalam notifikasi",
+        Ui.toggle(o, R.drawable.ic_bolt, getString(R.string.charging_display), getString(R.string.charging_display_sub),
                 BootReceiver.chargeNotifOn(this), on -> {
                     BootReceiver.prefs(this).edit().putBoolean(BootReceiver.KEY_CHARGE_NOTIF, on).apply();
                     if (on && BootReceiver.isCharging(this)) BootReceiver.startCharge(this);
                     else if (!on) stopService(new Intent(this, ChargeService.class));
                 });
-        Ui.nav(o, R.drawable.ic_m_battery, "Had cas & cas mengikut jadual", "Kawalan cas LineageOS (cth. had 80%)",
+        Ui.nav(o, R.drawable.ic_m_battery, getString(R.string.charging_limit_nav), getString(R.string.charging_limit_nav_sub),
                 () -> {
                     try { startActivity(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)); }
                     catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
                 });
 
-        Ui.note(root, "Kedua-dua pilihan MATI secara lalai dan hanya berfungsi selepas anda hidupkan.\n\n"
-                + "Jeda cas pada paras semasa: cas dihentikan pada paras semasa ketika main sambil cas supaya "
-                + "bateri kurang panas. Ini bukan bypass sebenar — bergantung pada peranti, bateri mungkin "
-                + "turun sedikit (~1%) lalu dicas semula ke paras asal secara berulang.\n\n"
-                + "Had suhu: cas dijeda bila bateri mencapai suhu had dan disambung bila sejuk.\n\n"
-                + "Kedua-duanya menggunakan kawalan cas LineageOS sedia ada (tiada perubahan kernel). "
-                + "Tetapan had cas anda dipinjam sementara dan dipulihkan bila dimatikan.");
+        Ui.note(root, getString(R.string.charging_note));
     }
 
     /** Kelabukan baris pilihan (gaya sama seperti FaceActivity). */
@@ -126,9 +118,9 @@ public class ChargingActivity extends Activity {
         tempV.setText(String.format(Locale.US, "%.1f°C", t));
         watt.setText(plugged ? String.format(Locale.US, "%.1f W", w) : "–");
         int reason = ChargeGuard.get(this).reason();
-        state.setText(!plugged ? "Tidak mengecas · " + lvl + "%"
-                : reason == 1 ? "Ditahan pada " + lvl + "% — bateri panas, sambung bila sejuk"
-                : reason == 2 ? "Cas dijeda · bateri ditahan pada " + lvl + "%"
-                : "Mengecas · " + lvl + "%");
+        state.setText(getString(!plugged ? R.string.charging_state_unplugged
+                : reason == 1 ? R.string.charging_state_hot
+                : reason == 2 ? R.string.charging_state_paused
+                : R.string.charging_state_on, lvl));
     }
 }

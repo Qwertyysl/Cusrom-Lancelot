@@ -3,6 +3,7 @@ package my.cusrom.assistant.face;
 import android.content.Intent;
 import android.service.trust.TrustAgentService;
 import android.util.Log;
+import my.cusrom.assistant.R;
 
 /**
  * Face unlock melalui "Active Unlock" (mekanisme rasmi Android, sama seperti buka-dengan-jam Google):
@@ -85,7 +86,7 @@ public class FaceTrustAgent extends TrustAgentService {
     private void armRenewableTrust() {
         if (!ready()) { revokeTrust(); return; }
         try {
-            grantTrust("Face unlock sedia", 0, FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE);
+            grantTrust(getString(R.string.face_trust_ready), 0, FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE);
         } catch (Exception e) { Log.w(TAG, "arm", e); }
     }
 
@@ -102,7 +103,7 @@ public class FaceTrustAgent extends TrustAgentService {
         FaceTrustAgent a = sInstance;
         if (a == null) return;
         try {
-            a.grantTrust("Wajah dikenali", 0,
+            a.grantTrust(a.getString(R.string.face_trust_recognized), 0,
                     FLAG_GRANT_TRUST_TEMPORARY_AND_RENEWABLE | FLAG_GRANT_TRUST_DISMISS_KEYGUARD);
             Log.i(TAG, "muka padan -> buka kunci");
         } catch (Exception e) { Log.w(TAG, "grant", e); }

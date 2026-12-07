@@ -39,7 +39,7 @@ public final class FaceStore {
             o.writeInt(FaceEngine.FEAT);
             for (float[] t : templates) for (float v : t) o.writeFloat(v);
         }
-        if (!tmp.renameTo(new File(c.getFilesDir(), FILE))) throw new Exception("simpan gagal");
+        if (!tmp.renameTo(new File(c.getFilesDir(), FILE))) throw new Exception("rename failed: " + FILE);
         prefs(c).edit().putFloat("threshold", computeThreshold(templates)).apply();
     }
 

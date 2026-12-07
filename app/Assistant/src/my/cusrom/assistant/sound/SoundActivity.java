@@ -20,7 +20,7 @@ public class SoundActivity extends Activity {
         super.onCreate(b);
         eng = SoundEngine.get(this);
         p = SoundEngine.prefs(this);
-        LinearLayout root = Ui.page(this, "Sound", "Penala bunyi CusRom");
+        LinearLayout root = Ui.page(this, getString(R.string.sound_title), getString(R.string.sound_sub));
         Ui.Pal pal = Ui.pal(this);
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
@@ -31,32 +31,30 @@ public class SoundActivity extends Activity {
 
         LinearLayout g0 = Ui.group(root);
         ((LinearLayout.LayoutParams) g0.getLayoutParams()).topMargin = Ui.dp(this, 12);
-        Ui.toggle(g0, R.drawable.ic_m_sound, "CusRom Sound", "EQ, pemampat & limiter untuk semua app",
+        Ui.toggle(g0, R.drawable.ic_m_sound, getString(R.string.sound_brand), getString(R.string.sound_toggle_sub),
                 p.getBoolean("enabled", true), on -> { p.edit().putBoolean("enabled", on).apply(); eng.apply(); refresh(); });
 
-        Ui.section(root, "Speaker phone");
+        Ui.section(root, getString(R.string.sound_sec_speaker));
         LinearLayout sp = Ui.group(root);
-        Ui.chips(sp, "Pratetap", names(SoundEngine.SPEAKER), p.getInt("sp_preset", 0), i -> choose("sp_", i));
-        slider(sp, "Bass", "sp_bass");
-        slider(sp, "Kejelasan suara", "sp_clarity");
-        slider(sp, "Kekuatan", "sp_loud");
+        Ui.chips(sp, getString(R.string.sound_presets), names(SoundEngine.SPEAKER_NAMES), p.getInt("sp_preset", 0), i -> choose("sp_", i));
+        slider(sp, getString(R.string.sound_bass), "sp_bass");
+        slider(sp, getString(R.string.sound_clarity_voice), "sp_clarity");
+        slider(sp, getString(R.string.sound_loudness), "sp_loud");
 
-        Ui.section(root, "Fon kepala & Bluetooth");
+        Ui.section(root, getString(R.string.sound_sec_head));
         LinearLayout hp = Ui.group(root);
-        Ui.chips(hp, "Pratetap", names(SoundEngine.HEADPHONE), p.getInt("hp_preset", 0), i -> choose("hp_", i));
-        slider(hp, "Bass", "hp_bass");
-        slider(hp, "Kejelasan", "hp_clarity");
-        slider(hp, "Kekuatan", "hp_loud");
+        Ui.chips(hp, getString(R.string.sound_presets), names(SoundEngine.HEADPHONE_NAMES), p.getInt("hp_preset", 0), i -> choose("hp_", i));
+        slider(hp, getString(R.string.sound_bass), "hp_bass");
+        slider(hp, getString(R.string.sound_clarity), "hp_clarity");
+        slider(hp, getString(R.string.sound_loudness), "hp_loud");
 
-        Ui.note(root, "Diproses oleh DynamicsProcessing asli Android: EQ 10 jalur, pemampat 3 jalur dan "
-                + "limiter supaya bunyi lebih kuat & penuh tanpa pecah. Profil bertukar sendiri bila fon "
-                + "kepala/Bluetooth disambung. App yang memainkan audio 'offload' mungkin tidak terkesan.");
+        Ui.note(root, getString(R.string.sound_note));
         refresh();
     }
 
-    private static String[] names(Object[][] presets) {
-        String[] n = new String[presets.length];
-        for (int i = 0; i < n.length; i++) n[i] = (String) presets[i][0];
+    private String[] names(int[] ids) {
+        String[] n = new String[ids.length];
+        for (int i = 0; i < n.length; i++) n[i] = getString(ids[i]);
         return n;
     }
 
@@ -69,18 +67,19 @@ public class SoundActivity extends Activity {
     /** 0..100 dipaparkan sebagai -50..+50 (tengah = asal pratetap). */
     private void slider(LinearLayout g, String label, String key) {
         Ui.slider(g, label, 100, Math.round(p.getFloat(key, 0.5f) * 100),
-                v -> v == 50 ? "Asal" : String.format(Locale.US, "%+d", v - 50),
+                v -> v == 50 ? getString(R.string.sound_default) : String.format(Locale.US, "%+d", v - 50),
                 (v, done) -> { p.edit().putFloat(key, v / 100f).apply(); if (done) { eng.apply(); refresh(); } });
     }
 
     private void refresh() {
         boolean en = p.getBoolean("enabled", true);
         boolean head = eng.isHeadphone();
-        Object[][] set = head ? SoundEngine.HEADPHONE : SoundEngine.SPEAKER;
+        int[] set = head ? SoundEngine.HEADPHONE_NAMES : SoundEngine.SPEAKER_NAMES;
         int idx = p.getInt(head ? "hp_preset" : "sp_preset", 0);
-        heroTitle.setText(!en ? "Mati" : (String) set[Math.min(idx, set.length - 1)][0]);
-        heroSub.setText(!en ? "Bunyi asal tanpa pemprosesan"
-                : eng.active() ? "Aktif · " + (head ? "fon kepala / Bluetooth" : "speaker phone")
-                : "Tak dapat diaktifkan pada output semasa");
+        heroTitle.setText(!en ? R.string.state_off : set[Math.max(0, Math.min(idx, set.length - 1))]);
+        heroSub.setText(!en ? getString(R.string.sound_off_sub)
+                : eng.active() ? getString(R.string.sound_active,
+                        getString(head ? R.string.sound_out_head : R.string.sound_out_speaker))
+                : getString(R.string.sound_unavailable));
     }
 }

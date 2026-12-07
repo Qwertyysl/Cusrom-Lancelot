@@ -41,11 +41,11 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        NotificationChannel ch = new NotificationChannel(CH, "Face unlock", NotificationManager.IMPORTANCE_MIN);
+        NotificationChannel ch = new NotificationChannel(CH, getString(R.string.face_name), NotificationManager.IMPORTANCE_MIN);
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
         Notification n = new Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_bolt)
-                .setContentTitle("Mengimbas muka…").setOngoing(true).build();
+                .setContentTitle(getString(R.string.face_scanning)).setOngoing(true).build();
         try {
             startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
         } catch (Exception e) {

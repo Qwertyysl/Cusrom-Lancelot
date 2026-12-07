@@ -25,8 +25,8 @@ import org.json.JSONObject;
 /**
  * Semak kemas kini CusRom sekali sehari (Wi-Fi sahaja, ikut JobScheduler — tiada wakelock sendiri).
  * Membaca JSON OTA yang sama digunakan app Updater (lineage.updater.uri, cawangan 'ota' GitHub).
- * Jika ada build lebih baharu: satu notifikasi; ketik -> skrin Updater untuk muat turun & pasang.
- * Pemasangan sentiasa menunggu pengguna (phone restart ke recovery).
+ * Jika ada build lebih baharu: satu notifikasi; ketik -> skrin Kemas kini CusRom (pasang melalui
+ * lancelot-tool di PC — OTA dari phone dimatikan).
  */
 public class UpdateCheckService extends JobService {
     static final String TAG = "CusRomUpdate";
@@ -110,8 +110,8 @@ public class UpdateCheckService extends JobService {
 
     static void notify(Context c, String version, long datetime) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel ch = new NotificationChannel(CH, "Kemas kini CusRom", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setDescription("Makluman bila versi CusRom baharu tersedia");
+        NotificationChannel ch = new NotificationChannel(CH, c.getString(R.string.update_title), NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setDescription(c.getString(R.string.update_channel_desc));
         nm.createNotificationChannel(ch);
         Intent i = new Intent(c, UpdateActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -119,9 +119,9 @@ public class UpdateCheckService extends JobService {
         String date = DateFormat.format("d MMM yyyy", datetime * 1000).toString();
         nm.notify(42, new Notification.Builder(c, CH)
                 .setSmallIcon(R.drawable.ic_m_update)
-                .setContentTitle("Kemas kini CusRom tersedia")
-                .setContentText((version.isEmpty() ? "" : "Versi " + version + " · ")
-                        + "Build " + date + " · ketik untuk butiran")
+                .setContentTitle(c.getString(R.string.update_notif_title))
+                .setContentText((version.isEmpty() ? "" : c.getString(R.string.update_version_fmt, version) + " · ")
+                        + c.getString(R.string.update_build_fmt, date) + " · " + c.getString(R.string.update_notif_tap))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build());

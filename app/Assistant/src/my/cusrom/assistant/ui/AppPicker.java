@@ -15,13 +15,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import my.cusrom.assistant.R;
 
 /** Senarai app (ada ikon pelancar) dengan ikon & suis, dimuat di latar supaya halaman terus dibuka. */
 public final class AppPicker {
     public static void build(LinearLayout root, Predicate<String> checked, BiConsumer<String, Boolean> onChange) {
         Context c = root.getContext();
         LinearLayout g = Ui.group(root);
-        Ui.Row loading = Ui.row(g, 0, "Memuatkan app…", null, null);
+        Ui.Row loading = Ui.row(g, 0, c.getString(R.string.picker_loading), null, null);
         Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             PackageManager pm = c.getPackageManager();

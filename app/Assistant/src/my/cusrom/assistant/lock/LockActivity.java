@@ -46,10 +46,10 @@ public class LockActivity extends Activity {
         llp.bottomMargin = Ui.dp(this, 24);
         root.addView(lockIc, llp);
         ImageView icon = new ImageView(this);
-        TextView name = Ui.text(this, "App dikunci", 24, p.onSurface, false);
+        TextView name = Ui.text(this, getString(R.string.lock_app_locked), 24, p.onSurface, false);
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 4));
-        TextView sub = Ui.text(this, "Sahkan dengan cap jari atau PIN untuk membuka", 14, p.onSurfaceVar, false);
+        TextView sub = Ui.text(this, getString(R.string.lock_confirm_sub), 14, p.onSurfaceVar, false);
         sub.setGravity(Gravity.CENTER);
         try {
             icon.setImageDrawable(pm.getApplicationIcon(pkg));
@@ -59,7 +59,7 @@ public class LockActivity extends Activity {
         root.addView(icon, new LinearLayout.LayoutParams(s, s));
         root.addView(name);
         root.addView(sub);
-        TextView again = Ui.button(root, "Buka kunci", Ui.BTN_FILLED, this::auth);
+        TextView again = Ui.button(root, getString(R.string.lock_unlock), Ui.BTN_FILLED, this::auth);
         ((LinearLayout.LayoutParams) again.getLayoutParams()).topMargin = Ui.dp(this, 32);
         again.getLayoutParams().width = -2;
         setContentView(root);
@@ -75,7 +75,7 @@ public class LockActivity extends Activity {
         if (cancel != null) return;
         cancel = new CancellationSignal();
         BiometricPrompt p = new BiometricPrompt.Builder(this)
-                .setTitle("Buka kunci app")
+                .setTitle(getString(R.string.lock_prompt_title))
                 .setSubtitle(getTitleFor(pkg))
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK
                         | BiometricManager.Authenticators.DEVICE_CREDENTIAL)

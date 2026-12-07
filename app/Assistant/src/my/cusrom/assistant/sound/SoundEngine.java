@@ -9,6 +9,7 @@ import android.media.audiofx.DynamicsProcessing;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import my.cusrom.assistant.R;
 
 /**
  * CusRom Sound — pemproses bunyi global (sesi 0 / output mix) menggunakan kesan
@@ -21,19 +22,26 @@ public final class SoundEngine {
     public static final float[] FREQ = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 20000};
     public static final String[] FREQ_LABEL = {"31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"};
 
-    /** Pratetap: {nama, gandaan masuk dB, EQ x10 dB, bass(0..1), kejelasan(0..1)} */
+    /** Pratetap: {id (log sahaja), gandaan masuk dB, EQ x10 dB}. Nama paparan: SPEAKER_NAMES/HEADPHONE_NAMES. */
     public static final Object[][] SPEAKER = {
-        {"CusRom Speaker", 3f, new float[]{-12, -6, 1, 2, 0, 0, 2, 3, 1.5f, 0}},
-        {"Muzik", 3f, new float[]{-12, -5, 2, 2.5f, 0, -0.5f, 1, 2.5f, 2, 1}},
-        {"Filem & video", 4f, new float[]{-12, -6, 0, 1, 1, 2, 3, 2, 0, -1}},
-        {"Game", 3f, new float[]{-12, -6, 0, 0, 0, 1, 3, 4, 2, 0}},
-        {"Suara & podcast", 4f, new float[]{-12, -9, -3, 0, 2, 3, 3, 1, -1, -3}},
+        {"cusrom", 3f, new float[]{-12, -6, 1, 2, 0, 0, 2, 3, 1.5f, 0}},
+        {"music", 3f, new float[]{-12, -5, 2, 2.5f, 0, -0.5f, 1, 2.5f, 2, 1}},
+        {"movies", 4f, new float[]{-12, -6, 0, 1, 1, 2, 3, 2, 0, -1}},
+        {"game", 3f, new float[]{-12, -6, 0, 0, 0, 1, 3, 4, 2, 0}},
+        {"voice", 4f, new float[]{-12, -9, -3, 0, 2, 3, 3, 1, -1, -3}},
     };
     public static final Object[][] HEADPHONE = {
-        {"Seimbang", 0f, new float[]{1, 1, 0.5f, 0, 0, 0, 0.5f, 1, 1, 0.5f}},
-        {"Bass", 0f, new float[]{5, 4, 3, 1, 0, 0, 0, 0.5f, 1, 0.5f}},
-        {"Jelas", 0f, new float[]{0, 0, 0, -1, 0, 1, 2, 3, 2, 1}},
-        {"Rata", 0f, new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+        {"balanced", 0f, new float[]{1, 1, 0.5f, 0, 0, 0, 0.5f, 1, 1, 0.5f}},
+        {"bass", 0f, new float[]{5, 4, 3, 1, 0, 0, 0, 0.5f, 1, 0.5f}},
+        {"clear", 0f, new float[]{0, 0, 0, -1, 0, 1, 2, 3, 2, 1}},
+        {"flat", 0f, new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    };
+    /** Nama paparan pratetap (R.string), indeks sepadan dengan SPEAKER / HEADPHONE. */
+    public static final int[] SPEAKER_NAMES = {
+        R.string.snd_cusrom_speaker, R.string.snd_music, R.string.snd_movies, R.string.snd_game, R.string.snd_voice,
+    };
+    public static final int[] HEADPHONE_NAMES = {
+        R.string.snd_balanced, R.string.sound_bass, R.string.snd_clear, R.string.snd_flat,
     };
 
     private static SoundEngine sInstance;

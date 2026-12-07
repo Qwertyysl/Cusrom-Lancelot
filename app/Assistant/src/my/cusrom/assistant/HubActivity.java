@@ -31,27 +31,27 @@ public class HubActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Assistant", greeting());
+        LinearLayout root = Ui.page(this, getString(R.string.app_name), greeting());
         Ui.Grid g = Ui.grid(root);
-        soundSub = Ui.tile(g, R.drawable.ic_m_sound, "Sound", null, Ui.TONE_PRIMARY, () -> go(SoundActivity.class));
-        gameSub = Ui.tile(g, R.drawable.ic_m_game, "Game Space", null, Ui.TONE_SECONDARY, () -> go(GameSpaceActivity.class));
-        batSub = Ui.tile(g, R.drawable.ic_m_battery, "Bateri", null, Ui.TONE_TERTIARY, () -> go(BatteryHealthActivity.class));
-        chgSub = Ui.tile(g, R.drawable.ic_bolt, "Pengecasan", null, Ui.TONE_PRIMARY, () -> go(my.cusrom.assistant.charge.ChargingActivity.class));
-        pcSub = Ui.tile(g, R.drawable.ic_m_desktop, "Mod PC", null, Ui.TONE_SECONDARY, () -> go(my.cusrom.assistant.pc.PcModeActivity.class));
-        kbSub = Ui.tile(g, R.drawable.ic_m_keyboard, "Papan kekunci", null, Ui.TONE_SURFACE, () -> go(my.cusrom.assistant.keyboard.KeyboardActivity.class));
-        faceSub = Ui.tile(g, R.drawable.ic_m_face, "Face unlock", null, Ui.TONE_SURFACE, () -> go(FaceActivity.class));
-        gestSub = Ui.tile(g, R.drawable.ic_m_gesture, "Gerak isyarat", null, Ui.TONE_SURFACE, () -> go(GestureActivity.class));
-        lockSub = Ui.tile(g, R.drawable.ic_m_lock, "Kunci app", null, Ui.TONE_PRIMARY, () -> go(AppLockActivity.class));
-        dnsSub = Ui.tile(g, R.drawable.ic_m_shield, "DNS peribadi", null, Ui.TONE_SECONDARY, () -> go(DnsActivity.class));
-        themeSub = Ui.tile(g, R.drawable.ic_m_palette, "Fon & ikon", null, Ui.TONE_TERTIARY, () -> go(ThemeActivity.class));
+        soundSub = Ui.tile(g, R.drawable.ic_m_sound, getString(R.string.sound_title), null, Ui.TONE_PRIMARY, () -> go(SoundActivity.class));
+        gameSub = Ui.tile(g, R.drawable.ic_m_game, getString(R.string.game_space), null, Ui.TONE_SECONDARY, () -> go(GameSpaceActivity.class));
+        batSub = Ui.tile(g, R.drawable.ic_m_battery, getString(R.string.battery_title), null, Ui.TONE_TERTIARY, () -> go(BatteryHealthActivity.class));
+        chgSub = Ui.tile(g, R.drawable.ic_bolt, getString(R.string.charging_title), null, Ui.TONE_PRIMARY, () -> go(my.cusrom.assistant.charge.ChargingActivity.class));
+        pcSub = Ui.tile(g, R.drawable.ic_m_desktop, getString(R.string.pc_title), null, Ui.TONE_SECONDARY, () -> go(my.cusrom.assistant.pc.PcModeActivity.class));
+        kbSub = Ui.tile(g, R.drawable.ic_m_keyboard, getString(R.string.keyboard_title), null, Ui.TONE_SURFACE, () -> go(my.cusrom.assistant.keyboard.KeyboardActivity.class));
+        faceSub = Ui.tile(g, R.drawable.ic_m_face, getString(R.string.face_name), null, Ui.TONE_SURFACE, () -> go(FaceActivity.class));
+        gestSub = Ui.tile(g, R.drawable.ic_m_gesture, getString(R.string.gesture_title), null, Ui.TONE_SURFACE, () -> go(GestureActivity.class));
+        lockSub = Ui.tile(g, R.drawable.ic_m_lock, getString(R.string.applock_title), null, Ui.TONE_PRIMARY, () -> go(AppLockActivity.class));
+        dnsSub = Ui.tile(g, R.drawable.ic_m_shield, getString(R.string.dns_title), null, Ui.TONE_SECONDARY, () -> go(DnsActivity.class));
+        themeSub = Ui.tile(g, R.drawable.ic_m_palette, getString(R.string.theme_title_short), null, Ui.TONE_TERTIARY, () -> go(ThemeActivity.class));
 
-        Ui.section(root, "Sistem");
+        Ui.section(root, getString(R.string.hub_section_system));
         LinearLayout s = Ui.group(root);
-        Ui.nav(s, R.drawable.ic_m_update, "Kemas kini CusRom", "Muat turun & pasang terus dari phone",
+        Ui.nav(s, R.drawable.ic_m_update, getString(R.string.update_title), getString(R.string.update_entry_sub),
                 () -> go(my.cusrom.assistant.update.UpdateActivity.class));
-        Ui.nav(s, R.drawable.ic_m_pin, "Auto-confirm PIN", "Buka terus selepas digit terakhir (4 digit ke atas)",
+        Ui.nav(s, R.drawable.ic_m_pin, getString(R.string.hub_pin_title), getString(R.string.hub_pin_sub),
                 () -> open(new Intent("android.settings.SECURITY_SETTINGS")));
-        Ui.note(root, "App tersembunyi: tekan lama skrin utama › Tetapan Home › App tersembunyi.");
+        Ui.note(root, getString(R.string.hub_hidden_note));
     }
 
     @Override
@@ -59,31 +59,34 @@ public class HubActivity extends Activity {
         super.onResume();
         boolean snd = SoundEngine.prefs(this).getBoolean("enabled", true);
         int sp = Math.max(0, Math.min(SoundEngine.prefs(this).getInt("sp_preset", 0), SoundEngine.SPEAKER.length - 1));
-        soundSub.setText(snd ? (String) SoundEngine.SPEAKER[sp][0] : "Mati");
-        gameSub.setText(Features.on(this, "game_enabled", true) ? "Aktif automatik" : "Mati");
+        soundSub.setText(snd ? getString(SoundEngine.SPEAKER_NAMES[sp]) : getString(R.string.state_off));
+        gameSub.setText(Features.on(this, "game_enabled", true) ? getString(R.string.hub_game_auto) : getString(R.string.state_off));
         Intent bi = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int lvl = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_LEVEL, 0);
         int hp = HealthMeter.healthPct(this);
-        batSub.setText(lvl + "%" + (hp > 0 ? " · kesihatan " + hp + "%" : ""));
-        faceSub.setText(!FaceStore.enrolled(this) ? "Belum didaftar" : FaceStore.enabled(this) ? "Aktif" : "Mati");
+        batSub.setText(hp > 0 ? getString(R.string.hub_bat_level_health, lvl, hp) : lvl + "%");
+        faceSub.setText(getString(!FaceStore.enrolled(this) ? R.string.face_not_enrolled
+                : FaceStore.enabled(this) ? R.string.state_on : R.string.state_off));
         gestSub.setText(Settings.Secure.getInt(getContentResolver(), "cusrom_three_finger_screenshot", 1) == 1
-                ? "Screenshot 3 jari" : "Mod poket");
+                ? getString(R.string.gesture_3f_title) : getString(R.string.pocket_title));
         int locked = Features.set(this, "locked").size();
-        lockSub.setText(locked == 0 ? "Tiada app dikunci" : locked + " app dikunci");
+        lockSub.setText(locked == 0 ? getString(R.string.hub_lock_none) : getString(R.string.hub_lock_count, locked));
         dnsSub.setText(Dns.label(this));
-        themeSub.setText("Fon & bentuk ikon");
+        themeSub.setText(getString(R.string.theme_title));
         int rs = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
         boolean bp = my.cusrom.assistant.charge.ChargeGuard.prefs(this).getBoolean("bypass", false);
-        chgSub.setText(rs == 1 ? "Ditahan: panas" : rs == 2 ? "Cas dijeda" : bp ? "Jeda cas sedia" : "Jeda cas & had suhu");
-        pcSub.setText(my.cusrom.assistant.pc.PcMode.on(this) ? "Aktif" : "Mati");
+        chgSub.setText(getString(rs == 1 ? R.string.hub_chg_hot : rs == 2 ? R.string.hub_chg_paused
+                : bp ? R.string.hub_chg_ready : R.string.hub_chg_default));
+        pcSub.setText(getString(my.cusrom.assistant.pc.PcMode.on(this) ? R.string.state_on : R.string.state_off));
         String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
         kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"
-                : kb.equals(my.cusrom.assistant.keyboard.Keyboards.GBOARD) ? "Gboard" : "Pilih papan kekunci");
+                : kb.equals(my.cusrom.assistant.keyboard.Keyboards.GBOARD) ? "Gboard" : getString(R.string.kb_choose));
     }
 
     private String greeting() {
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return h < 12 ? "Selamat pagi" : h < 15 ? "Selamat tengah hari" : h < 19 ? "Selamat petang" : "Selamat malam";
+        return getString(h < 12 ? R.string.greet_morning : h < 15 ? R.string.greet_noon
+                : h < 19 ? R.string.greet_afternoon : R.string.greet_night);
     }
 
     private void go(Class<?> c) { startActivity(new Intent(this, c)); }

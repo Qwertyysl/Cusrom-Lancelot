@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import my.cusrom.assistant.R;
 import my.cusrom.assistant.helper.Features;
 
 /**
@@ -73,7 +74,7 @@ public final class Pocket implements SensorEventListener {
         v.setBackgroundColor(Color.BLACK);
         v.setGravity(Gravity.CENTER);
         TextView t = new TextView(svc);
-        t.setText("Mod poket\nKeluarkan phone atau buka sensor di bahagian atas");
+        t.setText(svc.getString(R.string.pocket_shield));
         t.setTextColor(0xFF888888);
         t.setGravity(Gravity.CENTER);
         v.addView(t);

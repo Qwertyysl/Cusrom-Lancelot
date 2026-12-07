@@ -32,6 +32,7 @@ import android.window.TaskFpsCallback;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.Executor;
+import my.cusrom.assistant.R;
 import my.cusrom.assistant.helper.Features;
 
 /**
@@ -141,7 +142,7 @@ public final class GameSpace {
         try {
             String id = ruleId(svc, nm);
             Uri uri = Uri.parse(RULE_URI);
-            nm.setAutomaticZenRuleState(id, new Condition(uri, on ? "Sedang bermain" : "",
+            nm.setAutomaticZenRuleState(id, new Condition(uri, on ? svc.getString(R.string.game_zen_playing) : "",
                     on ? Condition.STATE_TRUE : Condition.STATE_FALSE));
         } catch (Throwable t) { Log.w(TAG, "dnd", t); }
     }
@@ -248,16 +249,16 @@ public final class GameSpace {
         fpsView = text(box, 22);
         infoView = text(box, 13);
         LinearLayout row = new LinearLayout(svc);
-        row.addView(btn("Screenshot", () -> { hidePanel(); h.postDelayed(() ->
+        row.addView(btn(svc.getString(R.string.game_btn_screenshot), () -> { hidePanel(); h.postDelayed(() ->
                 svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), 300); }));
-        row.addView(btn("Rakam", () -> { hidePanel(); svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); }));
+        row.addView(btn(svc.getString(R.string.game_btn_record), () -> { hidePanel(); svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); }));
         box.addView(row);
         LinearLayout row2 = new LinearLayout(svc);
-        String[] modes = {"Jimat", "Standard", "Prestasi"};
+        int[] modes = {R.string.game_mode_saver, R.string.game_mode_standard, R.string.game_mode_perf};
         int[] ids = {3, 1, 2};
         for (int i = 0; i < 3; i++) {
             final int m = ids[i];
-            row2.addView(btn(modes[i], () -> {
+            row2.addView(btn(svc.getString(modes[i]), () -> {
                 Features.prefs(svc).edit().putInt("game_mode", m).apply();
                 if (game != null) setGameMode(game, m);
                 updatePanel();
@@ -297,8 +298,8 @@ public final class GameSpace {
         float temp = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
         int lvl = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_LEVEL, 0);
         int mode = Features.prefs(svc).getInt("game_mode", 2);
-        String m = mode == 2 ? "Prestasi" : mode == 3 ? "Jimat" : "Standard";
-        infoView.setText(String.format("Bateri %d%% · %.1f °C · Mod %s", lvl, temp, m));
+        String m = svc.getString(mode == 2 ? R.string.game_mode_perf : mode == 3 ? R.string.game_mode_saver : R.string.game_mode_standard);
+        infoView.setText(svc.getString(R.string.game_info, lvl, temp, m));
     }
 
     private void hidePanel() {

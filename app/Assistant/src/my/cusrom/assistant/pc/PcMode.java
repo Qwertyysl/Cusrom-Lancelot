@@ -8,6 +8,7 @@ import android.os.Process;
 import android.provider.Settings;
 import android.util.Log;
 import java.lang.reflect.Method;
+import my.cusrom.assistant.R;
 
 /**
  * Mod PC CusRom = tetingkap desktop AOSP (desktop windowing) + bar tugas Launcher3.
@@ -21,7 +22,10 @@ public final class PcMode {
     static final String TAG = "CusRomPc";
     public static final String OVERRIDE = "override_desktop_mode_features";
     public static final int[] DENSITY = {0, 300, 280, 260};
-    public static final String[] DENSITY_LABEL = {"Asal", "Sederhana", "PC", "Luas"};
+    /** Label DENSITY (R.string). */
+    public static final int[] DENSITY_LABEL = {
+        R.string.pc_density_default, R.string.pc_density_medium, R.string.pc_density_pc, R.string.pc_density_wide,
+    };
 
     private PcMode() { }
 

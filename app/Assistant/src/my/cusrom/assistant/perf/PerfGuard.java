@@ -34,9 +34,6 @@ public final class PerfGuard {
     private PerfGuard(Context c) {
         ctx = c;
         nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel ch = new NotificationChannel(CH, "Amaran haba", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setSound(null, null);
-        nm.createNotificationChannel(ch);
     }
 
     public void start() {
@@ -49,9 +46,8 @@ public final class PerfGuard {
 
     private void onThermal(int status) {
         if (status < PowerManager.THERMAL_STATUS_MODERATE) { nm.cancel(ID_THERMAL); return; }
-        String lvl = status >= PowerManager.THERMAL_STATUS_SEVERE ? "teruk" : "sederhana";
-        notify(ID_THERMAL, "Phone panas (" + lvl + ")",
-                "Sistem sedang mengurangkan prestasi untuk menyejukkan phone. Rehatkan game atau cabut pengecas.");
+        String lvl = ctx.getString(status >= PowerManager.THERMAL_STATUS_SEVERE ? R.string.perf_severe : R.string.perf_moderate);
+        notify(ID_THERMAL, ctx.getString(R.string.perf_hot_title, lvl), ctx.getString(R.string.perf_hot_text));
     }
 
     private void onBattery(Intent i) {
@@ -59,8 +55,7 @@ public final class PerfGuard {
         int temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
         if (plugged != 0 && temp >= HOT_CHARGE_DECI) {
             if (!chargeWarned) {
-                notify(ID_CHARGE, String.format("Bateri panas semasa cas: %.1f °C", temp / 10f),
-                        "Cas ketika panas mempercepat haus bateri. Elak guna berat semasa mengecas.");
+                notify(ID_CHARGE, ctx.getString(R.string.perf_charge_title, temp / 10f), ctx.getString(R.string.perf_charge_text));
                 chargeWarned = true;
             }
         } else if (temp < HOT_CHARGE_DECI - 20 || plugged == 0) {
@@ -70,6 +65,10 @@ public final class PerfGuard {
     }
 
     private void notify(int id, String title, String text) {
+        // saluran dicipta semula setiap kali: nama ikut bahasa semasa (proses persistent kekal hidup bila bahasa ditukar)
+        NotificationChannel ch = new NotificationChannel(CH, ctx.getString(R.string.perf_channel), NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setSound(null, null);
+        nm.createNotificationChannel(ch);
         nm.notify(id, new Notification.Builder(ctx, CH).setSmallIcon(R.drawable.ic_bolt)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true).build());

@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
+import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 
 /** Rangkaian › DNS peribadi pratetap */
@@ -22,7 +23,7 @@ public class DnsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "DNS peribadi", "Sekat iklan untuk semua app, tanpa VPN");
+        LinearLayout root = Ui.page(this, getString(R.string.dns_title), getString(R.string.dns_page_sub));
         Ui.Pal p = Ui.pal(this);
         LinearLayout hero = Ui.hero(root, Ui.TONE_SECONDARY);
         heroTitle = Ui.text(this, "", 24, p.onSecondaryC, false);
@@ -30,15 +31,16 @@ public class DnsActivity extends Activity {
         hero.addView(heroTitle);
         hero.addView(heroSub);
 
-        Ui.section(root, "Pelayan");
+        Ui.section(root, getString(R.string.dns_servers));
         LinearLayout g = Ui.group(root);
-        rows.add(Ui.choice(g, "Mati", "DNS biasa daripada rangkaian", () -> { Dns.setMode(this, "off"); refresh(); }));
-        rows.add(Ui.choice(g, "Automatik", "DNS-over-TLS jika rangkaian menyokong", () -> { Dns.setMode(this, "opportunistic"); refresh(); }));
-        for (String[] ps : Dns.PRESETS) {
-            rows.add(Ui.choice(g, ps[0], ps[2], () -> { Dns.setHost(this, ps[1]); refresh(); }));
+        rows.add(Ui.choice(g, getString(R.string.state_off), getString(R.string.dns_off_sub), () -> { Dns.setMode(this, "off"); refresh(); }));
+        rows.add(Ui.choice(g, getString(R.string.dns_auto), getString(R.string.dns_auto_sub), () -> { Dns.setMode(this, "opportunistic"); refresh(); }));
+        for (int i = 0; i < Dns.HOSTS.length; i++) {
+            final String host = Dns.HOSTS[i];
+            rows.add(Ui.choice(g, getString(Dns.NAMES[i]), getString(Dns.DESCS[i]), () -> { Dns.setHost(this, host); refresh(); }));
         }
-        rows.add(Ui.choice(g, "Hostname sendiri", "NextDNS, ControlD, dll.", this::askCustom));
-        Ui.note(root, "Semua pertanyaan DNS disulitkan (DNS-over-TLS) ke pelayan yang dipilih.");
+        rows.add(Ui.choice(g, getString(R.string.dns_custom), getString(R.string.dns_custom_sub), this::askCustom));
+        Ui.note(root, getString(R.string.dns_note));
         refresh();
     }
 
@@ -47,14 +49,15 @@ public class DnsActivity extends Activity {
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         e.setHint("abc123.dns.nextdns.io");
         e.setText(Dns.host(this));
-        new AlertDialog.Builder(this).setTitle("Hostname DNS-over-TLS").setView(e)
-                .setPositiveButton("Simpan", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(R.string.dns_dialog_title).setView(e)
+                .setPositiveButton(R.string.save, (d, w) -> {
                     String h = e.getText().toString().trim().toLowerCase();
                     if (Dns.validHost(h)) Dns.setHost(this, h);
-                    else new AlertDialog.Builder(this).setMessage("Hostname tak sah: " + h).setPositiveButton("OK", null).show();
+                    else new AlertDialog.Builder(this).setMessage(getString(R.string.dns_invalid, h))
+                            .setPositiveButton("OK", null).show();
                     refresh();
                 })
-                .setNegativeButton("Batal", (d, w) -> refresh()).show();
+                .setNegativeButton(R.string.cancel, (d, w) -> refresh()).show();
     }
 
     private void refresh() {
@@ -64,7 +67,7 @@ public class DnsActivity extends Activity {
         else if (!"hostname".equals(m)) sel = 1;
         else {
             sel = rows.size() - 1;
-            for (int i = 0; i < Dns.PRESETS.length; i++) if (Dns.PRESETS[i][1].equals(h)) sel = i + 2;
+            for (int i = 0; i < Dns.HOSTS.length; i++) if (Dns.HOSTS[i].equals(h)) sel = i + 2;
         }
         for (int i = 0; i < rows.size(); i++) rows.get(i).mark(i == sel);
         if (sel == rows.size() - 1) rows.get(sel).setSub(h);
@@ -76,14 +79,14 @@ public class DnsActivity extends Activity {
         try {
             ConnectivityManager cm = getSystemService(ConnectivityManager.class);
             Network n = cm.getActiveNetwork();
-            if (n == null) return "Tiada rangkaian";
+            if (n == null) return getString(R.string.dns_no_network);
             LinkProperties lp = cm.getLinkProperties(n);
             if (lp == null) return "-";
             if (lp.isPrivateDnsActive()) {
                 String s = lp.getPrivateDnsServerName();
-                return "Disambung" + (s != null ? " · " + s : " · automatik");
+                return s != null ? getString(R.string.dns_connected, s) : getString(R.string.dns_connected_auto);
             }
-            return "hostname".equals(Dns.mode(this)) ? "Menyambung… / gagal" : "Tidak disulitkan";
+            return getString("hostname".equals(Dns.mode(this)) ? R.string.dns_connecting : R.string.dns_unencrypted);
         } catch (Exception e) {
             return "-";
         }

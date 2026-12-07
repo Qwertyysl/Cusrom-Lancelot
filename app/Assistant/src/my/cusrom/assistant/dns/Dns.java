@@ -3,6 +3,7 @@ package my.cusrom.assistant.dns;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.provider.Settings;
+import my.cusrom.assistant.R;
 
 /**
  * Pratetap Private DNS (DNS-over-TLS). Ditulis terus ke tetapan Private DNS asal Android —
@@ -12,14 +13,17 @@ public final class Dns {
     public static final String MODE = "private_dns_mode";          // off | opportunistic | hostname
     public static final String SPEC = "private_dns_specifier";
 
-    /** {tajuk, hostname, keterangan} */
-    public static final String[][] PRESETS = {
-        {"AdGuard", "dns.adguard-dns.com", "Sekat iklan & penjejak"},
-        {"Bancuh (Singapura)", "sg-dns1.bancuh.com", "Sekat iklan, penipuan, kandungan dewasa & judi; SafeSearch"},
-        {"Tiarap", "dot.tiar.app", "Sekat iklan & malware, tanpa log"},
-        {"Cloudflare", "one.one.one.one", "Laju, tiada sekatan"},
-        {"Quad9", "dns.quad9.net", "Sekat domain berbahaya"},
-        {"Google", "dns.google", "Tiada sekatan"},
+    /** Pratetap: hostname, nama & keterangan (R.string) — indeks sepadan. */
+    public static final String[] HOSTS = {
+        "dns.adguard-dns.com", "sg-dns1.bancuh.com", "dot.tiar.app", "one.one.one.one", "dns.quad9.net", "dns.google",
+    };
+    public static final int[] NAMES = {
+        R.string.dns_adguard, R.string.dns_bancuh, R.string.dns_tiarap,
+        R.string.dns_cloudflare, R.string.dns_quad9, R.string.dns_google,
+    };
+    public static final int[] DESCS = {
+        R.string.dns_adguard_desc, R.string.dns_bancuh_desc, R.string.dns_tiarap_desc,
+        R.string.dns_cloudflare_desc, R.string.dns_quad9_desc, R.string.dns_google_desc,
     };
 
     public static String mode(Context c) {
@@ -44,15 +48,15 @@ public final class Dns {
     }
 
     public static String last(Context c) {
-        return c.getSharedPreferences("dns", Context.MODE_PRIVATE).getString("last", PRESETS[0][1]);
+        return c.getSharedPreferences("dns", Context.MODE_PRIVATE).getString("last", HOSTS[0]);
     }
 
     public static String label(Context c) {
         String m = mode(c);
-        if ("off".equals(m)) return "Mati";
-        if (!"hostname".equals(m)) return "Automatik";
+        if ("off".equals(m)) return c.getString(R.string.state_off);
+        if (!"hostname".equals(m)) return c.getString(R.string.dns_auto);
         String h = host(c);
-        for (String[] p : PRESETS) if (p[1].equals(h)) return p[0];
+        for (int i = 0; i < HOSTS.length; i++) if (HOSTS[i].equals(h)) return c.getString(NAMES[i]);
         return h;
     }
 

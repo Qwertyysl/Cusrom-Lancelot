@@ -20,8 +20,8 @@ import org.json.JSONObject;
 
 /**
  * Kemas kini CusRom (gantian muka depan Updater LineageOS): kucing CusRom, versi semasa, semakan
- * terus ke GitHub. Muat turun & pemasangan diserahkan kepada enjin Updater asli (sudah dijenamakan
- * CusRom & ikon kucing) kerana ia yang menulis pakej ke laluan yang boleh dibaca recovery.
+ * terus ke GitHub. OTA dari phone dimatikan: versi baharu dipasang melalui lancelot-tool di PC
+ * (3-UPDATE-ROM); skrin ini hanya memaklumkan & membuka halaman keluaran.
  */
 public class UpdateActivity extends Activity {
     private TextView status, detail;
@@ -31,7 +31,7 @@ public class UpdateActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Kemas kini CusRom", null);
+        LinearLayout root = Ui.page(this, getString(R.string.update_title), null);
         Ui.Pal p = Ui.pal(this);
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
@@ -40,7 +40,7 @@ public class UpdateActivity extends Activity {
         cat.setImageResource(R.drawable.cusrom_cat);
         cat.setColorFilter(null);
         hero.addView(cat, new LinearLayout.LayoutParams(Ui.dp(this, 140), Ui.dp(this, 140)));
-        status = Ui.text(this, "Menyemak...", 22, p.onPrimaryC, false);
+        status = Ui.text(this, getString(R.string.update_checking), 22, p.onPrimaryC, false);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, Ui.dp(this, 12), 0, 0);
         hero.addView(status);
@@ -48,33 +48,31 @@ public class UpdateActivity extends Activity {
         detail.setGravity(Gravity.CENTER);
         detail.setPadding(0, Ui.dp(this, 6), 0, 0);
         hero.addView(detail);
-        action = Ui.button(hero, "Semak semula", Ui.BTN_FILLED, this::check);
+        action = Ui.button(hero, getString(R.string.update_recheck), Ui.BTN_FILLED, this::check);
 
-        Ui.section(root, "Phone ini");
+        Ui.section(root, getString(R.string.update_section_phone));
         LinearLayout g = Ui.group(root);
-        Ui.value(g, "Versi", "CusRom " + ContributorsActivity.prop("ro.lineage.version"));
+        Ui.value(g, getString(R.string.update_version), "CusRom " + ContributorsActivity.prop("ro.lineage.version"));
         long local = UpdateCheckService.localDate();
-        Ui.value(g, "Tarikh build", local == 0 ? "–" : DateFormat.format("d MMM yyyy, HH:mm", local * 1000).toString());
+        Ui.value(g, getString(R.string.update_build_date), local == 0 ? "–" : DateFormat.format("d MMM yyyy, HH:mm", local * 1000).toString());
         String kern = ContributorsActivity.prop("ro.cusrom.kernel");
         if (kern.isEmpty()) kern = System.getProperty("os.version", "");
-        Ui.value(g, "Kernel", kern.isEmpty() ? "–" : kern);
+        Ui.value(g, getString(R.string.kernel), kern.isEmpty() ? "–" : kern);
 
-        Ui.section(root, "Lain-lain");
+        Ui.section(root, getString(R.string.section_other));
         LinearLayout o = Ui.group(root);
-        Ui.nav(o, R.drawable.ic_m_update, "Senarai perubahan", "Nota keluaran di GitHub",
-                () -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Qwertyysl/Cusrom-Lancelot/releases"))));
-        Ui.nav(o, R.drawable.ic_m_update, "Muat turun & sejarah", "Kemajuan muat turun, eksport & tetapan auto-semak",
+        Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_changelog), getString(R.string.update_changelog_sub),
+                this::openReleases);
+        Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_downloads), getString(R.string.update_downloads_sub),
                 this::openUpdater);
-        Ui.note(root, "Assistant menyemak kemas kini sekali sehari melalui Wi-Fi dan memberitahu bila ada versi "
-                + "baharu. Pemasangan tidak berlaku tanpa kebenaran anda: phone akan mula semula ke recovery, "
-                + "memasang pakej yang disahkan dengan tandatangan CusRom, dan data anda kekal.");
+        Ui.note(root, getString(R.string.update_note));
         check();
     }
 
     private void check() {
-        status.setText("Menyemak...");
+        status.setText(R.string.update_checking);
         detail.setText("");
-        action.setText("Semak semula");
+        action.setText(R.string.update_recheck);
         action.setOnClickListener(v -> check());
         new Thread(() -> {
             JSONObject best = null;
@@ -89,32 +87,38 @@ public class UpdateActivity extends Activity {
     private void show(JSONObject best, Exception err) {
         if (isFinishing() || isDestroyed()) return;
         if (err != null) {
-            status.setText("Tidak dapat menyemak");
-            detail.setText("Pastikan internet tersambung, kemudian cuba lagi.");
+            status.setText(R.string.update_check_failed);
+            detail.setText(R.string.update_check_failed_detail);
             return;
         }
         if (best == null) {   // senarai OTA kosong ([])
-            status.setText("Tiada kemas kini");
-            detail.setText("Kemas kini terus dari phone tidak tersedia. Untuk versi baharu, gunakan "
-                    + "lancelot-tool dari PC (pilihan 3-UPDATE-ROM).");
+            status.setText(R.string.update_none);
+            detail.setText(R.string.update_none_detail);
             return;
         }
         long remote = best.optLong("datetime");
         String when = DateFormat.format("d MMM yyyy", remote * 1000).toString();
         if (remote <= UpdateCheckService.localDate()) {
-            status.setText("CusRom terkini");
-            detail.setText("Build " + when + " sudah dipasang.");
+            status.setText(R.string.update_latest);
+            detail.setText(getString(R.string.update_installed, when));
             return;
         }
         long size = best.optLong("size", 0);
         JSONArray files = best.optJSONArray("files");
         if (size == 0 && files != null && files.length() > 0) size = files.optJSONObject(0).optLong("size", 0);
         String ver = best.optString("version", "");
-        status.setText("Kemas kini tersedia");
-        detail.setText((ver.isEmpty() ? "" : "Versi " + ver + " · ") + "Build " + when
-                + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : ""));
-        action.setText("Muat turun & pasang");
-        action.setOnClickListener(v -> openUpdater());
+        status.setText(R.string.update_available);
+        // OTA dari phone dimatikan: tunjuk versi & arahkan ke lancelot-tool di PC (sama seperti senarai kosong)
+        detail.setText((ver.isEmpty() ? "" : getString(R.string.update_version_fmt, ver) + " · ")
+                + getString(R.string.update_build_fmt, when)
+                + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : "")
+                + "\n" + getString(R.string.update_install_hint));
+        action.setText(R.string.update_view_release);
+        action.setOnClickListener(v -> openReleases());
+    }
+
+    private void openReleases() {
+        open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Qwertyysl/Cusrom-Lancelot/releases")));
     }
 
     private void openUpdater() {

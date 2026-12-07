@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.ui.Ui;
@@ -19,26 +18,21 @@ public class GestureActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, "Gerak isyarat", null);
+        LinearLayout root = Ui.page(this, getString(R.string.gesture_title), null);
         boolean ready = Settings.Secure.getInt(getContentResolver(), KEY_READY, 0) == 1;
 
-        Ui.section(root, "Screenshot");
+        Ui.section(root, getString(R.string.gesture_sec_screenshot));
         LinearLayout g = Ui.group(root);
-        Ui.toggle(g, R.drawable.ic_m_gesture, "Leret 3 jari ke bawah",
-                ready ? "Ambil screenshot dengan meleret tiga jari ke bawah"
-                      : "Perlukan build CusRom yang lebih baharu",
+        Ui.toggle(g, R.drawable.ic_m_gesture, getString(R.string.gesture_3f_toggle),
+                getString(ready ? R.string.gesture_3f_sub : R.string.needs_newer_build),
                 Settings.Secure.getInt(getContentResolver(), KEY_3F, 1) == 1,
                 on -> Settings.Secure.putInt(getContentResolver(), KEY_3F, on ? 1 : 0));
 
-        Ui.section(root, "Poket");
+        Ui.section(root, getString(R.string.gesture_sec_pocket));
         LinearLayout pg = Ui.group(root);
-        Ui.toggle(pg, R.drawable.ic_m_phone, "Mod poket", "Halang sentuhan bila sensor jarak tertutup",
+        Ui.toggle(pg, R.drawable.ic_m_phone, getString(R.string.pocket_title), getString(R.string.pocket_toggle_sub),
                 Features.on(this, "pocket", false), on -> Features.put(this, "pocket", on));
 
-        TextView n = Ui.note(root, "Screenshot 3 jari dikesan terus oleh sistem (seperti MIUI), jadi "
-                + "berfungsi dalam semua app. Ia dijeda sendiri semasa Game Space aktif supaya kawalan "
-                + "3 jari dalam game tidak terganggu.\n\nMod poket: jika skrin hidup sendiri dalam poket/beg "
-                + "dan sensor jarak tertutup, skrin hitam menghalang sentuhan sehingga phone dikeluarkan. "
-                + "Tidak aktif semasa panggilan.");
+        Ui.note(root, getString(R.string.gesture_note));
     }
 }

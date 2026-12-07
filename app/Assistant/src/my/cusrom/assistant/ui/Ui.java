@@ -181,7 +181,7 @@ public final class Ui {
         // butang kembali
         FrameLayout back = new FrameLayout(a);
         back.setBackground(ripple(a, rounded(a, p.surfaceHi, 24), p.onSurface));
-        back.setContentDescription("Kembali");
+        back.setContentDescription(a.getString(R.string.back));
         ImageView arrow = icon(a, R.drawable.ic_m_back, p.onSurface, 24);
         back.addView(arrow, new FrameLayout.LayoutParams(dp(a, 24), dp(a, 24), Gravity.CENTER));
         back.setOnClickListener(v -> a.onBackPressed());

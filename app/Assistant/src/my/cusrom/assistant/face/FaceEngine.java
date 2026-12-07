@@ -3,6 +3,7 @@ package my.cusrom.assistant.face;
 import android.graphics.Bitmap;
 import android.graphics.PointF;
 import android.media.FaceDetector;
+import my.cusrom.assistant.R;
 
 /**
  * Enjin face unlock — Java tulen, tanpa kod native, tanpa model luar.
@@ -23,11 +24,11 @@ public final class FaceEngine {
     public static final int FEAT = GRID * GRID * BINS;
     private static final int[] UNIFORM = buildUniformTable();
 
-    /** Hasil pengesanan: ciri LBP (null jika tiada muka yang sesuai) + mesej status. */
+    /** Hasil pengesanan: ciri LBP (null jika tiada muka yang sesuai) + mesej status (R.string; 0 bila OK). */
     public static final class Result {
         public final float[] feature;
-        public final String status;
-        Result(float[] f, String s) { feature = f; status = s; }
+        public final int status;
+        Result(float[] f, int s) { feature = f; status = s; }
     }
 
     /**
@@ -47,21 +48,21 @@ public final class FaceEngine {
         FaceDetector.Face[] faces = new FaceDetector.Face[1];
         int n = new FaceDetector(ew, h, 1).findFaces(bmp, faces);
         bmp.recycle();
-        if (n < 1 || faces[0] == null) return new Result(null, "Tiada muka");
+        if (n < 1 || faces[0] == null) return new Result(null, R.string.face_st_none);
         FaceDetector.Face f = faces[0];
-        if (f.confidence() < 0.4f) return new Result(null, "Muka kurang jelas");
+        if (f.confidence() < 0.4f) return new Result(null, R.string.face_st_unclear);
         float d = f.eyesDistance();
-        if (d < w * 0.10f) return new Result(null, "Dekatkan muka");
+        if (d < w * 0.10f) return new Result(null, R.string.face_st_closer);
         PointF m = new PointF();
         f.getMidPoint(m);
         float side = 2.3f * d;
         float left = m.x - side / 2f;
         float top = m.y - 0.85f * d;
         if (left < -side * 0.1f || top < -side * 0.1f || left + side > w * 1.1f || top + side > h * 1.1f)
-            return new Result(null, "Letak muka di tengah");
+            return new Result(null, R.string.face_st_center);
         int[] crop = sample(gray, w, h, left, top, side);
         equalize(crop);
-        return new Result(lbph(crop), "OK");
+        return new Result(lbph(crop), 0);
     }
 
     /** Sampel bilinear kawasan [left,top,side] ke SIZE x SIZE. */

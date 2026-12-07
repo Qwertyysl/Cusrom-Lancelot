@@ -17,6 +17,7 @@ import android.view.Surface;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import my.cusrom.assistant.R;
 
 /**
  * Kamera depan (Camera2) -> bingkai kelabu tegak (Y-plane, diputar ikut orientasi sensor).
@@ -67,7 +68,7 @@ public final class CameraFrames {
                 Integer facing = cm.getCameraCharacteristics(c).get(CameraCharacteristics.LENS_FACING);
                 if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) { id = c; break; }
             }
-            if (id == null) { listener.onError("Kamera depan tiada"); return; }
+            if (id == null) { listener.onError(ctx.getString(R.string.cam_no_front)); return; }
             // julat FPS sensor paling rendah yang masih >= 15: kurang kuasa kamera & ISP
             android.util.Range<Integer>[] rs = cm.getCameraCharacteristics(id)
                     .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -100,16 +101,16 @@ public final class CameraFrames {
                     synchronized (lock) { opening = false; late = stopped; }
                     if (late) { closeLate(d, t); return; }
                     d.close();
-                    listener.onError("Kamera ralat " + e);
+                    listener.onError(ctx.getString(R.string.cam_error, e));
                 }
             }, handler);
         } catch (SecurityException e) {
             synchronized (lock) { opening = false; }
-            listener.onError("Tiada kebenaran kamera");
+            listener.onError(ctx.getString(R.string.cam_no_perm));
         } catch (Exception e) {
             synchronized (lock) { opening = false; }
             Log.w(TAG, "start", e);
-            listener.onError("Kamera gagal: " + e.getMessage());
+            listener.onError(ctx.getString(R.string.cam_failed, e.getMessage()));
         }
     }
 
@@ -143,14 +144,14 @@ public final class CameraFrames {
                         b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
                         if (fpsRange != null) b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange);
                         s.setRepeatingRequest(b.build(), null, handler);
-                    } catch (Exception e) { if (!stopped) listener.onError("Sesi kamera gagal"); }
+                    } catch (Exception e) { if (!stopped) listener.onError(ctx.getString(R.string.cam_session_failed)); }
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s) {
-                    if (!stopped) listener.onError("Konfigurasi kamera gagal");
+                    if (!stopped) listener.onError(ctx.getString(R.string.cam_config_failed));
                 }
             }, handler);
         } catch (Exception e) {
-            if (!stopped) listener.onError("Sesi kamera gagal: " + e.getMessage());
+            if (!stopped) listener.onError(ctx.getString(R.string.cam_session_failed_fmt, e.getMessage()));
         }
     }
 

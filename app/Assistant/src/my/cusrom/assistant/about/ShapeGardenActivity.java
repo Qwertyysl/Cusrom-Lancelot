@@ -20,6 +20,7 @@ import android.view.WindowInsetsController;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import my.cusrom.assistant.R;
 
 /**
  * Easter egg CusRom: "Taman bentuk". Bentuk Material (bulat, squircle, bunga, pil, 'cookie')
@@ -60,6 +61,7 @@ public class ShapeGardenActivity extends Activity {
         final SensorManager sm;
         final int[] palette;
         final float dp;
+        final String hint;
         float gx = 0, gy = 9.8f;
         long last;
         boolean running;
@@ -69,6 +71,7 @@ public class ShapeGardenActivity extends Activity {
             super(c);
             sm = c.getSystemService(SensorManager.class);
             dp = getResources().getDisplayMetrics().density;
+            hint = c.getString(R.string.garden_hint);
             palette = new int[]{
                     c.getColor(android.R.color.system_accent1_200), c.getColor(android.R.color.system_accent2_200),
                     c.getColor(android.R.color.system_accent3_200), c.getColor(android.R.color.system_accent1_400),
@@ -173,7 +176,7 @@ public class ShapeGardenActivity extends Activity {
         @Override
         protected void onDraw(Canvas c) {
             c.drawText("CusRom " + ContributorsActivity.prop("ro.lineage.version"), getWidth() / 2f, getHeight() / 2f, text);
-            c.drawText("ketik untuk tambah · senget · goncang", getWidth() / 2f, getHeight() / 2f + 22 * dp, text);
+            c.drawText(hint, getWidth() / 2f, getHeight() / 2f + 22 * dp, text);
             for (Shape s : shapes) {
                 paint.setColor(s.color);
                 c.save();

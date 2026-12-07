@@ -18,42 +18,45 @@ public class SearchProvider extends SearchIndexablesProvider {
             "intentTargetPackage", "intentTargetClass"};
     static final String PKG = "my.cusrom.assistant";
 
-    /** {kunci, tajuk, ringkasan, kata kunci, kelas aktiviti (pakej:kelas jika luar)} */
-    static final String[][] ITEMS = {
-        {"cusrom_hub", "Assistant", "Semua ciri CusRom",
+    /**
+     * {kunci, tajuk (R.string), ringkasan (R.string), kata kunci, kelas aktiviti (pakej:kelas jika luar)}.
+     * Tajuk & ringkasan dibaca ikut bahasa sistem semasa indeks dibina; kata kunci sengaja dwibahasa.
+     */
+    static final Object[][] ITEMS = {
+        {"cusrom_hub", R.string.app_name, R.string.search_hub_sum,
             "assistant cusrom rom tetapan ciri custom features settings", ".HubActivity"},
-        {"cusrom_gesture", "Screenshot 3 jari", "Leret tiga jari ke bawah untuk screenshot",
+        {"cusrom_gesture", R.string.gesture_3f_title, R.string.search_gesture_sum,
             "screenshot tangkap skrin 3 jari tiga jari leret gerak isyarat gesture", ".gesture.GestureActivity"},
-        {"cusrom_sound", "CusRom Sound", "Penala speaker & fon kepala",
+        {"cusrom_sound", R.string.sound_brand, R.string.sound_settings_sum,
             "bunyi audio sound equalizer eq bass treble speaker pembesar suara fon kepala headphone dolby kuat", ".sound.SoundActivity"},
-        {"cusrom_game", "Game Space", "FPS, mod prestasi, Jangan Ganggu semasa game",
+        {"cusrom_game", R.string.game_space, R.string.game_settings_sum,
             "game permainan gaming fps prestasi performance mod game space jangan ganggu", ".game.GameSpaceActivity"},
-        {"cusrom_dns", "DNS peribadi pratetap", "AdGuard, Bancuh, Tiarap, Cloudflare, Quad9, Google",
+        {"cusrom_dns", R.string.dns_settings_title, R.string.dns_presets_list,
             "dns private peribadi adguard bancuh tiarap tiar cloudflare quad9 google iklan ads sekat", ".dns.DnsActivity"},
-        {"cusrom_health", "Kesihatan bateri", "Kapasiti sebenar, kitaran cas, suhu",
+        {"cusrom_health", R.string.health_title, R.string.health_sum,
             "bateri battery health kesihatan kapasiti capacity kitaran cycle suhu haus mah", ".health.BatteryHealthActivity"},
-        {"cusrom_charge", "Paparan cas (watt)", "Notifikasi watt, voltan & arus semasa mengecas",
+        {"cusrom_charge", R.string.search_charge_title, R.string.search_charge_sum,
             "cas charging charge watt voltan arus pengecas laju notifikasi", ".charge.ChargingActivity"},
-        {"cusrom_bypass", "Jeda cas pada paras semasa", "Hentikan cas pada paras semasa ketika main sambil cas",
+        {"cusrom_bypass", R.string.charge_pause_title, R.string.search_bypass_sum,
             "bypass charging main sambil cas game pengecasan bateri panas pass through", ".charge.ChargingActivity"},
-        {"cusrom_tempguard", "Had cas ikut suhu", "Henti cas bila bateri panas",
+        {"cusrom_tempguard", R.string.search_temp_title, R.string.search_temp_sum,
             "suhu temperature panas had limit cas charging haba", ".charge.ChargingActivity"},
-        {"cusrom_pc", "Mod PC", "Tetingkap desktop, bar tugas, tetikus & papan kekunci",
+        {"cusrom_pc", R.string.pc_title, R.string.search_pc_sum,
             "pc mode desktop komputer tetingkap window freeform taskbar bar tugas tetikus mouse dex miracast tv", ".pc.PcModeActivity"},
-        {"cusrom_keyboard", "Papan kekunci", "HeliBoard atau Gboard",
+        {"cusrom_keyboard", R.string.keyboard_title, R.string.keyboard_sum,
             "papan kekunci keyboard gboard heliboard taip typing ime input", ".keyboard.KeyboardActivity"},
-        {"cusrom_theme", "Fon & bentuk ikon", "Inter, Manrope, Lexend, Nunito, Outfit",
+        {"cusrom_theme", R.string.theme_title, R.string.theme_fonts_list,
             "fon font tulisan typeface ikon icon bentuk shape tema theme", ".theme.ThemeActivity"},
-        {"cusrom_applock", "Kunci app", "Cap jari / PIN untuk app pilihan",
+        {"cusrom_applock", R.string.applock_title, R.string.applock_sum,
             "kunci app lock kata laluan password cap jari fingerprint privasi", ".lock.AppLockActivity"},
-        {"cusrom_pocket", "Mod poket", "Halang sentuhan dalam poket",
+        {"cusrom_pocket", R.string.pocket_title, R.string.pocket_sum,
             "poket pocket sentuhan touch tak sengaja proximity", ".gesture.GestureActivity"},
-        {"cusrom_face", "Face unlock", "Buka kunci dengan wajah",
+        {"cusrom_face", R.string.face_name, R.string.search_face_sum,
             "face unlock muka wajah buka kunci kamera depan", ".face.FaceActivity"},
-        {"cusrom_contributors", "Penyumbang CusRom", "Pembina & projek sumber terbuka asas",
+        {"cusrom_contributors", R.string.contributors_title, R.string.search_contrib_sum,
             "penyumbang contributors kredit credits pembina tentang about", ".about.ContributorsActivity"},
-        {"cusrom_update", "Kemas kini CusRom", "Muat turun & pasang versi terbaru terus dari phone",
-            "kemas kini update ota versi rom terbaru naik taraf", ".update.UpdateActivity"},
+        {"cusrom_update", R.string.update_title, R.string.update_entry_sub,
+            "kemas kini update ota versi rom terbaru naik taraf lancelot-tool", ".update.UpdateActivity"},
     };
 
     @Override public boolean onCreate() { return true; }
@@ -66,11 +69,14 @@ public class SearchProvider extends SearchIndexablesProvider {
     @Override
     public Cursor queryRawData(String[] projection) {
         MatrixCursor c = new MatrixCursor(RAW);
-        for (String[] it : ITEMS) {
-            String pkg = PKG, cls = it[4];
+        android.content.Context ctx = getContext();
+        String screen = ctx.getString(R.string.app_name);
+        for (Object[] it : ITEMS) {
+            String pkg = PKG, cls = (String) it[4];
             if (cls.contains(":")) { pkg = cls.substring(0, cls.indexOf(':')); cls = cls.substring(cls.indexOf(':') + 1); }
             else cls = PKG + cls;
-            c.addRow(new Object[]{0, it[1], it[2], it[2], null, it[3], "Assistant", cls,
+            String title = ctx.getString((Integer) it[1]), sum = ctx.getString((Integer) it[2]);
+            c.addRow(new Object[]{0, title, sum, sum, null, it[3], screen, cls,
                     R.drawable.ic_cusrom, "android.intent.action.MAIN", pkg, cls, it[0], -1, 0, null});
         }
         return c;

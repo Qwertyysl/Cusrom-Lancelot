@@ -18,7 +18,7 @@ public class KeyboardActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        root = Ui.page(this, "Papan kekunci", "HeliBoard atau Gboard");
+        root = Ui.page(this, getString(R.string.keyboard_title), getString(R.string.keyboard_sum));
         fixed = root.getChildCount();
     }
 
@@ -34,38 +34,35 @@ public class KeyboardActivity extends Activity {
         boolean heli = Keyboards.find(this, Keyboards.HELI) != null;
         boolean gb = Keyboards.find(this, Keyboards.GBOARD) != null;
 
-        Ui.section(root, "Papan kekunci lalai");
+        Ui.section(root, getString(R.string.kb_sec_default));
         LinearLayout g = Ui.group(root);
         if (heli) {
-            Ui.Row r = Ui.choice(g, "HeliBoard", "Ringan, tanpa iklan & tanpa internet · taip luncur", () -> pick(Keyboards.HELI));
+            Ui.Row r = Ui.choice(g, "HeliBoard", getString(R.string.kb_heli_sub), () -> pick(Keyboards.HELI));
             r.mark(cur.equals(Keyboards.HELI));
         }
         if (gb) {
-            Ui.Row r = Ui.choice(g, "Gboard", "Papan kekunci Google · cadangan pintar & suara", () -> pick(Keyboards.GBOARD));
+            Ui.Row r = Ui.choice(g, "Gboard", getString(R.string.kb_gboard_sub), () -> pick(Keyboards.GBOARD));
             r.mark(cur.equals(Keyboards.GBOARD));
         }
         if (!gb) {
-            Ui.nav(g, R.drawable.ic_m_keyboard, "Pasang Gboard", "Dari Play Store, kemudian jadikan lalai di sini",
+            Ui.nav(g, R.drawable.ic_m_keyboard, getString(R.string.kb_install_gboard), getString(R.string.kb_install_gboard_sub),
                     () -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + Keyboards.GBOARD))));
         }
 
-        Ui.section(root, "Tetapan");
+        Ui.section(root, getString(R.string.section_settings));
         LinearLayout s = Ui.group(root);
         if (heli) {
-            Ui.nav(s, R.drawable.ic_m_keyboard, "Tetapan HeliBoard", "Tema, susun atur, kamus, taip luncur",
+            Ui.nav(s, R.drawable.ic_m_keyboard, getString(R.string.kb_heli_settings), getString(R.string.kb_heli_settings_sub),
                     () -> open(getPackageManager().getLaunchIntentForPackage(Keyboards.HELI)));
         }
-        Ui.nav(s, R.drawable.ic_m_keyboard, "Semua papan kekunci", "Urus papan kekunci yang dihidupkan",
+        Ui.nav(s, R.drawable.ic_m_keyboard, getString(R.string.kb_all), getString(R.string.kb_all_sub),
                 () -> open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
 
-        Ui.note(root, "HeliBoard ialah papan kekunci lalai CusRom: versi ringan yang sumber terbuka, tiada "
-                + "iklan dan tidak menghantar data ke mana-mana. Untuk Bahasa Melayu, buka Tetapan HeliBoard › "
-                + "Bahasa & susun atur.\n\nGboard tidak boleh dimasukkan dalam ROM (app milik Google), jadi "
-                + "pasang dari Play Store. Gboard Go (versi lite) hanya tersedia untuk peranti Android Go.");
+        Ui.note(root, getString(R.string.kb_note));
     }
 
     private void pick(String pkg) {
-        if (!Keyboards.makeDefault(this, pkg)) Toast.makeText(this, "Papan kekunci tiada", Toast.LENGTH_SHORT).show();
+        if (!Keyboards.makeDefault(this, pkg)) Toast.makeText(this, R.string.kb_missing, Toast.LENGTH_SHORT).show();
         onResume();
     }
 

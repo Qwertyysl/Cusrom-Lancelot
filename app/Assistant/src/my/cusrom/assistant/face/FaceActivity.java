@@ -52,7 +52,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         flip = getSharedPreferences("face", MODE_PRIVATE).getBoolean("flip", false);
-        LinearLayout root = Ui.page(this, "Face unlock", null);
+        LinearLayout root = Ui.page(this, getString(R.string.face_name), null);
         Ui.Pal p = Ui.pal(this);
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_SURFACE);
@@ -73,24 +73,24 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, Ui.dp(this, 16), 0, 0);
         hero.addView(status, new LinearLayout.LayoutParams(-1, -2));
-        enrollBtn = Ui.button(hero, "Daftar muka", Ui.BTN_FILLED, () -> {
+        enrollBtn = Ui.button(hero, getString(R.string.face_enroll), Ui.BTN_FILLED, () -> {
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 startMode(Mode.ENROLL);   // minta kebenaran kamera dahulu
                 return;
             }
-            confirmThen("Sahkan untuk mendaftar muka", () -> startMode(Mode.ENROLL));
+            confirmThen(getString(R.string.face_confirm_enroll), () -> startMode(Mode.ENROLL));
         });
-        testBtn = Ui.button(hero, "Uji pengecaman", Ui.BTN_TONAL, () -> startMode(Mode.TEST));
+        testBtn = Ui.button(hero, getString(R.string.face_test), Ui.BTN_TONAL, () -> startMode(Mode.TEST));
 
-        Ui.section(root, "Tetapan");
+        Ui.section(root, getString(R.string.section_settings));
         LinearLayout g = Ui.group(root);
-        enableSw = Ui.toggle(g, R.drawable.ic_m_face, "Buka kunci dengan muka", "Selepas PIN pertama selepas restart",
+        enableSw = Ui.toggle(g, R.drawable.ic_m_face, getString(R.string.face_unlock_toggle), getString(R.string.face_unlock_toggle_sub),
                 FaceStore.enabled(this), on -> {
                     FaceStore.setEnabled(this, on);
                     applySystemSettings(on && FaceStore.enrolled(this));
                 });
-        sensBar = Ui.slider(g, "Kepekaan", 6, sensStep(),
-                v -> v <= 1 ? "Ketat" : v >= 5 ? "Mudah" : "Sederhana",
+        sensBar = Ui.slider(g, getString(R.string.face_sensitivity), 6, sensStep(),
+                v -> getString(v <= 1 ? R.string.face_sens_strict : v >= 5 ? R.string.face_sens_easy : R.string.face_sens_medium),
                 (v, done) -> {
                     if (!done) return;
                     if (v <= sensStep()) {          // lebih ketat: selamat, terus simpan
@@ -99,17 +99,17 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
                     }
                     // lebih mudah dibuka: wajib sahkan PIN dahulu
                     sensBar.setProgress(sensStep());
-                    confirmThen("Sahkan untuk ubah kepekaan", () -> {
+                    confirmThen(getString(R.string.face_confirm_sens), () -> {
                         FaceStore.setSensitivity(this, 1f + v / 10f);
                         sensBar.setProgress(v);
                     });
                 });
-        deleteBtn = Ui.button(root, "Padam data muka", Ui.BTN_TEXT, () ->
-                confirmThen("Sahkan untuk padam data muka", () -> {
+        deleteBtn = Ui.button(root, getString(R.string.face_delete), Ui.BTN_TEXT, () ->
+                confirmThen(getString(R.string.face_confirm_delete), () -> {
                     stopCam();
                     FaceStore.clear(this);
                     applySystemSettings(false);
-                    refresh("Muka dipadam. Face unlock dimatikan.");
+                    refresh(getString(R.string.face_deleted));
                 }));
         info = Ui.note(root, "");
         refresh(null);
@@ -124,7 +124,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
     private void confirmThen(String title, Runnable action) {
         KeyguardManager km = getSystemService(KeyguardManager.class);
         Intent ci = km == null ? null
-                : km.createConfirmDeviceCredentialIntent(title, "Masukkan PIN, corak atau kata laluan anda");
+                : km.createConfirmDeviceCredentialIntent(title, getString(R.string.face_confirm_desc));
         if (ci == null) { action.run(); return; }
         pending = action;
         try {
@@ -132,7 +132,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         } catch (Exception e) {
             pending = null;
             Log.w(FaceTrustAgent.TAG, "pengesahan PIN", e);
-            status.setText("Tidak dapat membuka pengesahan PIN");
+            status.setText(R.string.face_confirm_open_failed);
         }
     }
 
@@ -143,7 +143,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         Runnable r = pending;
         pending = null;
         if (res == RESULT_OK && r != null) r.run();
-        else status.setText("Pengesahan dibatalkan");
+        else status.setText(R.string.face_confirm_cancelled);
     }
 
     private void refresh(String msg) {
@@ -153,12 +153,9 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         ((View) enableSw.getParent()).setAlpha(enrolled ? 1f : 0.5f);
         testBtn.setVisibility(enrolled ? View.VISIBLE : View.GONE);
         deleteBtn.setVisibility(enrolled ? View.VISIBLE : View.GONE);
-        enrollBtn.setText(enrolled ? "Daftar semula" : "Daftar muka");
-        info.setText("Selepas restart, kali pertama wajib guna PIN; selepas itu face unlock aktif sehingga "
-                + "~4 jam. Kamera hanya hidup bila anda sendiri menghidupkan skrin, tidak dalam poket, dan "
-                + "berhenti selepas 3 cubaan gagal. Ini face unlock kelas lemah — gambar/video muka mungkin "
-                + "boleh menipunya, jadi app bank tetap minta cap jari/PIN. Semua data muka kekal dalam phone.");
-        status.setText(msg != null ? msg : enrolled ? "Muka berdaftar" : "Belum didaftar");
+        enrollBtn.setText(enrolled ? R.string.face_reenroll : R.string.face_enroll);
+        info.setText(R.string.face_info);
+        status.setText(msg != null ? msg : getString(enrolled ? R.string.face_enrolled : R.string.face_not_enrolled));
     }
 
     private void startMode(Mode m) {
@@ -170,15 +167,15 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         captured.clear();
         noFace = 0;
         mode = m;
-        status.setText(m == Mode.ENROLL ? "Pandang skrin, gerakkan kepala sedikit kiri/kanan…" : "Pandang skrin…");
+        status.setText(m == Mode.ENROLL ? R.string.face_look_enroll : R.string.face_look);
         cam = new CameraFrames(this, this);
         cam.start(null);
     }
 
     @Override
     public void onRequestPermissionsResult(int rc, String[] p, int[] r) {
-        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) status.setText("Kebenaran kamera OK — tekan butang sekali lagi");
-        else status.setText("Kebenaran kamera diperlukan");
+        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) status.setText(R.string.face_cam_perm_ok);
+        else status.setText(R.string.face_cam_perm_needed);
     }
 
     @Override
@@ -192,7 +189,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
                 flip = !flip;
                 getSharedPreferences("face", MODE_PRIVATE).edit().putBoolean("flip", flip).apply();
             }
-            ui(r.status);
+            ui(getString(r.status));
             return;
         }
         noFace = 0;
@@ -201,22 +198,22 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
             if (now - lastCapture < GAP_MS) return;
             lastCapture = now;
             captured.add(r.feature);
-            ui("Merekod " + captured.size() + "/" + TARGET + "…");
+            ui(getString(R.string.face_recording, captured.size(), TARGET));
             if (captured.size() >= TARGET) {
                 mode = Mode.IDLE;
                 try {
                     FaceStore.save(this, new ArrayList<>(captured));
                     FaceStore.setEnabled(this, true);
                     applySystemSettings(true);
-                    runOnUiThread(() -> { stopCam(); refresh("Siap! Kunci skrin dan cuba. Tekan \"Uji\" untuk semak."); });
+                    runOnUiThread(() -> { stopCam(); refresh(getString(R.string.face_done)); });
                 } catch (Exception e) {
-                    runOnUiThread(() -> { stopCam(); refresh("Gagal simpan: " + e.getMessage()); });
+                    runOnUiThread(() -> { stopCam(); refresh(getString(R.string.face_save_failed, e.getMessage())); });
                 }
             }
         } else if (mode == Mode.TEST) {
             float d = FaceStore.bestDistance(FaceStore.load(this), r.feature);
             float t = FaceStore.threshold(this);
-            ui(String.format("%s  (jarak %.2f / ambang %.2f)", d < t ? "✓ DIKENALI" : "✗ tidak padan", d, t));
+            ui(getString(R.string.face_test_fmt, getString(d < t ? R.string.face_match : R.string.face_no_match), d, t));
         }
     }
 
@@ -251,7 +248,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
             Settings.Secure.putInt(cr, KEY_INTENT, on ? 1 : 0);
         } catch (Exception e) {
             Log.w(FaceTrustAgent.TAG, "tetapan sistem", e);
-            ui("Amaran: tak dapat ubah tetapan sistem (" + e.getMessage() + ")");
+            ui(getString(R.string.face_sys_warn, e.getMessage()));
         }
     }
 

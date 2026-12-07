@@ -58,7 +58,7 @@ public class ChargeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(ID, build("⚡ Mengecas...", ""), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        startForeground(ID, build(getString(R.string.charge_charging), ""), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         handler.removeCallbacks(tick);
         handler.post(tick);
         return START_NOT_STICKY;
@@ -98,14 +98,14 @@ public class ChargeService extends Service {
 
         String eta;
         if (full || pct >= 100) {
-            eta = "Penuh";
+            eta = getString(R.string.charge_full);
         } else {
             long ms = bm.computeChargeTimeRemaining();
             if (ms <= 0) ms = estimateMs(pct, amps);
-            eta = ms > 0 ? "Penuh dalam " + fmt(ms) : "Mengira masa penuh...";
+            eta = ms > 0 ? getString(R.string.charge_full_in, fmt(ms)) : getString(R.string.charge_estimating);
         }
         int held = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
-        if (held != 0) eta = held == 1 ? "Ditahan: bateri panas" : "Cas dijeda pada paras semasa";
+        if (held != 0) eta = getString(held == 1 ? R.string.charge_held_hot : R.string.charge_held_paused);
         String title = String.format(Locale.US, "⚡ %.1f W · %d%%", watts, pct);
         String text = String.format(Locale.US, "%s · %.2f V · %.2f A · %.1f°C", eta, volts, amps, temp / 10.0);
         nm.notify(ID, build(title, text));
@@ -121,9 +121,10 @@ public class ChargeService extends Service {
         return (long) (hours * 3_600_000 * 1.15); // +15%: arus berkurang menjelang penuh
     }
 
-    private static String fmt(long ms) {
+    private String fmt(long ms) {
         long m = ms / 60000;
-        return m >= 60 ? String.format(Locale.US, "%d j %02d min", m / 60, m % 60) : m + " min";
+        return m >= 60 ? String.format(Locale.US, getString(R.string.duration_hm), m / 60, m % 60)
+                : String.format(Locale.US, getString(R.string.duration_m), m);
     }
 
     private Notification build(String title, String text) {
