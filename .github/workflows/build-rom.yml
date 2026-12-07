@@ -248,8 +248,15 @@ jobs:
           open(f"out/{m['device']}.json", "w").write(json.dumps(entry, indent=2))
           print(json.dumps(entry, indent=2))
           EOF2
-          mkdir ota && cp out/lancelot.json ota/ && cd ota
-          git init -q -b ota
+          # Tanpa force-push: ruleset repo melarang non-fast-forward pada semua branch.
+          # Sambung atas hujung branch ota sedia ada (atau cipta jika belum wujud).
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$REMOTE" ota >/dev/null; then
+            git clone -q --depth 1 --branch ota "$REMOTE" ota
+          else
+            mkdir ota && git -C ota init -q -b ota
+          fi
+          cp out/lancelot.json ota/ && cd ota
           git add lancelot.json
-          git -c user.name="cusrom-ci" -c user.email="ci@cusrom" commit -q -m "OTA $TAG"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" ota
+          git -c user.name="cusrom-ci" -c user.email="ci@cusrom" commit -q --allow-empty -m "OTA $TAG"
+          git push -q "$REMOTE" HEAD:ota
