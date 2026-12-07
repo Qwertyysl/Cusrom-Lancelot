@@ -196,12 +196,13 @@ jobs:
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)
+        env: { CL_EMPTY: "Pembaikan kecil & kemas kini binaan" }
         run: |
           PREV=$(git tag -l 'rom-*' --sort=-creatordate --merged HEAD | head -1)
           RANGE=${PREV:+$PREV..}HEAD
           echo "Changelog dari ${PREV:-awal} (maks 40)"
           git log --no-merges --format='%s' $RANGE | grep -v '^Merge' | head -40 > out/CHANGELOG.txt || true
-          [ -s out/CHANGELOG.txt ] || echo "Pembaikan kecil & kemas kini binaan" > out/CHANGELOG.txt
+          [ -s out/CHANGELOG.txt ] || echo "$CL_EMPTY" > out/CHANGELOG.txt
           cat out/CHANGELOG.txt
 
       - name: Nota release
@@ -238,6 +239,7 @@ jobs:
           # ("Install anyway?"). Set pemboleh ubah repo CUSROM_OTA_ENABLE=1 untuk menerbitkan feed;
           # phone mesti sudah memasang build yang mempunyai Assistant 4.4+ (melalui lancelot-tool).
           OTA_ENABLE: ${{ vars.CUSROM_OTA_ENABLE }}
+          CL_EMPTY: "Pembaikan kecil & kemas kini binaan"
         run: |
           TAG=$(cat out/TAG)
           python3 - "$TAG" "${{ github.repository }}" <<'EOF2'
@@ -250,8 +252,6 @@ jobs:
               "files": [{"filename": m['zip'], "sha256": z['sha256'], "size": z['size'],
                          "url": f"https://github.com/{repo}/releases/download/{tag}/{m['zip']}",
                          "os_sdk_level": m['sdk'], "os_patch_level": m['spl']}],
-              # Medan tambahan (Updater LineageOS abaikan); Assistant > Kemas kini paparkannya
-              "changelog": [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()],
           }]
           if not m.get('ota_signed'):
               print("::warning::Zip tidak ditandatangani (rahsia CUSROM_OTA_KEY tiada) — OTA dari phone dimatikan")
@@ -260,6 +260,10 @@ jobs:
               print("::notice::Feed OTA tidak diterbitkan (CUSROM_OTA_ENABLE != 1) — kemas kini guna lancelot-tool")
               entry = []
           open(f"out/{m['device']}.json", "w").write(json.dumps(entry, indent=2))
+          # Changelog dalam fail sampingan (feed Updater LineageOS tidak diubah); dibaca Assistant > Kemas kini
+          log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
+          open(f"out/{m['device']}.changelog.json", "w").write(json.dumps(
+              {"version": m['version'], "datetime": m['datetime'], "tag": tag, "changelog": log}, indent=2))
           print(json.dumps(entry, indent=2))
           EOF2
           # Tanpa force-push: ruleset repo melarang non-fast-forward pada semua branch.
@@ -270,7 +274,16 @@ jobs:
           else
             mkdir ota && git -C ota init -q -b ota
           fi
-          cp out/lancelot.json ota/ && cd ota
-          git add lancelot.json
+          # Build tanpa commit baharu (jadual): kekalkan senarai perubahan sebelumnya
+          if [ "$(cat out/CHANGELOG.txt)" = "$CL_EMPTY" ] && [ -f ota/lancelot.changelog.json ]; then
+            python3 - <<'EOF3'
+          import json
+          new = json.load(open('out/lancelot.changelog.json'))
+          new['changelog'] = json.load(open('ota/lancelot.changelog.json')).get('changelog') or new['changelog']
+          open('out/lancelot.changelog.json', 'w').write(json.dumps(new, indent=2))
+          EOF3
+          fi
+          cp out/lancelot.json out/lancelot.changelog.json ota/ && cd ota
+          git add lancelot.json lancelot.changelog.json
           git -c user.name="cusrom-ci" -c user.email="ci@cusrom" commit -q --allow-empty -m "OTA $TAG"
           git push -q "$REMOTE" HEAD:ota

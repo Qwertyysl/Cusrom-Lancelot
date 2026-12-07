@@ -208,6 +208,7 @@ public class FaceTrustAgent extends TrustAgentService {
                 if (a.armedAt >= grantAt) return;
                 if (a.deviceLocked()) {
                     a.armed = false;
+                    FaceLockUi.hide();   // jangan biar mangga terbuka bila masih terkunci
                     Log.i(TAG, "grant diabaikan sistem — PIN diperlukan, imbasan dihentikan");
                 } else {
                     a.armedAt = android.os.SystemClock.elapsedRealtime();

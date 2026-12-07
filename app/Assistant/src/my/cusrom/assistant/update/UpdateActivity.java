@@ -99,13 +99,14 @@ public class UpdateActivity extends Activity {
             try { best = UpdateCheckService.latest(); } catch (Exception e) { err = e; }
             final JSONObject fb = best;
             final Exception fe = err;
-            h.post(() -> show(fb, fe));
+            final JSONObject cl = UpdateCheckService.changelog();
+            h.post(() -> show(fb, fe, cl));
         }, "update-ui").start();
     }
 
-    private void show(JSONObject best, Exception err) {
+    private void show(JSONObject best, Exception err, JSONObject cl) {
         if (isFinishing() || isDestroyed()) return;
-        fillLog(best);
+        fillLog(cl);
         if (wantLog) { wantLog = false; if (log.length > 0) showChangelog(); }
         if (err != null) {
             status.setText(R.string.update_check_failed);

@@ -59,6 +59,20 @@ public class UpdateCheckService extends JobService {
      * Build terbaru dalam JSON OTA. Pulang null HANYA bila senarai kosong ([] = tiada kemas kini);
      * URI tiada atau JSON tak sah -> Exception (tidak dapat menyemak).
      */
+    /** Fail sampingan {device}.changelog.json di sebelah feed OTA; null bila tiada / gagal. */
+    public static JSONObject changelog() {
+        try {
+            String uri = ContributorsActivity.prop("lineage.updater.uri");
+            if (!uri.endsWith(".json")) return null;
+            String dev = ContributorsActivity.prop("ro.lineage.device");
+            if (dev.isEmpty()) dev = ContributorsActivity.prop("ro.product.device");
+            uri = uri.substring(0, uri.length() - 5) + ".changelog.json";
+            return new JSONObject(get(uri.replace("{device}", dev)));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public static JSONObject latest() throws Exception {
         String uri = ContributorsActivity.prop("lineage.updater.uri");
         if (uri.isEmpty()) throw new Exception("lineage.updater.uri tiada");
