@@ -38,6 +38,18 @@ jobs:
       - name: Kemas kini CIP 4.19 SLTS terkini
         run: bash kernel/cip-update.sh kernel-src || true
 
+      - name: Tampalan CusRom (bypass charging, charging boost)
+        run: |
+          : > cusrom-patches.txt
+          for p in kernel/patches/*.patch; do
+            if git -C kernel-src apply "$PWD/$p" || patch -d kernel-src -p1 --fuzz=2 --no-backup-if-mismatch < "$p"; then
+              echo "$(basename $p)" >> cusrom-patches.txt
+            else
+              echo "::warning::Tampalan $(basename $p) gagal dikenakan — ciri itu tiada dalam kernel ini"
+            fi
+          done
+          cat cusrom-patches.txt
+
       - name: Compile ProjectSiKucing
         run: |
           export PATH="$PWD/clang/bin:$PATH" LD_LIBRARY_PATH="$PWD/clang/lib64:$LD_LIBRARY_PATH"
@@ -62,10 +74,16 @@ jobs:
           if [ "$ok" != 1 ]; then
             echo "::warning::Compile dengan tampalan CIP gagal — guna kernel tanpa tampalan baharu"
             git -C kernel-src checkout -q . && git -C kernel-src clean -qfd -e .cip-update.txt
+            # kenakan semula tampalan CusRom atas source asal
+            : > cusrom-patches.txt
+            for p in kernel/patches/*.patch; do
+              git -C kernel-src apply "$PWD/$p" && echo "$(basename $p)" >> cusrom-patches.txt
+            done
             CIPV=$(cipver)
             build
           fi
           [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
+          cp cusrom-patches.txt kout/
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG)=" kout/.config
           ls -l kout/arch/arm64/boot/Image.gz
 
@@ -76,6 +94,7 @@ jobs:
             kout/arch/arm64/boot/Image.gz
             kout/.config
             kout/cip.txt
+            kout/cusrom-patches.txt
 
   gapps:
     name: GApps minimum

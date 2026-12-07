@@ -104,6 +104,8 @@ public class ChargeService extends Service {
             if (ms <= 0) ms = estimateMs(pct, amps);
             eta = ms > 0 ? "Penuh dalam " + fmt(ms) : "Mengira masa penuh...";
         }
+        int held = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
+        if (held != 0) eta = held == 1 ? "Ditahan: bateri panas" : "Bypass: main sambil cas";
         String title = String.format(Locale.US, "⚡ %.1f W · %d%%", watts, pct);
         String text = String.format(Locale.US, "%s · %.2f V · %.2f A · %.1f°C", eta, volts, amps, temp / 10.0);
         nm.notify(ID, build(title, text));
@@ -125,7 +127,7 @@ public class ChargeService extends Service {
     }
 
     private Notification build(String title, String text) {
-        Intent ctl = new Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent ctl = new Intent(this, my.cusrom.assistant.charge.ChargingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(this, 0, ctl, PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CH)
                 .setSmallIcon(R.drawable.ic_bolt)

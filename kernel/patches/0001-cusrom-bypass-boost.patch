@@ -1,0 +1,72 @@
+diff -ruN a/drivers/power/supply/mediatek/charger/mtk_charger.c b/drivers/power/supply/mediatek/charger/mtk_charger.c
+--- a/drivers/power/supply/mediatek/charger/mtk_charger.c	2026-12-07 09:13:09.631568677 +0800
++++ b/drivers/power/supply/mediatek/charger/mtk_charger.c	2026-12-07 09:13:29.813702832 +0800
+@@ -881,17 +881,21 @@
+ 	if (pinfo == NULL)
+ 		return false;
+ 
++	/*
++	 * CusRom bypass charging: Lineage charging control (vendor.lineage.health) menulis
++	 * input_suspend untuk menghentikan cas. Asalnya ini memutuskan input (HZ) sehingga phone
++	 * berjalan atas bateri. Kini hanya PENGECASAN dihentikan (CHG_EN=0 pada MT6370); laluan
++	 * kuasa kekal, jadi phone dikuasakan terus oleh pengecas dan bateri tidak dicas/dinyahcas.
++	 * Kitaran pengecas (charger_check_status) menghormati bendera cusrom_bypass.
++	 */
+ 	if (suspend) {
+-		charger_dev_set_suspend(pinfo->chg1_dev, true);
+-//		charger_dev_enable(pinfo->chg2_dev, false);
+-//		charger_dev_enable_powerpath(pinfo->chg1_dev, false);
++		pinfo->cusrom_bypass = true;
+ 		pinfo->is_input_suspend = true;
+ 	} else {
+-		charger_dev_set_suspend(pinfo->chg1_dev, false);
+-//		charger_dev_enable(pinfo->chg2_dev, true);
+-//		charger_dev_enable_powerpath(pinfo->chg1_dev, true);
++		pinfo->cusrom_bypass = false;
+ 		pinfo->is_input_suspend = false;
+ 	}
++	_wake_up_charger(pinfo);
+ 	// if (pinfo->usb_psy)
+ 	// 	power_supply_changed(pinfo->usb_psy);
+ 	return 0;
+@@ -2018,6 +2022,8 @@
+ 
+ 	if (info->cmd_discharging)
+ 		charging = false;
++	if (info->cusrom_bypass)
++		charging = false;
+ 	if (info->safety_timeout)
+ 		charging = false;
+ 	if (info->vbusov_stat)
+@@ -2454,6 +2460,19 @@
+ 					TA_AC_CHARGING_CURRENT;
+ 	}
+ 
++	/*
++	 * CusRom charging boost: pengecas dinding biasa (DCP/TA) 2.05 A -> 2.4 A, arus masuk sama.
++	 * AICL MT6370 menurunkan arus sendiri jika pengecas lemah; SW JEITA (>45 C: 2.4 A, CV 4.1 V)
++	 * dan had suhu Assistant (bypass bila panas) kekal melindungi bateri.
++	 */
++#define CUSROM_BOOST_UA 2400000
++	if (info->data.ac_charger_current < CUSROM_BOOST_UA)
++		info->data.ac_charger_current = CUSROM_BOOST_UA;
++	if (info->data.ac_charger_input_current < CUSROM_BOOST_UA)
++		info->data.ac_charger_input_current = CUSROM_BOOST_UA;
++	if (info->data.ta_ac_charger_current < CUSROM_BOOST_UA)
++		info->data.ta_ac_charger_current = CUSROM_BOOST_UA;
++
+ 	if (of_property_read_u32(np, "usb_unlimited_current", &val) >= 0)
+ 		info->data.usb_unlimited_current = val;
+ 	else {
+diff -ruN a/drivers/power/supply/mediatek/charger/mtk_charger_intf.h b/drivers/power/supply/mediatek/charger/mtk_charger_intf.h
+--- a/drivers/power/supply/mediatek/charger/mtk_charger_intf.h	2026-12-07 09:13:09.637998141 +0800
++++ b/drivers/power/supply/mediatek/charger/mtk_charger_intf.h	2026-12-07 09:13:09.665042655 +0800
+@@ -436,6 +436,8 @@
+ 
+ 	/* input suspend*/
+ 	bool is_input_suspend;
++	/* CusRom: hentikan pengecasan tetapi kekalkan laluan kuasa (bypass) */
++	bool cusrom_bypass;
+ 
+ 	struct power_supply	*usb_psy;
+ 

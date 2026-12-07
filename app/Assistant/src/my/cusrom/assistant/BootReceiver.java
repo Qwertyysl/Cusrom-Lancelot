@@ -36,17 +36,17 @@ public class BootReceiver extends BroadcastReceiver {
         if (isCharging(ctx) && chargeNotifOn(ctx)) startCharge(ctx);
     }
 
-    static final String KEY_CHARGE_NOTIF = "charge_notif";
+    public static final String KEY_CHARGE_NOTIF = "charge_notif";
 
-    static android.content.SharedPreferences prefs(Context c) {
+    public static android.content.SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("main", Context.MODE_PRIVATE);
     }
 
-    static boolean chargeNotifOn(Context c) {
+    public static boolean chargeNotifOn(Context c) {
         try { return prefs(c).getBoolean(KEY_CHARGE_NOTIF, true); } catch (Exception e) { return true; }
     }
 
-    static void startCharge(Context ctx) {
+    public static void startCharge(Context ctx) {
         try {
             ctx.startForegroundService(new Intent(ctx, ChargeService.class));
         } catch (Exception e) {

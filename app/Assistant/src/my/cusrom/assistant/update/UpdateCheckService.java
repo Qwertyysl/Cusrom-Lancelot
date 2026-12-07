@@ -55,23 +55,34 @@ public class UpdateCheckService extends JobService {
 
     @Override public boolean onStopJob(JobParameters p) { return true; }
 
-    static void check(Context c) throws Exception {
+    /** Build terbaru dalam JSON OTA (atau null). */
+    public static JSONObject latest() throws Exception {
         String uri = ContributorsActivity.prop("lineage.updater.uri");
-        if (uri.isEmpty()) return;
+        if (uri.isEmpty()) return null;
         String dev = ContributorsActivity.prop("ro.lineage.device");
         if (dev.isEmpty()) dev = ContributorsActivity.prop("ro.product.device");
         String body = get(uri.replace("{device}", dev));
         JSONArray arr = body.trim().startsWith("[") ? new JSONArray(body)
                 : new JSONObject(body).optJSONArray("response");
-        if (arr == null || arr.length() == 0) return;
+        if (arr == null || arr.length() == 0) return null;
         JSONObject best = null;
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.getJSONObject(i);
             if (best == null || o.optLong("datetime") > best.optLong("datetime")) best = o;
         }
+        return best;
+    }
+
+    public static long localDate() {
+        String d = ContributorsActivity.prop("ro.build.date.utc");
+        return d.isEmpty() ? 0 : Long.parseLong(d);
+    }
+
+    static void check(Context c) throws Exception {
+        JSONObject best = latest();
+        if (best == null) return;
         long remote = best.optLong("datetime");
-        long local = Long.parseLong(ContributorsActivity.prop("ro.build.date.utc").isEmpty() ? "0"
-                : ContributorsActivity.prop("ro.build.date.utc"));
+        long local = localDate();
         long shown = c.getSharedPreferences("update", MODE_PRIVATE).getLong("notified", 0);
         Log.i(TAG, "tempatan " + local + " jauh " + remote);
         if (remote <= local || remote == shown) return;
@@ -98,7 +109,7 @@ public class UpdateCheckService extends JobService {
         NotificationChannel ch = new NotificationChannel(CH, "Kemas kini CusRom", NotificationManager.IMPORTANCE_DEFAULT);
         ch.setDescription("Makluman bila versi CusRom baharu tersedia");
         nm.createNotificationChannel(ch);
-        Intent i = new Intent().setClassName("org.lineageos.updater", "org.lineageos.updater.UpdatesActivity")
+        Intent i = new Intent(c, UpdateActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE);
         String date = DateFormat.format("d MMM yyyy", datetime * 1000).toString();

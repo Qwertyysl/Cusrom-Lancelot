@@ -151,6 +151,31 @@ def main(out):
     <integer name="device_idle_light_max_idle_to_ms">3600000</integer>
 </resources>
 """)
+    # Mod PC: paparan wayarles (Miracast) untuk pancar ke TV; tetingkap desktop dihidupkan oleh
+    # Assistant (override_desktop_mode_features) — tidak dipaksa di sini supaya phone kekal biasa
+    d = os.path.join(src, "CusRomDesktop")
+    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+        pkg="my.cusrom.overlay.desktop", target="android", prio=32, label="CusRom"))
+    write(os.path.join(d, "res/values/config.xml"), """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="config_enableWifiDisplay">true</bool>
+    <bool name="config_freeformWindowManagement">true</bool>
+</resources>
+""")
+    # Updater asli: ikon kucing CusRom (pelancar & notifikasi) + teks jenama semua bahasa
+    import shutil
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import cat
+    d = os.path.join(src, "CusRomUpdaterUi")
+    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+        pkg="my.cusrom.overlay.updaterui", target="org.lineageos.updater", prio=40, label="CusRom"))
+    write(os.path.join(d, "res/drawable/ic_launcher_foreground.xml"), cat.launcher_foreground())
+    write(os.path.join(d, "res/drawable/ic_launcher_background.xml"), cat.launcher_background())
+    write(os.path.join(d, "res/drawable/ic_system_update.xml"), cat.notif_icon())
+    here = sys.path[0]
+    for loc in sorted(os.listdir(os.path.join(here, "updater_res"))):
+        os.makedirs(os.path.join(d, "res", loc), exist_ok=True)
+        shutil.copy(os.path.join(here, "updater_res", loc, "strings.xml"), os.path.join(d, "res", loc, "strings.xml"))
     write(os.path.join(out, "fonts_families.xml"),
           "    <!-- CusROM: fon tambahan (SIL OFL) -->\n" + "\n".join(fams) + "\n")
     print(f"[overlays] {len(FONTS)} fon, {len(SHAPES)} bentuk -> {src}")

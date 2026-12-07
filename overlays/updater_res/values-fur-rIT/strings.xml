@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dijana dari LineageOS Updater (Apache-2.0): jenama LineageOS -> CusRom -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="toast_forced_update_recovery">Nol è pussibil disativâ i inzornaments di CusRom Recovery su chest dispositîf.</string>
+    <string name="header_title_text">CusRom\n%1$s</string>
+    <string name="list_build_version">CusRom <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+    <string name="list_build_version_date">CusRom <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="Lui 11, 2017">%2$s</xliff:g></string>
+    <string name="info_dialog_message">I inzornaments di CusRom a son pachets di instalazion complets. Chest al significhe che tu puedis simpri instalâ l\'ultin inzornament, ancje se prime tu\'nd âs saltât cualchidun!</string>
+</resources>

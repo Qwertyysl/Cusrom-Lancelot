@@ -25,6 +25,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+KPATCHES = ""
+
+
+def kpatch(name):
+    """Tampalan kernel CusRom yang benar-benar masuk (kout/cusrom-patches.txt)."""
+    return name in KPATCHES
 API = "https://download.lineageos.org/api/v2/devices/{dev}/builds"
 BASE_PARTS = ("product", "system_ext")
 APP_DIR = HERE.parent / "app" / "system"
@@ -101,6 +107,10 @@ def main():
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
     a = ap.parse_args()
+    global KPATCHES
+    if a.kernel:
+        kp = Path(a.kernel).resolve().parent.parent.parent.parent / "cusrom-patches.txt"
+        KPATCHES = kp.read_text() if kp.exists() else ""
 
     cfg = tomllib.loads(Path(a.config).read_text())
     dev = cfg["base"]["device"]
@@ -170,6 +180,8 @@ def main():
              "ro.lineage.display.version": disp,
              "ro.build.display.id": f'{disp} lancelot {stamp}',
              "ro.cusrom.kernel": br.get("kernel", ""),
+             # ciri kernel ProjectSiKucing (Assistant guna untuk papar/aktifkan pilihan berkaitan)
+             "ro.cusrom.bypass_charging": "1" if kpatch("0001-cusrom-bypass-boost") else "0",
              # identiti release GitHub (sama seperti tag): pengemas kini dalam ROM membandingkan ini
              "ro.cusrom.release": release_tag(stamp),
              # masa binaan CusRom (bukan masa binaan asas) -> Updater kenal build lebih baharu
@@ -216,6 +228,30 @@ def main():
         (tree / "priv-app" / "Assistant").mkdir(parents=True)
         shutil.copy(a.apk, tree / "priv-app" / "Assistant" / "Assistant.apk")
         shutil.copytree(APP_DIR / "etc", tree / "etc")
+        # Papan kekunci HeliBoard (/product/app). APK prebuilt simpan .so termampat -> keluarkan
+        # ke lib/arm64 (app sistem tidak diekstrak oleh PackageManager).
+        hb_url = cfg["apps"].get("heliboard_url")
+        if hb_url:
+            try:
+                hb = work / "HeliBoard.apk"
+                download(hb_url, hb, cfg["apps"]["heliboard_sha256"])
+                hd = tree / "app" / "HeliBoard"
+                (hd / "lib" / "arm64").mkdir(parents=True)
+                shutil.copy(hb, hd / "HeliBoard.apk")
+                with zipfile.ZipFile(hb) as hz:
+                    for n in hz.namelist():
+                        if n.startswith("lib/arm64-v8a/") and n.endswith(".so"):
+                            (hd / "lib" / "arm64" / Path(n).name).write_bytes(hz.read(n))
+                # taip luncur (glide typing): perpustakaan Google dari MindTheGapps jika ada
+                if a.gapps:
+                    gl = next(Path(a.gapps).rglob("libjni_latinimegoogle.so"), None)
+                    if gl is not None and "64" in str(gl.parent):
+                        shutil.copy(gl, hd / "lib" / "arm64" / gl.name)
+                        print("   HeliBoard: taip luncur (libjni_latinimegoogle) dipasang")
+                apps.append("HeliBoard")
+            except (SystemExit, Exception) as e:
+                print(f"   AMARAN: HeliBoard gagal ({e}) -> papan kekunci AOSP kekal")
+                shutil.rmtree(tree / "app", ignore_errors=True)
         run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
         apps.append("Assistant")
 
@@ -264,6 +300,11 @@ def main():
         fc = fc.replace("</fonts-modification>", extra + "</fonts-modification>", 1)
         (tree / "etc").mkdir(parents=True)
         (tree / "etc" / "fonts_customization.xml").write_text(fc)
+        # Mod PC: ciri tetingkap bebas (freeform) — app & launcher tawarkan tetingkap desktop
+        (tree / "etc" / "permissions").mkdir()
+        (tree / "etc" / "permissions" / "cusrom-pc.xml").write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n'
+            '    <feature name="android.software.freeform_window_management" />\n</permissions>\n')
         # wallpaper gelap CusRom: pakej untuk pemilih wallpaper + wallpaper lalai (ro.config.wallpaper)
         if (ov / "app" / "CusRomWallpapers").is_dir():
             shutil.copytree(ov / "app", tree / "app")
@@ -478,6 +519,7 @@ def main():
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
         "pin4_autoconfirm": pin4_note,
         "three_finger_screenshot": gesture_note,
+        "kernel_patches": KPATCHES.split() if KPATCHES else [],
         "bootanimation": bootanim_note,
         "tuning": profile, "apps": apps,
         "required_firmware": "MIUI 13 (Android 12)", "files": files,

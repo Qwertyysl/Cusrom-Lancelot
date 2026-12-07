@@ -26,7 +26,7 @@ import my.cusrom.assistant.ui.Ui;
 
 /** Assistant — pintu masuk semua ciri CusRom (gaya Material 3 Expressive). */
 public class HubActivity extends Activity {
-    private TextView soundSub, gameSub, batSub, faceSub, lockSub, dnsSub, themeSub, gestSub;
+    private TextView soundSub, gameSub, batSub, faceSub, lockSub, dnsSub, themeSub, gestSub, chgSub, pcSub, kbSub;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -36,6 +36,9 @@ public class HubActivity extends Activity {
         soundSub = Ui.tile(g, R.drawable.ic_m_sound, "Sound", null, Ui.TONE_PRIMARY, () -> go(SoundActivity.class));
         gameSub = Ui.tile(g, R.drawable.ic_m_game, "Game Space", null, Ui.TONE_SECONDARY, () -> go(GameSpaceActivity.class));
         batSub = Ui.tile(g, R.drawable.ic_m_battery, "Bateri", null, Ui.TONE_TERTIARY, () -> go(BatteryHealthActivity.class));
+        chgSub = Ui.tile(g, R.drawable.ic_bolt, "Pengecasan", null, Ui.TONE_PRIMARY, () -> go(my.cusrom.assistant.charge.ChargingActivity.class));
+        pcSub = Ui.tile(g, R.drawable.ic_m_desktop, "Mod PC", null, Ui.TONE_SECONDARY, () -> go(my.cusrom.assistant.pc.PcModeActivity.class));
+        kbSub = Ui.tile(g, R.drawable.ic_m_keyboard, "Papan kekunci", null, Ui.TONE_SURFACE, () -> go(my.cusrom.assistant.keyboard.KeyboardActivity.class));
         faceSub = Ui.tile(g, R.drawable.ic_m_face, "Face unlock", null, Ui.TONE_SURFACE, () -> go(FaceActivity.class));
         gestSub = Ui.tile(g, R.drawable.ic_m_gesture, "Gerak isyarat", null, Ui.TONE_SURFACE, () -> go(GestureActivity.class));
         lockSub = Ui.tile(g, R.drawable.ic_m_lock, "Kunci app", null, Ui.TONE_PRIMARY, () -> go(AppLockActivity.class));
@@ -44,18 +47,10 @@ public class HubActivity extends Activity {
 
         Ui.section(root, "Sistem");
         LinearLayout s = Ui.group(root);
-        Ui.toggle(s, R.drawable.ic_bolt, "Paparan cas", "Watt, voltan & arus semasa mengecas",
-                BootReceiver.chargeNotifOn(this), on -> {
-                    BootReceiver.prefs(this).edit().putBoolean(BootReceiver.KEY_CHARGE_NOTIF, on).apply();
-                    if (on && BootReceiver.isCharging(this)) BootReceiver.startCharge(this);
-                    else if (!on) stopService(new Intent(this, ChargeService.class));
-                });
         Ui.nav(s, R.drawable.ic_m_update, "Kemas kini CusRom", "Muat turun & pasang terus dari phone",
-                () -> open(new Intent().setClassName("org.lineageos.updater", "org.lineageos.updater.UpdatesActivity")));
+                () -> go(my.cusrom.assistant.update.UpdateActivity.class));
         Ui.nav(s, R.drawable.ic_m_pin, "Auto-confirm PIN", "Buka terus selepas digit terakhir (4 digit ke atas)",
                 () -> open(new Intent("android.settings.SECURITY_SETTINGS")));
-        Ui.nav(s, R.drawable.ic_m_battery, "Kawalan cas", "Had cas 80% untuk panjangkan hayat bateri",
-                () -> open(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
         Ui.note(root, "App tersembunyi: tekan lama skrin utama › Tetapan Home › App tersembunyi.");
     }
 
@@ -76,6 +71,13 @@ public class HubActivity extends Activity {
         lockSub.setText(locked == 0 ? "Tiada app dikunci" : locked + " app dikunci");
         dnsSub.setText(Dns.label(this));
         themeSub.setText("Fon & bentuk ikon");
+        int rs = my.cusrom.assistant.charge.ChargeGuard.get(this).reason();
+        boolean bp = my.cusrom.assistant.charge.ChargeGuard.prefs(this).getBoolean("bypass", false);
+        chgSub.setText(rs == 1 ? "Ditahan: panas" : rs == 2 ? "Bypass aktif" : bp ? "Bypass sedia" : "Had suhu & boost");
+        pcSub.setText(my.cusrom.assistant.pc.PcMode.on(this) ? "Aktif" : "Mati");
+        String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
+        kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"
+                : kb.equals(my.cusrom.assistant.keyboard.Keyboards.GBOARD) ? "Gboard" : "Pilih papan kekunci");
     }
 
     private String greeting() {

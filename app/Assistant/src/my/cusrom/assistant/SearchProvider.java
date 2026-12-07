@@ -33,7 +33,17 @@ public class SearchProvider extends SearchIndexablesProvider {
         {"cusrom_health", "Kesihatan bateri", "Kapasiti sebenar, kitaran cas, suhu",
             "bateri battery health kesihatan kapasiti capacity kitaran cycle suhu haus mah", ".health.BatteryHealthActivity"},
         {"cusrom_charge", "Paparan cas (watt)", "Notifikasi watt, voltan & arus semasa mengecas",
-            "cas charging charge watt voltan arus pengecas laju notifikasi", ".HubActivity"},
+            "cas charging charge watt voltan arus pengecas laju notifikasi", ".charge.ChargingActivity"},
+        {"cusrom_bypass", "Bypass charging", "Main sambil cas tanpa mengecas bateri",
+            "bypass charging main sambil cas game pengecasan bateri panas pass through", ".charge.ChargingActivity"},
+        {"cusrom_tempguard", "Had cas ikut suhu", "Henti cas bila bateri panas",
+            "suhu temperature panas had limit cas charging haba", ".charge.ChargingActivity"},
+        {"cusrom_boost", "Charging boost", "Cas lebih laju (2.4 A)",
+            "charging boost cas laju fast charge arus pengecas", ".charge.ChargingActivity"},
+        {"cusrom_pc", "Mod PC", "Tetingkap desktop, bar tugas, tetikus & papan kekunci",
+            "pc mode desktop komputer tetingkap window freeform taskbar bar tugas tetikus mouse dex miracast tv", ".pc.PcModeActivity"},
+        {"cusrom_keyboard", "Papan kekunci", "HeliBoard atau Gboard",
+            "papan kekunci keyboard gboard heliboard taip typing ime input", ".keyboard.KeyboardActivity"},
         {"cusrom_theme", "Fon & bentuk ikon", "Inter, Manrope, Lexend, Nunito, Outfit",
             "fon font tulisan typeface ikon icon bentuk shape tema theme", ".theme.ThemeActivity"},
         {"cusrom_applock", "Kunci app", "Cap jari / PIN untuk app pilihan",
@@ -45,8 +55,7 @@ public class SearchProvider extends SearchIndexablesProvider {
         {"cusrom_contributors", "Penyumbang CusRom", "Pembina & projek sumber terbuka asas",
             "penyumbang contributors kredit credits pembina tentang about", ".about.ContributorsActivity"},
         {"cusrom_update", "Kemas kini CusRom", "Muat turun & pasang versi terbaru terus dari phone",
-            "kemas kini update ota versi rom terbaru naik taraf",
-            "org.lineageos.updater:org.lineageos.updater.UpdatesActivity"},
+            "kemas kini update ota versi rom terbaru naik taraf", ".update.UpdateActivity"},
     };
 
     @Override public boolean onCreate() { return true; }

@@ -3,8 +3,8 @@
      kesihatan bateri, face unlock, kunci app, DNS, fon, gerak isyarat, paparan cas. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="my.cusrom.assistant"
-    android:versionCode="10"
-    android:versionName="4.0">
+    android:versionCode="11"
+    android:versionName="4.1">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
@@ -47,6 +47,8 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <!-- privileged: matikan awan penyumbang & easter egg LineageOS (diganti versi CusRom) -->
     <uses-permission android:name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
+    <!-- privileged: mula semula selepas mod PC ditukar -->
+    <uses-permission android:name="android.permission.REBOOT" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -166,6 +168,38 @@
         </provider>
 
         <!-- Settings > Sistem > Gerak isyarat -->
+        <activity android:name=".charge.ChargingActivity" android:label="Pengecasan CusRom" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.battery" />
+            <meta-data android:name="com.android.settings.title" android:value="Pengecasan CusRom" />
+            <meta-data android:name="com.android.settings.summary" android:value="Bypass charging, had suhu, charging boost" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_bolt" />
+        </activity>
+        <activity android:name=".pc.PcModeActivity" android:label="Mod PC" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.display" />
+            <meta-data android:name="com.android.settings.title" android:value="Mod PC" />
+            <meta-data android:name="com.android.settings.summary" android:value="Tetingkap desktop, bar tugas, tetikus" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_m_desktop" />
+        </activity>
+        <activity android:name=".keyboard.KeyboardActivity" android:label="Papan kekunci CusRom" android:exported="true"
+            android:theme="@style/Theme.Assistant">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.system" />
+            <meta-data android:name="com.android.settings.title" android:value="Papan kekunci CusRom" />
+            <meta-data android:name="com.android.settings.summary" android:value="HeliBoard atau Gboard" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_m_keyboard" />
+        </activity>
+        <activity android:name=".update.UpdateActivity" android:label="Kemas kini CusRom" android:exported="true"
+            android:theme="@style/Theme.Assistant" />
         <activity android:name=".gesture.GestureActivity" android:label="Gerak isyarat CusRom" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <intent-filter>

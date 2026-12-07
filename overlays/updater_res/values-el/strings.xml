@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dijana dari LineageOS Updater (Apache-2.0): jenama LineageOS -> CusRom -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="toast_forced_update_recovery">Είναι αδύνατο να απενεργοποιήσετε τις ενημερώσεις CusRom Recovery σε αυτή τη συσκευή.</string>
+    <string name="header_title_text">CusRom\n%1$s</string>
+    <string name="list_build_version">CusRom <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+    <string name="list_build_version_date">CusRom <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+    <string name="info_dialog_message">Οι ενημερώσεις CusRom είναι πλήρη πακέτα εγκατάστασης. Αυτό σημαίνει ότι μπορείτε πάντα να εγκαταστήσετε μόνο την πιο πρόσφατη ενημέρωση, ακόμα κι αν παραλείψατε κάποια ενδιάμεσα!</string>
+</resources>
