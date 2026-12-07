@@ -478,4 +478,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pc_desk_title">Desktop windows (experimental)</string>
     <string name="pc_desk_enable">Desktop-style windows</string>
     <string name="pc_desk_sub">Floating windows with a title bar, like a PC. Needs SystemUI to restart (a few seconds).</string>
+    <string name="tab_status_now">Display now (smallest width)</string>
 </resources>

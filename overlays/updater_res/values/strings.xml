@@ -6,4 +6,8 @@
     <string name="list_build_version">CusRom <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
     <string name="list_build_version_date">CusRom <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
     <string name="info_dialog_message">CusRom updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
+    <!-- Updater Lineage 24: nama kunci baharu (brand_name / header_build_version) -->
+    <string name="brand_name" translatable="false">CusRom</string>
+    <string name="header_build_version" translatable="false">CusRom <xliff:g id="version" example="23.2">%1$s</xliff:g></string>
+    <string name="export_path" translatable="false">CusRom updates/</string>
 </resources>

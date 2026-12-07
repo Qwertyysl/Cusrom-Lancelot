@@ -197,7 +197,30 @@ public final class CusRomGestureService extends SystemService {
                 if (m == null) throw new IllegalStateException("setForcedDisplayDensityForUser tiada");
                 m.invoke(wm, 0, dpi, user);
             }
-            stage("mod tablet: ketumpatan " + (dpi == 0 ? "asal" : dpi + " dpi"));
+            // Launcher Lineage hanya tunjuk bar tugas bila LineageSettings.System enable_taskbar=1
+            boolean on = Settings.Global.getInt(getContext().getContentResolver(), KEY_TABLET_DENSITY, 0) > 0;
+            String tb = "";
+            try {
+                android.os.Bundle arg = new android.os.Bundle();
+                arg.putString("value", on ? "1" : Settings.Global.getString(getContext().getContentResolver(),
+                        "cusrom_tablet_prev_taskbar") == null ? "0" : Settings.Global.getString(
+                        getContext().getContentResolver(), "cusrom_tablet_prev_taskbar"));
+                arg.putInt("_user", 0);
+                if (on && Settings.Global.getString(getContext().getContentResolver(), "cusrom_tablet_prev_taskbar") == null) {
+                    android.os.Bundle got = getContext().getContentResolver().call(
+                            android.net.Uri.parse("content://lineagesettings/system"), "GET_system", "enable_taskbar", null);
+                    String prev = got == null ? null : got.getString("value");
+                    Settings.Global.putString(getContext().getContentResolver(), "cusrom_tablet_prev_taskbar",
+                            prev == null ? "0" : prev);
+                }
+                getContext().getContentResolver().call(android.net.Uri.parse("content://lineagesettings/system"),
+                        "PUT_system", "enable_taskbar", arg);
+                if (!on) Settings.Global.putString(getContext().getContentResolver(), "cusrom_tablet_prev_taskbar", null);
+                tb = ", bar tugas " + (on ? "hidup" : "dipulihkan");
+            } catch (Throwable t) {
+                tb = ", bar tugas gagal: " + rootMsg(t);
+            }
+            stage("mod tablet: ketumpatan " + (dpi == 0 ? "asal" : dpi + " dpi") + tb);
         } catch (Throwable e) {
             fail("ketumpatan tablet", e);
         }

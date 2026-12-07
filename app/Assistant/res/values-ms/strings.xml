@@ -462,4 +462,5 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pc_desk_title">Tetingkap desktop (eksperimen)</string>
     <string name="pc_desk_enable">Tetingkap gaya desktop</string>
     <string name="pc_desk_sub">Tetingkap terapung dengan bar tajuk, macam PC. Perlu mula semula SystemUI (beberapa saat).</string>
+    <string name="tab_status_now">Paparan sekarang (lebar terkecil)</string>
 </resources>

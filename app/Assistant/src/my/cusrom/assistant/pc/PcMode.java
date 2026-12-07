@@ -23,7 +23,8 @@ public final class PcMode {
     static final String TAG = "CusRomPc";
     public static final String OVERRIDE = "override_desktop_mode_features";
     /** Lebar terkecil sasaran (dp) Mod Tablet: >= 600dp = susun atur tablet Launcher3 + bar tugas. */
-    public static final int[] TABLET_SW = {600, 660, 720};
+    // Launcher3: isLargeScreen = smallestScreenWidthDp > 600 (ketat) -> sasaran jelas di atas 600
+    public static final int[] TABLET_SW = {620, 680, 740};
     public static final int[] TABLET_LABEL = {R.string.tab_size_600, R.string.tab_size_660, R.string.tab_size_720};
     public static final String KEY_TABLET_DENSITY = "cusrom_tablet_density";
 
@@ -91,6 +92,8 @@ public final class PcMode {
                 String cur = Settings.Secure.getString(c.getContentResolver(), "display_density_forced");
                 int prev = 0;
                 try { prev = cur == null || cur.isEmpty() ? 0 : Integer.parseInt(cur.trim()); } catch (NumberFormatException ignored) { }
+                // Mod PC lama mungkin meninggalkan 300/280/260 dpi: itu bukan pilihan pengguna
+                if (prev > 0 && prev < 340) prev = 0;
                 prefs(c).edit().putInt("prev_density", prev).apply();
             }
             dpi = densityFor(c, TABLET_SW[idx]);

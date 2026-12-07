@@ -65,6 +65,10 @@ public class PcModeActivity extends Activity {
         String svc = Settings.Global.getString(getContentResolver(), "cusrom_gesture_stage");
         if (svc == null || svc.isEmpty()) svc = prop("sys.cusrom.gesture");
         Ui.value(st, getString(R.string.pc_status_service), svc.isEmpty() ? getString(R.string.pc_status_none) : svc);
+        // Keadaan sebenar paparan (bukan sekadar tetapan): > 600dp = susun atur tablet launcher
+        String forced = Settings.Secure.getString(getContentResolver(), "display_density_forced");
+        Ui.value(st, getString(R.string.tab_status_now), getResources().getConfiguration().smallestScreenWidthDp + " dp · "
+                + getResources().getConfiguration().densityDpi + " dpi" + (forced == null || forced.isEmpty() ? "" : " (" + forced + ")"));
         String enf = prop("persist.wm.debug.desktop_mode_enforce_device_restrictions");
         Ui.value(st, getString(R.string.pc_status_prop), enf.isEmpty() ? getString(R.string.pc_status_none) : enf);
         Ui.value(st, getString(R.string.pc_status_setting), String.valueOf(
