@@ -66,8 +66,8 @@ system_ext = [
 # Mod PC: JANGAN set persist.wm.debug.desktop_mode_enforce_device_restrictions di sini. Jika
 # "false", Android 17 hidupkan mod desktop (garis "app handle" di atas SETIAP app) dan suis Mod PC
 # tidak dapat mematikannya. Servis CusRom dalam system_server set prop itu ikut suis Mod PC.
-# Papan kekunci lalai CusRom (HeliBoard, sumber terbuka GPL-3.0)
-"ro.cusrom.keyboard" = "helium314.keyboard"
+# Papan kekunci lalai CusRom (Gboard lite; HeliBoard jika Gboard gagal)
+"ro.cusrom.keyboard" = "com.google.android.inputmethod.latin"
 
 [tuning]
 # Tuning power HAL (vendor/etc/powerhint.json) — lihat repack/tuning.py
@@ -83,8 +83,9 @@ cusrom_assistant = true
 # Papan kekunci lalai. Jika gboard_url diisi, Gboard dipasang dalam ROM (/product/app) dan jadi
 # lalai; HeliBoard tidak dipasang. Mesti APK tunggal (bukan .apkm/.xapk), arm64, dimuat naik ke
 # release GitHub repo ini. Kosong = HeliBoard (sumber terbuka, GPL-3.0) seperti sebelum ini.
-gboard_url = ""
-gboard_sha256 = ""
+# Gboard 18.8.3 lite (arm64-v8a, tandatangan Google f0fd6c5b…), release Prereleasekeyboard
+gboard_url = "https://github.com/Qwertyysl/Cusrom-Lancelot/releases/download/Prereleasekeyboard/com.google.android.inputmethod.latin_18.8.3.1022711984-lite_beta-arm64-v8a-176125050_minAPI27.arm64-v8a.nodpi._apkmirror.com.apk"
+gboard_sha256 = "f9b669370e82f7204643115329086ac851188a0c913742ca269db1ccd0bd5ba3"
 heliboard_url = "https://github.com/Helium314/HeliBoard/releases/download/v4.2/HeliBoard_4.2-release.apk"
 heliboard_sha256 = "69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86"
 
