@@ -1,33 +1,19 @@
 {
   "version": "20261208",
-  "datetime": 1796723531,
-  "tag": "rom-20261208-31",
+  "datetime": 1796733571,
+  "tag": "rom-20261208-32",
   "changelog": [
-    "New CusRom pill notifications: a small animated pill under the camera, tap for the full notification; switch back to Android pop-ups in Assistant without restarting",
-    "Calls: incoming calls appear in a window at the top; once answered it becomes a pill with a timer, tap it for Mute, Speaker, Keypad and End. Follows Do Not Disturb and shows the contact photo",
-    "Private DNS: see how many ad and tracker requests were blocked today, in 7 or 30 days, the apps behind them and a 7-day chart",
-    "New Flashlight tile with 5 brightness levels (new CusRom kernel driver); long-press opens a larger control. Camera flash stays at full power",
-    "Game Space panel redesigned: each tile shows its current value, mode colours and a short banner when something changes",
-    "Game Space: the Record tile now records the screen straight away (saved to Movies/CusRom); tap again or use the notification to stop",
-    "Game Space panel now closes after 30 seconds without a touch",
-    "3-finger screenshot no longer scrolls the app underneath",
-    "About: share the CusRom log in one tap",
-    "Battery health: average screen-off drain now sits under the latest reading",
-    "CusRom Assistant can no longer be disabled from Settings",
-    "Game Space: Do Not Disturb is cleared if Assistant stops mid-game, so it only applies while a Game Space app is open"
+    "New CusRom Camera: photo, video, portrait, panorama, slo-mo and time-lapse, night mode, full resolution, and 12 film-inspired styles with grain and halation. The LineageOS camera stays installed for now",
+    "Tablet mode and PC mode are now one switch: tablet layout, taskbar and desktop windows together",
+    "Removed the CusRom taskbar (Start menu, tray); the Launcher taskbar remains",
+    "Flashlight: the CusRom tile with brightness levels is added to the front of Quick Settings; long-press it to change brightness",
+    "Call controls: button labels are centred and fit inside their buttons"
   ],
   "changelog_ms": [
-    "Notifikasi pil CusRom baharu: pil kecil beranimasi di bawah kamera, tekan untuk notifikasi penuh; boleh tukar kembali ke gaya Android dalam Assistant tanpa restart",
-    "Panggilan: panggilan masuk muncul dalam tetingkap di atas; selepas dijawab ia menjadi pil dengan pemasa, tekan untuk Senyap, Pembesar suara, Kekunci dan Tamat. Ikut Jangan Ganggu dan papar foto kenalan",
-    "DNS peribadi: lihat berapa permintaan iklan dan penjejak disekat hari ini, dalam 7 atau 30 hari, app yang paling banyak dan carta 7 hari",
-    "Jubin Lampu suluh baharu dengan 5 tahap kecerahan (pemacu kernel CusRom baharu); tekan lama untuk kawalan lebih besar. Flash kamera kekal pada kuasa penuh",
-    "Panel Ruang Game direka semula: setiap jubin menunjukkan nilai semasa, warna mengikut mod dan jalur ringkas bila sesuatu berubah",
-    "Ruang Game: jubin Rakam kini terus merakam skrin (disimpan dalam Movies/CusRom); tekan sekali lagi atau guna pemberitahuan untuk berhenti",
-    "Panel Ruang Game kini tutup sendiri selepas 30 saat tanpa sentuhan",
-    "Screenshot 3 jari tidak lagi meleretkan app di bawahnya",
-    "Perihal: kongsi log CusRom dengan satu ketikan",
-    "Kesihatan bateri: purata susut skrin mati kini di bawah bacaan terkini",
-    "CusRom Assistant tidak lagi boleh dilumpuhkan dari Tetapan",
-    "Game Space: Jangan Ganggu dibersihkan jika Assistant terhenti semasa bermain, jadi ia hanya aktif bila app Game Space dibuka"
+    "Kamera CusRom baharu: foto, video, potret, panorama, slo-mo dan selang masa, mod malam, resolusi penuh, dan 12 gaya filem dengan butiran dan halasi. Kamera LineageOS kekal dipasang buat sementara",
+    "Mod Tablet dan Mod PC kini satu suis: susun atur tablet, bar tugas dan tetingkap desktop sekali gus",
+    "Bar tugas CusRom (menu Mula, dulang) dibuang; bar tugas pelancar kekal",
+    "Lampu suluh: jubin CusRom dengan tahap kecerahan ditambah di depan Tetapan Pantas; tekan lama untuk ubah kecerahan",
+    "Kawalan panggilan: label butang di tengah dan muat dalam butang"
   ]
 }
