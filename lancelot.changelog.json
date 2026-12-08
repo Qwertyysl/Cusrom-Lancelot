@@ -1,7 +1,7 @@
 {
   "version": "20261208",
-  "datetime": 1796743999,
-  "tag": "rom-20261208-34",
+  "datetime": 1796745119,
+  "tag": "rom-20261208-35",
   "changelog": [
     "Game Space records each session: play time, average and 1% low FPS, time in each mode (BOOST, Performance, Standard, Saver), settings used, max temperature and battery",
     "Game Space: 7-day summary, recent sessions list and a detail page with an FPS chart coloured by mode",
