@@ -151,6 +151,160 @@ final class ControlCentre {
         }, 1500);
     }
 
+    static final String LIST_ACTION = "my.cusrom.assistant.action.CC_LIST";
+    static final String ASSISTANT = "my.cusrom.assistant";
+
+    /** SSID dari konfigurasi / sambungan datang berpetik; hasil imbasan tidak. */
+    private static String unq(String s) {
+        if (s == null) return "";
+        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) return s.substring(1, s.length() - 1);
+        return s;
+    }
+
+    /** Siaran hanya kepada pakej Assistant (SSID/alamat tidak didedahkan kepada app lain). */
+    private void reply(android.content.Intent i) {
+        i.setPackage(ASSISTANT);
+        int user = 0;
+        try {
+            user = (Integer) android.app.ActivityManager.class.getMethod("getCurrentUser").invoke(null);
+        } catch (Throwable ignored) { }
+        try {
+            c.sendBroadcastAsUser(i, android.os.UserHandle.of(user));
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: hantar senarai", t);
+        }
+    }
+
+    /** Rangkaian tersimpan yang berada dalam julat (atau sedang disambung), kuat dahulu. */
+    private void sendWifiList(String nonce) {
+        try {
+            WifiManager wm = c.getSystemService(WifiManager.class);
+            android.content.Intent i = new android.content.Intent(LIST_ACTION).putExtra("kind", "wifi").putExtra("nonce", nonce);
+            boolean on = wm.isWifiEnabled();
+            i.putExtra("on", on);
+            java.util.List<String> ssid = new java.util.ArrayList<>();
+            java.util.List<Integer> id = new java.util.ArrayList<>(), lvl = new java.util.ArrayList<>();
+            java.util.List<Boolean> sec = new java.util.ArrayList<>(), cur = new java.util.ArrayList<>();
+            if (on) {
+                android.net.wifi.WifiInfo wi = wm.getConnectionInfo();
+                String now = wi == null ? "" : unq(wi.getSSID());
+                int nowId = wi == null ? -1 : wi.getNetworkId();
+                java.util.Map<String, Integer> best = new java.util.HashMap<>();
+                java.util.Map<String, Boolean> secure = new java.util.HashMap<>();
+                java.util.List<android.net.wifi.ScanResult> scan = wm.getScanResults();
+                if (scan != null) for (android.net.wifi.ScanResult r : scan) {
+                    String sid = r.SSID;
+                    if (sid == null || sid.isEmpty()) continue;
+                    Integer b = best.get(sid);
+                    if (b == null || r.level > b) best.put(sid, r.level);
+                    String cap = r.capabilities == null ? "" : r.capabilities;
+                    secure.put(sid, cap.contains("WEP") || cap.contains("PSK") || cap.contains("EAP") || cap.contains("SAE"));
+                }
+                java.util.List<android.net.wifi.WifiConfiguration> cfg = wm.getConfiguredNetworks();
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                if (cfg != null) for (android.net.wifi.WifiConfiguration w : cfg) {
+                    String sid = unq(w.SSID);
+                    if (sid.isEmpty() || seen.contains(sid)) continue;
+                    boolean connected = w.networkId == nowId || sid.equals(now);
+                    if (!best.containsKey(sid) && !connected) continue;
+                    seen.add(sid);
+                    ssid.add(sid);
+                    id.add(w.networkId);
+                    Integer b = best.get(sid);
+                    lvl.add(b == null ? 4 : WifiManager.calculateSignalLevel(b, 5));
+                    Boolean s = secure.get(sid);
+                    sec.add(s != null ? s : !w.allowedKeyManagement.get(android.net.wifi.WifiConfiguration.KeyMgmt.NONE));
+                    cur.add(connected);
+                }
+            }
+            // susun: disambung dahulu, kemudian isyarat terkuat
+            Integer[] ord = new Integer[ssid.size()];
+            for (int k = 0; k < ord.length; k++) ord[k] = k;
+            java.util.Arrays.sort(ord, (a, b) -> !cur.get(a).equals(cur.get(b)) ? (cur.get(a) ? -1 : 1) : lvl.get(b) - lvl.get(a));
+            int n = Math.min(ord.length, 12);
+            String[] s1 = new String[n];
+            int[] i1 = new int[n], l1 = new int[n];
+            boolean[] b1 = new boolean[n], c1 = new boolean[n];
+            for (int k = 0; k < n; k++) {
+                int o = ord[k];
+                s1[k] = ssid.get(o);
+                i1[k] = id.get(o);
+                l1[k] = lvl.get(o);
+                b1[k] = sec.get(o);
+                c1[k] = cur.get(o);
+            }
+            i.putExtra("name", s1).putExtra("id", i1).putExtra("level", l1).putExtra("secure", b1).putExtra("connected", c1);
+            reply(i);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: senarai wifi", t);
+        }
+    }
+
+    private void wifiConnect(int netId) {
+        WifiManager wm = c.getSystemService(WifiManager.class);
+        try {
+            if (!wm.isWifiEnabled()) wm.setWifiEnabled(true);
+            Class<?> l = Class.forName("android.net.wifi.WifiManager$ActionListener");
+            wm.getClass().getMethod("connect", int.class, l).invoke(wm, netId, null);
+            Slog.i(CusRomGestureService.TAG, "pusat kawalan: sambung wifi " + netId);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: connect wifi, cuba enableNetwork", t);
+            try { wm.enableNetwork(netId, true); } catch (Throwable t2) { Slog.w(CusRomGestureService.TAG, "enableNetwork", t2); }
+        }
+    }
+
+    private static boolean btConnected(android.bluetooth.BluetoothDevice d) {
+        try { return (Boolean) d.getClass().getMethod("isConnected").invoke(d); }
+        catch (Throwable t) { return false; }
+    }
+
+    /** Peranti berpasangan, yang disambung dahulu. */
+    private void sendBtList(String nonce) {
+        try {
+            BluetoothAdapter a = c.getSystemService(BluetoothManager.class).getAdapter();
+            android.content.Intent i = new android.content.Intent(LIST_ACTION).putExtra("kind", "bt").putExtra("nonce", nonce);
+            boolean on = a != null && a.isEnabled();
+            i.putExtra("on", on);
+            java.util.List<android.bluetooth.BluetoothDevice> list = new java.util.ArrayList<>();
+            if (on && a.getBondedDevices() != null) list.addAll(a.getBondedDevices());
+            java.util.Map<String, Boolean> conn = new java.util.HashMap<>();
+            for (android.bluetooth.BluetoothDevice d : list) conn.put(d.getAddress(), btConnected(d));
+            list.sort((x, y) -> {
+                boolean cx = conn.get(x.getAddress()), cy = conn.get(y.getAddress());
+                if (cx != cy) return cx ? -1 : 1;
+                String nx = x.getName() == null ? "" : x.getName(), ny = y.getName() == null ? "" : y.getName();
+                return nx.compareToIgnoreCase(ny);
+            });
+            int n = Math.min(list.size(), 12);
+            String[] nm = new String[n], ad = new String[n];
+            boolean[] cn = new boolean[n];
+            for (int k = 0; k < n; k++) {
+                android.bluetooth.BluetoothDevice d = list.get(k);
+                String alias = null;
+                try { alias = d.getAlias(); } catch (Throwable ignored) { }
+                nm[k] = alias != null ? alias : d.getName() != null ? d.getName() : d.getAddress();
+                ad[k] = d.getAddress().replace(':', '-');
+                cn[k] = conn.get(d.getAddress());
+            }
+            i.putExtra("name", nm).putExtra("addr", ad).putExtra("connected", cn);
+            reply(i);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: senarai bluetooth", t);
+        }
+    }
+
+    private void btConnect(String addr, boolean connect) {
+        try {
+            BluetoothAdapter a = c.getSystemService(BluetoothManager.class).getAdapter();
+            if (a == null) return;
+            android.bluetooth.BluetoothDevice d = a.getRemoteDevice(addr);
+            Object r = d.getClass().getMethod(connect ? "connect" : "disconnect").invoke(d);
+            Slog.i(CusRomGestureService.TAG, "pusat kawalan: bluetooth " + (connect ? "sambung" : "putus") + " = " + r);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: bluetooth " + addr, t);
+        }
+    }
+
     private void handleRequest() {
         String r = Settings.Global.getString(cr, KEY_REQ);
         if (r == null || r.equals(lastNonce)) return;
@@ -160,6 +314,23 @@ final class ControlCentre {
         boolean on = "1".equals(p[1]);
         try {
             switch (p[0]) {
+                // senarai & sambungan untuk kad tekan lama (jawapan melalui siaran khusus kepada Assistant)
+                case "wlist":
+                    sendWifiList(p.length > 2 ? p[2] : "");
+                    try { c.getSystemService(WifiManager.class).startScan(); } catch (Throwable ignored) { }
+                    final String n = p.length > 2 ? p[2] : "";
+                    h.postDelayed(() -> sendWifiList(n), 3000);
+                    return;
+                case "wconn":
+                    wifiConnect(Integer.parseInt(p[1]));
+                    return;
+                case "blist":
+                    sendBtList(p.length > 2 ? p[2] : "");
+                    return;
+                case "bconn":
+                case "bdisc":
+                    btConnect(p[1].replace('-', ':'), "bconn".equals(p[0]));
+                    return;
                 case "wifi":
                     c.getSystemService(WifiManager.class).setWifiEnabled(on);
                     break;

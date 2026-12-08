@@ -129,6 +129,17 @@ public final class Cc {
     private boolean closing;
     private View scrim;
     private int uiMode;
+    /** Jubin terakhir yang ditekan lama (sauh kad senarai). */
+    View anchor;
+    private CcList list;
+    private final BroadcastReceiver lister = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            CcList l = list;
+            if (l != null && l.kind.equals(i.getStringExtra("kind"))) {
+                try { l.onList(i); } catch (Throwable t) { Log.w(TAG, "senarai", t); }
+            }
+        }
+    };
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (root == null) return;
@@ -452,7 +463,7 @@ public final class Cc {
         long now = SystemClock.uptimeMillis();
         if (now - lastBack < 250) return;   // kekunci Back dan panggilan balik ramalan: sekali sahaja
         lastBack = now;
-        if (sheet != null && sheet.getVisibility() == View.VISIBLE) { sheet.setVisibility(View.GONE); return; }
+        if (sheet != null && sheet.getVisibility() == View.VISIBLE) { closeSheet(); return; }
         if (panelEditing()) { exitEdit(); return; }
         hide();
     }
@@ -545,6 +556,9 @@ public final class Cc {
         try {
             IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
             ctx.registerReceiver(closer, f, Context.RECEIVER_EXPORTED);
+            // jawapan senarai hanya diterima dari pemegang kebenaran sistem (servis CusRom)
+            ctx.registerReceiver(lister, new IntentFilter(CcList.ACTION), android.Manifest.permission.WRITE_SECURE_SETTINGS,
+                    null, Context.RECEIVER_EXPORTED);
         } catch (Exception e) { Log.w(TAG, "penerima", e); }
         try {
             android.window.OnBackInvokedDispatcher d = root.findOnBackInvokedDispatcher();
@@ -581,6 +595,8 @@ public final class Cc {
         if (root == null) return;
         if (panelEditing()) save();
         try { ctx.unregisterReceiver(closer); } catch (Exception ignored) { }
+        try { ctx.unregisterReceiver(lister); } catch (Exception ignored) { }
+        list = null;
         try { wm.removeViewImmediate(root); } catch (Exception ignored) { }
         root = null;
         grid = null;
@@ -739,7 +755,7 @@ public final class Cc {
         save();
         grid.setEdit(false);
         editBar.setVisibility(View.GONE);
-        sheet.setVisibility(View.GONE);
+        closeSheet();
         buildHeader();
         refreshAll();
     }
@@ -800,11 +816,33 @@ public final class Cc {
         save();
     }
 
+    void closeSheet() {
+        list = null;
+        if (sheet != null) {
+            sheet.setVisibility(View.GONE);
+            sheet.removeAllViews();
+        }
+    }
+
+    boolean listIs(CcList l) { return l != null && list == l && root != null; }
+
+    int rootWidth() { return root != null && root.getWidth() > 0 ? root.getWidth() : ctx.getResources().getDisplayMetrics().widthPixels; }
+
+    int rootHeight() { return root != null && root.getHeight() > 0 ? root.getHeight() : ctx.getResources().getDisplayMetrics().heightPixels; }
+
+    /** Kad senarai Wi-Fi / Bluetooth (tekan lama). */
+    private void showList(String kind) {
+        if (sheet == null || panelEditing()) return;
+        list = null;
+        list = new CcList(this, sheet, kind, anchor);
+    }
+
     private void openSheet() {
+        list = null;
         sheet.removeAllViews();
         sheet.setBackgroundColor((BG & 0x00FFFFFF) | 0x99000000);
         sheet.setClickable(true);
-        sheet.setOnClickListener(v -> sheet.setVisibility(View.GONE));
+        sheet.setOnClickListener(v -> closeSheet());
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setClickable(true);
@@ -847,7 +885,7 @@ public final class Cc {
                 if (t == null) return;
                 animateLayout();
                 grid.add(t);
-                sheet.setVisibility(View.GONE);
+                closeSheet();
                 select(t);
                 save();
                 Log.i(TAG, "tambah " + id);
@@ -979,6 +1017,14 @@ public final class Cc {
         }
     }
 
+    void reqRaw(String act, String val) {
+        try {
+            Settings.Global.putString(cr, KEY_REQ, act + ":" + val);
+        } catch (Exception e) {
+            Log.w(TAG, "minta " + act, e);
+        }
+    }
+
     /** Togol melalui sistem; jika keadaan tidak berubah dalam 3 s, buka halaman Tetapan berkaitan. */
     private void reqChecked(String act, Tile.Spec s, String settingsAction) {
         final boolean want = !s.on();
@@ -1086,7 +1132,7 @@ public final class Cc {
         return new Tile.Spec() {
             @Override public boolean on() { return ctx.getSystemService(WifiManager.class).isWifiEnabled(); }
             @Override public void click() { reqChecked("wifi", this, Settings.ACTION_WIFI_SETTINGS); }
-            @Override public void longClick() { launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
+            @Override public void longClick() { showList("wifi"); }
         };
     }
 
@@ -1098,7 +1144,7 @@ public final class Cc {
                 return a != null && a.isEnabled();
             }
             @Override public void click() { reqChecked("bt", this, Settings.ACTION_BLUETOOTH_SETTINGS); }
-            @Override public void longClick() { launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
+            @Override public void longClick() { showList("bt"); }
         };
     }
 

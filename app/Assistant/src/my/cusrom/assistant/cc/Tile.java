@@ -171,6 +171,7 @@ abstract class Tile extends FrameLayout {
             });
             box.setOnLongClickListener(v -> {
                 if (cc.panelEditing()) return false;
+                cc.anchor = this;
                 cc.safe(spec::longClick);
                 return true;
             });
@@ -256,6 +257,7 @@ abstract class Tile extends FrameLayout {
                 });
                 b.setOnLongClickListener(v -> {
                     if (cc.panelEditing()) return false;
+                    cc.anchor = this;
                     cc.safe(specs[k]::longClick);
                     return true;
                 });
