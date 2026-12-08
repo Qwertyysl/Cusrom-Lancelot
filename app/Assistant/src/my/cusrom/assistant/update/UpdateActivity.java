@@ -306,7 +306,8 @@ public class UpdateActivity extends Activity {
                 RecoveryInstall.install(this, engine ? new java.io.File(filename) : RecoveryInstall.packageFile(filename),
                         p -> h.post(() -> detail.setText(getString(R.string.update_preparing_pct, p))));
             } catch (Exception e) {
-                final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                android.util.Log.w("CusRomUpdate", "pasang", e);
+                final String msg = "";
                 if (engine) { OtaEngine.markPending(this, 0); OtaEngine.send(this, "discard"); }
                 h.post(() -> {
                     installing = false;

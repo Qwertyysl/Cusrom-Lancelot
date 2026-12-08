@@ -214,6 +214,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
                     applySystemSettings(true);
                     runOnUiThread(() -> { stopCam(); refresh(getString(R.string.face_done)); });
                 } catch (Exception e) {
+                    Log.w(FaceTrustAgent.TAG, "simpan wajah", e);
                     runOnUiThread(() -> { stopCam(); refresh(getString(R.string.face_save_failed, e.getMessage())); });
                 }
             }

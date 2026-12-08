@@ -163,6 +163,7 @@ public final class CameraFrames {
                 }
             }, handler);
         } catch (Exception e) {
+            Log.w(TAG, "sesi", e);
             if (!stopped) listener.onError(ctx.getString(R.string.cam_session_failed_fmt, e.getMessage()));
         }
     }

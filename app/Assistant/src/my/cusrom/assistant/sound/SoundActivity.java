@@ -127,7 +127,7 @@ public class SoundActivity extends Activity {
         heroSub.setText(!en ? getString(R.string.sound_off_sub)
                 : eng.active() ? getString(R.string.sound_active,
                         getString(head ? R.string.sound_out_head : R.string.sound_out_speaker))
-                : err != null ? getString(R.string.sound_unavailable) + "\n" + err
+                : err != null ? getString(R.string.sound_unavailable)
                 : getString(R.string.sound_unavailable));
         graph.set(SoundEngine.curve(p, head, eng.currentGame(), null));
         graph.setAlpha(en && eng.active() ? 1f : 0.4f);
