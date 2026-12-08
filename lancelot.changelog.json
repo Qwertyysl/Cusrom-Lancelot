@@ -1,11 +1,15 @@
 {
   "version": "20261208",
-  "datetime": 1796702352,
-  "tag": "rom-20261208-28",
+  "datetime": 1796709626,
+  "tag": "rom-20261208-30",
   "changelog": [
-    "OTA engine: re-verify the zip after an install attempt, show early errors, one-shot proof flag"
+    "Game Space: lower render resolution per game (90, 80 or 70%) for steadier frame rates",
+    "Cleaner pages: internal status and timing readouts removed from PC mode and Face unlock",
+    "Clearer error messages; technical details now go to the system log"
   ],
   "changelog_ms": [
-    "OTA engine: re-verify the zip after an install attempt, show early errors, one-shot proof flag"
+    "Ruang Game: resolusi render lebih rendah untuk setiap game (90, 80 atau 70%) supaya kadar bingkai lebih stabil",
+    "Halaman lebih kemas: paparan status dalaman dan masa imbasan dibuang daripada Mod PC dan Face unlock",
+    "Mesej ralat lebih jelas; butiran teknikal kini dalam log sistem"
   ]
 }
