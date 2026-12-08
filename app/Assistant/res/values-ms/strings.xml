@@ -547,4 +547,5 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pcs_grant">Benarkan akses</string>
     <string name="pcs_no_notifs">Tiada pemberitahuan baharu</string>
     <string name="pcs_dismiss">Tutup</string>
+    <string name="face_last_scan">Imbasan skrin kunci terakhir</string>
 </resources>

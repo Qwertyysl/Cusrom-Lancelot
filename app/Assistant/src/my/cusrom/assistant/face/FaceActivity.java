@@ -118,6 +118,9 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
                     applySystemSettings(false);
                     refresh(getString(R.string.face_deleted));
                 }));
+        // Garis masa imbasan terakhir di skrin kunci (ms) — screenshot ini cukup untuk diagnosis kelajuan
+        String tl = fp.getString("timeline", null);
+        if (tl != null) Ui.value(Ui.group(root), getString(R.string.face_last_scan), tl);
         info = Ui.note(root, "");
         refresh(null);
     }

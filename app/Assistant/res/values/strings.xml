@@ -564,4 +564,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pcs_grant">Allow access</string>
     <string name="pcs_no_notifs">No new notifications</string>
     <string name="pcs_dismiss">Dismiss</string>
+    <string name="face_last_scan">Last lock-screen scan</string>
 </resources>

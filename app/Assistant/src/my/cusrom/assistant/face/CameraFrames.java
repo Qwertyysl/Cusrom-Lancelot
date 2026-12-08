@@ -27,6 +27,8 @@ public final class CameraFrames {
     public interface Listener {
         void onFrame(int[] gray, int w, int h);
         void onError(String msg);
+        /** Kamera dibuka (untuk ukur masa). */
+        default void onOpened() { }
     }
 
     private static final String TAG = "CusRomFace";
@@ -53,6 +55,10 @@ public final class CameraFrames {
     /** Hadkan pemprosesan bingkai (jimat CPU/bateri). 0 = setiap bingkai. */
     public CameraFrames maxFps(int fps) { minGapMs = fps <= 0 ? 0 : 1000L / fps; return this; }
 
+    /** Imbasan buka kunci: julat FPS hingga 30 (bingkai lebih kerap, AE stabil lebih cepat). */
+    private boolean fast;
+    public CameraFrames fast() { fast = true; return this; }
+
     public CameraFrames(Context ctx, Listener l) { this.ctx = ctx; this.listener = l; }
 
     public void start(SurfaceTexture preview) {
@@ -72,7 +78,12 @@ public final class CameraFrames {
             // julat FPS sensor paling rendah yang masih >= 15: kurang kuasa kamera & ISP
             android.util.Range<Integer>[] rs = cm.getCameraCharacteristics(id)
                     .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
-            if (rs != null) for (android.util.Range<Integer> r : rs)
+            if (rs != null && fast) {
+                // upper tertinggi <= 30, lower terendah (AE boleh panjangkan dedahan dalam gelap)
+                for (android.util.Range<Integer> r : rs)
+                    if (r.getUpper() <= 30 && (fpsRange == null || r.getUpper() > fpsRange.getUpper()
+                            || (r.getUpper().equals(fpsRange.getUpper()) && r.getLower() < fpsRange.getLower()))) fpsRange = r;
+            } else if (rs != null) for (android.util.Range<Integer> r : rs)
                 if (r.getUpper() >= 15 && (fpsRange == null || r.getUpper() < fpsRange.getUpper()
                         || (r.getUpper().equals(fpsRange.getUpper()) && r.getLower() < fpsRange.getLower()))) fpsRange = r;
             Integer o = cm.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION);
@@ -89,6 +100,7 @@ public final class CameraFrames {
                         if (!drop) camera = d;
                     }
                     if (drop) { closeLate(d, t); return; }
+                    listener.onOpened();
                     createSession(preview);
                 }
                 @Override public void onDisconnected(CameraDevice d) {

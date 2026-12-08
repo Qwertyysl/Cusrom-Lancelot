@@ -349,11 +349,20 @@ public final class Ui {
     /** Baris label + nilai di kanan. Pulangkan TextView nilai. */
     public static TextView value(LinearLayout group, String label, String val) {
         Context c = group.getContext();
+        // Nilai panjang di bawah label: di sebelah kanan ia menghimpit label sehingga satu huruf sebaris
+        if (val != null && val.length() > 16) {
+            Row r = row(group, 0, label, val, null);
+            r.sub.setTextColor(pal(c).onSurface);
+            return r.sub;
+        }
         Row r = row(group, 0, label, null, null);
         r.view.setMinimumHeight(dp(c, 60));
         TextView v = text(c, val, 16, pal(c).onSurfaceVar, true);
         v.setGravity(Gravity.END);
-        r.view.addView(v);
+        v.setMaxWidth(c.getResources().getDisplayMetrics().widthPixels * 2 / 5);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(c, 12);
+        r.view.addView(v, lp);
         return v;
     }
 

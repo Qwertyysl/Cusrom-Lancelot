@@ -31,6 +31,10 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
     private float threshold;
     private int streak;
     private long started;
+    /** Masa pencetus (FaceTrustAgent.startScan) untuk garis masa imbasan. */
+    static volatile long sTrigger;
+    private long tCam, tFrame, tFace;
+    private int frames;
     private boolean flip;
 
     public static void stop(Context c) {
@@ -61,21 +65,25 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         flip = getSharedPreferences("face", MODE_PRIVATE).getBoolean("flip", false);
         streak = 0;
         started = SystemClock.elapsedRealtime();
+        tCam = tFrame = tFace = 0;
+        frames = 0;
         if (sFails >= MAX_FAILS) { Log.i(FaceTrustAgent.TAG, "gagal berulang — tunggu skrin dimatikan"); finish(); return START_NOT_STICKY; }
         scanning = true;
         matched = false;
         faceFrames = 0;
-        // Jangan hidupkan kamera dalam poket/beg: semak sensor jarak dahulu (maks 300 ms).
-        proximityThenScan();
+        // Kamera dibuka TERUS; sensor jarak disemak serentak dan membatalkan imbasan jika tertutup
+        // (poket/beg). Dahulu kamera menunggu sensor sehingga 300 ms.
+        openCamera();
+        proximityGuard();
         return START_NOT_STICKY;
     }
 
     private android.hardware.SensorEventListener prox;
 
-    private void proximityThenScan() {
+    private void proximityGuard() {
         android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
         android.hardware.Sensor ps = sm == null ? null : sm.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY, true);
-        if (ps == null) { openCamera(); return; }
+        if (ps == null) return;
         final boolean[] done = {false};
         prox = new android.hardware.SensorEventListener() {
             @Override public void onSensorChanged(android.hardware.SensorEvent e) {
@@ -85,12 +93,12 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
                 if (e.values[0] < Math.min(ps.getMaximumRange(), 3f)) {
                     Log.i(FaceTrustAgent.TAG, "sensor jarak tertutup — tidak imbas");
                     main.post(FaceScanService.this::finish);
-                } else main.post(FaceScanService.this::openCamera);
+                }
             }
             @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
         };
         sm.registerListener(prox, ps, android.hardware.SensorManager.SENSOR_DELAY_FASTEST, main);
-        main.postDelayed(() -> { if (!done[0]) { done[0] = true; sm.unregisterListener(prox); openCamera(); } }, 300);
+        main.postDelayed(() -> { if (!done[0]) { done[0] = true; sm.unregisterListener(prox); } }, 300);
     }
 
     private boolean matched, scanning;
@@ -101,18 +109,24 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
 
     private void openCamera() {
         if (sRunning != this) return;
-        cam = new CameraFrames(this, this).maxFps(8);
+        cam = new CameraFrames(this, this).fast();
         cam.start(null);
         FaceLockUi.scanning(this);
         main.postDelayed(this::finish, MAX_MS);
     }
 
     @Override
+    public void onOpened() { tCam = SystemClock.elapsedRealtime(); }
+
+    @Override
     public void onFrame(int[] gray, int w, int h) {
         if (!FaceTrustAgent.isLocked()) { main.post(this::finish); return; }
+        frames++;
+        if (tFrame == 0) tFrame = SystemClock.elapsedRealtime();
         if (flip) rotate180(gray);
         FaceEngine.Result r = FaceEngine.extract(gray, w, h);
         if (r.feature == null) { streak = 0; return; }
+        if (tFace == 0) tFace = SystemClock.elapsedRealtime();
         faceFrames++;
         float d = FaceStore.bestDistance(templates, r.feature);
         boolean ok = d < threshold;
@@ -138,8 +152,20 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         main.post(this::finish);
     }
 
+    /** Garis masa imbasan terakhir (ms dari pencetus) untuk Face unlock › Imbasan terakhir. */
+    private void saveTimeline() {
+        if (!scanning) return;
+        long t0 = sTrigger > 0 && sTrigger <= started ? sTrigger : started, end = SystemClock.elapsedRealtime();
+        String s = "svc " + (started - t0) + " · cam " + (tCam == 0 ? "-" : (tCam - t0)) + " · frame "
+                + (tFrame == 0 ? "-" : (tFrame - t0)) + " · face " + (tFace == 0 ? "-" : (tFace - t0))
+                + " · " + (matched ? "OK " : "end ") + (end - t0) + " ms · " + frames + "f/" + faceFrames;
+        Log.i(FaceTrustAgent.TAG, "garis masa: " + s);
+        getSharedPreferences("face", MODE_PRIVATE).edit().putString("timeline", s).apply();
+    }
+
     private void finish() {
         main.removeCallbacksAndMessages(null);
+        saveTimeline();
         scanning = false;
         if (prox != null) {
             try { getSystemService(android.hardware.SensorManager.class).unregisterListener(prox); } catch (Exception ignored) { }

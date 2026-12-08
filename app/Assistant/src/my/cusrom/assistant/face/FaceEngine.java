@@ -34,20 +34,33 @@ public final class FaceEngine {
     /**
      * @param gray piksel kelabu 0..255, saiz w*h, sudah diputar tegak.
      */
-    public static Result extract(int[] gray, int w, int h) {
+    // Dikongsi antara bingkai (dicipta semula hanya bila saiz berubah): FaceDetector memperuntuk
+    // penimbal besar setiap kali dicipta — kos ketara pada setiap bingkai imbasan.
+    private static FaceDetector sDet;
+    private static Bitmap sBmp;
+    private static int[] sArgb;
+    private static int sW, sH;
+
+    public static synchronized Result extract(int[] gray, int w, int h) {
         // FaceDetector perlukan lebar genap & Bitmap RGB_565
         int ew = w & ~1;
-        int[] argb = new int[ew * h];
+        if (sDet == null || sW != ew || sH != h) {
+            if (sBmp != null) sBmp.recycle();
+            sDet = new FaceDetector(ew, h, 1);
+            sBmp = Bitmap.createBitmap(ew, h, Bitmap.Config.RGB_565);
+            sArgb = new int[ew * h];
+            sW = ew; sH = h;
+        }
+        int[] argb = sArgb;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < ew; x++) {
                 int g = gray[y * w + x];
                 argb[y * ew + x] = 0xFF000000 | (g << 16) | (g << 8) | g;
             }
         }
-        Bitmap bmp = Bitmap.createBitmap(argb, ew, h, Bitmap.Config.RGB_565);
+        sBmp.setPixels(argb, 0, ew, 0, 0, ew, h);
         FaceDetector.Face[] faces = new FaceDetector.Face[1];
-        int n = new FaceDetector(ew, h, 1).findFaces(bmp, faces);
-        bmp.recycle();
+        int n = sDet.findFaces(sBmp, faces);
         if (n < 1 || faces[0] == null) return new Result(null, R.string.face_st_none);
         FaceDetector.Face f = faces[0];
         if (f.confidence() < 0.4f) return new Result(null, R.string.face_st_unclear);

@@ -161,6 +161,7 @@ public class FaceTrustAgent extends TrustAgentService {
         }
         if (!armed) { Log.i(TAG, "PIN diperlukan dahulu (selepas restart / trust tamat) — tidak imbas"); return; }
         Log.i(TAG, "mula imbas (" + why + ")");
+        FaceScanService.sTrigger = android.os.SystemClock.elapsedRealtime();
         try {
             startForegroundService(new Intent(this, FaceScanService.class));
         } catch (Exception e) { Log.w(TAG, "tak dapat mula imbasan", e); }
