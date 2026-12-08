@@ -20,5 +20,6 @@
         <permission name="android.permission.BIND_WALLPAPER" />
         <permission name="android.permission.FORCE_STOP_PACKAGES" />
         <permission name="android.permission.STATUS_BAR" />
+        <permission name="android.permission.CLEAR_APP_CACHE" />
     </privapp-permissions>
 </permissions>

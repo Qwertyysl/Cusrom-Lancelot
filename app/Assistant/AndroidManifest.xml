@@ -56,6 +56,9 @@
     <!-- Ikon bertema: provider grid_control Trebuchet (signature|privileged -> privapp whitelist) -->
     <uses-permission android:name="android.permission.BIND_WALLPAPER" />
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
+    <!-- CusRom Optimize: kosongkan cache semua app (signature|privileged) & tutup app latar (normal) -->
+    <uses-permission android:name="android.permission.CLEAR_APP_CACHE" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- Mod PC gaya Windows: sorok bar status (STATUS_BAR, signature|privileged), tukar app di
          bar tugas, jubin Wi-Fi. Akses pemberitahuan diberi oleh servis CusRom (system_server). -->
     <uses-permission android:name="android.permission.STATUS_BAR" />
@@ -231,6 +234,10 @@
             <meta-data android:name="com.android.settings.summary" android:resource="@string/keyboard_sum" />
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_m_keyboard" />
         </activity>
+        <activity android:name=".opt.OptimizeActivity" android:label="@string/opt_title" android:exported="true"
+            android:theme="@style/Theme.Assistant" />
+        <activity android:name=".opt.ProcessesActivity" android:label="@string/opt_apps" android:exported="false"
+            android:theme="@style/Theme.Assistant" />
         <activity android:name=".update.UpdateActivity" android:label="@string/update_title" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <!-- Menu "Changelog" dalam Updater LineageOS (menu_changelog_url = cusrom://update/changelog) -->

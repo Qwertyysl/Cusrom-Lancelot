@@ -32,6 +32,7 @@ public class HubActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout root = Ui.page(this, getString(R.string.app_name), greeting());
+        healthStrip(root);
         Ui.Grid g = Ui.grid(root);
         soundSub = Ui.tile(g, R.drawable.ic_m_sound, getString(R.string.sound_title), null, Ui.TONE_PRIMARY, () -> go(SoundActivity.class));
         gameSub = Ui.tile(g, R.drawable.ic_m_game, getString(R.string.game_space), null, Ui.TONE_SECONDARY, () -> go(GameSpaceActivity.class));
@@ -59,6 +60,7 @@ public class HubActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshHealth();
         boolean snd = SoundEngine.prefs(this).getBoolean("enabled", true);
         int sp = Math.max(0, Math.min(SoundEngine.prefs(this).getInt("sp_preset", 0), SoundEngine.SPEAKER.length - 1));
         soundSub.setText(snd ? getString(SoundEngine.SPEAKER_NAMES[sp]) : getString(R.string.state_off));
@@ -83,6 +85,61 @@ public class HubActivity extends Activity {
         String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
         kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"
                 : kb.equals(my.cusrom.assistant.keyboard.Keyboards.GBOARD) ? "Gboard" : getString(R.string.kb_choose));
+    }
+
+    private my.cusrom.assistant.opt.Ring healthRing;
+    private TextView healthSub;
+
+    /** Jalur kesihatan (Laman utama A): skor kecil + RAM/cache + butang Optimumkan. */
+    private void healthStrip(LinearLayout root) {
+        Ui.Pal p = Ui.pal(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(p.surface);
+        bg.setCornerRadius(Ui.dp(this, 28));
+        row.setBackground(Ui.ripple(this, bg, p.onSurface));
+        row.setOnClickListener(v -> go(my.cusrom.assistant.opt.OptimizeActivity.class));
+        healthRing = new my.cusrom.assistant.opt.Ring(this, false);
+        row.addView(healthRing, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        LinearLayout txt = new LinearLayout(this);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        txt.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
+        txt.addView(Ui.text(this, getString(R.string.opt_health), 16, p.onSurface, true));
+        healthSub = Ui.text(this, "", 13, p.onSurfaceVar, false);
+        txt.addView(healthSub);
+        row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView btn = Ui.text(this, getString(R.string.opt_title), 14, p.onPrimary, true);
+        btn.setGravity(android.view.Gravity.CENTER);
+        btn.setMinHeight(Ui.dp(this, 40));
+        btn.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
+        android.graphics.drawable.GradientDrawable bb = new android.graphics.drawable.GradientDrawable();
+        bb.setColor(p.primary);
+        bb.setCornerRadius(Ui.dp(this, 20));
+        btn.setBackground(Ui.ripple(this, bb, p.onPrimary));
+        btn.setOnClickListener(v -> go(my.cusrom.assistant.opt.OptimizeActivity.class));
+        row.addView(btn, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Ui.dp(this, 12);
+        lp.bottomMargin = Ui.dp(this, 4);
+        root.addView(row, lp);
+    }
+
+    private void refreshHealth() {
+        my.cusrom.assistant.opt.Optimizer.Snapshot s = my.cusrom.assistant.opt.Optimizer.quick(this);
+        int ram = Math.round(100f * (1f - s.ramAvail / (float) Math.max(1, s.ramTotal)));
+        healthRing.set(s.score(), null);
+        healthSub.setText(getString(R.string.opt_health_sub, ram, "…"));
+        new Thread(() -> {
+            long cb = my.cusrom.assistant.opt.Optimizer.cacheBytes(this);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                s.cache = cb;
+                healthRing.set(s.score(), null);
+                healthSub.setText(getString(R.string.opt_health_sub, ram, my.cusrom.assistant.opt.Optimizer.size(cb)));
+            });
+        }, "hub-health").start();
     }
 
     private String greeting() {
