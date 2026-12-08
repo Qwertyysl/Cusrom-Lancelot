@@ -116,6 +116,11 @@ final class MemDiag {
             put(b, "mem_avail_kb", field(mi, "MemAvailable:"));
             put(b, "swap_total_kb", field(mi, "SwapTotal:"));
             put(b, "swap_free_kb", field(mi, "SwapFree:"));
+            for (String k : new String[]{"Cached", "Shmem", "Slab", "PageTables", "Mlocked", "AnonPages"}) {
+                put(b, k.toLowerCase(java.util.Locale.ROOT) + "_kb", field(mi, k + ":"));
+            }
+            String gpu = read("/proc/mtk_mali/gpu_memory").trim();
+            if (!gpu.isEmpty()) put(b, "gpu", gpu.split("\n")[0].trim().replaceAll("\\s+", " "));
             // mm_stat: orig_data_size compr_data_size mem_used_total mem_limit mem_used_max ...
             String[] mm = read("/sys/block/zram0/mm_stat").trim().split("\\s+");
             if (mm.length >= 3) {
@@ -143,6 +148,7 @@ final class MemDiag {
                     "psi_complete_stall_ms", "low_ram"}) {
                 put(b, "lmk_" + k, SystemProperties.get("ro.lmk." + k, ""));
             }
+            put(b, "top_pss_kb", topProcesses(12));
         } catch (Throwable t) {
             put(b, "error", String.valueOf(t.getMessage()));
             Slog.w(TAG, "diag", t);
@@ -177,6 +183,29 @@ final class MemDiag {
             Method mm = o.getClass().getMethod(m);
             mm.setAccessible(true);
             return Boolean.TRUE.equals(mm.invoke(o)) ? "1" : "0";
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    /** Proses app teratas ikut PSS: "nama:kB,nama:kB,..." (system_server boleh baca semua). */
+    private String topProcesses(int n) {
+        try {
+            android.app.ActivityManager am = ctx.getSystemService(android.app.ActivityManager.class);
+            java.util.List<android.app.ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
+            if (ps == null || ps.isEmpty()) return "";
+            int[] pids = new int[ps.size()];
+            for (int i = 0; i < pids.length; i++) pids[i] = ps.get(i).pid;
+            android.os.Debug.MemoryInfo[] mem = am.getProcessMemoryInfo(pids);
+            Integer[] idx = new Integer[pids.length];
+            for (int i = 0; i < idx.length; i++) idx[i] = i;
+            java.util.Arrays.sort(idx, (x, y) -> Integer.compare(mem[y].getTotalPss(), mem[x].getTotalPss()));
+            StringBuilder o = new StringBuilder();
+            for (int i = 0; i < Math.min(n, idx.length); i++) {
+                if (o.length() > 0) o.append(',');
+                o.append(ps.get(idx[i]).processName).append(':').append(mem[idx[i]].getTotalPss());
+            }
+            return o.toString();
         } catch (Throwable t) {
             return "?";
         }

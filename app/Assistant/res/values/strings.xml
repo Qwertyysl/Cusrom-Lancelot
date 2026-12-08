@@ -612,4 +612,8 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="mem_compact">Cached app compression</string>
     <string name="mem_compact_sub">Squeezes memory of apps left in the background. Off by default: on some phones apps reload more often.</string>
     <string name="mem_compact_fail">Could not change the setting</string>
+    <string name="log_share">Share CusRom log</string>
+    <string name="log_share_sub">For reporting a problem. Only CusRom lines, no other app data.</string>
+    <string name="log_collecting">Collecting log…</string>
+    <string name="log_failed">Could not read the log</string>
 </resources>

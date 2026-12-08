@@ -61,6 +61,8 @@ public class ContributorsActivity extends Activity {
         Ui.row(f, R.drawable.ic_m_sound, "CusRom Sound, Game Space, Assistant", getString(R.string.contrib_written), null);
         Ui.row(f, R.drawable.ic_m_battery, getString(R.string.contrib_kernel),
                 getString(R.string.kernel_fmt, System.getProperty("os.version", "")), null);
+        Ui.nav(Ui.group(root), R.drawable.ic_m_info, getString(R.string.log_share), getString(R.string.log_share_sub),
+                () -> LogShare.share(this));
         Ui.note(root, getString(R.string.contrib_note));
     }
 

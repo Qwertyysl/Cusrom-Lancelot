@@ -60,13 +60,15 @@ public final class CusRomGestureService extends SystemService {
 
     private Handler handler;
     private volatile GameScaler gameScaler;
+    /** Untuk mencuri sentuhan 3 jari daripada app (supaya skrin tidak meleret). */
+    private volatile GestureMonitor gmon;
     /** Kunci diagnostik build lama; dikosongkan setiap boot (status kini dalam logcat sahaja). */
     static final String KEY_STAGE = "cusrom_gesture_stage";
     static final String KEY_ERROR = "cusrom_gesture_error";
     /** Pemerhati Mod PC sedia (bebas daripada pendaftaran sentuhan 3 jari). */
     static final String KEY_PC_READY = "cusrom_pc_service";
     private volatile boolean enabled = true, inGame;
-    private float threshold;          // jarak leret (px)
+    private float threshold, slop;    // jarak leret / slop sebelum mencuri sentuhan (px)
 
     // keadaan gerak isyarat (dipanggil pada satu thread input sahaja)
     private boolean tracking, fired;
@@ -143,6 +145,7 @@ public final class CusRomGestureService extends SystemService {
             } catch (Throwable ignored) { }
             step = "skrin";
             threshold = 110 * c.getResources().getDisplayMetrics().density;
+            slop = 16 * c.getResources().getDisplayMetrics().density;
             step = "pemerhati";
             ContentObserver obs = new ContentObserver(handler) {
                 @Override public void onChange(boolean self) { readSettings(); }
@@ -178,7 +181,10 @@ public final class CusRomGestureService extends SystemService {
             } catch (Throwable t) { Slog.e(TAG, "game", t); }
             Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 1);
             step = "daftar";
-            register();
+            // Monitor dahulu (boleh menghalang app meleret); pendengar lama hanya jika monitor gagal.
+            try { gmon = GestureMonitor.create(c, this::onPointer); }
+            catch (Throwable t) { Slog.w(TAG, "monitor", t); }
+            if (gmon != null) stage("daftar: GestureMonitor"); else register();
             step = "simpan";
             Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 1);
             stage("sedia (ambang " + Math.round(threshold) + " px, " + sVia + ")");
@@ -460,6 +466,13 @@ public final class CusRomGestureService extends SystemService {
         });
     }
 
+    private boolean pilfered;
+
+    private void pilfer() {
+        GestureMonitor g = gmon;
+        if (g != null) g.pilfer();
+    }
+
     private void onPointer(MotionEvent e) {
         if (!enabled || inGame) { tracking = false; return; }
         int act = e.getActionMasked();
@@ -471,6 +484,7 @@ public final class CusRomGestureService extends SystemService {
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (n == 3 && !fired) {
                     tracking = true;
+                    pilfered = false;
                     downTime = e.getEventTime();
                     for (int i = 0; i < 3; i++) { startX[i] = e.getX(i); startY[i] = e.getY(i); }
                 } else if (n > 3) {
@@ -484,6 +498,12 @@ public final class CusRomGestureService extends SystemService {
                 for (int i = 0; i < 3; i++) {
                     minDy = Math.min(minDy, e.getY(i) - startY[i]);
                     maxDx = Math.max(maxDx, Math.abs(e.getX(i) - startX[i]));
+                }
+                // Ketiga-tiga jari sudah turun melepasi slop: gerak isyarat ini milik kita, batalkan
+                // sentuhan app (app baru sahaja mula meleret). Sentuhan 3 jari lain tidak terjejas.
+                if (!pilfered && minDy > slop && maxDx < threshold) {
+                    pilfered = true;
+                    pilfer();
                 }
                 if (minDy > threshold && maxDx < threshold) {
                     tracking = false;
