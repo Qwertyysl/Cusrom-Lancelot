@@ -30,7 +30,9 @@ final class TorchLevel {
 
     private final Context c;
     private final Handler h;
-    private volatile boolean on;
+    /** ID kamera yang lampu suluhnya hidup (HAL mungkin melapor beberapa ID). */
+    private final java.util.Set<String> onIds = new java.util.HashSet<>();
+    private boolean on;
     private final Runnable dump = this::dump;
     private PowerManager.WakeLock wl;
 
@@ -51,12 +53,14 @@ final class TorchLevel {
         CameraManager cm = c.getSystemService(CameraManager.class);
         cm.registerTorchCallback(new CameraManager.TorchCallback() {
             @Override public void onTorchModeChanged(String id, boolean enabled) {
-                on = enabled;
+                if (enabled) onIds.add(id); else onIds.remove(id);
+                on = !onIds.isEmpty();
                 apply();
             }
             @Override public void onTorchModeUnavailable(String id) {
                 // kamera dibuka: flash/lampu video mesti penuh
-                on = false;
+                onIds.remove(id);
+                on = !onIds.isEmpty();
                 apply();
             }
         }, h);
