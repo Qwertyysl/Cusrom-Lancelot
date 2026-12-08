@@ -45,7 +45,7 @@ final class Bar extends FrameLayout {
         this.nav = navButtons;
         setBackgroundColor(Look.BAR);
         View line = new View(c);
-        line.setBackgroundColor(0xFF2A313B);
+        line.setBackgroundColor(Look.BORDER);
         addView(line, new LayoutParams(-1, Math.max(1, Look.dp(c, 1)), Gravity.TOP));
 
         LinearLayout leftBox = Look.row(c);

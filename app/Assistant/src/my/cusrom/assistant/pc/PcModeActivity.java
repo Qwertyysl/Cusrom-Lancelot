@@ -100,6 +100,10 @@ public class PcModeActivity extends Activity {
         String dec = Settings.Global.getString(getContentResolver(), "cusrom_desktop_decision");
         Ui.value(st, getString(R.string.pc_status_decision), dec == null ? getString(R.string.pc_status_none) : dec);
         Ui.value(st, getString(R.string.pc_status_live), getString(live ? R.string.state_on : R.string.state_off));
+        // Mod PC gaya Windows: setiap syarat bar tugas CusRom
+        Ui.value(st, getString(R.string.pcs_st_a11y), getString(my.cusrom.assistant.helper.SystemHelperService.get() != null ? R.string.state_on : R.string.state_off));
+        Ui.value(st, getString(R.string.pcs_st_bar), my.cusrom.assistant.pc.shell.Shell.state());
+        Ui.value(st, getString(R.string.pcs_st_nls), getString(my.cusrom.assistant.pc.shell.NotifListener.connected() ? R.string.state_on : R.string.state_off));
         String err = Settings.Global.getString(getContentResolver(), "cusrom_gesture_error");
         if (err != null && !err.isEmpty()) {
             // 6 baris pertama surih ralat; tekan lama untuk salin penuh

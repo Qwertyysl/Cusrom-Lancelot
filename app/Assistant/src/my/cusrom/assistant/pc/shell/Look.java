@@ -17,14 +17,33 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Gaya Mod PC (gelap, aksen teal) — sama dengan draf PcDesktop. */
+/** Gaya Mod PC: warna tema sistem (Monet), terang/gelap ikut sistem. Dimuat semula setiap kali bar dibina. */
 final class Look {
-    static final int BAR = 0xF2121620, FLY = 0xFA1C212A, BORDER = 0xFF39424F, CARD = 0xFF232933,
+    static int BAR = 0xF2121620, FLY = 0xFA1C212A, BORDER = 0xFF39424F, CARD = 0xFF232933,
             TILE = 0xFF2A313C, TILE_ON = 0xFF2E5E58, ON_TILE_ON = 0xFFB9F2EA,
             TEXT = 0xFFE8ECF1, TEXT2 = 0xFFC3CBD6, TEXT3 = 0xFF9AA4B2,
             ACCENT = 0xFF3DD6C4, ON_ACCENT = 0xFF062421, HOVER = 0xFF2A313C;
 
     private Look() { }
+
+    static void load(Context c) {
+        boolean dark = (c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int n1 = dark ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_50;
+        BAR = (0xF2 << 24) | (c.getColor(n1) & 0xFFFFFF);
+        FLY = (0xFA << 24) | (c.getColor(dark ? android.R.color.system_neutral1_800 : android.R.color.system_neutral1_10) & 0xFFFFFF);
+        BORDER = c.getColor(dark ? android.R.color.system_neutral2_700 : android.R.color.system_neutral2_200);
+        CARD = c.getColor(dark ? android.R.color.system_neutral2_800 : android.R.color.system_neutral2_50);
+        TILE = c.getColor(dark ? android.R.color.system_neutral2_700 : android.R.color.system_neutral2_100);
+        HOVER = TILE;
+        TILE_ON = c.getColor(dark ? android.R.color.system_accent1_700 : android.R.color.system_accent1_100);
+        ON_TILE_ON = c.getColor(dark ? android.R.color.system_accent1_100 : android.R.color.system_accent1_900);
+        TEXT = c.getColor(dark ? android.R.color.system_neutral1_50 : android.R.color.system_neutral1_900);
+        TEXT2 = c.getColor(dark ? android.R.color.system_neutral2_200 : android.R.color.system_neutral2_700);
+        TEXT3 = c.getColor(dark ? android.R.color.system_neutral2_400 : android.R.color.system_neutral2_500);
+        ACCENT = c.getColor(dark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
+        ON_ACCENT = c.getColor(dark ? android.R.color.system_accent1_800 : android.R.color.system_accent1_0);
+    }
 
     static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));

@@ -229,8 +229,20 @@ public final class GameSpace {
     }
 
     // ---------------------------------------------------------------- pil penjuru + kad mini (reka bentuk D + G)
-    private static final int TEAL = 0xFF3DD6C4, AMBER = 0xFFF2B33D, ORANGE = 0xFFE5763A,
-            GLASS = 0xE00E1116, CELL = 0xFF232830, CELL_ON = 0xFF1F3B38, TXT = 0xFFE8ECF1, DIM = 0xFF9AA4B2;
+    // Warna ikut tema sistem (Monet), sentiasa tona gelap kerana di atas game. Dimuat setiap kali dipapar.
+    private int TEAL, AMBER, BOOST_BG, BOOST_FG, GLASS, CELL, CELL_ON, TXT, DIM;
+
+    private void loadColors() {
+        TEAL = svc.getColor(android.R.color.system_accent1_200);
+        AMBER = svc.getColor(android.R.color.system_accent3_200);
+        BOOST_BG = svc.getColor(android.R.color.system_accent3_700);
+        BOOST_FG = svc.getColor(android.R.color.system_accent3_100);
+        GLASS = svc.getColor(android.R.color.system_neutral1_900);   // legap: game di belakang tidak tembus
+        CELL = svc.getColor(android.R.color.system_neutral2_800);
+        CELL_ON = svc.getColor(android.R.color.system_accent1_700);
+        TXT = svc.getColor(android.R.color.system_neutral1_50);
+        DIM = svc.getColor(android.R.color.system_neutral2_300);
+    }
     private final Handler tick = new Handler(Looper.getMainLooper());
     private LinearLayout hud;
     private TextView hudFps, hudTemp, hudBatt;
@@ -302,11 +314,13 @@ public final class GameSpace {
     /** Pil kecil di penjuru kiri atas (reka bentuk D): FPS, suhu, bateri. Sentuh untuk kad mini. */
     private void showHud() {
         if (hud != null) return;
+        loadColors();
         LinearLayout pill = new LinearLayout(svc);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(9), dp(3), dp(9), dp(3));
         pill.setBackground(round(GLASS, 999));
+        pill.setElevation(dp(4));
         hudFps = label("--", 14, TEAL, true);
         pill.addView(hudFps);
         gap(pill, 6);
@@ -362,10 +376,12 @@ public final class GameSpace {
      */
     private void showCard() {
         if (card != null) return;
+        loadColors();
         LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(8), dp(8), dp(8), dp(7));
-        box.setBackground(round(GLASS, 16));
+        box.setPadding(dp(10), dp(10), dp(10), dp(8));
+        box.setBackground(round(GLASS, 22));
+        box.setElevation(dp(8));
 
         boolean b = boost();
         int m = mode(), a = audio();
@@ -419,26 +435,47 @@ public final class GameSpace {
         };
         int[] desc = {R.string.game_boost, R.string.game_card_perf, R.string.game_card_sound, R.string.game_btn_dnd,
                 R.string.game_btn_calls, R.string.game_btn_screenshot, R.string.game_btn_record, R.string.game_btn_bright};
-        for (int i = 0; i < t.length; i++) t[i].setContentDescription(svc.getString(desc[i]));
+        for (int i = 0; i < t.length; i++) {
+            String d = svc.getString(desc[i]);
+            t[i].setContentDescription(d);
+            // label kecil di bawah ikon (butang 60x64 dp; dahulu 34 dp tanpa label)
+            TextView l = label(d, 10, DIM, false);
+            l.setSingleLine(true);
+            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            l.setGravity(Gravity.CENTER);
+            l.setPadding(dp(2), dp(4), dp(2), 0);
+            ((LinearLayout) t[i]).addView(l, new LinearLayout.LayoutParams(-1, -2));
+        }
         for (int r = 0; r < 2; r++) {
             LinearLayout row = new LinearLayout(svc);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            if (r > 0) row.setPadding(0, dp(5), 0, 0);
+            if (r > 0) row.setPadding(0, dp(6), 0, 0);
             for (int c = 0; c < 4; c++) {
-                if (c > 0) gap(row, 5);
-                row.addView(t[r * 4 + c], new LinearLayout.LayoutParams(dp(34), dp(34)));
+                if (c > 0) gap(row, 6);
+                row.addView(t[r * 4 + c], new LinearLayout.LayoutParams(dp(60), dp(64)));
             }
             box.addView(row);
         }
-        TextView info = label((b ? svc.getString(R.string.game_boost) : modeName(m)) + " · " + soundName(), 10, DIM, false);
+        TextView info = label((b ? svc.getString(R.string.game_boost) : modeName(m)) + " · " + soundName(), 12, DIM, false);
         info.setGravity(Gravity.CENTER);
-        info.setPadding(0, dp(6), 0, 0);
+        info.setPadding(0, dp(8), 0, 0);
         info.setSingleLine(true);
         info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         box.addView(info, new LinearLayout.LayoutParams(-1, -2));
 
         try {
-            wm.addView(box, lp(Gravity.TOP | Gravity.START, dp(36)));
+            // Tepat di bawah pil (kedudukan sebenar pil pada skrin): dahulu y tetap 36 dp sedangkan
+            // pil ditolak ke bawah bar status -> kad menindih pil.
+            WindowManager.LayoutParams clp = lp(Gravity.TOP | Gravity.START, dp(36));
+            if (hud != null && hud.isAttachedToWindow()) {
+                int[] at = new int[2];
+                hud.getLocationOnScreen(at);
+                clp.setFitInsetsTypes(0);
+                clp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                clp.x = at[0];
+                clp.y = at[1] + hud.getHeight() + dp(8);
+            }
+            wm.addView(box, clp);
             card = box;
             h.removeCallbacksAndMessages(null);
             h.postDelayed(this::hideCard, 6000);
@@ -455,18 +492,17 @@ public final class GameSpace {
     /** Petak ikon. state: 0 = mati, 1 = hidup (teal), 2 = BOOST (gradien jingga), 3 = Prestasi (amber). */
     private View tile(int iconRes, int state, Runnable r) {
         LinearLayout q = new LinearLayout(svc);
+        q.setOrientation(LinearLayout.VERTICAL);
         q.setGravity(Gravity.CENTER);
         int tint;
         if (state == 2) {
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{AMBER, ORANGE});
-            g.setCornerRadius(dp(10));
-            q.setBackground(g);
-            tint = 0xFF2A1503;
+            q.setBackground(round(BOOST_BG, 16));
+            tint = BOOST_FG;
         } else {
-            q.setBackground(round(state == 0 ? CELL : CELL_ON, 10));
-            tint = state == 3 ? AMBER : state == 1 ? TEAL : 0xFFC3CBD6;
+            q.setBackground(round(state == 0 ? CELL : CELL_ON, 16));
+            tint = state == 3 ? AMBER : state == 1 ? TEAL : TXT;
         }
-        q.addView(icon(iconRes, tint, 18));
+        q.addView(icon(iconRes, tint, 24));
         q.setOnClickListener(x -> r.run());
         return q;
     }

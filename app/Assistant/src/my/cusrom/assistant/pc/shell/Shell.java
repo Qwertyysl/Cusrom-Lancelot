@@ -52,6 +52,7 @@ public final class Shell implements Bar.Host {
     static final int NONE = 0, START = 1, QUICK = 2, NOTIF = 3;
 
     private static Shell sInst;
+    private String lastErr = "";
     final AccessibilityService svc;
     private final WindowManager wm;
     final Handler h = new Handler(Looper.getMainLooper());
@@ -109,6 +110,13 @@ public final class Shell implements Bar.Host {
 
     public static Shell get() { return sInst; }
 
+    /** Keadaan untuk Mod PC › Status (diagnosis melalui screenshot). */
+    private String state = "off";
+    public static String state() {
+        Shell s = sInst;
+        return s == null ? "no service" : s.state;
+    }
+
     static SharedPreferences prefs(Context c) { return Features.prefs(c); }
 
     public static boolean enabled(Context c) { return prefs(c).getBoolean(KEY, false); }
@@ -148,11 +156,13 @@ public final class Shell implements Bar.Host {
     }
 
     private void update() {
-        boolean want = enabled(svc)
-                && svc.getSystemService(android.os.PowerManager.class).isInteractive()
-                && !svc.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                && !ChargeGuard.get(svc).inGame();
+        boolean en = enabled(svc), on = svc.getSystemService(android.os.PowerManager.class).isInteractive(),
+                lk = svc.getSystemService(KeyguardManager.class).isKeyguardLocked(), game = ChargeGuard.get(svc).inGame();
+        boolean want = en && on && !lk && !game;
         if (want) show(); else hide();
+        if (!want) state = !en ? "off" : !on ? "screen off" : lk ? "locked" : "game";
+        else if (barWin == null) state = "failed: " + lastErr;
+        else if (!hiddenTransient) state = "shown";
     }
 
     public void stop() {
@@ -164,6 +174,7 @@ public final class Shell implements Bar.Host {
     private void show() {
         if (barWin != null) return;
         Context c = svc;
+        Look.load(c);
         // skrin sempit (< 600dp, cth telefon potret): susunan tengah tak muat bersama dulang -> kiri
         boolean left = prefs(c).getBoolean(KEY_LEFT, false)
                 || c.getResources().getConfiguration().screenWidthDp < 600;
@@ -193,6 +204,7 @@ public final class Shell implements Bar.Host {
             wm.addView(barWin, barLp);
         } catch (Exception e) {
             Log.e(TAG, "bar", e);
+            lastErr = e.getClass().getSimpleName() + ": " + e.getMessage();
             barWin = null; bar = null;
             return;
         }
@@ -243,8 +255,12 @@ public final class Shell implements Bar.Host {
         if (barWin == null) return;
         int nav = ins.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
         int want = nav >= Look.dp(svc, 40) ? nav : Look.dp(svc, 48);
-        boolean hideNow = ins.isVisible(WindowInsets.Type.ime())
-                || !ins.isVisible(WindowInsets.Type.navigationBars());
+        // Skrin penuh = bar status DAN bar navigasi tersorok. Bar tugas Trebuchet "transient" (tablet,
+        // navigasi gerak isyarat) melaporkan bar navigasi tak kelihatan di laman utama — jika ikut itu
+        // sahaja, bar CusRom tersorok selama-lamanya.
+        boolean full = !ins.isVisible(WindowInsets.Type.statusBars()) && !ins.isVisible(WindowInsets.Type.navigationBars());
+        boolean hideNow = ins.isVisible(WindowInsets.Type.ime()) || full;
+        state = hideNow ? (full ? "hidden: full screen" : "hidden: keyboard") : "shown";
         boolean changed = false;
         if (want != barH) { barH = want; barLp.height = want; changed = true; }
         if (hideNow != hiddenTransient) {

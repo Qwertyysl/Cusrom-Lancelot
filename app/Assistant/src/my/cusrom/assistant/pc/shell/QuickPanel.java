@@ -150,7 +150,7 @@ final class QuickPanel {
         tx.setPadding(Look.dp(c, 9), 0, 0, 0);
         tx.addView(Look.text(c, title, 12, on ? Look.ON_TILE_ON : Look.TEXT, true));
         if (!sub.isEmpty()) {
-            TextView st = Look.text(c, sub, 10, on ? 0xFF9ED8CF : Look.TEXT3, false);
+            TextView st = Look.text(c, sub, 10, on ? Look.ON_TILE_ON : Look.TEXT3, false);
             st.setPadding(0, Look.dp(c, 2), 0, 0);
             tx.addView(st);
         }

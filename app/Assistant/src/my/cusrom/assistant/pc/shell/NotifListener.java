@@ -54,7 +54,7 @@ public class NotifListener extends NotificationListenerService {
         if (s != null) { s.onNotifs(); s.onRemoved(sbn); }
     }
 
-    static boolean connected() { return sInst != null; }
+    public static boolean connected() { return sInst != null; }
 
     /** Pemberitahuan yang dipaparkan: boleh dikosongkan, bukan ringkasan kumpulan. */
     static boolean shown(StatusBarNotification n) {
