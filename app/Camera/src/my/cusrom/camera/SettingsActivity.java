@@ -204,9 +204,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void toggle(LinearLayout card, int label, int sub, String key, boolean def) {
-        boolean on = prefs.b(key, def);
+        boolean on = prefs.gb(key, def);
         row(card, getString(label), getString(sub), getString(on ? R.string.on : R.string.off), on, v -> {
-            boolean n = !prefs.b(key, def);
+            boolean n = !prefs.gb(key, def);
             if (n && key.equals("location") && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 2);
             }

@@ -358,8 +358,21 @@ final class Saver {
         out.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL);
         out.setAttribute(ExifInterface.TAG_SOFTWARE, "CusRom Camera");
         out.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(ExifInterface.ORIENTATION_NORMAL));
-        if (j.location != null) out.setGpsInfo(j.location);
+        if (j.location != null) {
+            double la = j.location.getLatitude(), lo = j.location.getLongitude();
+            out.setAttribute(ExifInterface.TAG_GPS_LATITUDE, dms(la));
+            out.setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, la >= 0 ? "N" : "S");
+            out.setAttribute(ExifInterface.TAG_GPS_LONGITUDE, dms(lo));
+            out.setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, lo >= 0 ? "E" : "W");
+        }
         out.saveAttributes();
+    }
+
+    private static String dms(double v) {
+        v = Math.abs(v);
+        int d = (int) v; v = (v - d) * 60;
+        int m = (int) v; v = (v - m) * 60;
+        return d + "/1," + m + "/1," + Math.round(v * 1000) + "/1000";
     }
 
     void shutdown() { one.shutdown(); pool.shutdown(); }

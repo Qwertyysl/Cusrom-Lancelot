@@ -138,12 +138,12 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         prefs = new Prefs(this);
         readIntent(getIntent());
         if (!prefs.keep()) { prefs.i("mode", M_PHOTO); prefs.s("look", "none"); }
-        if (intentKind == I_NONE) mode = prefs.i("mode", M_PHOTO);
+        if (intentKind == I_NONE) mode = prefs.gi("mode", M_PHOTO);
 
         CameraManager cm = getSystemService(CameraManager.class);
         infos = Cam.scan(cm);
         classify();
-        useFront = prefs.b("front", false) && front != null && intentKind == I_NONE;
+        useFront = prefs.gb("front", false) && front != null && intentKind == I_NONE;
         if (backMain == null && front != null) useFront = true;
         pano = new Pano(getSystemService(SensorManager.class), this, main);
         buildModes();
