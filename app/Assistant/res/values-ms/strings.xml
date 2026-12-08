@@ -675,4 +675,13 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_t_bt">Bluetooth</string>
     <string name="cc_t_data">Data mudah alih</string>
     <string name="cc_t_air">Mod pesawat</string>
+    <!-- Pemberitahuan muat turun OTA -->
+    <string name="update_n_channel">Muat turun kemas kini</string>
+    <string name="update_n_channel_done">Status kemas kini</string>
+    <string name="update_n_checking">Menyemak kemas kini</string>
+    <string name="update_n_downloading">Memuat turun kemas kini · %d%%</string>
+    <string name="update_n_verifying">Mengesahkan kemas kini</string>
+    <string name="update_n_ready">Kemas kini sedia dipasang</string>
+    <string name="update_n_ready_sub">Ketik untuk pasang</string>
+    <string name="update_n_failed">Muat turun kemas kini gagal</string>
 </resources>

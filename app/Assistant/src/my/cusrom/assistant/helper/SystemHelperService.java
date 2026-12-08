@@ -70,6 +70,7 @@ public class SystemHelperService extends AccessibilityService {
         Features.prefs(this).edit().remove("pc_shell").remove("pc_shell_left").apply();
         my.cusrom.assistant.notif.Pill.attach(this);
         my.cusrom.assistant.notif.CallUi.attach(this);
+        try { my.cusrom.assistant.update.OtaProgressService.resumeIfActive(this); } catch (Throwable t) { android.util.Log.w("CusRomOta", "sambung", t); }
         try { my.cusrom.assistant.cc.Cc.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomCC", "attach", t); }
         my.cusrom.assistant.torch.Torch.ensureQsTile(this);
         if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);

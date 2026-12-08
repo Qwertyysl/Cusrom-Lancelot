@@ -32,6 +32,8 @@ public final class OtaEngine {
         try {
             Settings.Global.putString(c.getContentResolver(), KEY_CMD, cmd + ":" + System.currentTimeMillis());
         } catch (Exception ignored) { }
+        // pemberitahuan kemajuan (enjin dalam system_server tidak memapar apa-apa sendiri)
+        if ("start".equals(cmd)) OtaProgressService.ensure(c);
     }
 
     static final class State {

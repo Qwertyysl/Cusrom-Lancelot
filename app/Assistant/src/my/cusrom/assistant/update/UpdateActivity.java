@@ -185,6 +185,7 @@ public class UpdateActivity extends Activity {
         };
         getContentResolver().registerContentObserver(
                 android.provider.Settings.Global.getUriFor(OtaEngine.KEY_STATE), false, otaObs);
+        OtaProgressService.resumeIfActive(this);
         render();
     }
 

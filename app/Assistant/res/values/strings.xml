@@ -692,4 +692,13 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_t_bt">Bluetooth</string>
     <string name="cc_t_data">Mobile data</string>
     <string name="cc_t_air">Airplane mode</string>
+    <!-- Pemberitahuan muat turun OTA -->
+    <string name="update_n_channel">Update download</string>
+    <string name="update_n_channel_done">Update status</string>
+    <string name="update_n_checking">Checking for the update</string>
+    <string name="update_n_downloading">Downloading update · %d%%</string>
+    <string name="update_n_verifying">Verifying the update</string>
+    <string name="update_n_ready">Update ready to install</string>
+    <string name="update_n_ready_sub">Tap to install</string>
+    <string name="update_n_failed">Update download failed</string>
 </resources>
