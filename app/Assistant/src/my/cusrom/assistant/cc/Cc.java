@@ -74,15 +74,35 @@ public final class Cc {
     /** Ditulis servis sistem: 1 = monitor gerak isyarat wujud (leretan boleh dirampas). */
     static final String KEY_CAPABLE = "cusrom_cc_capable";
     private static final String KEY_GAME = "cusrom_game_active", KEY_PC = "override_desktop_mode_features";
-    static final String PREF_LAYOUT = "cc_layout";
-    static final String DEFAULT_LAYOUT = "conn:2:2,media:2:2,focus:2:1,bright:1:2,vol:1:2,rot:1:1,torch:1:1,"
-            + "rec:1:1,game:1:1,dns:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1";
-    static final String[] ALL = {"conn", "media", "focus", "bright", "vol", "rot", "torch", "rec", "game", "dns",
-            "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
+    /** Kunci susunan versi 2 (gaya C): susunan lama ditetapkan semula sekali. */
+    static final String PREF_LAYOUT = "cc_layout2", PREF_LAYOUT_OLD = "cc_layout";
+    static final String DEFAULT_LAYOUT = "wifi:1:1,air:1:1,bt:2:1,data:1:1,rot:1:1,focus:2:1,dark:1:1,shot:1:1,"
+            + "vol:1:2,bright:1:2,torch:2:1,dns:2:1,calc:2:1,media:4:2,game:2:1,rec:1:1,saver:1:1";
+    static final String[] ALL = {"wifi", "air", "bt", "data", "conn", "media", "focus", "bright", "vol", "rot", "torch",
+            "rec", "game", "dns", "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
     /** StatusBarManager.DISABLE2_QUICK_SETTINGS (tersembunyi). */
     private static final int DISABLE2_QS = 1;
 
-    static final int GLASS = 0x38FFFFFF, ACCENT = 0xFF3D86FF, ON_FG = 0xFF11141B, DIM = 0xB3FFFFFF;
+    /**
+     * Warna panel (gaya C: legap, tanpa kabur), diambil dari palet Material You sistem setiap kali
+     * panel dibuka, jadi ia ikut warna kertas dinding dan mod terang/gelap.
+     */
+    static int BG, SCRIM, OFF, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET;
+
+    static void theme(Context c) {
+        my.cusrom.assistant.ui.Ui.Pal p = my.cusrom.assistant.ui.Ui.pal(c);
+        BG = p.bg;
+        SCRIM = (p.bg & 0x00FFFFFF) | 0xF0000000;
+        OFF = p.surfaceHi;
+        ON = p.primary;
+        ON_FG = p.onPrimary;
+        FG = p.onSurface;
+        DIM = p.onSurfaceVar;
+        ACCENT = p.primary;
+        ON_ACCENT = p.onPrimary;
+        RIPPLE = (p.onSurface & 0x00FFFFFF) | 0x33000000;
+        SHEET = p.surface;
+    }
 
     private static Cc sInst;
 
@@ -106,6 +126,8 @@ public final class Cc {
     private FrameLayout sheet;
     private TextView editHint;
     private boolean closing;
+    private View scrim;
+    private int uiMode;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (root == null) return;
@@ -188,7 +210,7 @@ public final class Cc {
     }
 
     public static void resetLayout(Context c) {
-        Features.prefs(c).edit().remove(PREF_LAYOUT).apply();
+        Features.prefs(c).edit().remove(PREF_LAYOUT).remove(PREF_LAYOUT_OLD).apply();
     }
 
     private void start() {
@@ -278,10 +300,17 @@ public final class Cc {
         return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : dp(24);
     }
 
-    /** Akar tetingkap: Back menutup, leret ke atas menutup, tukar orientasi menutup. */
+    /**
+     * Akar tetingkap: Back menutup; leret ke atas (di mana-mana, kecuali gelangsar menegak) menarik
+     * panel ke atas ikut jari dan menutup; leret ke bawah dari kiri atas membuka pemberitahuan;
+     * putar skrin menutup; tukar tema membina semula panel.
+     */
     private final class Root extends FrameLayout {
-        private float dx0, dy0;
-        private boolean canScroll;
+        private static final int NONE = 0, DRAG = 1, NOTIF = 2;
+        private float dx0, dy0, grab;
+        private int mode;
+        private boolean topLeft;
+        private android.view.VelocityTracker vt;
         private final int slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
 
         Root(Context c) { super(c); }
@@ -294,35 +323,129 @@ public final class Cc {
             return super.dispatchKeyEvent(e);
         }
 
-        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                dx0 = e.getX();
-                dy0 = e.getY();
-                canScroll = scroll != null && scroll.canScrollVertically(1);
-                return false;
+        private void track(MotionEvent e) {
+            if (vt == null) vt = android.view.VelocityTracker.obtain();
+            vt.addMovement(e);
+        }
+
+        private boolean free() { return !panelEditing() && sheet.getVisibility() != VISIBLE && !closing; }
+
+        /** Kenal pasti gerak isyarat dari gerakan semasa; pulang true bila panel mengambil alih. */
+        private boolean decide(MotionEvent e) {
+            float dy = e.getY() - dy0, dx = Math.abs(e.getX() - dx0);
+            if (topLeft && dy > dp(32) && dy > dx) {
+                mode = NOTIF;
+                openNotifications();
+                return true;
             }
-            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && !panelEditing() && sheet.getVisibility() != VISIBLE && !canScroll) {
-                float dy = e.getY() - dy0, dx = Math.abs(e.getX() - dx0);
-                if (dy < -dp(56) && -dy > dx) return true;
+            if (free() && dy < -slop && -dy > dx && !scroll.canScrollVertically(1)) {
+                mode = DRAG;
+                grab = e.getY();
+                scroll.animate().cancel();
+                scrim.animate().cancel();
+                return true;
             }
             return false;
         }
 
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                if (e.getY() - dy0 < -dp(56)) hide();
-                return true;
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            track(e);
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dx0 = e.getX();
+                    dy0 = e.getY();
+                    mode = NONE;
+                    topLeft = e.getY() < statusBarH() + dp(10) && e.getX() < getWidth() / 2f;
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    return mode == NONE && decide(e);
+                default:
+                    return false;
             }
-            if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getY() - dy0) < slop) back();
-            return true;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            track(e);
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dx0 = e.getX();
+                    dy0 = e.getY();
+                    mode = NONE;
+                    topLeft = e.getY() < statusBarH() + dp(10) && e.getX() < getWidth() / 2f;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (mode == NONE) decide(e);
+                    if (mode == DRAG) follow(Math.min(0f, e.getY() - grab));
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    if (mode == DRAG) {
+                        vt.computeCurrentVelocity(1000);
+                        float v = vt.getYVelocity();
+                        float t = -scroll.getTranslationY();
+                        if (t > scroll.getHeight() * 0.25f || v < -dp(900)) hide();
+                        else settle();
+                    } else if (mode == NONE && Math.abs(e.getY() - dy0) < slop && Math.abs(e.getX() - dx0) < slop) {
+                        back();
+                    }
+                    release();
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    if (mode == DRAG) settle();
+                    release();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        private void release() {
+            mode = NONE;
+            if (vt != null) { vt.recycle(); vt = null; }
         }
 
         @Override protected void onConfigurationChanged(Configuration c) {
             super.onConfigurationChanged(c);
-            // hanya putaran menutup panel (mod gelap juga menukar konfigurasi)
-            if (c.orientation != orientation) hideNow();
+            if (c.orientation != orientation) { hideNow(); return; }
+            // tema bertukar (contohnya jubin mod gelap): bina semula dengan palet baharu
+            int m = c.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            if (m != uiMode) {
+                boolean editing = panelEditing();
+                hideNow();
+                h.post(() -> {
+                    show(false);
+                    if (editing) enterEdit();
+                });
+            }
         }
     }
+
+    /** Panel ikut jari semasa leret ke atas; lapisan pudar seiring. */
+    private void follow(float ty) {
+        if (scroll == null) return;
+        scroll.setTranslationY(ty);
+        int hgt = Math.max(1, scroll.getHeight());
+        scrim.setAlpha(Math.max(0f, 1f + ty / hgt));
+    }
+
+    /** Leretan tidak cukup jauh: panel kembali ke tempat. */
+    private void settle() {
+        if (scroll == null) return;
+        scroll.animate().translationY(0).setDuration(260).setInterpolator(CURTAIN).start();
+        scrim.animate().alpha(1f).setDuration(200).start();
+    }
+
+    /** Leret dari kiri atas semasa panel terbuka: tutup terus, buka laci pemberitahuan Android. */
+    private void openNotifications() {
+        hideNow();
+        h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), 60);
+        Log.i(TAG, "leret kiri: pemberitahuan");
+    }
+
+    private static final android.view.animation.Interpolator CURTAIN =
+            new android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f);
+    private static final android.view.animation.Interpolator LIFT =
+            new android.view.animation.PathInterpolator(0.4f, 0f, 1f, 1f);
 
     private void back() {
         long now = SystemClock.uptimeMillis();
@@ -333,15 +456,26 @@ public final class Cc {
         hide();
     }
 
-    void show() {
+    void show() { show(true); }
+
+    /**
+     * Buka panel. Gaya C: latar legap (tiada kabur), panel turun dari atas seperti tirai sementara
+     * lapisan belakang pudar masuk.
+     */
+    void show(boolean animate) {
         if (root != null) return;
         closing = false;
-        boolean blur = false;
-        try { blur = wm.isCrossWindowBlurEnabled(); } catch (Throwable ignored) { }
+        theme(ctx);
         root = new Root(ctx);
-        orientation = ctx.getResources().getConfiguration().orientation;
-        root.setBackgroundColor(blur ? 0x8C05070B : 0xEB0E1117);
+        Configuration conf = ctx.getResources().getConfiguration();
+        orientation = conf.orientation;
+        uiMode = conf.uiMode & Configuration.UI_MODE_NIGHT_MASK;
 
+        scrim = new View(ctx);
+        scrim.setBackgroundColor(SCRIM);
+        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        int screenH = wm.getCurrentWindowMetrics().getBounds().height();
         scroll = new ScrollView(ctx);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
@@ -349,7 +483,8 @@ public final class Cc {
         content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
-        content.setPadding(dp(14), statusBarH() + dp(14), dp(14), dp(32));
+        int top = statusBarH() + dp(12), bottom = navBarH() + dp(16);
+        content.setPadding(dp(14), top, dp(14), bottom);
         content.setClickable(true);
         content.setOnClickListener(v -> { if (!panelEditing()) hide(); });
         int maxW = Math.min(ctx.getResources().getDisplayMetrics().widthPixels, dp(460));
@@ -362,6 +497,7 @@ public final class Cc {
         content.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
 
         grid = new CcGrid(ctx);
+        grid.availH = screenH - top - bottom - dp(52) - dp(6);
         grid.setListener(new CcGrid.Listener() {
             @Override public void onSelect(Tile t) { select(t); }
             @Override public void onRemove(Tile t) { removeTile(t); }
@@ -386,19 +522,21 @@ public final class Cc {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
-        if (blur) {
-            lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-            lp.setBlurBehindRadius(dp(36));
-        }
         lp.setFitInsetsTypes(0);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setTitle("CusRomControlCentre");
+        if (animate) {
+            // kedudukan mula ditetapkan sebelum tetingkap dilukis: tiada kelipan bingkai pertama
+            scroll.setTranslationY(-screenH);
+            scrim.setAlpha(0f);
+        }
         try {
             wm.addView(root, lp);
         } catch (Exception e) {
             // tetingkap gagal: pulihkan panel Android supaya pengguna tidak kehilangan Tetapan Pantas
             Log.w(TAG, "tetingkap", e);
             root = null;
+            grid = null;
             setQsHidden(false);
             try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Exception ignored) { }
             return;
@@ -411,25 +549,30 @@ public final class Cc {
             android.window.OnBackInvokedDispatcher d = root.findOnBackInvokedDispatcher();
             if (d != null) d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         } catch (Throwable t) { Log.w(TAG, "back", t); }
-        root.setAlpha(0f);
-        root.animate().alpha(1f).setDuration(180).start();
-        scroll.setTranslationY(-dp(28));
-        scroll.setScaleX(0.96f);
-        scroll.setScaleY(0.96f);
-        scroll.animate().translationY(0).scaleX(1f).scaleY(1f).setDuration(280)
-                .setInterpolator(new DecelerateInterpolator(2f)).start();
+        if (animate) {
+            final View s = scroll, sc = scrim;
+            s.post(() -> {
+                s.animate().translationY(0).setDuration(420).setInterpolator(CURTAIN).withLayer().start();
+                sc.animate().alpha(1f).setDuration(300).start();
+            });
+        }
         refreshAll();
         h.postDelayed(ticker, 1000);
         Log.i(TAG, "dibuka");
+    }
+
+    private int navBarH() {
+        int id = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : 0;
     }
 
     void hide() {
         if (root == null || closing) return;
         closing = true;
         if (panelEditing()) save();
-        final View r = root;
-        scroll.animate().translationY(-dp(24)).scaleX(0.97f).scaleY(0.97f).setDuration(170).start();
-        r.animate().alpha(0f).setDuration(170).withEndAction(this::hideNow).start();
+        int hgt = Math.max(scroll.getHeight(), dp(400));
+        scroll.animate().translationY(-hgt).setDuration(240).setInterpolator(LIFT).withLayer().start();
+        scrim.animate().alpha(0f).setDuration(240).withEndAction(this::hideNow).start();
     }
 
     void hideNow() {
@@ -440,6 +583,7 @@ public final class Cc {
         try { wm.removeViewImmediate(root); } catch (Exception ignored) { }
         root = null;
         grid = null;
+        scrim = null;
         closing = false;
     }
 
@@ -466,13 +610,13 @@ public final class Cc {
                 grid.setTiles(load());
                 select(null);
             }));
-            TextView t = Tile.text(ctx, ctx.getString(R.string.cc_edit), 16, 0xFFFFFFFF, true);
+            TextView t = Tile.text(ctx, ctx.getString(R.string.cc_edit), 16, FG, true);
             t.setGravity(Gravity.CENTER);
             header.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             header.addView(pillBtn(ctx.getString(R.string.cc_done), true, this::exitEdit));
             return;
         }
-        header.addView(roundBtn(R.drawable.ic_m_edit, R.string.cc_edit, this::enterEdit));
+        header.addView(roundBtn(R.drawable.ic_m_add, R.string.cc_edit, this::enterEdit));
         String pat = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMM");
         TextView d = Tile.text(ctx, DateFormat.format(pat, System.currentTimeMillis()), 14, DIM, true);
         d.setGravity(Gravity.CENTER);
@@ -485,13 +629,13 @@ public final class Cc {
 
     private View roundBtn(int icon, int desc, Runnable r) {
         FrameLayout b = new FrameLayout(ctx);
-        ImageView iv = Tile.icon(ctx, icon, 0xFFFFFFFF, dp(20));
+        ImageView iv = Tile.icon(ctx, icon, FG, dp(20));
         b.addView(iv, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(GLASS);
+        g.setColor(OFF);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33FFFFFF), g, null));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
         b.setClickable(true);
         b.setContentDescription(ctx.getString(desc));
         b.setOnClickListener(v -> r.run());
@@ -500,14 +644,14 @@ public final class Cc {
     }
 
     private TextView pillBtn(String label, boolean primary, Runnable r) {
-        TextView t = Tile.text(ctx, label, 14, primary ? 0xFFFFFFFF : 0xFFFFFFFF, true);
+        TextView t = Tile.text(ctx, label, 14, primary ? ON_ACCENT : FG, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(16), 0, dp(16), 0);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(primary ? ACCENT : GLASS);
+        g.setColor(primary ? ACCENT : OFF);
         g.setCornerRadius(dp(20));
         t.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33FFFFFF), g, null));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
         t.setClickable(true);
         t.setOnClickListener(v -> r.run());
         t.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(40)));
@@ -520,7 +664,7 @@ public final class Cc {
         int p = dp(16);
         bar.setPadding(p, p, p, p);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF01A1E27);
+        g.setColor(SHEET);
         g.setCornerRadius(dp(24));
         bar.setBackground(g);
         bar.setClickable(true);
@@ -543,12 +687,12 @@ public final class Cc {
         for (int i = 0; i < 4; i++) {
             final String dir = dirs[i];
             FrameLayout b = new FrameLayout(ctx);
-            b.addView(Tile.icon(ctx, a[i][0], 0xFFFFFFFF, dp(22)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            b.addView(Tile.icon(ctx, a[i][0], FG, dp(22)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(GLASS);
+            bg.setColor(OFF);
             bg.setCornerRadius(dp(14));
             b.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), bg, null));
+                    android.content.res.ColorStateList.valueOf(RIPPLE), bg, null));
             b.setClickable(true);
             b.setContentDescription(ctx.getString(a[i][1]));
             b.setOnClickListener(v -> move(dir));
@@ -569,7 +713,7 @@ public final class Cc {
 
     private android.graphics.drawable.Drawable tinted(int res) {
         android.graphics.drawable.Drawable d = ctx.getDrawable(res).mutate();
-        d.setTint(0xFFFFFFFF);
+        d.setTint(FG);
         d.setBounds(0, 0, dp(20), dp(20));
         return d;
     }
@@ -652,7 +796,7 @@ public final class Cc {
 
     private void openSheet() {
         sheet.removeAllViews();
-        sheet.setBackgroundColor(0x99000000);
+        sheet.setBackgroundColor((BG & 0x00FFFFFF) | 0x99000000);
         sheet.setClickable(true);
         sheet.setOnClickListener(v -> sheet.setVisibility(View.GONE));
         LinearLayout box = new LinearLayout(ctx);
@@ -661,11 +805,11 @@ public final class Cc {
         int p = dp(20);
         box.setPadding(p, p, p, p + dp(12));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xFF1A1E27);
+        g.setColor(SHEET);
         float rr = dp(28);
         g.setCornerRadii(new float[]{rr, rr, rr, rr, 0, 0, 0, 0});
         box.setBackground(g);
-        TextView title = Tile.text(ctx, ctx.getString(R.string.cc_add), 17, 0xFFFFFFFF, true);
+        TextView title = Tile.text(ctx, ctx.getString(R.string.cc_add), 17, FG, true);
         box.addView(title);
         Set<String> used = new HashSet<>();
         for (Tile t : grid.tiles) used.add(t.id);
@@ -681,12 +825,12 @@ public final class Cc {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), 0, dp(14), 0);
             GradientDrawable rb = new GradientDrawable();
-            rb.setColor(0x14FFFFFF);
+            rb.setColor(OFF);
             rb.setCornerRadius(dp(16));
             row.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), rb, null));
-            row.addView(Tile.icon(ctx, iconOf(id), 0xFFFFFFFF, dp(22)));
-            TextView tl = Tile.text(ctx, probe.label(), 15, 0xFFFFFFFF, false);
+                    android.content.res.ColorStateList.valueOf(RIPPLE), rb, null));
+            row.addView(Tile.icon(ctx, iconOf(id), FG, dp(22)));
+            TextView tl = Tile.text(ctx, probe.label(), 15, FG, false);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1);
             tlp.leftMargin = dp(14);
             row.addView(tl, tlp);
@@ -742,7 +886,9 @@ public final class Cc {
 
     // ------------------------------------------------------------------ susunan
     private List<Tile> load() {
-        String s = Features.prefs(ctx).getString(PREF_LAYOUT, DEFAULT_LAYOUT);
+        android.content.SharedPreferences sp = Features.prefs(ctx);
+        if (sp.contains(PREF_LAYOUT_OLD)) sp.edit().remove(PREF_LAYOUT_OLD).apply();   // gaya lama: mula semula sekali
+        String s = sp.getString(PREF_LAYOUT, DEFAULT_LAYOUT);
         List<Tile> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (String part : s.split(",")) {
@@ -777,7 +923,8 @@ public final class Cc {
 
     private static int defW(String id) {
         switch (id) {
-            case "conn": case "media": case "focus": return 2;
+            case "media": return 4;
+            case "conn": case "focus": case "bt": case "torch": case "dns": case "calc": case "game": return 2;
             default: return 1;
         }
     }
@@ -791,7 +938,10 @@ public final class Cc {
 
     private static int iconOf(String id) {
         switch (id) {
-            case "conn": return R.drawable.ic_m_wifi;
+            case "conn": case "wifi": return R.drawable.ic_m_wifi;
+            case "air": return R.drawable.ic_m_airplane;
+            case "bt": return R.drawable.ic_m_bluetooth;
+            case "data": return R.drawable.ic_m_cell;
             case "media": return R.drawable.ic_m_music;
             case "focus": return R.drawable.ic_m_dnd;
             case "bright": return R.drawable.ic_m_sun;
@@ -861,17 +1011,21 @@ public final class Cc {
     private Tile create(String id, int w, int hh) {
         switch (id) {
             case "conn": return connTile(w, hh);
+            case "wifi": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_wifi, R.string.cc_t_wifi, wifi());
+            case "air": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_airplane, R.string.cc_t_air, airplane());
+            case "bt": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_bluetooth, R.string.cc_t_bt, bluetooth());
+            case "data": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_cell, R.string.cc_t_data, mobileData());
             case "media": return new Tile.Player(this, w, hh, media());
             case "bright": return new Tile.Slider(this, id, w, hh, R.string.cc_t_bright, brightness());
             case "vol": return new Tile.Slider(this, id, w, hh, R.string.cc_t_vol, volume());
-            case "focus": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_dnd, R.string.cc_t_focus, false, focus());
-            case "rot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_rotate, R.string.cc_t_rot, false, rotation());
-            case "torch": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_flashlight, R.string.cc_t_torch, false, torch());
-            case "rec": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_record, R.string.cc_t_rec, false, record());
-            case "game": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_game, R.string.game_space, false, game());
-            case "dns": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_shield, R.string.cc_t_dns, false, dns());
-            case "saver": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_saver, R.string.cc_t_saver, false, saver());
-            case "dark": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_contrast, R.string.cc_t_dark, false, dark());
+            case "focus": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_dnd, R.string.cc_t_focus, focus());
+            case "rot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_rotate, R.string.cc_t_rot, rotation());
+            case "torch": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_flashlight, R.string.cc_t_torch, torch());
+            case "rec": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_record, R.string.cc_t_rec, record());
+            case "game": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_game, R.string.game_space, game());
+            case "dns": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_shield, R.string.cc_t_dns, dns());
+            case "saver": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_saver, R.string.cc_t_saver, saver());
+            case "dark": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_contrast, R.string.cc_t_dark, dark());
             case "camera": return action(id, w, hh, R.drawable.ic_m_camera, R.string.cc_t_camera,
                     () -> launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)));
             case "shot": return action(id, w, hh, R.drawable.ic_m_screenshot, R.string.cc_t_shot,
@@ -889,7 +1043,7 @@ public final class Cc {
     }
 
     private Tile action(String id, int w, int hh, int icon, int label, Runnable r) {
-        return new Tile.Toggle(this, id, w, hh, icon, label, false, new Tile.Spec() {
+        return new Tile.Toggle(this, id, w, hh, icon, label, new Tile.Spec() {
             @Override public boolean on() { return false; }
             @Override public void click() { r.run(); }
             @Override public String sub(boolean on) { return ""; }
@@ -897,12 +1051,22 @@ public final class Cc {
     }
 
     private Tile connTile(int w, int hh) {
-        Tile.Spec air = new Tile.Spec() {
+        return new Tile.Group(this, w, hh,
+                new int[]{R.drawable.ic_m_airplane, R.drawable.ic_m_cell, R.drawable.ic_m_wifi, R.drawable.ic_m_bluetooth},
+                new int[]{R.string.cc_t_air, R.string.cc_t_data, R.string.cc_t_wifi, R.string.cc_t_bt},
+                new Tile.Spec[]{airplane(), mobileData(), wifi(), bluetooth()});
+    }
+
+    private Tile.Spec airplane() {
+        return new Tile.Spec() {
             @Override public boolean on() { return Settings.Global.getInt(cr, Settings.Global.AIRPLANE_MODE_ON, 0) == 1; }
             @Override public void click() { reqChecked("air", this, Settings.ACTION_AIRPLANE_MODE_SETTINGS); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); }
         };
-        Tile.Spec data = new Tile.Spec() {
+    }
+
+    private Tile.Spec mobileData() {
+        return new Tile.Spec() {
             @Override public boolean on() {
                 try { return ctx.getSystemService(TelephonyManager.class).isDataEnabled(); }
                 catch (Throwable t) { return Settings.Global.getInt(cr, "mobile_data", 1) == 1; }
@@ -910,12 +1074,18 @@ public final class Cc {
             @Override public void click() { reqChecked("data", this, Settings.ACTION_DATA_ROAMING_SETTINGS); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)); }
         };
-        Tile.Spec wifi = new Tile.Spec() {
+    }
+
+    private Tile.Spec wifi() {
+        return new Tile.Spec() {
             @Override public boolean on() { return ctx.getSystemService(WifiManager.class).isWifiEnabled(); }
             @Override public void click() { reqChecked("wifi", this, Settings.ACTION_WIFI_SETTINGS); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
         };
-        Tile.Spec bt = new Tile.Spec() {
+    }
+
+    private Tile.Spec bluetooth() {
+        return new Tile.Spec() {
             @Override public boolean on() {
                 BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
                 BluetoothAdapter a = bm == null ? null : bm.getAdapter();
@@ -924,10 +1094,6 @@ public final class Cc {
             @Override public void click() { reqChecked("bt", this, Settings.ACTION_BLUETOOTH_SETTINGS); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
         };
-        return new Tile.Group(this, w, hh,
-                new int[]{R.drawable.ic_m_airplane, R.drawable.ic_m_cell, R.drawable.ic_m_wifi, R.drawable.ic_m_bluetooth},
-                new int[]{R.string.cc_t_air, R.string.cc_t_data, R.string.cc_t_wifi, R.string.cc_t_bt},
-                new Tile.Spec[]{air, data, wifi, bt});
     }
 
     private Tile.Spec focus() {

@@ -29,8 +29,6 @@ final class CcSlider extends View {
 
     CcSlider(Context c) {
         super(c);
-        track.setColor(Cc.GLASS);
-        fill.setColor(0xFFFFFFFF);
         touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
         setFocusable(true);
     }
@@ -51,8 +49,10 @@ final class CcSlider extends View {
     private static float clamp(float v) { return Math.max(0f, Math.min(1f, v)); }
 
     @Override protected void onDraw(Canvas cv) {
+        track.setColor(Cc.OFF);
+        fill.setColor(Cc.ON);
         int w = getWidth(), h = getHeight();
-        float rad = Math.min(Cc.dp(getContext(), 26), Math.min(w, h) / 2f);
+        float rad = Math.min(w, h) / 2f;
         r.set(0, 0, w, h);
         clip.reset();
         clip.addRoundRect(r, rad, rad, Path.Direction.CW);
@@ -63,20 +63,20 @@ final class CcSlider extends View {
         else cv.drawRect(0, 0, w * value, h, fill);
         cv.restore();
         if (icon != null) {
-            int s = Cc.dp(getContext(), 24);
+            int s = Cc.dp(getContext(), 26);
             int x, y;
             boolean covered;
             if (vertical()) {
                 x = (w - s) / 2;
-                y = h - s - Cc.dp(getContext(), 16);
+                y = h - s - Cc.dp(getContext(), 20);
                 covered = h * value >= h - y - s / 2f;
             } else {
-                x = Cc.dp(getContext(), 16);
+                x = Cc.dp(getContext(), 20);
                 y = (h - s) / 2;
                 covered = w * value >= x + s / 2f;
             }
             icon.setBounds(x, y, x + s, y + s);
-            icon.setTint(covered ? Cc.ON_FG : 0xFFFFFFFF);
+            icon.setTint(covered ? Cc.ON_FG : Cc.FG);
             icon.draw(cv);
         }
     }
@@ -84,7 +84,9 @@ final class CcSlider extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                getParent().requestDisallowInterceptTouchEvent(true);
+                // menegak: gelangsar memiliki seretan atas/bawah (leret tutup panel tidak berlaku di sini);
+                // mendatar: tuntut sentuhan hanya selepas gerakan jelas ke tepi
+                if (vertical()) getParent().requestDisallowInterceptTouchEvent(true);
                 downX = e.getX();
                 downY = e.getY();
                 startValue = value;
@@ -93,7 +95,11 @@ final class CcSlider extends View {
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 float d = vertical() ? (downY - e.getY()) / getHeight() : (e.getX() - downX) / getWidth();
-                if (!dragging && Math.abs(vertical() ? e.getY() - downY : e.getX() - downX) > touchSlop) dragging = true;
+                if (!dragging && Math.abs(vertical() ? e.getY() - downY : e.getX() - downX) > touchSlop) {
+                    if (!vertical() && Math.abs(e.getX() - downX) <= Math.abs(e.getY() - downY)) return true;
+                    dragging = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 if (dragging) {
                     value = clamp(startValue + d);
                     invalidate();

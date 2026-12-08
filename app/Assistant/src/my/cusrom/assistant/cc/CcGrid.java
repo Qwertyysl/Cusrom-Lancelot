@@ -35,6 +35,10 @@ final class CcGrid extends ViewGroup {
     private final Drawable resizeIcon;
     private final RectF tmp = new RectF();
     int cell;
+    /** Tinggi yang ada untuk grid (0 = tiada had): sel dikecilkan supaya susunan lalai muat tanpa skrol. */
+    int availH;
+    private final int minCell;
+    private int offX;
     private boolean edit;
     Tile selected;
     private Listener listener;
@@ -51,16 +55,12 @@ final class CcGrid extends ViewGroup {
         pad = Cc.dp(c, 10);
         badgeR = Cc.dp(c, 11);
         handleR = Cc.dp(c, 15);
-        badge.setColor(0xFF5B616D);
-        line.setColor(0xFFFFFFFF);
+        minCell = Cc.dp(c, 58);
         line.setStrokeWidth(Cc.dp(c, 2.5f));
         line.setStrokeCap(Paint.Cap.ROUND);
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(Cc.dp(c, 2.5f));
-        ring.setColor(Cc.ACCENT);
-        handle.setColor(Cc.ACCENT);
         resizeIcon = c.getDrawable(R.drawable.ic_m_resize).mutate();
-        resizeIcon.setTint(0xFFFFFFFF);
         setWillNotDraw(false);
         setClipChildren(false);
         setClipToPadding(false);
@@ -126,11 +126,16 @@ final class CcGrid extends ViewGroup {
 
     @Override protected void onMeasure(int ws, int hs) {
         int width = MeasureSpec.getSize(ws);
-        cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1)) / COLS);
         pack();
         int rows = 0;
+        for (Tile t : tiles) rows = Math.max(rows, t.r + t.h);
+        cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1)) / COLS);
+        if (availH > 0 && rows > 0) {
+            int byH = (availH - pad * 2 - gap * (rows - 1)) / rows;
+            cell = Math.max(Math.min(cell, minCell), Math.min(cell, byH));
+        }
+        offX = (width - pad * 2 - span(COLS)) / 2;
         for (Tile t : tiles) {
-            rows = Math.max(rows, t.r + t.h);
             t.measure(MeasureSpec.makeMeasureSpec(span(t.w), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(span(t.h), MeasureSpec.EXACTLY));
         }
@@ -142,7 +147,7 @@ final class CcGrid extends ViewGroup {
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         for (Tile x : tiles) {
-            int left = pad + x.c * (cell + gap), top = pad + x.r * (cell + gap);
+            int left = pad + offX + x.c * (cell + gap), top = pad + x.r * (cell + gap);
             x.layout(left, top, left + x.getMeasuredWidth(), top + x.getMeasuredHeight());
         }
     }
@@ -150,6 +155,11 @@ final class CcGrid extends ViewGroup {
     @Override protected void dispatchDraw(Canvas cv) {
         super.dispatchDraw(cv);
         if (!edit) return;
+        badge.setColor(Cc.FG);
+        line.setColor(Cc.BG);
+        ring.setColor(Cc.ACCENT);
+        handle.setColor(Cc.ACCENT);
+        resizeIcon.setTint(Cc.ON_ACCENT);
         for (Tile t : tiles) {
             float cx = t.getLeft() + t.getTranslationX() + badgeR * 0.4f, cy = t.getTop() + t.getTranslationY() + badgeR * 0.4f;
             cv.drawCircle(cx, cy, badgeR, badge);

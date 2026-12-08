@@ -45,14 +45,14 @@ abstract class Tile extends FrameLayout {
 
     float radius() {
         int cell = getParent() instanceof CcGrid ? ((CcGrid) getParent()).cell : Cc.dp(getContext(), 76);
-        return h == 1 ? cell / 2f : Cc.dp(getContext(), 26);
+        return h == 1 || w == 1 ? cell / 2f : Cc.dp(getContext(), 30);   // bulatan, kapsul, gelangsar: hujung bulat penuh
     }
 
     void paint(View v, int color, float rad) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(rad);
-        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null) : g);
+        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, null) : g);
     }
 
     @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
@@ -71,6 +71,17 @@ abstract class Tile extends FrameLayout {
         t.setEllipsize(TextUtils.TruncateAt.END);
         if (bold) t.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false));
         return t;
+    }
+
+    /** Tajuk boleh dua baris; sari kata disorok bila tajuk berbalut atau kosong (kapsul kekal kemas). */
+    static void wrapTitle(TextView title, TextView sub) {
+        title.setSingleLine(false);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int want = title.getLineCount() > 1 || sub.getText().length() == 0 ? View.GONE : View.VISIBLE;
+            if (sub.getVisibility() != want) sub.post(() -> sub.setVisibility(want));
+        });
     }
 
     static ImageView icon(Context c, int res, int color, int size) {
@@ -93,20 +104,22 @@ abstract class Tile extends FrameLayout {
         default int dotsOn() { return 0; }
     }
 
+    /**
+     * Suis: 1 lajur = bulatan ikon sahaja, 2+ lajur = kapsul (ikon + tajuk + keadaan).
+     * Hidup = isi warna utama tema sistem, mati = permukaan tema.
+     */
     static final class Toggle extends Tile {
         final int iconRes, labelRes;
         final Spec spec;
-        final boolean blue;
         private View body;
         private ImageView ic;
         private TextView t1, t2;
         private LinearLayout dotRow;
 
-        Toggle(Cc cc, String id, int w, int h, int iconRes, int labelRes, boolean blue, Spec spec) {
+        Toggle(Cc cc, String id, int w, int h, int iconRes, int labelRes, Spec spec) {
             super(cc, id, w, h, 1);
             this.iconRes = iconRes;
             this.labelRes = labelRes;
-            this.blue = blue;
             this.spec = spec;
             build();
         }
@@ -117,32 +130,26 @@ abstract class Tile extends FrameLayout {
             removeAllViews();
             Context c = getContext();
             LinearLayout box = new LinearLayout(c);
-            box.setGravity(Gravity.CENTER);
             boolean wide = w >= 2;
             box.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            ic = icon(c, iconRes, Cc.FG, dp(26));
             if (wide) {
                 box.setGravity(Gravity.CENTER_VERTICAL);
-                box.setPadding(dp(14), 0, dp(14), 0);
-            }
-            ic = icon(c, iconRes, 0xFFFFFFFF, dp(h >= 2 && !wide ? 30 : 26));
-            if (wide) {
-                FrameLayout circle = new FrameLayout(c);
-                GradientDrawable g = new GradientDrawable();
-                g.setShape(GradientDrawable.OVAL);
-                g.setColor(0x26808080);
-                circle.setBackground(g);
-                circle.addView(ic, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-                box.addView(circle, new LinearLayout.LayoutParams(dp(46), dp(46)));
+                box.setPadding(dp(18), 0, dp(14), 0);
+                box.addView(ic, new LinearLayout.LayoutParams(dp(26), dp(26)));
                 LinearLayout col = new LinearLayout(c);
                 col.setOrientation(LinearLayout.VERTICAL);
-                t1 = text(c, label(), 14, 0xFFFFFFFF, true);
+                col.setGravity(Gravity.CENTER_VERTICAL);
+                t1 = text(c, label(), 14, Cc.FG, true);
                 t2 = text(c, "", 12, Cc.DIM, false);
+                wrapTitle(t1, t2);
                 col.addView(t1);
                 col.addView(t2);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
                 lp.leftMargin = dp(12);
                 box.addView(col, lp);
             } else {
+                box.setGravity(Gravity.CENTER);
                 box.addView(ic);
                 t1 = null;
                 t2 = null;
@@ -150,7 +157,7 @@ abstract class Tile extends FrameLayout {
             dotRow = new LinearLayout(c);
             dotRow.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
-            dl.topMargin = dp(6);
+            dl.topMargin = dp(5);
             if (!wide) box.addView(dotRow, dl);
             body = box;
             box.setClickable(true);
@@ -173,26 +180,31 @@ abstract class Tile extends FrameLayout {
             if (body == null) return;
             boolean on;
             try { on = spec.on(); } catch (Throwable t) { on = false; }
-            int bg = on ? (blue ? Cc.ACCENT : 0xFFFFFFFF) : Cc.GLASS;
-            int fg = on && !blue ? Cc.ON_FG : 0xFFFFFFFF;
-            paint(body, bg, radius());
+            int fg = on ? Cc.ON_FG : Cc.FG;
+            paint(body, on ? Cc.ON : Cc.OFF, radius());
             ic.setImageTintList(ColorStateList.valueOf(fg));
             if (t1 != null) {
                 t1.setTextColor(fg);
-                String s = spec.sub(on);
+                String s;
+                try { s = spec.sub(on); } catch (Throwable t) { s = null; }
                 t2.setText(s != null ? s : getContext().getString(on ? R.string.state_on : R.string.state_off));
-                t2.setTextColor(on && !blue ? 0xB311141B : Cc.DIM);
+                t2.setTextColor(on ? (Cc.ON_FG & 0x00FFFFFF) | 0xB3000000 : Cc.DIM);
+                if (t2.length() == 0) t2.setVisibility(View.GONE);
+                else if (t1.getLineCount() <= 1) t2.setVisibility(View.VISIBLE);
             }
-            int n = spec.dots();
+            int n = 0;
+            try { n = spec.dots(); } catch (Throwable ignored) { }
             dotRow.removeAllViews();
             dotRow.setVisibility(n > 0 && on ? View.VISIBLE : View.GONE);
+            int lit = 0;
+            try { lit = spec.dotsOn(); } catch (Throwable ignored) { }
             for (int i = 0; i < n; i++) {
                 View d = new View(getContext());
                 GradientDrawable g = new GradientDrawable();
                 g.setShape(GradientDrawable.OVAL);
-                g.setColor(i < spec.dotsOn() ? fg : (fg & 0x00FFFFFF) | 0x55000000);
+                g.setColor(i < lit ? fg : (fg & 0x00FFFFFF) | 0x55000000);
                 d.setBackground(g);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(6), dp(6));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(5), dp(5));
                 p.leftMargin = p.rightMargin = dp(2);
                 dotRow.addView(d, p);
             }
@@ -265,15 +277,15 @@ abstract class Tile extends FrameLayout {
 
         @Override void refresh() {
             if (body == null) return;
-            paint(body, Cc.GLASS, radius());
+            paint(body, Cc.OFF, radius());
             for (int i = 0; i < 4; i++) {
                 boolean on;
                 try { on = specs[i].on(); } catch (Throwable t) { on = false; }
                 GradientDrawable d = new GradientDrawable();
                 d.setShape(GradientDrawable.OVAL);
-                d.setColor(on ? (i == 0 ? 0xFFFF9F0A : Cc.ACCENT) : 0x40FFFFFF);
-                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), d, null));
-                ics[i].setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+                d.setColor(on ? Cc.ON : (Cc.FG & 0x00FFFFFF) | 0x1F000000);
+                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, null));
+                ics[i].setImageTintList(ColorStateList.valueOf(on ? Cc.ON_FG : Cc.FG));
                 btn[i].setStateDescription(getContext().getString(on ? R.string.state_on : R.string.state_off));
             }
         }
@@ -355,34 +367,58 @@ abstract class Tile extends FrameLayout {
             removeAllViews();
             Context c = getContext();
             boolean tall = h >= 2;
+            boolean big = tall && w >= 3;   // kad besar: seni album besar di kiri, kawalan di kanan
             LinearLayout box = new LinearLayout(c);
-            box.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            box.setGravity(tall ? Gravity.NO_GRAVITY : Gravity.CENTER_VERTICAL);
+            box.setOrientation(tall && !big ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            box.setGravity(tall && !big ? Gravity.NO_GRAVITY : Gravity.CENTER_VERTICAL);
             int p = dp(14);
             box.setPadding(p, p, p, p);
-            art = new ImageView(c);
+            art = big ? new ImageView(c) {
+                @Override protected void onMeasure(int ws, int hs) {
+                    int side = MeasureSpec.getSize(hs);   // segi empat: lebar ikut tinggi kad
+                    setMeasuredDimension(side, side);
+                }
+            } : new ImageView(c);
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setClipToOutline(true);
             GradientDrawable ab = new GradientDrawable();
-            ab.setColor(0x33FFFFFF);
-            ab.setCornerRadius(dp(10));
+            ab.setColor((Cc.FG & 0x00FFFFFF) | 0x1A000000);
+            ab.setCornerRadius(dp(big ? 20 : 10));
             art.setBackground(ab);
-            int as = dp(tall ? 44 : 40);
-            box.addView(art, new LinearLayout.LayoutParams(as, as));
+            LinearLayout.LayoutParams al = big ? new LinearLayout.LayoutParams(-2, -1)
+                    : new LinearLayout.LayoutParams(dp(tall ? 44 : 40), dp(tall ? 44 : 40));
+            box.addView(art, al);
+            LinearLayout right = big ? new LinearLayout(c) : box;
+            if (big) {
+                right.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, -1, 1);
+                rl.leftMargin = dp(14);
+                box.addView(right, rl);
+            }
             LinearLayout txt = new LinearLayout(c);
             txt.setOrientation(LinearLayout.VERTICAL);
-            t1 = text(c, "", 14, 0xFFFFFFFF, true);
-            t2 = text(c, "", 12, Cc.DIM, false);
+            t1 = text(c, "", big ? 16 : 14, Cc.FG, true);
+            t2 = text(c, "", big ? 13 : 12, Cc.DIM, false);
+            if (big) {
+                t1.setSingleLine(false);
+                t1.setMaxLines(2);
+                t1.setEllipsize(TextUtils.TruncateAt.END);
+            }
             txt.addView(t1);
             txt.addView(t2);
-            LinearLayout.LayoutParams tl = tall ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(0, -2, 1);
-            if (tall) {
+            LinearLayout.LayoutParams tl;
+            if (big) {
+                tl = new LinearLayout.LayoutParams(-1, 0, 1);
+                txt.setGravity(Gravity.TOP);
+            } else if (tall) {
+                tl = new LinearLayout.LayoutParams(-1, 0, 1);
                 txt.setGravity(Gravity.BOTTOM);
                 tl.bottomMargin = dp(4);
             } else {
+                tl = new LinearLayout.LayoutParams(0, -2, 1);
                 tl.leftMargin = dp(12);
             }
-            box.addView(txt, tl);
+            right.addView(txt, tl);
             LinearLayout ctl = new LinearLayout(c);
             ctl.setGravity(Gravity.CENTER_VERTICAL);
             if (tall) ctl.setWeightSum(3);
@@ -390,10 +426,10 @@ abstract class Tile extends FrameLayout {
             play = ctlBtn(R.drawable.ic_m_play, R.string.cc_play, m::toggle);
             ImageView next = ctlBtn(R.drawable.ic_m_next, R.string.cc_next, m::next);
             for (ImageView b : new ImageView[]{prev, play, next}) {
-                LinearLayout.LayoutParams bl = tall ? new LinearLayout.LayoutParams(0, dp(40), 1) : new LinearLayout.LayoutParams(dp(40), dp(40));
+                LinearLayout.LayoutParams bl = tall ? new LinearLayout.LayoutParams(0, dp(44), 1) : new LinearLayout.LayoutParams(dp(40), dp(40));
                 ctl.addView(b, bl);
             }
-            box.addView(ctl, new LinearLayout.LayoutParams(tall ? -1 : -2, -2));
+            right.addView(ctl, new LinearLayout.LayoutParams(tall ? -1 : -2, -2));
             box.setClickable(true);
             box.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
             body = box;
@@ -404,7 +440,7 @@ abstract class Tile extends FrameLayout {
         private ImageView ctlBtn(int res, int desc, Runnable r) {
             ImageView b = new ImageView(getContext());
             b.setImageResource(res);
-            b.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            b.setImageTintList(ColorStateList.valueOf(Cc.FG));
             b.setScaleType(ImageView.ScaleType.CENTER);
             b.setContentDescription(getContext().getString(desc));
             b.setClickable(true);
@@ -418,14 +454,14 @@ abstract class Tile extends FrameLayout {
 
         @Override void refresh() {
             if (body == null) return;
-            paint(body, Cc.GLASS, radius());
+            paint(body, Cc.OFF, radius());
             boolean has;
             try { has = m.present(); } catch (Throwable t) { has = false; }
             if (!has) {
                 t1.setText(R.string.cc_no_media);
                 t2.setText("");
                 art.setImageResource(R.drawable.ic_m_music);
-                art.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+                art.setImageTintList(ColorStateList.valueOf(Cc.DIM));
                 art.setScaleType(ImageView.ScaleType.CENTER);
                 play.setImageResource(R.drawable.ic_m_play);
                 return;
@@ -439,7 +475,7 @@ abstract class Tile extends FrameLayout {
                 art.setImageBitmap(b);
             } else {
                 art.setImageResource(R.drawable.ic_m_music);
-                art.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+                art.setImageTintList(ColorStateList.valueOf(Cc.DIM));
                 art.setScaleType(ImageView.ScaleType.CENTER);
             }
             play.setImageResource(m.playing() ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
