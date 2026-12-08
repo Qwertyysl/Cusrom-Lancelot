@@ -151,10 +151,21 @@ public final class Shell implements Bar.Host {
     private void show() {
         if (barWin != null) return;
         Context c = svc;
-        boolean left = prefs(c).getBoolean(KEY_LEFT, false);
+        // skrin sempit (< 600dp, cth telefon potret): susunan tengah tak muat bersama dulang -> kiri
+        boolean left = prefs(c).getBoolean(KEY_LEFT, false)
+                || c.getResources().getConfiguration().screenWidthDp < 600;
         boolean nav3 = Settings.Secure.getInt(c.getContentResolver(), "navigation_mode", 2) == 0;
         bar = new Bar(c, this, left, nav3);
-        barWin = new FrameLayout(c);
+        barWin = new FrameLayout(c) {
+            private int lastW = getResources().getConfiguration().screenWidthDp;
+            @Override protected void onConfigurationChanged(android.content.res.Configuration cfg) {
+                super.onConfigurationChanged(cfg);
+                if (cfg.screenWidthDp != lastW) {   // putaran / Mod Tablet: bina semula susunan
+                    lastW = cfg.screenWidthDp;
+                    h.post(() -> { hide(); update(); });
+                }
+            }
+        };
         barWin.addView(bar, new FrameLayout.LayoutParams(-1, -1));
         barH = Look.dp(c, 48);
         barLp = new WindowManager.LayoutParams(-1, barH, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -337,7 +348,7 @@ public final class Shell implements Bar.Host {
         View panel;
         int w = c.getResources().getDisplayMetrics().widthPixels, hpx = c.getResources().getDisplayMetrics().heightPixels;
         int pw;
-        if (which == START) { panel = StartMenu.build(this, focus); pw = Math.min(w - Look.dp(c, 16), Look.dp(c, 540)); }
+        if (which == START) { panel = StartMenu.build(this, focus && !keep); pw = Math.min(w - Look.dp(c, 16), Look.dp(c, 540)); }
         else if (which == QUICK) { panel = QuickPanel.build(this); pw = Math.min(w - Look.dp(c, 16), Look.dp(c, 340)); }
         else { panel = NotifPanel.build(this, hpx); pw = Math.min(w - Look.dp(c, 16), Look.dp(c, 340)); }
         panel.setBackground(Look.round(c, Look.FLY, 14, Look.BORDER));
@@ -370,13 +381,15 @@ public final class Shell implements Bar.Host {
             return true;
         });
         root.addView(panel, plp);
+        // menu Mula sentiasa boleh fokus (kotak cari menerima papan kekunci; Back menutup menu)
         int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-        if (!focus) flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        if (which != START) flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT);
         lp.setFitInsetsTypes(WindowInsets.Type.ime());
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                | (focus ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE : 0);
+                | (focus ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                        : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setTitle("CusRomFlyout");
         try {

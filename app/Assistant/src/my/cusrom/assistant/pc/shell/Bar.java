@@ -34,12 +34,15 @@ final class Bar extends FrameLayout {
     private final Look.Battery bat;
     private final TextView pct, time, date, badge;
     private final View startBtn;
+    private final CapScroll hs;
     final boolean left;
+    private final boolean nav;
 
     Bar(Context c, Host h, boolean left, boolean navButtons) {
         super(c);
         host = h;
         this.left = left;
+        this.nav = navButtons;
         setBackgroundColor(Look.BAR);
         View line = new View(c);
         line.setBackgroundColor(0xFF2A313B);
@@ -65,7 +68,7 @@ final class Bar extends FrameLayout {
         main.addView(search);
         main.addView(sep(c));
         apps = Look.row(c);
-        HorizontalScrollView hs = new HorizontalScrollView(c);
+        hs = new CapScroll(c);
         hs.setHorizontalScrollBarEnabled(false);
         hs.setOverScrollMode(OVER_SCROLL_NEVER);
         hs.addView(apps);
@@ -130,6 +133,30 @@ final class Bar extends FrameLayout {
         tray.addView(clockGroup, new LinearLayout.LayoutParams(-2, Look.dp(c, 36)));
         addView(tray, new LayoutParams(-2, -1, Gravity.END | Gravity.CENTER_VERTICAL));
         tick();
+    }
+
+    /** Skrol mendatar dengan lebar maksimum (app tidak bertindih dengan dulang). */
+    static final class CapScroll extends HorizontalScrollView {
+        int max = Integer.MAX_VALUE;
+        CapScroll(Context c) { super(c); }
+        @Override protected void onMeasure(int w, int h) {
+            int mode = MeasureSpec.getMode(w), size = MeasureSpec.getSize(w);
+            int cap = mode == MeasureSpec.UNSPECIFIED ? max : Math.min(size, max);
+            super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(0, cap), MeasureSpec.AT_MOST), h);
+        }
+    }
+
+    @Override
+    protected void onMeasure(int w, int h) {
+        // lebar bebas untuk app = lebar bar - dulang - (tengah: simetri) - butang Mula/Cari/nav
+        int W = MeasureSpec.getSize(w);
+        tray.measure(MeasureSpec.makeMeasureSpec(W, MeasureSpec.AT_MOST), h);
+        int trayW = tray.getMeasuredWidth() + Look.dp(getContext(), 8);
+        int fixed = Look.dp(getContext(), 40 * 2 + 14);   // Mula + Cari + pemisah
+        int navW = Look.dp(getContext(), 6) + (nav ? Look.dp(getContext(), 3 * 42 + 11) : 0);
+        int avail = left ? W - trayW - navW - fixed : W - 2 * Math.max(trayW, navW) - fixed;
+        hs.max = Math.max(Look.dp(getContext(), 44), avail);
+        super.onMeasure(w, h);
     }
 
     private static LinearLayout.LayoutParams gap(Context c, android.view.ViewGroup.LayoutParams base) {

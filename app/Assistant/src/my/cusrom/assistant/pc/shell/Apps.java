@@ -93,6 +93,7 @@ final class Apps {
                 if ((web != null && web.activityInfo != null && p.equals(web.activityInfo.packageName))
                         || p.equals("com.android.settings")) out.add(e.key());
             }
+            prefs(c).edit().putString(PINS, String.join(";", out)).apply();   // sekali sahaja
             return out;
         }
         for (String k : s.split(";")) if (!k.isEmpty()) out.add(k);
