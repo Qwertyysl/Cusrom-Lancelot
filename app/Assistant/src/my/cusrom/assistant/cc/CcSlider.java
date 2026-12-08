@@ -1,0 +1,118 @@
+package my.cusrom.assistant.cc;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+
+/**
+ * Gelangsar gaya iOS: seret naik/turun (atau kiri/kanan bila jubin melebar) untuk ubah nilai.
+ * Seretan relatif (nilai tidak melompat ke jari), isi putih, ikon bertukar gelap bila ditutup isi.
+ */
+final class CcSlider extends View {
+    interface Listener { void onValue(float v, boolean done); }
+
+    private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF r = new RectF();
+    private final Path clip = new Path();
+    private final int touchSlop;
+    private Drawable icon;
+    private float value, startValue, downX, downY;
+    private boolean dragging;
+    private Listener listener;
+    private long lastSend;
+
+    CcSlider(Context c) {
+        super(c);
+        track.setColor(Cc.GLASS);
+        fill.setColor(0xFFFFFFFF);
+        touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
+        setFocusable(true);
+    }
+
+    void setIcon(Drawable d) { icon = d; invalidate(); }
+    void setListener(Listener l) { listener = l; }
+
+    void setValue(float v) {
+        if (dragging) return;
+        value = clamp(v);
+        invalidate();
+    }
+
+    float value() { return value; }
+
+    private boolean vertical() { return getHeight() >= getWidth(); }
+
+    private static float clamp(float v) { return Math.max(0f, Math.min(1f, v)); }
+
+    @Override protected void onDraw(Canvas cv) {
+        int w = getWidth(), h = getHeight();
+        float rad = Math.min(Cc.dp(getContext(), 26), Math.min(w, h) / 2f);
+        r.set(0, 0, w, h);
+        clip.reset();
+        clip.addRoundRect(r, rad, rad, Path.Direction.CW);
+        cv.save();
+        cv.clipPath(clip);
+        cv.drawRect(r, track);
+        if (vertical()) cv.drawRect(0, h - h * value, w, h, fill);
+        else cv.drawRect(0, 0, w * value, h, fill);
+        cv.restore();
+        if (icon != null) {
+            int s = Cc.dp(getContext(), 24);
+            int x, y;
+            boolean covered;
+            if (vertical()) {
+                x = (w - s) / 2;
+                y = h - s - Cc.dp(getContext(), 16);
+                covered = h * value >= h - y - s / 2f;
+            } else {
+                x = Cc.dp(getContext(), 16);
+                y = (h - s) / 2;
+                covered = w * value >= x + s / 2f;
+            }
+            icon.setBounds(x, y, x + s, y + s);
+            icon.setTint(covered ? Cc.ON_FG : 0xFFFFFFFF);
+            icon.draw(cv);
+        }
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                getParent().requestDisallowInterceptTouchEvent(true);
+                downX = e.getX();
+                downY = e.getY();
+                startValue = value;
+                dragging = false;
+                animate().scaleX(1.04f).scaleY(1.04f).setDuration(120).start();
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float d = vertical() ? (downY - e.getY()) / getHeight() : (e.getX() - downX) / getWidth();
+                if (!dragging && Math.abs(vertical() ? e.getY() - downY : e.getX() - downX) > touchSlop) dragging = true;
+                if (dragging) {
+                    value = clamp(startValue + d);
+                    invalidate();
+                    long now = System.currentTimeMillis();
+                    if (listener != null && now - lastSend > 40) {
+                        lastSend = now;
+                        listener.onValue(value, false);
+                    }
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+                if (dragging && listener != null) listener.onValue(value, true);
+                dragging = false;
+                return true;
+            default:
+                return true;
+        }
+    }
+}

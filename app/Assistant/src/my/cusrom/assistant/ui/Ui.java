@@ -237,7 +237,7 @@ public final class Ui {
     // ------------------------------------------------------------------ kumpulan bersegmen
     /**
      * Bekas baris bersegmen (gaya Settings Android 16+): setiap baris kad sendiri, sudut besar pada
-     * hujung kumpulan, jurang 2 dp. Bentuk dikemas kini sendiri bila baris ditambah/dibuang.
+     * hujung kumpulan, jurang 8 dp (kad jelas terpisah). Bentuk dikemas kini sendiri bila baris ditambah/dibuang.
      */
     public static LinearLayout group(LinearLayout root) {
         Context c = root.getContext();
@@ -258,12 +258,12 @@ public final class Ui {
         for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i).getVisibility() != View.GONE) vis.add(g.getChildAt(i));
         for (int i = 0; i < vis.size(); i++) {
             View v = vis.get(i);
-            float top = i == 0 ? 24 : 6, bot = i == vis.size() - 1 ? 24 : 6;
+            float top = i == 0 ? 24 : 12, bot = i == vis.size() - 1 ? 24 : 12;
             GradientDrawable bgd = corners(c, p.surface, top, bot);
             v.setBackground(v.isClickable() ? ripple(c, bgd, p.onSurface) : bgd);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
             if (lp == null) lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = i == 0 ? 0 : dp(c, 2);
+            lp.topMargin = i == 0 ? 0 : dp(c, 8);
             v.setLayoutParams(lp);
         }
     }

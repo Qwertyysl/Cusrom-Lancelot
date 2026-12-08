@@ -3,23 +3,49 @@ package my.cusrom.assistant.notif;
 import android.app.Activity;
 import android.os.Bundle;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 import my.cusrom.assistant.R;
+import my.cusrom.assistant.cc.Cc;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
 
-/** Gaya notifikasi timbul: pil CusRom (lalai) atau heads-up Android. Bertukar serta-merta. */
+/**
+ * UI/UX: gaya notifikasi timbul (pil CusRom atau heads-up Android) dan Pusat Kawalan (CusRom gaya
+ * iOS: kawalan di kanan, pemberitahuan di kiri; atau panel Android standard). Bertukar serta-merta.
+ */
 public class NotifStyleActivity extends Activity {
-    private Ui.Row pill, android;
+    private Ui.Row pill, android, ccCusrom, ccAndroid;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, getString(R.string.pill_title), getString(R.string.pill_page_sub));
-        Ui.section(root, getString(R.string.pill_style));
+        LinearLayout root = Ui.page(this, getString(R.string.uiux_title), getString(R.string.uiux_page_sub));
+
+        Ui.section(root, getString(R.string.cc_style));
+        LinearLayout c = Ui.group(root);
+        ccCusrom = Ui.choice(c, getString(R.string.cc_style_cusrom), getString(R.string.cc_style_cusrom_sub), () -> setCc(true));
+        ccAndroid = Ui.choice(c, getString(R.string.cc_style_android), getString(R.string.cc_style_android_sub), () -> setCc(false));
+        LinearLayout c2 = Ui.group(root);
+        Ui.nav(c2, R.drawable.ic_m_edit, getString(R.string.cc_open), getString(R.string.cc_open_sub), () -> {
+            if (Cc.openEditor()) finish();
+            else Toast.makeText(this, R.string.cc_need_helper, Toast.LENGTH_LONG).show();
+        });
+        Ui.nav(c2, R.drawable.ic_m_refresh, getString(R.string.cc_reset_layout), null, () -> {
+            Cc.resetLayout(this);
+            Toast.makeText(this, R.string.cc_reset_done, Toast.LENGTH_SHORT).show();
+        });
+        Ui.note(root, getString(R.string.cc_note));
+
+        Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
         pill = Ui.choice(g, getString(R.string.pill_style_cusrom), getString(R.string.pill_style_cusrom_sub), () -> set("cusrom"));
         android = Ui.choice(g, getString(R.string.pill_style_android), getString(R.string.pill_style_android_sub), () -> set("android"));
         Ui.note(root, getString(R.string.pill_note));
+        refresh();
+    }
+
+    private void setCc(boolean on) {
+        Cc.setEnabled(this, on);
         refresh();
     }
 
@@ -35,5 +61,8 @@ public class NotifStyleActivity extends Activity {
         boolean p = HeadsUpGate.pillStyle(this);
         pill.mark(p);
         android.mark(!p);
+        boolean cc = Cc.enabled(this);
+        ccCusrom.mark(cc);
+        ccAndroid.mark(!cc);
     }
 }

@@ -62,6 +62,9 @@ public final class CusRomGestureService extends SystemService {
     private volatile GameScaler gameScaler;
     /** Untuk mencuri sentuhan 3 jari daripada app (supaya skrin tidak meleret). */
     private volatile GestureMonitor gmon;
+    /** Pusat Kawalan CusRom (leret dari kanan atas). */
+    private volatile ControlCentre cc;
+    private volatile boolean pcOn;
     /** Kunci diagnostik build lama; dikosongkan setiap boot (status kini dalam logcat sahaja). */
     static final String KEY_STAGE = "cusrom_gesture_stage";
     static final String KEY_ERROR = "cusrom_gesture_error";
@@ -110,6 +113,7 @@ public final class CusRomGestureService extends SystemService {
     private void syncDesktopProp() {
         try {
             boolean pc = Settings.Global.getInt(getContext().getContentResolver(), KEY_PC, -1) == 1;
+            pcOn = pc;
             String want = pc ? "false" : "true";
             if (!want.equals(SystemProperties.get(PROP_DESKTOP, "true"))) {
                 SystemProperties.set(PROP_DESKTOP, want);
@@ -179,6 +183,11 @@ public final class CusRomGestureService extends SystemService {
             try { new DnsStats(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "dns", t); }
             try { new TorchLevel(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "torch", t); }
             try { new CameraAux(handler).start(); } catch (Throwable t) { Slog.e(TAG, "camaux", t); }
+            try {
+                ControlCentre x = new ControlCentre(c, handler);
+                x.start();
+                cc = x;
+            } catch (Throwable t) { Slog.e(TAG, "cc", t); }
             try {
                 GameScaler gs = new GameScaler(c, handler);
                 gs.start();
@@ -495,6 +504,9 @@ public final class CusRomGestureService extends SystemService {
     }
 
     private void onPointer(MotionEvent e) {
+        // Pusat Kawalan dahulu: tidak bergantung pada suis screenshot 3 jari
+        ControlCentre x = cc;
+        if (x != null && x.onPointer(e, gmon != null, inGame || pcOn)) pilfer();
         if (!enabled || inGame) { tracking = false; return; }
         int act = e.getActionMasked();
         int n = e.getPointerCount();

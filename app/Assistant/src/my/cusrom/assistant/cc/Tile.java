@@ -1,0 +1,448 @@
+package my.cusrom.assistant.cc;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import my.cusrom.assistant.R;
+
+/** Satu jubin Pusat Kawalan. Kandungan dibina semula bila saiz (w x h sel) berubah. */
+abstract class Tile extends FrameLayout {
+    final String id;
+    final int minArea;
+    int w, h, r, c;
+    final Cc cc;
+
+    Tile(Cc cc, String id, int w, int h, int minArea) {
+        super(cc.ctx);
+        this.cc = cc;
+        this.id = id;
+        this.w = w;
+        this.h = h;
+        this.minArea = minArea;
+    }
+
+    /** Saiz dibenarkan? (luas minimum, contoh sambungan/media perlu 4 sel). */
+    boolean fits(int nw, int nh) { return nw * nh >= minArea; }
+
+    void setSize(int nw, int nh) {
+        w = nw;
+        h = nh;
+        build();
+    }
+
+    abstract void build();
+    abstract void refresh();
+    abstract String label();
+
+    float radius() {
+        int cell = getParent() instanceof CcGrid ? ((CcGrid) getParent()).cell : Cc.dp(getContext(), 76);
+        return h == 1 ? cell / 2f : Cc.dp(getContext(), 26);
+    }
+
+    void paint(View v, int color, float rad) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(rad);
+        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null) : g);
+    }
+
+    @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+        super.onSizeChanged(nw, nh, ow, oh);
+        post(this::refresh);
+    }
+
+    int dp(float v) { return Cc.dp(getContext(), v); }
+
+    static TextView text(Context c, CharSequence s, float sp, int color, boolean bold) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        if (bold) t.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false));
+        return t;
+    }
+
+    static ImageView icon(Context c, int res, int color, int size) {
+        ImageView iv = new ImageView(c);
+        iv.setImageResource(res);
+        iv.setImageTintList(ColorStateList.valueOf(color));
+        iv.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        return iv;
+    }
+
+    // ------------------------------------------------------------------ suis biasa
+    /** Keadaan & tindakan satu suis (Wi-Fi, lampu suluh, ...). */
+    interface Spec {
+        boolean on();
+        void click();
+        default void longClick() { }
+        default String sub(boolean on) { return null; }
+        /** Bilangan titik tahap (lampu suluh), 0 = tiada. */
+        default int dots() { return 0; }
+        default int dotsOn() { return 0; }
+    }
+
+    static final class Toggle extends Tile {
+        final int iconRes, labelRes;
+        final Spec spec;
+        final boolean blue;
+        private View body;
+        private ImageView ic;
+        private TextView t1, t2;
+        private LinearLayout dotRow;
+
+        Toggle(Cc cc, String id, int w, int h, int iconRes, int labelRes, boolean blue, Spec spec) {
+            super(cc, id, w, h, 1);
+            this.iconRes = iconRes;
+            this.labelRes = labelRes;
+            this.blue = blue;
+            this.spec = spec;
+            build();
+        }
+
+        @Override String label() { return getContext().getString(labelRes); }
+
+        @Override void build() {
+            removeAllViews();
+            Context c = getContext();
+            LinearLayout box = new LinearLayout(c);
+            box.setGravity(Gravity.CENTER);
+            boolean wide = w >= 2;
+            box.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            if (wide) {
+                box.setGravity(Gravity.CENTER_VERTICAL);
+                box.setPadding(dp(14), 0, dp(14), 0);
+            }
+            ic = icon(c, iconRes, 0xFFFFFFFF, dp(h >= 2 && !wide ? 30 : 26));
+            if (wide) {
+                FrameLayout circle = new FrameLayout(c);
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                g.setColor(0x26808080);
+                circle.setBackground(g);
+                circle.addView(ic, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+                box.addView(circle, new LinearLayout.LayoutParams(dp(46), dp(46)));
+                LinearLayout col = new LinearLayout(c);
+                col.setOrientation(LinearLayout.VERTICAL);
+                t1 = text(c, label(), 14, 0xFFFFFFFF, true);
+                t2 = text(c, "", 12, Cc.DIM, false);
+                col.addView(t1);
+                col.addView(t2);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                lp.leftMargin = dp(12);
+                box.addView(col, lp);
+            } else {
+                box.addView(ic);
+                t1 = null;
+                t2 = null;
+            }
+            dotRow = new LinearLayout(c);
+            dotRow.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
+            dl.topMargin = dp(6);
+            if (!wide) box.addView(dotRow, dl);
+            body = box;
+            box.setClickable(true);
+            box.setOnClickListener(v -> {
+                if (cc.panelEditing()) return;
+                spec.click();
+                cc.refreshSoon();
+            });
+            box.setOnLongClickListener(v -> {
+                if (cc.panelEditing()) return false;
+                spec.longClick();
+                return true;
+            });
+            box.setContentDescription(label());
+            addView(box, new FrameLayout.LayoutParams(-1, -1));
+            refresh();
+        }
+
+        @Override void refresh() {
+            if (body == null) return;
+            boolean on;
+            try { on = spec.on(); } catch (Throwable t) { on = false; }
+            int bg = on ? (blue ? Cc.ACCENT : 0xFFFFFFFF) : Cc.GLASS;
+            int fg = on && !blue ? Cc.ON_FG : 0xFFFFFFFF;
+            paint(body, bg, radius());
+            ic.setImageTintList(ColorStateList.valueOf(fg));
+            if (t1 != null) {
+                t1.setTextColor(fg);
+                String s = spec.sub(on);
+                t2.setText(s != null ? s : getContext().getString(on ? R.string.state_on : R.string.state_off));
+                t2.setTextColor(on && !blue ? 0xB311141B : Cc.DIM);
+            }
+            int n = spec.dots();
+            dotRow.removeAllViews();
+            dotRow.setVisibility(n > 0 && on ? View.VISIBLE : View.GONE);
+            for (int i = 0; i < n; i++) {
+                View d = new View(getContext());
+                GradientDrawable g = new GradientDrawable();
+                g.setShape(GradientDrawable.OVAL);
+                g.setColor(i < spec.dotsOn() ? fg : (fg & 0x00FFFFFF) | 0x55000000);
+                d.setBackground(g);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(6), dp(6));
+                p.leftMargin = p.rightMargin = dp(2);
+                dotRow.addView(d, p);
+            }
+            body.setStateDescription(getContext().getString(on ? R.string.state_on : R.string.state_off));
+        }
+    }
+
+    // ------------------------------------------------------------------ kumpulan sambungan
+    static final class Group extends Tile {
+        final int[] icons, labels;
+        final Spec[] specs;
+        private final View[] btn = new View[4];
+        private final ImageView[] ics = new ImageView[4];
+        private View body;
+
+        Group(Cc cc, int w, int h, int[] icons, int[] labels, Spec[] specs) {
+            super(cc, "conn", w, h, 4);
+            this.icons = icons;
+            this.labels = labels;
+            this.specs = specs;
+            build();
+        }
+
+        @Override String label() { return getContext().getString(R.string.cc_t_conn); }
+
+        @Override void build() {
+            removeAllViews();
+            Context c = getContext();
+            android.widget.GridLayout g = new android.widget.GridLayout(c);
+            boolean row = w >= 4 && h == 1;
+            g.setColumnCount(row ? 4 : 2);
+            g.setUseDefaultMargins(false);
+            int size = dp(56);
+            for (int i = 0; i < 4; i++) {
+                FrameLayout b = new FrameLayout(c);
+                ImageView iv = new ImageView(c);
+                iv.setImageResource(icons[i]);
+                b.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+                b.setClickable(true);
+                b.setContentDescription(c.getString(labels[i]));
+                final int k = i;
+                b.setOnClickListener(v -> {
+                    if (cc.panelEditing()) return;
+                    specs[k].click();
+                    cc.refreshSoon();
+                });
+                b.setOnLongClickListener(v -> {
+                    if (cc.panelEditing()) return false;
+                    specs[k].longClick();
+                    return true;
+                });
+                android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams(
+                        android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f),
+                        android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
+                lp.width = size;
+                lp.height = size;
+                lp.setGravity(Gravity.CENTER);
+                g.addView(b, lp);
+                btn[i] = b;
+                ics[i] = iv;
+            }
+            FrameLayout box = new FrameLayout(c);
+            box.addView(g, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+            int p = dp(8);
+            box.setPadding(p, p, p, p);
+            body = box;
+            addView(box, new FrameLayout.LayoutParams(-1, -1));
+            refresh();
+        }
+
+        @Override void refresh() {
+            if (body == null) return;
+            paint(body, Cc.GLASS, radius());
+            for (int i = 0; i < 4; i++) {
+                boolean on;
+                try { on = specs[i].on(); } catch (Throwable t) { on = false; }
+                GradientDrawable d = new GradientDrawable();
+                d.setShape(GradientDrawable.OVAL);
+                d.setColor(on ? (i == 0 ? 0xFFFF9F0A : Cc.ACCENT) : 0x40FFFFFF);
+                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), d, null));
+                ics[i].setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+                btn[i].setStateDescription(getContext().getString(on ? R.string.state_on : R.string.state_off));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ gelangsar
+    interface Level {
+        float get();
+        void set(float v, boolean done);
+        int icon(float v);
+    }
+
+    static final class Slider extends Tile {
+        final int labelRes;
+        final Level level;
+        private CcSlider s;
+
+        Slider(Cc cc, String id, int w, int h, int labelRes, Level level) {
+            super(cc, id, w, h, 2);
+            this.labelRes = labelRes;
+            this.level = level;
+            build();
+        }
+
+        @Override String label() { return getContext().getString(labelRes); }
+
+        @Override void build() {
+            removeAllViews();
+            s = new CcSlider(getContext());
+            s.setContentDescription(label());
+            s.setListener((v, done) -> {
+                if (cc.panelEditing()) return;
+                level.set(v, done);
+                s.setIcon(getContext().getDrawable(level.icon(v)).mutate());
+            });
+            addView(s, new FrameLayout.LayoutParams(-1, -1));
+            refresh();
+        }
+
+        @Override void refresh() {
+            if (s == null) return;
+            float v;
+            try { v = level.get(); } catch (Throwable t) { v = 0; }
+            s.setValue(v);
+            s.setIcon(getContext().getDrawable(level.icon(v)).mutate());
+        }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) { return cc.panelEditing(); }
+    }
+
+    // ------------------------------------------------------------------ media
+    interface Media {
+        CharSequence title();
+        CharSequence artist();
+        Bitmap art();
+        boolean playing();
+        boolean present();
+        void prev();
+        void toggle();
+        void next();
+        void open();
+    }
+
+    static final class Player extends Tile {
+        final Media m;
+        private View body;
+        private ImageView art, play;
+        private TextView t1, t2;
+
+        Player(Cc cc, int w, int h, Media m) {
+            super(cc, "media", w, h, 4);
+            this.m = m;
+            build();
+        }
+
+        @Override String label() { return getContext().getString(R.string.cc_t_media); }
+
+        @Override void build() {
+            removeAllViews();
+            Context c = getContext();
+            boolean tall = h >= 2;
+            LinearLayout box = new LinearLayout(c);
+            box.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            box.setGravity(tall ? Gravity.NO_GRAVITY : Gravity.CENTER_VERTICAL);
+            int p = dp(14);
+            box.setPadding(p, p, p, p);
+            art = new ImageView(c);
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setClipToOutline(true);
+            GradientDrawable ab = new GradientDrawable();
+            ab.setColor(0x33FFFFFF);
+            ab.setCornerRadius(dp(10));
+            art.setBackground(ab);
+            int as = dp(tall ? 44 : 40);
+            box.addView(art, new LinearLayout.LayoutParams(as, as));
+            LinearLayout txt = new LinearLayout(c);
+            txt.setOrientation(LinearLayout.VERTICAL);
+            t1 = text(c, "", 14, 0xFFFFFFFF, true);
+            t2 = text(c, "", 12, Cc.DIM, false);
+            txt.addView(t1);
+            txt.addView(t2);
+            LinearLayout.LayoutParams tl = tall ? new LinearLayout.LayoutParams(-1, 0, 1) : new LinearLayout.LayoutParams(0, -2, 1);
+            if (tall) {
+                txt.setGravity(Gravity.BOTTOM);
+                tl.bottomMargin = dp(4);
+            } else {
+                tl.leftMargin = dp(12);
+            }
+            box.addView(txt, tl);
+            LinearLayout ctl = new LinearLayout(c);
+            ctl.setGravity(Gravity.CENTER_VERTICAL);
+            if (tall) ctl.setWeightSum(3);
+            ImageView prev = ctlBtn(R.drawable.ic_m_prev, R.string.cc_prev, m::prev);
+            play = ctlBtn(R.drawable.ic_m_play, R.string.cc_play, m::toggle);
+            ImageView next = ctlBtn(R.drawable.ic_m_next, R.string.cc_next, m::next);
+            for (ImageView b : new ImageView[]{prev, play, next}) {
+                LinearLayout.LayoutParams bl = tall ? new LinearLayout.LayoutParams(0, dp(40), 1) : new LinearLayout.LayoutParams(dp(40), dp(40));
+                ctl.addView(b, bl);
+            }
+            box.addView(ctl, new LinearLayout.LayoutParams(tall ? -1 : -2, -2));
+            box.setClickable(true);
+            box.setOnClickListener(v -> { if (!cc.panelEditing()) m.open(); });
+            body = box;
+            addView(box, new FrameLayout.LayoutParams(-1, -1));
+            refresh();
+        }
+
+        private ImageView ctlBtn(int res, int desc, Runnable r) {
+            ImageView b = new ImageView(getContext());
+            b.setImageResource(res);
+            b.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            b.setScaleType(ImageView.ScaleType.CENTER);
+            b.setContentDescription(getContext().getString(desc));
+            b.setClickable(true);
+            b.setOnClickListener(v -> {
+                if (cc.panelEditing()) return;
+                r.run();
+                cc.refreshSoon();
+            });
+            return b;
+        }
+
+        @Override void refresh() {
+            if (body == null) return;
+            paint(body, Cc.GLASS, radius());
+            boolean has;
+            try { has = m.present(); } catch (Throwable t) { has = false; }
+            if (!has) {
+                t1.setText(R.string.cc_no_media);
+                t2.setText("");
+                art.setImageResource(R.drawable.ic_m_music);
+                art.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+                art.setScaleType(ImageView.ScaleType.CENTER);
+                play.setImageResource(R.drawable.ic_m_play);
+                return;
+            }
+            t1.setText(m.title());
+            t2.setText(m.artist());
+            Bitmap b = m.art();
+            if (b != null) {
+                art.setImageTintList(null);
+                art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                art.setImageBitmap(b);
+            } else {
+                art.setImageResource(R.drawable.ic_m_music);
+                art.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+                art.setScaleType(ImageView.ScaleType.CENTER);
+            }
+            play.setImageResource(m.playing() ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
+        }
+    }
+}

@@ -1,17 +1,19 @@
 {
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
-    "New CusRom Camera: photo, video, portrait, panorama, slo-mo and time-lapse, night mode, full resolution, and 12 film-inspired styles with grain and halation. The LineageOS camera stays installed for now",
-    "Tablet mode and PC mode are now one switch: tablet layout, taskbar and desktop windows together",
-    "Removed the CusRom taskbar (Start menu, tray); the Launcher taskbar remains",
-    "Flashlight: the CusRom tile with brightness levels is added to the front of Quick Settings; long-press it to change brightness",
-    "Call controls: button labels are centred and fit inside their buttons"
+    "New Control Centre (iOS style): swipe down from the top right for controls, from the left for notifications. Sliders for brightness and volume, flashlight levels, media, Game Space and private DNS",
+    "Control Centre can be arranged: tap the pencil, then move tiles with the arrows, drag a corner to resize, add or remove controls",
+    "Assistant: the Pop-up notifications entry is now UI/UX, with a choice between the CusRom Control Centre and the standard Android panel",
+    "Assistant: grouped cards now have clear gaps between them",
+    "Assistant: Share logs is on the home page",
+    "Camera: swipe left or right to change mode, the selected mode has a pill, the resolution chip changes when tapped, and the filter strip closes with the menu"
   ],
   "ms": [
-    "Kamera CusRom baharu: foto, video, potret, panorama, slo-mo dan selang masa, mod malam, resolusi penuh, dan 12 gaya filem dengan butiran dan halasi. Kamera LineageOS kekal dipasang buat sementara",
-    "Mod Tablet dan Mod PC kini satu suis: susun atur tablet, bar tugas dan tetingkap desktop sekali gus",
-    "Bar tugas CusRom (menu Mula, dulang) dibuang; bar tugas pelancar kekal",
-    "Lampu suluh: jubin CusRom dengan tahap kecerahan ditambah di depan Tetapan Pantas; tekan lama untuk ubah kecerahan",
-    "Kawalan panggilan: label butang di tengah dan muat dalam butang"
+    "Pusat Kawalan baharu (gaya iOS): leret dari kanan atas untuk kawalan, dari kiri untuk pemberitahuan. Gelangsar kecerahan dan kelantangan, tahap lampu suluh, media, Ruang Permainan dan DNS peribadi",
+    "Pusat Kawalan boleh disusun: tekan pensel, gerak jubin dengan anak panah, tarik bucu untuk ubah saiz, tambah atau buang kawalan",
+    "Assistant: menu Notifikasi timbul kini UI/UX, dengan pilihan antara Pusat Kawalan CusRom dan panel Android standard",
+    "Assistant: kad berkumpulan kini ada jarak yang jelas",
+    "Assistant: Kongsi log ada di halaman utama",
+    "Kamera: leret kiri atau kanan untuk tukar mod, mod terpilih ada pil, cip resolusi bertukar bila ditekan, dan jalur filter tutup bersama menu"
   ]
 }

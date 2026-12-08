@@ -1,0 +1,1100 @@
+package my.cusrom.assistant.cc;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.NotificationManager;
+import android.app.UiModeManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.res.Configuration;
+import android.database.ContentObserver;
+import android.graphics.Bitmap;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.net.wifi.WifiManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.AlarmClock;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.telephony.TelephonyManager;
+import android.text.format.DateFormat;
+import android.transition.ChangeBounds;
+import android.transition.TransitionManager;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import my.cusrom.assistant.R;
+import my.cusrom.assistant.helper.Features;
+import my.cusrom.assistant.pc.shell.NotifListener;
+
+/**
+ * Pusat Kawalan CusRom (gaya iOS): panel kawalan sendiri yang dibuka dengan leret dari kanan atas,
+ * manakala panel Android di kiri tinggal pemberitahuan sahaja (Tetapan Pantas disembunyikan).
+ *
+ * Aliran: servis sistem CusRom (system_server) mengesan leretan, merampas sentuhan dan menulis
+ * {@link #KEY_OPEN}; kelas ini (dalam servis aksesibiliti Assistant) membuka tetingkap. Togol yang
+ * perlukan kebenaran sistem dihantar balik melalui {@link #KEY_REQ}. Pilihan "Android standard"
+ * memulihkan panel asal sepenuhnya.
+ */
+public final class Cc {
+    static final String TAG = "CusRomCC";
+    /** Settings.Global: 1 = Pusat Kawalan CusRom (lalai), 0 = panel Android standard. */
+    public static final String KEY_STYLE = "cusrom_cc";
+    static final String KEY_READY = "cusrom_cc_ready", KEY_OPEN = "cusrom_cc_open",
+            KEY_ACK = "cusrom_cc_ack", KEY_REQ = "cusrom_cc_req";
+    static final String PREF_LAYOUT = "cc_layout";
+    static final String DEFAULT_LAYOUT = "conn:2:2,media:2:2,focus:2:1,bright:1:2,vol:1:2,rot:1:1,torch:1:1,"
+            + "rec:1:1,game:1:1,dns:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1";
+    static final String[] ALL = {"conn", "media", "focus", "bright", "vol", "rot", "torch", "rec", "game", "dns",
+            "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
+    /** StatusBarManager.DISABLE2_QUICK_SETTINGS (tersembunyi). */
+    private static final int DISABLE2_QS = 1;
+
+    static final int GLASS = 0x38FFFFFF, ACCENT = 0xFF3D86FF, ON_FG = 0xFF11141B, DIM = 0xB3FFFFFF;
+
+    private static Cc sInst;
+
+    final AccessibilityService svc;
+    final Context ctx;
+    private final WindowManager wm;
+    private final ContentResolver cr;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private ContentObserver styleObs, openObs;
+    private Object sbm;
+    private boolean qsHidden;
+
+    // tetingkap
+    private Root root;
+    private LinearLayout content, editBar, header;
+    private ScrollView scroll;
+    private CcGrid grid;
+    private FrameLayout sheet;
+    private TextView editHint;
+    private boolean closing;
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            if (root == null) return;
+            refreshAll();
+            h.postDelayed(this, 1000);
+        }
+    };
+    private final BroadcastReceiver closer = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { hide(); }
+    };
+
+    private Cc(AccessibilityService s) {
+        svc = s;
+        ctx = s;
+        wm = s.getSystemService(WindowManager.class);
+        cr = s.getContentResolver();
+    }
+
+    // ------------------------------------------------------------------ kitaran hayat
+    public static void attach(AccessibilityService s) {
+        detach();
+        Cc c = new Cc(s);
+        sInst = c;
+        c.start();
+    }
+
+    public static void detach() {
+        Cc c = sInst;
+        sInst = null;
+        if (c != null) c.stop();
+    }
+
+    /** Skrin mati: panel ditutup (tiada togol hidup di atas skrin kunci). */
+    public static void closeAll() {
+        Cc c = sInst;
+        if (c != null) c.hideNow();
+    }
+
+    public static boolean enabled(Context c) {
+        return Settings.Global.getInt(c.getContentResolver(), KEY_STYLE, 1) == 1;
+    }
+
+    /** Ditulis dari halaman UI/UX; servis (pemegang token StatusBarManager) yang melaksanakannya. */
+    public static void setEnabled(Context c, boolean on) {
+        Settings.Global.putInt(c.getContentResolver(), KEY_STYLE, on ? 1 : 0);
+        if (on) NotifListener.ensureAccess(c);
+    }
+
+    /** Buka panel terus dalam mod suai (dari halaman UI/UX). Pulang false jika servis tiada. */
+    public static boolean openEditor() {
+        Cc c = sInst;
+        if (c == null || !enabled(c.ctx)) return false;
+        c.h.post(() -> {
+            c.show();
+            c.enterEdit();
+        });
+        return true;
+    }
+
+    public static void resetLayout(Context c) {
+        Features.prefs(c).edit().remove(PREF_LAYOUT).apply();
+    }
+
+    private void start() {
+        styleObs = new ContentObserver(h) {
+            @Override public void onChange(boolean self) { apply(); }
+        };
+        openObs = new ContentObserver(h) {
+            @Override public void onChange(boolean self) { onOpenRequest(); }
+        };
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_STYLE), false, styleObs);
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_OPEN), false, openObs);
+        apply();
+    }
+
+    private void stop() {
+        try { cr.unregisterContentObserver(styleObs); } catch (Exception ignored) { }
+        try { cr.unregisterContentObserver(openObs); } catch (Exception ignored) { }
+        try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Exception ignored) { }
+        setQsHidden(false);
+        hideNow();
+    }
+
+    private void apply() {
+        boolean on = enabled(ctx);
+        setQsHidden(on);
+        try { Settings.Global.putInt(cr, KEY_READY, on ? 1 : 0); } catch (Exception e) { Log.w(TAG, "ready", e); }
+        if (on) NotifListener.ensureAccess(ctx);
+        else hideNow();
+        Log.i(TAG, on ? "Pusat Kawalan CusRom aktif" : "panel Android standard");
+    }
+
+    /**
+     * Sorok Tetapan Pantas dalam panel Android (kiri = pemberitahuan sahaja). Token disable terikat
+     * pada objek StatusBarManager ini; proses mati = SystemUI pulih sendiri.
+     */
+    private void setQsHidden(boolean hide) {
+        if (hide == qsHidden) return;
+        try {
+            if (sbm == null) sbm = ctx.getSystemService("statusbar");
+            sbm.getClass().getMethod("disable2", int.class).invoke(sbm, hide ? DISABLE2_QS : 0);
+            qsHidden = hide;
+            Log.i(TAG, "Tetapan Pantas sistem " + (hide ? "disembunyikan" : "dipulihkan"));
+        } catch (Throwable t) {
+            Log.w(TAG, "disable2", t);
+        }
+    }
+
+    private void onOpenRequest() {
+        String n = Settings.Global.getString(cr, KEY_OPEN);
+        if (n == null) return;
+        try { Settings.Global.putString(cr, KEY_ACK, n); } catch (Exception e) { Log.w(TAG, "ack", e); }
+        if (!enabled(ctx)) return;
+        show();
+    }
+
+    // ------------------------------------------------------------------ tetingkap
+    static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
+
+    private int dp(float v) { return dp(ctx, v); }
+
+    private int statusBarH() {
+        int id = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : dp(24);
+    }
+
+    /** Akar tetingkap: Back menutup, leret ke atas menutup, tukar orientasi menutup. */
+    private final class Root extends FrameLayout {
+        private float dx0, dy0;
+        private boolean canScroll;
+        private final int slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+
+        Root(Context c) { super(c); }
+
+        @Override public boolean dispatchKeyEvent(KeyEvent e) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (e.getAction() == KeyEvent.ACTION_UP) back();
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                dx0 = e.getX();
+                dy0 = e.getY();
+                canScroll = scroll != null && scroll.canScrollVertically(1);
+                return false;
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && !panelEditing() && sheet.getVisibility() != VISIBLE && !canScroll) {
+                float dy = e.getY() - dy0, dx = Math.abs(e.getX() - dx0);
+                if (dy < -dp(56) && -dy > dx) return true;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                if (e.getY() - dy0 < -dp(56)) hide();
+                return true;
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getY() - dy0) < slop) back();
+            return true;
+        }
+
+        @Override protected void onConfigurationChanged(Configuration c) {
+            super.onConfigurationChanged(c);
+            hideNow();
+        }
+    }
+
+    private void back() {
+        if (sheet != null && sheet.getVisibility() == View.VISIBLE) { sheet.setVisibility(View.GONE); return; }
+        if (panelEditing()) { exitEdit(); return; }
+        hide();
+    }
+
+    void show() {
+        if (root != null) return;
+        closing = false;
+        boolean blur = false;
+        try { blur = wm.isCrossWindowBlurEnabled(); } catch (Throwable ignored) { }
+        root = new Root(ctx);
+        root.setBackgroundColor(blur ? 0x8C05070B : 0xEB0E1117);
+
+        scroll = new ScrollView(ctx);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(false);
+        content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setClipChildren(false);
+        content.setPadding(dp(14), statusBarH() + dp(14), dp(14), dp(32));
+        content.setClickable(true);
+        content.setOnClickListener(v -> { if (!panelEditing()) hide(); });
+        int maxW = Math.min(ctx.getResources().getDisplayMetrics().widthPixels, dp(460));
+        scroll.addView(content, new FrameLayout.LayoutParams(maxW, -2, Gravity.CENTER_HORIZONTAL));
+        root.addView(scroll, new FrameLayout.LayoutParams(maxW, -1, Gravity.CENTER_HORIZONTAL));
+
+        header = new LinearLayout(ctx);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(10), 0, dp(10), 0);
+        content.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
+
+        grid = new CcGrid(ctx);
+        grid.setListener(new CcGrid.Listener() {
+            @Override public void onSelect(Tile t) { select(t); }
+            @Override public void onRemove(Tile t) { removeTile(t); }
+            @Override public void onResize(Tile t, int w, int hh) { resize(t, w, hh); }
+        });
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = dp(6);
+        content.addView(grid, gl);
+        grid.setTiles(load());
+
+        editBar = buildEditBar();
+        editBar.setVisibility(View.GONE);
+        content.addView(editBar);
+
+        sheet = new FrameLayout(ctx);
+        sheet.setVisibility(View.GONE);
+        root.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
+
+        buildHeader();
+
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -1,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        if (blur) {
+            lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            lp.setBlurBehindRadius(dp(36));
+        }
+        lp.setFitInsetsTypes(0);
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        lp.setTitle("CusRomControlCentre");
+        try {
+            wm.addView(root, lp);
+        } catch (Exception e) {
+            // tetingkap gagal: pulihkan panel Android supaya pengguna tidak kehilangan Tetapan Pantas
+            Log.w(TAG, "tetingkap", e);
+            root = null;
+            setQsHidden(false);
+            try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Exception ignored) { }
+            return;
+        }
+        try {
+            IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+            ctx.registerReceiver(closer, f, Context.RECEIVER_EXPORTED);
+        } catch (Exception e) { Log.w(TAG, "penerima", e); }
+        root.setAlpha(0f);
+        root.animate().alpha(1f).setDuration(180).start();
+        scroll.setTranslationY(-dp(28));
+        scroll.setScaleX(0.96f);
+        scroll.setScaleY(0.96f);
+        scroll.animate().translationY(0).scaleX(1f).scaleY(1f).setDuration(280)
+                .setInterpolator(new DecelerateInterpolator(2f)).start();
+        refreshAll();
+        h.postDelayed(ticker, 1000);
+        Log.i(TAG, "dibuka");
+    }
+
+    void hide() {
+        if (root == null || closing) return;
+        closing = true;
+        if (panelEditing()) save();
+        final View r = root;
+        scroll.animate().translationY(-dp(24)).scaleX(0.97f).scaleY(0.97f).setDuration(170).start();
+        r.animate().alpha(0f).setDuration(170).withEndAction(this::hideNow).start();
+    }
+
+    void hideNow() {
+        h.removeCallbacks(ticker);
+        if (root == null) return;
+        if (panelEditing()) save();
+        try { ctx.unregisterReceiver(closer); } catch (Exception ignored) { }
+        try { wm.removeViewImmediate(root); } catch (Exception ignored) { }
+        root = null;
+        grid = null;
+        closing = false;
+    }
+
+    boolean panelEditing() { return grid != null && grid.editing(); }
+
+    void refreshSoon() {
+        h.postDelayed(this::refreshAll, 350);
+        h.postDelayed(this::refreshAll, 1200);
+    }
+
+    private void refreshAll() {
+        if (grid == null) return;
+        for (Tile t : grid.tiles) {
+            try { t.refresh(); } catch (Throwable e) { Log.w(TAG, "segar " + t.id, e); }
+        }
+    }
+
+    // ------------------------------------------------------------------ kepala & bar suai
+    private void buildHeader() {
+        header.removeAllViews();
+        if (panelEditing()) {
+            header.addView(pillBtn(ctx.getString(R.string.cc_reset), false, () -> {
+                resetLayout(ctx);
+                grid.setTiles(load());
+                select(null);
+            }));
+            TextView t = Tile.text(ctx, ctx.getString(R.string.cc_edit), 16, 0xFFFFFFFF, true);
+            t.setGravity(Gravity.CENTER);
+            header.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            header.addView(pillBtn(ctx.getString(R.string.cc_done), true, this::exitEdit));
+            return;
+        }
+        header.addView(roundBtn(R.drawable.ic_m_edit, R.string.cc_edit, this::enterEdit));
+        String pat = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMM");
+        TextView d = Tile.text(ctx, DateFormat.format(pat, System.currentTimeMillis()), 14, DIM, true);
+        d.setGravity(Gravity.CENTER);
+        header.addView(d, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(roundBtn(R.drawable.ic_m_power, R.string.cc_power, () -> {
+            hideNow();
+            svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
+        }));
+    }
+
+    private View roundBtn(int icon, int desc, Runnable r) {
+        FrameLayout b = new FrameLayout(ctx);
+        ImageView iv = Tile.icon(ctx, icon, 0xFFFFFFFF, dp(20));
+        b.addView(iv, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(GLASS);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF), g, null));
+        b.setClickable(true);
+        b.setContentDescription(ctx.getString(desc));
+        b.setOnClickListener(v -> r.run());
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return b;
+    }
+
+    private TextView pillBtn(String label, boolean primary, Runnable r) {
+        TextView t = Tile.text(ctx, label, 14, primary ? 0xFFFFFFFF : 0xFFFFFFFF, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), 0, dp(16), 0);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(primary ? ACCENT : GLASS);
+        g.setCornerRadius(dp(20));
+        t.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF), g, null));
+        t.setClickable(true);
+        t.setOnClickListener(v -> r.run());
+        t.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(40)));
+        return t;
+    }
+
+    private LinearLayout buildEditBar() {
+        LinearLayout bar = new LinearLayout(ctx);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        int p = dp(16);
+        bar.setPadding(p, p, p, p);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xF01A1E27);
+        g.setCornerRadius(dp(24));
+        bar.setBackground(g);
+        bar.setClickable(true);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.topMargin = dp(16);
+        bl.leftMargin = bl.rightMargin = dp(10);
+        bar.setLayoutParams(bl);
+
+        editHint = Tile.text(ctx, ctx.getString(R.string.cc_edit_hint), 13, DIM, false);
+        editHint.setSingleLine(false);
+        editHint.setMaxLines(3);
+        bar.addView(editHint);
+
+        LinearLayout arrows = new LinearLayout(ctx);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(46));
+        al.topMargin = dp(12);
+        int[][] a = {{R.drawable.ic_m_left, R.string.cc_move_left}, {R.drawable.ic_m_up, R.string.cc_move_up},
+                {R.drawable.ic_m_down, R.string.cc_move_down}, {R.drawable.ic_m_right, R.string.cc_move_right}};
+        String[] dirs = {"left", "up", "down", "right"};
+        for (int i = 0; i < 4; i++) {
+            final String dir = dirs[i];
+            FrameLayout b = new FrameLayout(ctx);
+            b.addView(Tile.icon(ctx, a[i][0], 0xFFFFFFFF, dp(22)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(GLASS);
+            bg.setCornerRadius(dp(14));
+            b.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), bg, null));
+            b.setClickable(true);
+            b.setContentDescription(ctx.getString(a[i][1]));
+            b.setOnClickListener(v -> move(dir));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            if (i > 0) lp.leftMargin = dp(8);
+            arrows.addView(b, lp);
+        }
+        bar.addView(arrows, al);
+
+        TextView add = pillBtn(ctx.getString(R.string.cc_add), false, this::openSheet);
+        add.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.ic_m_add), null, null, null);
+        add.setCompoundDrawablePadding(dp(8));
+        LinearLayout.LayoutParams ad = new LinearLayout.LayoutParams(-1, dp(46));
+        ad.topMargin = dp(10);
+        bar.addView(add, ad);
+        return bar;
+    }
+
+    private android.graphics.drawable.Drawable tinted(int res) {
+        android.graphics.drawable.Drawable d = ctx.getDrawable(res).mutate();
+        d.setTint(0xFFFFFFFF);
+        d.setBounds(0, 0, dp(20), dp(20));
+        return d;
+    }
+
+    // ------------------------------------------------------------------ mod suai
+    void enterEdit() {
+        if (grid == null || grid.editing()) return;
+        grid.setEdit(true);
+        editBar.setVisibility(View.VISIBLE);
+        buildHeader();
+        select(null);
+        Log.i(TAG, "mod suai");
+    }
+
+    private void exitEdit() {
+        if (grid == null) return;
+        save();
+        grid.setEdit(false);
+        editBar.setVisibility(View.GONE);
+        sheet.setVisibility(View.GONE);
+        buildHeader();
+        refreshAll();
+    }
+
+    private void select(Tile t) {
+        if (grid == null) return;
+        grid.selected = t;
+        grid.invalidate();
+        editHint.setText(t == null ? ctx.getString(R.string.cc_edit_hint)
+                : ctx.getString(R.string.cc_selected, t.label(), t.w, t.h));
+    }
+
+    private void animateLayout() {
+        ChangeBounds cb = new ChangeBounds();
+        cb.setDuration(160);
+        TransitionManager.beginDelayedTransition(grid, cb);
+    }
+
+    private void resize(Tile t, int w, int hh) {
+        if (!t.fits(w, hh)) return;
+        animateLayout();
+        t.setSize(w, hh);
+        grid.requestLayout();
+        select(t);
+        save();
+    }
+
+    private void removeTile(Tile t) {
+        animateLayout();
+        grid.remove(t);
+        select(null);
+        save();
+        Log.i(TAG, "buang " + t.id);
+    }
+
+    /** Gerak: tukar tempat dengan jubin jiran pada arah itu (atau sebelum/selepas dalam urutan). */
+    private void move(String dir) {
+        Tile s = grid == null ? null : grid.selected;
+        if (s == null) return;
+        grid.pack();
+        int r = s.r, c = s.c;
+        Tile o;
+        switch (dir) {
+            case "up": o = grid.at(r - 1, c); break;
+            case "down": o = grid.at(r + s.h, c); break;
+            case "left": o = grid.at(r, c - 1); break;
+            default: o = grid.at(r, c + s.w); break;
+        }
+        List<Tile> list = grid.tiles;
+        int i = list.indexOf(s);
+        int j = o != null ? list.indexOf(o) : ("left".equals(dir) ? i - 1 : "right".equals(dir) ? i + 1 : -1);
+        if (j < 0 || j >= list.size() || j == i) return;
+        animateLayout();
+        list.set(i, list.get(j));
+        list.set(j, s);
+        grid.requestLayout();
+        grid.invalidate();
+        save();
+    }
+
+    private void openSheet() {
+        sheet.removeAllViews();
+        sheet.setBackgroundColor(0x99000000);
+        sheet.setClickable(true);
+        sheet.setOnClickListener(v -> sheet.setVisibility(View.GONE));
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setClickable(true);
+        int p = dp(20);
+        box.setPadding(p, p, p, p + dp(12));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFF1A1E27);
+        float rr = dp(28);
+        g.setCornerRadii(new float[]{rr, rr, rr, rr, 0, 0, 0, 0});
+        box.setBackground(g);
+        TextView title = Tile.text(ctx, ctx.getString(R.string.cc_add), 17, 0xFFFFFFFF, true);
+        box.addView(title);
+        Set<String> used = new HashSet<>();
+        for (Tile t : grid.tiles) used.add(t.id);
+        LinearLayout list = new LinearLayout(ctx);
+        list.setOrientation(LinearLayout.VERTICAL);
+        int n = 0;
+        for (String id : ALL) {
+            if (used.contains(id)) continue;
+            Tile probe = create(id, 1, 1);
+            if (probe == null) continue;
+            n++;
+            LinearLayout row = new LinearLayout(ctx);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), 0, dp(14), 0);
+            GradientDrawable rb = new GradientDrawable();
+            rb.setColor(0x14FFFFFF);
+            rb.setCornerRadius(dp(16));
+            row.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), rb, null));
+            row.addView(Tile.icon(ctx, iconOf(id), 0xFFFFFFFF, dp(22)));
+            TextView tl = Tile.text(ctx, probe.label(), 15, 0xFFFFFFFF, false);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1);
+            tlp.leftMargin = dp(14);
+            row.addView(tl, tlp);
+            row.addView(Tile.icon(ctx, R.drawable.ic_m_add, ACCENT, dp(22)));
+            row.setClickable(true);
+            row.setOnClickListener(v -> {
+                Tile t = create(id, defW(id), defH(id));
+                if (t == null) return;
+                animateLayout();
+                grid.add(t);
+                sheet.setVisibility(View.GONE);
+                select(t);
+                save();
+                Log.i(TAG, "tambah " + id);
+            });
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, dp(54));
+            rl.topMargin = dp(8);
+            list.addView(row, rl);
+        }
+        if (n == 0) {
+            TextView none = Tile.text(ctx, ctx.getString(R.string.cc_add_none), 14, DIM, false);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, -2);
+            nl.topMargin = dp(12);
+            list.addView(none, nl);
+        }
+        ScrollView sv = new ScrollView(ctx);
+        sv.addView(list);
+        LinearLayout.LayoutParams svl = new LinearLayout.LayoutParams(-1, -2);
+        svl.topMargin = dp(4);
+        box.addView(sv, svl);
+        int maxW = Math.min(ctx.getResources().getDisplayMetrics().widthPixels, dp(460));
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(maxW, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        sheet.addView(box, bp);
+        box.post(() -> {
+            int max = (int) (root.getHeight() * 0.7f);
+            if (box.getHeight() > max) {
+                ViewGroupHelper.setHeight(box, max);
+            }
+        });
+        sheet.setVisibility(View.VISIBLE);
+        box.setTranslationY(dp(300));
+        box.animate().translationY(0).setDuration(220).setInterpolator(new DecelerateInterpolator(2f)).start();
+    }
+
+    /** Pembantu kecil untuk had tinggi helaian. */
+    private static final class ViewGroupHelper {
+        static void setHeight(View v, int hgt) {
+            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+            lp.height = hgt;
+            v.setLayoutParams(lp);
+        }
+    }
+
+    // ------------------------------------------------------------------ susunan
+    private List<Tile> load() {
+        String s = Features.prefs(ctx).getString(PREF_LAYOUT, DEFAULT_LAYOUT);
+        List<Tile> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (String part : s.split(",")) {
+            String[] p = part.split(":");
+            if (p.length != 3 || seen.contains(p[0])) continue;
+            try {
+                int w = Math.max(1, Math.min(CcGrid.COLS, Integer.parseInt(p[1])));
+                int hh = Math.max(1, Math.min(CcGrid.MAX_H, Integer.parseInt(p[2])));
+                Tile t = create(p[0], w, hh);
+                if (t == null) continue;
+                if (!t.fits(w, hh)) t.setSize(defW(p[0]), defH(p[0]));
+                out.add(t);
+                seen.add(p[0]);
+            } catch (Exception e) { Log.w(TAG, "susunan " + part, e); }
+        }
+        if (out.isEmpty() && !DEFAULT_LAYOUT.equals(s)) {
+            Features.prefs(ctx).edit().remove(PREF_LAYOUT).apply();
+            return load();
+        }
+        return out;
+    }
+
+    private void save() {
+        if (grid == null) return;
+        StringBuilder b = new StringBuilder();
+        for (Tile t : grid.tiles) {
+            if (b.length() > 0) b.append(',');
+            b.append(t.id).append(':').append(t.w).append(':').append(t.h);
+        }
+        Features.prefs(ctx).edit().putString(PREF_LAYOUT, b.toString()).apply();
+    }
+
+    private static int defW(String id) {
+        switch (id) {
+            case "conn": case "media": case "focus": return 2;
+            default: return 1;
+        }
+    }
+
+    private static int defH(String id) {
+        switch (id) {
+            case "conn": case "media": case "bright": case "vol": return 2;
+            default: return 1;
+        }
+    }
+
+    private static int iconOf(String id) {
+        switch (id) {
+            case "conn": return R.drawable.ic_m_wifi;
+            case "media": return R.drawable.ic_m_music;
+            case "focus": return R.drawable.ic_m_dnd;
+            case "bright": return R.drawable.ic_m_sun;
+            case "vol": return R.drawable.ic_m_volume;
+            case "rot": return R.drawable.ic_m_rotate;
+            case "torch": return R.drawable.ic_m_flashlight;
+            case "rec": return R.drawable.ic_m_record;
+            case "game": return R.drawable.ic_m_game;
+            case "dns": return R.drawable.ic_m_shield;
+            case "saver": return R.drawable.ic_m_saver;
+            case "dark": return R.drawable.ic_m_contrast;
+            case "camera": return R.drawable.ic_m_camera;
+            case "shot": return R.drawable.ic_m_screenshot;
+            case "lock": return R.drawable.ic_m_lock;
+            case "timer": return R.drawable.ic_m_timer;
+            case "calc": return R.drawable.ic_m_calc;
+            default: return R.drawable.ic_m_settings;
+        }
+    }
+
+    // ------------------------------------------------------------------ tindakan
+    /** Minta servis sistem CusRom buat togol yang perlukan kebenaran sistem. */
+    private void req(String act, boolean on) {
+        try {
+            Settings.Global.putString(cr, KEY_REQ, act + ":" + (on ? 1 : 0) + ":" + SystemClock.uptimeMillis());
+            Log.i(TAG, "minta " + act + "=" + on);
+        } catch (Exception e) {
+            Log.w(TAG, "minta " + act, e);
+        }
+    }
+
+    /** Togol melalui sistem; jika keadaan tidak berubah dalam 3 s, buka halaman Tetapan berkaitan. */
+    private void reqChecked(String act, Tile.Spec s, String settingsAction) {
+        final boolean want = !s.on();
+        req(act, want);
+        h.postDelayed(() -> {
+            if (root == null) return;
+            boolean now;
+            try { now = s.on(); } catch (Throwable t) { now = !want; }
+            if (now != want) {
+                Log.w(TAG, act + " tidak bertukar, buka tetapan");
+                Toast.makeText(ctx, R.string.cc_failed, Toast.LENGTH_SHORT).show();
+                launch(new Intent(settingsAction));
+            }
+        }, 3000);
+    }
+
+    void launch(Intent i) {
+        hideNow();
+        try {
+            ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Log.w(TAG, "lancar " + i, e);
+        }
+    }
+
+    private void global(int action, long delay) {
+        hideNow();
+        h.postDelayed(() -> svc.performGlobalAction(action), delay);
+    }
+
+    private Tile create(String id, int w, int hh) {
+        switch (id) {
+            case "conn": return connTile(w, hh);
+            case "media": return new Tile.Player(this, w, hh, media());
+            case "bright": return new Tile.Slider(this, id, w, hh, R.string.cc_t_bright, brightness());
+            case "vol": return new Tile.Slider(this, id, w, hh, R.string.cc_t_vol, volume());
+            case "focus": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_dnd, R.string.cc_t_focus, false, focus());
+            case "rot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_rotate, R.string.cc_t_rot, false, rotation());
+            case "torch": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_flashlight, R.string.cc_t_torch, false, torch());
+            case "rec": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_record, R.string.cc_t_rec, false, record());
+            case "game": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_game, R.string.game_space, false, game());
+            case "dns": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_shield, R.string.cc_t_dns, false, dns());
+            case "saver": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_saver, R.string.cc_t_saver, false, saver());
+            case "dark": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_contrast, R.string.cc_t_dark, false, dark());
+            case "camera": return action(id, w, hh, R.drawable.ic_m_camera, R.string.cc_t_camera,
+                    () -> launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)));
+            case "shot": return action(id, w, hh, R.drawable.ic_m_screenshot, R.string.cc_t_shot,
+                    () -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, 450));
+            case "lock": return action(id, w, hh, R.drawable.ic_m_lock, R.string.cc_t_lock,
+                    () -> global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, 200));
+            case "timer": return action(id, w, hh, R.drawable.ic_m_timer, R.string.cc_t_timer,
+                    () -> launch(new Intent(AlarmClock.ACTION_SHOW_TIMERS)));
+            case "calc": return action(id, w, hh, R.drawable.ic_m_calc, R.string.cc_t_calc,
+                    () -> launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)));
+            case "settings": return action(id, w, hh, R.drawable.ic_m_settings, R.string.cc_t_settings,
+                    () -> launch(new Intent(Settings.ACTION_SETTINGS)));
+            default: return null;
+        }
+    }
+
+    private Tile action(String id, int w, int hh, int icon, int label, Runnable r) {
+        return new Tile.Toggle(this, id, w, hh, icon, label, false, new Tile.Spec() {
+            @Override public boolean on() { return false; }
+            @Override public void click() { r.run(); }
+            @Override public String sub(boolean on) { return ""; }
+        });
+    }
+
+    private Tile connTile(int w, int hh) {
+        Tile.Spec air = new Tile.Spec() {
+            @Override public boolean on() { return Settings.Global.getInt(cr, Settings.Global.AIRPLANE_MODE_ON, 0) == 1; }
+            @Override public void click() { reqChecked("air", this, Settings.ACTION_AIRPLANE_MODE_SETTINGS); }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); }
+        };
+        Tile.Spec data = new Tile.Spec() {
+            @Override public boolean on() {
+                try { return ctx.getSystemService(TelephonyManager.class).isDataEnabled(); }
+                catch (Throwable t) { return Settings.Global.getInt(cr, "mobile_data", 1) == 1; }
+            }
+            @Override public void click() { reqChecked("data", this, Settings.ACTION_DATA_ROAMING_SETTINGS); }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)); }
+        };
+        Tile.Spec wifi = new Tile.Spec() {
+            @Override public boolean on() { return ctx.getSystemService(WifiManager.class).isWifiEnabled(); }
+            @Override public void click() { reqChecked("wifi", this, Settings.ACTION_WIFI_SETTINGS); }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
+        };
+        Tile.Spec bt = new Tile.Spec() {
+            @Override public boolean on() {
+                BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
+                BluetoothAdapter a = bm == null ? null : bm.getAdapter();
+                return a != null && a.isEnabled();
+            }
+            @Override public void click() { reqChecked("bt", this, Settings.ACTION_BLUETOOTH_SETTINGS); }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
+        };
+        return new Tile.Group(this, w, hh,
+                new int[]{R.drawable.ic_m_airplane, R.drawable.ic_m_cell, R.drawable.ic_m_wifi, R.drawable.ic_m_bluetooth},
+                new int[]{R.string.cc_t_air, R.string.cc_t_data, R.string.cc_t_wifi, R.string.cc_t_bt},
+                new Tile.Spec[]{air, data, wifi, bt});
+    }
+
+    private Tile.Spec focus() {
+        return new Tile.Spec() {
+            NotificationManager nm() { return ctx.getSystemService(NotificationManager.class); }
+            @Override public boolean on() {
+                return nm().getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL;
+            }
+            @Override public void click() {
+                NotificationManager nm = nm();
+                if (!nm.isNotificationPolicyAccessGranted()) {
+                    NotifListener.ensureAccess(ctx);
+                    Log.w(TAG, "tiada akses Jangan Ganggu, buka tetapan");
+                    launch(new Intent("android.settings.ZEN_MODE_SETTINGS"));
+                    return;
+                }
+                nm.setInterruptionFilter(on() ? NotificationManager.INTERRUPTION_FILTER_ALL
+                        : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+            }
+            @Override public void longClick() { launch(new Intent("android.settings.ZEN_MODE_SETTINGS")); }
+            @Override public String sub(boolean on) {
+                return ctx.getString(on ? R.string.cc_dnd_on : R.string.state_off);
+            }
+        };
+    }
+
+    private Tile.Spec rotation() {
+        return new Tile.Spec() {
+            @Override public boolean on() { return Settings.System.getInt(cr, Settings.System.ACCELEROMETER_ROTATION, 0) == 1; }
+            @Override public void click() {
+                try { Settings.System.putInt(cr, Settings.System.ACCELEROMETER_ROTATION, on() ? 0 : 1); }
+                catch (Exception e) { Log.w(TAG, "autoputar", e); launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
+            }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
+        };
+    }
+
+    private Tile.Spec torch() {
+        return new Tile.Spec() {
+            my.cusrom.assistant.torch.Torch t() { return my.cusrom.assistant.torch.Torch.get(ctx); }
+            int[] steps() {
+                int max = t().max();
+                return new int[]{Math.max(1, Math.round(max / 3f)), Math.max(1, Math.round(max * 2 / 3f)), max};
+            }
+            int index() {
+                int lvl = t().level(), best = 0;
+                int[] s = steps();
+                for (int i = 0; i < 3; i++) if (Math.abs(s[i] - lvl) < Math.abs(s[best] - lvl)) best = i;
+                return best;
+            }
+            @Override public boolean on() { return t().isOn(); }
+            @Override public void click() {
+                my.cusrom.assistant.torch.Torch t = t();
+                if (!t.available()) return;
+                if (!t.adjustable()) { t.toggle(); return; }
+                int[] s = steps();
+                if (!t.isOn()) t.set(true, s[0]);
+                else if (index() >= 2) t.set(false, t.level());
+                else t.set(true, s[index() + 1]);
+            }
+            @Override public void longClick() {
+                launch(new Intent(ctx, my.cusrom.assistant.torch.TorchActivity.class));
+            }
+            @Override public int dots() { return t().adjustable() ? 3 : 0; }
+            @Override public int dotsOn() { return index() + 1; }
+            @Override public String sub(boolean on) {
+                return on && t().adjustable() ? ctx.getString(R.string.cc_level, index() + 1) : null;
+            }
+        };
+    }
+
+    private Tile.Spec record() {
+        return new Tile.Spec() {
+            @Override public boolean on() { return my.cusrom.assistant.game.ScreenRecorder.isRunning(); }
+            @Override public void click() {
+                if (on()) my.cusrom.assistant.game.ScreenRecorder.stopNow(ctx);
+                else launch(new Intent(ctx, my.cusrom.assistant.game.RecordActivity.class));
+            }
+        };
+    }
+
+    private Tile.Spec game() {
+        return new Tile.Spec() {
+            @Override public boolean on() { return Features.on(ctx, "game_enabled", true); }
+            @Override public void click() {
+                Features.put(ctx, "game_enabled", !on());
+                Features.sync(ctx);
+            }
+            @Override public void longClick() {
+                launch(new Intent(ctx, my.cusrom.assistant.game.GameSpaceActivity.class));
+            }
+        };
+    }
+
+    private Tile.Spec dns() {
+        return new Tile.Spec() {
+            @Override public boolean on() { return "hostname".equals(my.cusrom.assistant.dns.Dns.mode(ctx)); }
+            @Override public void click() {
+                if (on()) my.cusrom.assistant.dns.Dns.setMode(ctx, "opportunistic");
+                else my.cusrom.assistant.dns.Dns.setHost(ctx, my.cusrom.assistant.dns.Dns.last(ctx));
+            }
+            @Override public void longClick() {
+                launch(new Intent(ctx, my.cusrom.assistant.dns.DnsActivity.class));
+            }
+            @Override public String sub(boolean on) { return my.cusrom.assistant.dns.Dns.label(ctx); }
+        };
+    }
+
+    private Tile.Spec saver() {
+        return new Tile.Spec() {
+            @Override public boolean on() { return ctx.getSystemService(PowerManager.class).isPowerSaveMode(); }
+            @Override public void click() { reqChecked("saver", this, Settings.ACTION_BATTERY_SAVER_SETTINGS); }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)); }
+        };
+    }
+
+    private Tile.Spec dark() {
+        return new Tile.Spec() {
+            @Override public boolean on() {
+                UiModeManager um = ctx.getSystemService(UiModeManager.class);
+                int m = um.getNightMode();
+                if (m == UiModeManager.MODE_NIGHT_YES) return true;
+                if (m == UiModeManager.MODE_NIGHT_NO) return false;
+                return (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                        == Configuration.UI_MODE_NIGHT_YES;
+            }
+            @Override public void click() { reqChecked("dark", this, Settings.ACTION_DISPLAY_SETTINGS); }
+            @Override public void longClick() { launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
+        };
+    }
+
+    private Tile.Level brightness() {
+        return new Tile.Level() {
+            @Override public float get() {
+                int v = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128);
+                return (float) Math.pow(Math.max(0, v - 1) / 254f, 1 / 2.2);
+            }
+            @Override public void set(float f, boolean done) {
+                try {
+                    if (Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
+                            != Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) {
+                        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE,
+                                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                    }
+                    int v = 1 + Math.round((float) Math.pow(f, 2.2) * 254);
+                    Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, v);
+                } catch (Exception e) { Log.w(TAG, "kecerahan", e); }
+            }
+            @Override public int icon(float v) { return R.drawable.ic_m_sun; }
+        };
+    }
+
+    private Tile.Level volume() {
+        return new Tile.Level() {
+            AudioManager am() { return ctx.getSystemService(AudioManager.class); }
+            @Override public float get() {
+                AudioManager am = am();
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                return max <= 0 ? 0 : am.getStreamVolume(AudioManager.STREAM_MUSIC) / (float) max;
+            }
+            @Override public void set(float f, boolean done) {
+                try {
+                    AudioManager am = am();
+                    int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(f * max), 0);
+                } catch (Exception e) { Log.w(TAG, "kelantangan", e); }
+            }
+            @Override public int icon(float v) { return v <= 0.001f ? R.drawable.ic_m_volume_off : R.drawable.ic_m_volume; }
+        };
+    }
+
+    private Tile.Media media() {
+        return new Tile.Media() {
+            MediaController mc() {
+                try {
+                    MediaSessionManager m = ctx.getSystemService(MediaSessionManager.class);
+                    List<MediaController> l = m.getActiveSessions(new ComponentName(ctx, NotifListener.class));
+                    MediaController pick = null;
+                    for (MediaController c : l) {
+                        PlaybackState s = c.getPlaybackState();
+                        if (s != null && s.getState() == PlaybackState.STATE_PLAYING) return c;
+                        if (pick == null && c.getMetadata() != null) pick = c;
+                    }
+                    return pick;
+                } catch (Throwable t) {
+                    return null;
+                }
+            }
+            MediaMetadata md() { MediaController c = mc(); return c == null ? null : c.getMetadata(); }
+            @Override public boolean present() { return md() != null; }
+            @Override public CharSequence title() {
+                MediaMetadata m = md();
+                if (m == null) return "";
+                CharSequence t = m.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+                return t != null ? t : m.getText(MediaMetadata.METADATA_KEY_TITLE);
+            }
+            @Override public CharSequence artist() {
+                MediaMetadata m = md();
+                if (m == null) return "";
+                CharSequence a = m.getText(MediaMetadata.METADATA_KEY_ARTIST);
+                return a != null ? a : m.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+            }
+            @Override public Bitmap art() {
+                MediaMetadata m = md();
+                if (m == null) return null;
+                Bitmap b = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                return b;
+            }
+            @Override public boolean playing() {
+                MediaController c = mc();
+                PlaybackState s = c == null ? null : c.getPlaybackState();
+                return s != null && s.getState() == PlaybackState.STATE_PLAYING;
+            }
+            @Override public void prev() { MediaController c = mc(); if (c != null) c.getTransportControls().skipToPrevious(); }
+            @Override public void next() { MediaController c = mc(); if (c != null) c.getTransportControls().skipToNext(); }
+            @Override public void toggle() {
+                MediaController c = mc();
+                if (c == null) return;
+                if (playing()) c.getTransportControls().pause();
+                else c.getTransportControls().play();
+            }
+            @Override public void open() {
+                MediaController c = mc();
+                if (c == null || c.getSessionActivity() == null) return;
+                hideNow();
+                try {
+                    android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                    o.setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                    c.getSessionActivity().send(ctx, 0, null, null, null, null, o.toBundle());
+                } catch (Exception e) { Log.w(TAG, "buka media", e); }
+            }
+        };
+    }
+}

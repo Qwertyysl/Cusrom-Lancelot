@@ -1,0 +1,193 @@
+package com.android.server.cusrom;
+
+import android.app.KeyguardManager;
+import android.app.UiModeManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.database.ContentObserver;
+import android.graphics.Point;
+import android.net.ConnectivityManager;
+import android.net.wifi.WifiManager;
+import android.os.Handler;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.telephony.TelephonyManager;
+import android.util.Slog;
+import android.view.MotionEvent;
+import android.view.WindowManager;
+
+/**
+ * Pusat Kawalan CusRom (sisi system_server).
+ *
+ * 1. Gerak isyarat: satu jari bermula di bucu kanan atas (zon bar status, 38% kanan) dan turun
+ *    -> sentuhan dirampas (pilferPointers, panel Android tidak turun) dan Assistant diminta membuka
+ *    panel melalui {@link #KEY_OPEN}. Hanya aktif bila Assistant melapor panel sedia
+ *    ({@link #KEY_READY}); jika Assistant tidak mengaku (ack) dalam 1.5 s, zon dimatikan semula
+ *    supaya bucu itu tidak pernah "mati" (panel asal kembali).
+ * 2. Tindakan yang perlukan kebenaran sistem (Wi-Fi, Bluetooth, data, mod pesawat, penjimat bateri,
+ *    mod gelap): Assistant menulis {@link #KEY_REQ} "tindakan:nilai:nonce", dijalankan di sini
+ *    sebagai uid sistem. Tiada kebenaran privileged baharu untuk Assistant.
+ */
+final class ControlCentre {
+    static final String KEY_READY = "cusrom_cc_ready";
+    static final String KEY_OPEN = "cusrom_cc_open";
+    static final String KEY_ACK = "cusrom_cc_ack";
+    static final String KEY_REQ = "cusrom_cc_req";
+
+    private final Context c;
+    private final Handler h;
+    private final ContentResolver cr;
+    private final float edge, slop;
+    private volatile boolean ready;
+
+    // keadaan sentuhan (thread input sahaja)
+    private boolean armed;
+    private float downX, downY;
+    private String lastNonce = "";
+
+    ControlCentre(Context c, Handler h) {
+        this.c = c;
+        this.h = h;
+        cr = c.getContentResolver();
+        float d = c.getResources().getDisplayMetrics().density;
+        edge = 40 * d;
+        slop = 12 * d;
+    }
+
+    void start() {
+        try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Throwable ignored) { }
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_READY), false, new ContentObserver(h) {
+            @Override public void onChange(boolean self) { readReady(); }
+        });
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_REQ), false, new ContentObserver(h) {
+            @Override public void onChange(boolean self) { handleRequest(); }
+        });
+        readReady();
+    }
+
+    private void readReady() {
+        ready = Settings.Global.getInt(cr, KEY_READY, 0) == 1;
+        Slog.i(CusRomGestureService.TAG, "pusat kawalan " + (ready ? "sedia" : "tidak aktif"));
+    }
+
+    /**
+     * Dipanggil dari thread input untuk setiap acara. Pulang true jika gerak isyarat ini milik
+     * Pusat Kawalan (pemanggil perlu pilfer).
+     */
+    boolean onPointer(MotionEvent e, boolean canPilfer, boolean blocked) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            armed = false;
+            if (!ready || !canPilfer || blocked || e.getPointerCount() != 1) return false;
+            float y = e.getRawY(), x = e.getRawX();
+            if (y > edge) return false;
+            int w = screenWidth();
+            if (w <= 0 || x < w * 0.62f) return false;
+            if (locked()) return false;
+            armed = true;
+            downX = x;
+            downY = y;
+            return false;
+        }
+        if (!armed) return false;
+        if (act == MotionEvent.ACTION_MOVE) {
+            if (e.getPointerCount() != 1) { armed = false; return false; }
+            float dy = e.getRawY() - downY, dx = Math.abs(e.getRawX() - downX);
+            if (dy > slop && dy > dx) {
+                armed = false;
+                h.post(this::open);
+                return true;
+            }
+            return false;
+        }
+        if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) {
+            armed = false;
+        }
+        return false;
+    }
+
+    private int screenWidth() {
+        try {
+            Point p = new Point();
+            c.getSystemService(WindowManager.class).getDefaultDisplay().getRealSize(p);
+            return p.x;
+        } catch (Throwable t) {
+            return c.getResources().getDisplayMetrics().widthPixels;
+        }
+    }
+
+    private boolean locked() {
+        try {
+            KeyguardManager km = c.getSystemService(KeyguardManager.class);
+            return km != null && km.isKeyguardLocked();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private void open() {
+        final String nonce = Long.toString(SystemClock.uptimeMillis());
+        try {
+            Settings.Global.putString(cr, KEY_OPEN, nonce);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: buka", t);
+            return;
+        }
+        h.postDelayed(() -> {
+            String ack = Settings.Global.getString(cr, KEY_ACK);
+            if (!nonce.equals(ack)) {
+                Slog.w(CusRomGestureService.TAG, "pusat kawalan: Assistant tidak menjawab, zon dimatikan");
+                try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Throwable ignored) { }
+                ready = false;
+            }
+        }, 1500);
+    }
+
+    private void handleRequest() {
+        String r = Settings.Global.getString(cr, KEY_REQ);
+        if (r == null || r.equals(lastNonce)) return;
+        lastNonce = r;
+        String[] p = r.split(":");
+        if (p.length < 2) return;
+        boolean on = "1".equals(p[1]);
+        try {
+            switch (p[0]) {
+                case "wifi":
+                    c.getSystemService(WifiManager.class).setWifiEnabled(on);
+                    break;
+                case "bt": {
+                    BluetoothAdapter a = c.getSystemService(BluetoothManager.class).getAdapter();
+                    if (a != null) { if (on) a.enable(); else a.disable(); }
+                    break;
+                }
+                case "data":
+                    c.getSystemService(TelephonyManager.class)
+                            .setDataEnabledForReason(TelephonyManager.DATA_ENABLED_REASON_USER, on);
+                    break;
+                case "air": {
+                    ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+                    cm.getClass().getMethod("setAirplaneMode", boolean.class).invoke(cm, on);
+                    break;
+                }
+                case "saver": {
+                    PowerManager pm = c.getSystemService(PowerManager.class);
+                    pm.getClass().getMethod("setPowerSaveModeEnabled", boolean.class).invoke(pm, on);
+                    break;
+                }
+                case "dark":
+                    c.getSystemService(UiModeManager.class)
+                            .setNightMode(on ? UiModeManager.MODE_NIGHT_YES : UiModeManager.MODE_NIGHT_NO);
+                    break;
+                default:
+                    Slog.w(CusRomGestureService.TAG, "pusat kawalan: tindakan tidak dikenali " + p[0]);
+                    return;
+            }
+            Slog.i(CusRomGestureService.TAG, "pusat kawalan: " + p[0] + "=" + on);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat kawalan: " + p[0], t);
+        }
+    }
+}

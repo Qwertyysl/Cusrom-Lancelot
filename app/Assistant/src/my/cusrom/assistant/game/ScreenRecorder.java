@@ -60,6 +60,11 @@ public final class ScreenRecorder extends Service {
                 .putExtra("code", code).putExtra("data", data));
     }
 
+    /** Untuk jubin Pusat Kawalan. */
+    public static boolean isRunning() { return running; }
+
+    public static void stopNow(Context c) { stop(c); }
+
     static void stop(Context c) {
         c.startService(new Intent(c, ScreenRecorder.class).setAction(ACT_STOP));
     }
