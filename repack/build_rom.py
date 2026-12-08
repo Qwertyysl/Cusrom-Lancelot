@@ -233,27 +233,42 @@ def main():
         (tree / "priv-app" / "Assistant").mkdir(parents=True)
         shutil.copy(a.apk, tree / "priv-app" / "Assistant" / "Assistant.apk")
         shutil.copytree(APP_DIR / "etc", tree / "etc")
-        # Papan kekunci HeliBoard (/product/app). APK prebuilt simpan .so termampat -> keluarkan
-        # ke lib/arm64 (app sistem tidak diekstrak oleh PackageManager).
-        hb_url = cfg["apps"].get("heliboard_url")
-        if hb_url:
-            try:
-                hb = work / "HeliBoard.apk"
-                download(hb_url, hb, cfg["apps"]["heliboard_sha256"])
-                hd = tree / "app" / "HeliBoard"
+        # Papan kekunci (/product/app): Gboard jika gboard_url diisi, jika tidak HeliBoard.
+        # APK prebuilt mungkin simpan .so termampat -> keluarkan ke lib/arm64 (app sistem tidak
+        # diekstrak oleh PackageManager).
+        def install_kb(name, url, sha, glide):
+            f = work / f"{name}.apk"
+            download(url, f, sha)
+            with zipfile.ZipFile(f) as hz:
+                names = hz.namelist()
+                if "AndroidManifest.xml" not in names:
+                    raise ValueError("bukan APK tunggal (.apkm/.xapk tidak disokong)")
+                hd = tree / "app" / name
                 (hd / "lib" / "arm64").mkdir(parents=True)
-                shutil.copy(hb, hd / "HeliBoard.apk")
-                with zipfile.ZipFile(hb) as hz:
-                    for n in hz.namelist():
-                        if n.startswith("lib/arm64-v8a/") and n.endswith(".so"):
-                            (hd / "lib" / "arm64" / Path(n).name).write_bytes(hz.read(n))
-                # taip luncur (glide typing): perpustakaan Google dari MindTheGapps jika ada
-                if a.gapps:
-                    gl = next(Path(a.gapps).rglob("libjni_latinimegoogle.so"), None)
-                    if gl is not None and "64" in str(gl.parent):
-                        shutil.copy(gl, hd / "lib" / "arm64" / gl.name)
-                        print("   HeliBoard: taip luncur (libjni_latinimegoogle) dipasang")
-                apps.append("HeliBoard")
+                shutil.copy(f, hd / f"{name}.apk")
+                for n in names:
+                    if n.startswith("lib/arm64-v8a/") and n.endswith(".so"):
+                        (hd / "lib" / "arm64" / Path(n).name).write_bytes(hz.read(n))
+            # taip luncur (glide typing) HeliBoard: perpustakaan Google dari MindTheGapps jika ada
+            if glide and a.gapps:
+                gl = next(Path(a.gapps).rglob("libjni_latinimegoogle.so"), None)
+                if gl is not None and "64" in str(gl.parent):
+                    shutil.copy(gl, hd / "lib" / "arm64" / gl.name)
+                    print(f"   {name}: taip luncur (libjni_latinimegoogle) dipasang")
+            apps.append(name)
+
+        kb_cfg = cfg["apps"]
+        kb_done = False
+        if kb_cfg.get("gboard_url"):
+            try:
+                install_kb("Gboard", kb_cfg["gboard_url"], kb_cfg["gboard_sha256"], False)
+                kb_done = True
+            except (SystemExit, Exception) as e:
+                print(f"   AMARAN: Gboard gagal ({e}) -> cuba HeliBoard")
+                shutil.rmtree(tree / "app", ignore_errors=True)
+        if not kb_done and kb_cfg.get("heliboard_url"):
+            try:
+                install_kb("HeliBoard", kb_cfg["heliboard_url"], kb_cfg["heliboard_sha256"], True)
             except (SystemExit, Exception) as e:
                 print(f"   AMARAN: HeliBoard gagal ({e}) -> papan kekunci AOSP kekal")
                 shutil.rmtree(tree / "app", ignore_errors=True)

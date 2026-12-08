@@ -46,15 +46,24 @@ public final class Keyboards {
         return true;
     }
 
-    /** Boot pertama: HeliBoard ganti papan kekunci AOSP (sekali sahaja; pilihan pengguna dihormati). */
+    /** Papan kekunci yang dibawa ROM: Gboard (jika dibina bersama ROM) atau HeliBoard. */
+    public static String bundled(Context c) {
+        InputMethodInfo g = find(c, GBOARD);
+        if (g != null && (g.getServiceInfo().applicationInfo.flags
+                & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) return GBOARD;
+        return find(c, HELI) != null ? HELI : null;
+    }
+
+    /** Boot pertama: papan kekunci ROM ganti papan kekunci AOSP (sekali sahaja; pilihan pengguna dihormati). */
     public static void firstRun(Context c) {
         android.content.SharedPreferences p = c.getSharedPreferences("keyboard", Context.MODE_PRIVATE);
         if (p.getBoolean("init", false)) return;
         String cur = current(c);
-        if (find(c, HELI) == null) return; // belum siap/ tiada dalam build ini: cuba lagi boot seterusnya
+        String pick = bundled(c);
+        if (pick == null) return; // belum siap/ tiada dalam build ini: cuba lagi boot seterusnya
         if (cur.isEmpty() || cur.equals(AOSP)) {
-            boolean ok = makeDefault(c, HELI);
-            Log.i("CusRomKb", "HeliBoard lalai: " + ok);
+            boolean ok = makeDefault(c, pick);
+            Log.i("CusRomKb", pick + " lalai: " + ok);
         }
         p.edit().putBoolean("init", true).apply();
     }
