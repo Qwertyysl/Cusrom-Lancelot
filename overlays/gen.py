@@ -34,6 +34,14 @@ SHAPES = [
      "M50,0 A50,30,0,0,1,100,30 L100,70 A50,30,0,0,1,0,70 L0,30 A50,30,0,0,1,50,0 Z", False),
 ]
 
+# folder iconpacks/<Gaya>/<Sasaran> -> (pakej sasaran, kategori tema SystemUI)
+ICON_TARGETS = {
+    "Android": ("android", "icon_pack.android"),
+    "SystemUI": ("com.android.systemui", "icon_pack.systemui"),
+    "Settings": ("com.android.settings", "icon_pack.settings"),
+    "Launcher": ("com.android.launcher3", "icon_pack.launcher"),
+}
+
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{pkg}" android:versionCode="1" android:versionName="1.0">
@@ -206,6 +214,23 @@ def main(out):
     for loc in sorted(os.listdir(os.path.join(here, "updater_res"))):
         os.makedirs(os.path.join(d, "res", loc), exist_ok=True)
         shutil.copy(os.path.join(here, "updater_res", loc, "strings.xml"), os.path.join(d, "res", loc, "strings.xml"))
+    # Pek ikon sistem AOSP (Circular/Filled/Rounded) — lihat iconpacks/README.md. Kategori sama
+    # seperti AOSP; dihidupkan oleh enjin tema SystemUI melalui theme_customization_overlay_packages.
+    ip = os.path.join(here, "iconpacks")
+    for pack in sorted(os.listdir(ip)):
+        if not os.path.isdir(os.path.join(ip, pack)):
+            continue
+        for tgt in sorted(os.listdir(os.path.join(ip, pack))):
+            target, cat_ = ICON_TARGETS[tgt]
+            d = os.path.join(src, f"CusRomIcon{pack}{tgt}")
+            write(os.path.join(d, "AndroidManifest.xml"), f"""<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="my.cusrom.overlay.iconpack.{pack.lower()}.{tgt.lower()}" android:versionCode="1" android:versionName="1.0">
+    <overlay android:targetPackage="{target}" android:category="android.theme.customization.{cat_}" android:priority="1" />
+    <application android:label="{pack}" android:hasCode="false" />
+</manifest>
+""")
+            shutil.copytree(os.path.join(ip, pack, tgt, "res"), os.path.join(d, "res"))
     write(os.path.join(out, "fonts_families.xml"),
           "    <!-- CusROM: fon tambahan (SIL OFL) -->\n" + "\n".join(fams) + "\n")
     print(f"[overlays] {len(FONTS)} fon, {len(SHAPES)} bentuk -> {src}")

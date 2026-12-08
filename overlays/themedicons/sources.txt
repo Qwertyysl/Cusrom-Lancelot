@@ -1,0 +1,3 @@
+# id Label repo sha folder-svg appfilter  (dikunci pada commit; kemas kini dengan sengaja sahaja)
+lawnicons Lawnicons https://github.com/LawnchairLauncher/lawnicons.git ad879f5f535a1eeaa31a925ff87a6abe38e49ec7 svgs app/assets/appfilter.xml
+arcticons Arcticons https://github.com/Arcticons-Team/Arcticons.git 9eaf5af2b768e03b2a5b760f54a523d14ba9662c icons/white app/src/main/assets/appfilter.xml

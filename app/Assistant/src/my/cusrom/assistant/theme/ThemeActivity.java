@@ -27,6 +27,13 @@ public class ThemeActivity extends Activity {
     private static final String KEY = "theme_customization_overlay_packages";
     private static final String CAT_FONT = "android.theme.customization.font";
     private static final String CAT_SHAPE = "android.theme.customization.adaptive_icon_shape";
+    /** Pek ikon sistem: satu overlay bagi setiap sasaran (overlays/gen.py ICON_TARGETS). */
+    private static final String CAT_ICON = "android.theme.customization.icon_pack.";
+    private static final String[] ICON_TARGETS = {"android", "systemui", "settings", "launcher"};
+    static final String[] ICON_STYLES = {null, "circular", "filled", "rounded"};
+    static final int[] ICON_NAMES = {
+        R.string.theme_icon_default, R.string.theme_icon_circular, R.string.theme_icon_filled, R.string.theme_icon_rounded,
+    };
 
     /** {nama keluarga fon (pratonton), pakej overlay}; baris pakej null = lalai (label R.string.theme_font_default). */
     static final String[][] FONTS = {
@@ -62,10 +69,11 @@ public class ThemeActivity extends Activity {
         "M50,0 A50,30,0,0,1,100,30 L100,70 A50,30,0,0,1,0,70 L0,30 A50,30,0,0,1,50,0 Z",
     };
 
-    private final List<Ui.Row> fontRows = new ArrayList<>(), shapeRows = new ArrayList<>();
+    private final List<Ui.Row> fontRows = new ArrayList<>(), shapeRows = new ArrayList<>(), iconRows = new ArrayList<>();
+    private final List<String> iconShown = new ArrayList<>();
     private ThemePreview preview;
     /** Pilihan belum digunakan (pakej overlay; null = lalai). */
-    private String pendFont, pendShape;
+    private String pendFont, pendShape, pendIcon;
     private TextView applyBtn, resetBtn, undoBtn;
     private final Handler h = new Handler(Looper.getMainLooper());
 
@@ -76,6 +84,7 @@ public class ThemeActivity extends Activity {
         JSONObject cur = current();
         pendFont = emptyNull(cur.optString(CAT_FONT, null));
         pendShape = emptyNull(cur.optString(CAT_SHAPE, null));
+        pendIcon = iconStyle(cur);
 
         preview = new ThemePreview(this);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
@@ -109,6 +118,16 @@ public class ThemeActivity extends Activity {
             if (pkg == null || installed(pkg))
                 shapeRows.add(Ui.choice(sg, getString(SHAPE_NAMES[i]), null, () -> { pendShape = pkg; refresh(); }));
         }
+        Ui.section(root, getString(R.string.theme_sec_icons));
+        LinearLayout ig = Ui.group(root);
+        for (int i = 0; i < ICON_STYLES.length; i++) {
+            final String st = ICON_STYLES[i];
+            if (st != null && !installed(iconPkg(st, "android"))) continue;
+            iconShown.add(st);
+            iconRows.add(Ui.choice(ig, getString(ICON_NAMES[i]), null, () -> { pendIcon = st; refresh(); }));
+        }
+        Ui.nav(Ui.group(root), R.drawable.ic_m_palette, getString(R.string.iconpack_nav), getString(R.string.iconpack_nav_sub),
+                () -> startActivity(new android.content.Intent(this, IconPackActivity.class)));
         Ui.note(root, getString(R.string.theme_note));
         refresh();
         showUndo();
@@ -141,6 +160,7 @@ public class ThemeActivity extends Activity {
         JSONObject cur = current();
         pendFont = emptyNull(cur.optString(CAT_FONT, null));
         pendShape = emptyNull(cur.optString(CAT_SHAPE, null));
+        pendIcon = iconStyle(cur);
         refresh();
     }
 
@@ -149,7 +169,7 @@ public class ThemeActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.theme_confirm_title)
                 .setMessage(getString(R.string.theme_confirm_msg,
-                        label(FONTS, pendFont, true), label(SHAPES, pendShape, false)))
+                        label(FONTS, pendFont, true), label(SHAPES, pendShape, false), iconLabel(pendIcon)))
                 .setPositiveButton(R.string.theme_apply, (d, w) -> applyPending())
                 .setNegativeButton(R.string.theme_cancel, null)
                 .show();
@@ -168,9 +188,10 @@ public class ThemeActivity extends Activity {
         undoPrefs().edit()
                 .putString("font", emptyNull(before.optString(CAT_FONT, null)))
                 .putString("shape", emptyNull(before.optString(CAT_SHAPE, null)))
+                .putString("icon", iconStyle(before))
                 .putLong("until", android.os.SystemClock.elapsedRealtime() + 10_000)
                 .apply();
-        applyBoth(pendFont, pendShape);
+        applyAll(pendFont, pendShape, pendIcon);
         refresh();
         showUndo();
     }
@@ -181,9 +202,10 @@ public class ThemeActivity extends Activity {
         undoBtn.setText(getString(R.string.theme_applied_undo));
         undoBtn.setOnClickListener(v -> {
             String f = undoPrefs().getString("font", null), sh = undoPrefs().getString("shape", null);
+            String ic = undoPrefs().getString("icon", null);
             undoPrefs().edit().clear().apply();
-            applyBoth(f, sh);
-            pendFont = f; pendShape = sh;
+            applyAll(f, sh, ic);
+            pendFont = f; pendShape = sh; pendIcon = ic;
             undoBtn.setVisibility(View.GONE);
             refresh();
         });
@@ -211,11 +233,33 @@ public class ThemeActivity extends Activity {
         } catch (Exception e) { return new JSONObject(); }
     }
 
-    private void applyBoth(String font, String shape) {
+    static String iconPkg(String style, String target) {
+        return "my.cusrom.overlay.iconpack." + style + "." + target;
+    }
+
+    /** Gaya ikon semasa (dari overlay sasaran "android"); null = lalai. */
+    static String iconStyle(JSONObject o) {
+        String p = o.optString(CAT_ICON + "android", "");
+        String pre = "my.cusrom.overlay.iconpack.";
+        if (!p.startsWith(pre) || !p.endsWith(".android")) return null;
+        return p.substring(pre.length(), p.length() - ".android".length());
+    }
+
+    private String iconLabel(String st) {
+        for (int i = 0; i < ICON_STYLES.length; i++)
+            if (java.util.Objects.equals(st, ICON_STYLES[i])) return getString(ICON_NAMES[i]);
+        return "?";
+    }
+
+    private void applyAll(String font, String shape, String icon) {
         try {
             JSONObject o = current();
             if (font == null) o.remove(CAT_FONT); else o.put(CAT_FONT, font);
             if (shape == null) o.remove(CAT_SHAPE); else o.put(CAT_SHAPE, shape);
+            for (String t : ICON_TARGETS) {
+                String pkg = icon == null ? null : iconPkg(icon, t);
+                if (pkg == null || !installed(pkg)) o.remove(CAT_ICON + t); else o.put(CAT_ICON + t, pkg);
+            }
             o.put("_applied_timestamp", System.currentTimeMillis());
             Settings.Secure.putString(getContentResolver(), KEY, o.toString());
         } catch (Exception e) { Log.w("CusRomTheme", "apply", e); }
@@ -224,6 +268,7 @@ public class ThemeActivity extends Activity {
     private void refresh() {
         mark(fontRows, FONTS, pendFont);
         mark(shapeRows, SHAPES, pendShape);
+        for (int i = 0; i < iconRows.size(); i++) iconRows.get(i).mark(java.util.Objects.equals(iconShown.get(i), pendIcon));
         preview.setFont(previewFont(fontName(pendFont)));
         String path = null;
         for (int i = 0; i < SHAPES.length; i++)
@@ -231,7 +276,8 @@ public class ThemeActivity extends Activity {
         preview.setShape(path);
         JSONObject cur = current();
         boolean changed = !java.util.Objects.equals(pendFont, emptyNull(cur.optString(CAT_FONT, null)))
-                || !java.util.Objects.equals(pendShape, emptyNull(cur.optString(CAT_SHAPE, null)));
+                || !java.util.Objects.equals(pendShape, emptyNull(cur.optString(CAT_SHAPE, null)))
+                || !java.util.Objects.equals(pendIcon, iconStyle(cur));
         applyBtn.setEnabled(changed);
         applyBtn.setAlpha(changed ? 1f : 0.4f);
         resetBtn.setEnabled(changed);

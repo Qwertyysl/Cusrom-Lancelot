@@ -79,7 +79,7 @@
     <string name="charging_settings_sum">Bypass charging (games), temperature limit, charging display</string>
     <string name="pc_settings_sum">Desktop windows, taskbar, mouse</string>
     <string name="keyboard_settings_title">CusRom keyboard</string>
-    <string name="keyboard_sum">HeliBoard or Gboard</string>
+    <string name="keyboard_sum">Gboard or HeliBoard</string>
     <string name="gesture_settings_title">CusRom gestures</string>
     <string name="gesture_3f_sum">Swipe down with three fingers</string>
     <string name="contributors_title">CusRom contributors</string>
@@ -311,7 +311,7 @@
     <string name="kb_heli_settings_sub">Theme, layout, dictionary, glide typing</string>
     <string name="kb_all">All keyboards</string>
     <string name="kb_all_sub">Manage enabled keyboards</string>
-    <string name="kb_note">HeliBoard is the default CusRom keyboard: a lightweight, open-source build with no ads that doesn\'t send data anywhere. For Malay, open HeliBoard settings › Languages &amp; layouts.\n\nGboard can\'t be included in the ROM (it\'s a Google app), so install it from the Play Store. Gboard Go (lite version) is only available for Android Go devices.</string>
+    <string name="kb_note">Gboard is built into CusRom. HeliBoard is included instead if Gboard is missing from a build: a lightweight, open-source keyboard with no ads. To type in Malay in Gboard, open Gboard settings › Languages.</string>
     <string name="kb_missing">Keyboard not available</string>
     <string name="applock_sub">Fingerprint or PIN every time it opens</string>
     <string name="applock_set_lock">Set a screen lock first</string>
@@ -428,7 +428,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="theme_undo">Undo</string>
     <string name="theme_applied_undo">Applied · Undo</string>
     <string name="theme_confirm_title">Apply this style?</string>
-    <string name="theme_confirm_msg">Font: %1$s\nIcon shape: %2$s\n\nThe screen refreshes in a few seconds.</string>
+    <string name="theme_confirm_msg">Font: %1$s\nIcon shape: %2$s\nIcon style: %3$s\n\nThe screen refreshes in a few seconds.</string>
     <string name="game_your_games">Your games</string>
     <string name="game_week">This week · %1$s played</string>
     <string name="game_none">No games yet. Tap + to add one.</string>
@@ -488,4 +488,40 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="bypass_title" translatable="false">Bypass charging</string>
     <string name="bypass_sub">Games only: while a game is open on the charger, charging stops at the current level so the battery runs cooler. Not true bypass — the battery may drop ~1% and top up again. Needs CusRom Accessibility on.</string>
     <string name="bypass_nav_sub">For games only — set it in Game Space</string>
+    <string name="theme_sec_icons">System icon style</string>
+    <string name="theme_icon_default">Default</string>
+    <string name="theme_icon_circular">Circular</string>
+    <string name="theme_icon_filled">Filled</string>
+    <string name="theme_icon_rounded">Rounded</string>
+    <string name="iconpack_nav">Icon packs</string>
+    <string name="iconpack_nav_sub">Themed home screen icons, import icon packs</string>
+    <string name="iconpack_title">Icon packs</string>
+    <string name="iconpack_sub">Home screen themed icons &amp; icon packs for PC mode</string>
+    <string name="iconpack_sec_home">Themed icons (home screen)</string>
+    <string name="iconpack_home_none">App icons only</string>
+    <string name="iconpack_home_none_sub">Only apps that ship their own themed icon</string>
+    <string name="iconpack_lawnicons_sub">Clean line icons from Lawnchair · thousands of apps</string>
+    <string name="iconpack_arcticons_sub">Thin line icons · the widest app coverage</string>
+    <string name="iconpack_home_missing">Lawnicons and Arcticons are not in this build.</string>
+    <string name="iconpack_reload">Reload home screen icons</string>
+    <string name="iconpack_reload_sub">Use this if some icons look old</string>
+    <string name="iconpack_sec_pc">Icon pack for PC mode</string>
+    <string name="iconpack_pc_default">App icons (default)</string>
+    <string name="iconpack_installed">Installed app</string>
+    <string name="iconpack_imported">Imported APK · long-press to remove</string>
+    <string name="iconpack_import">Import icon pack (APK)</string>
+    <string name="iconpack_import_sub">Any icon pack for Nova/ADW, no install needed</string>
+    <string name="iconpack_import_ok">Icon pack imported</string>
+    <string name="iconpack_import_fail">Not a valid icon pack</string>
+    <string name="iconpack_store">Find icon packs</string>
+    <string name="iconpack_store_sub">Play Store</string>
+    <string name="iconpack_store_fail">Play Store is not available</string>
+    <string name="iconpack_remove">Remove</string>
+    <string name="iconpack_remove_msg">Remove this imported icon pack?</string>
+    <string name="iconpack_working">Applying… the home screen reloads in a moment</string>
+    <string name="iconpack_done">Home screen icons updated</string>
+    <string name="iconpack_partial">Pack applied. If icons did not change, turn Themed icons off and on in Wallpaper &amp; style.</string>
+    <string name="iconpack_note">Themed icons apply on the home screen when Themed icons is on, using your wallpaper colours. The Trebuchet launcher does not support full-colour icon packs, so imported packs are used in the CusRom PC mode Start menu and taskbar.\n\nLawnicons: Apache 2.0. Arcticons icons: CC BY-SA 4.0. Circular, Filled and Rounded: Android Open Source Project, Apache 2.0.</string>
+    <string name="up_iconpacks">Lawnicons &amp; Arcticons</string>
+    <string name="up_iconpacks_desc">Themed icons · Apache 2.0 / CC BY-SA 4.0</string>
 </resources>

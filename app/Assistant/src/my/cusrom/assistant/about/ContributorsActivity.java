@@ -22,6 +22,7 @@ public class ContributorsActivity extends Activity {
         {R.string.up_cip, R.string.up_cip_desc},
         {R.string.up_mtg, R.string.up_mtg_desc},
         {R.string.up_fonts, R.string.up_fonts_license},
+        {R.string.up_iconpacks, R.string.up_iconpacks_desc},
     };
 
     @Override

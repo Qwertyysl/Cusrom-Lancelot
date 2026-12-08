@@ -47,6 +47,8 @@ public class SearchProvider extends SearchIndexablesProvider {
             "papan kekunci keyboard gboard heliboard taip typing ime input", ".keyboard.KeyboardActivity"},
         {"cusrom_theme", R.string.theme_title, R.string.theme_fonts_list,
             "fon font tulisan typeface ikon icon bentuk shape tema theme", ".theme.ThemeActivity"},
+        {"cusrom_iconpack", R.string.iconpack_title, R.string.iconpack_nav_sub,
+            "pek ikon icon pack lawnicons arcticons bertema themed monochrome import", ".theme.IconPackActivity"},
         {"cusrom_applock", R.string.applock_title, R.string.applock_sum,
             "kunci app lock kata laluan password cap jari fingerprint privasi", ".lock.AppLockActivity"},
         {"cusrom_pocket", R.string.pocket_title, R.string.pocket_sum,
