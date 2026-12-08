@@ -297,7 +297,7 @@ final class ControlCentre {
                 String alias = null;
                 try { alias = d.getAlias(); } catch (Throwable ignored) { }
                 nm[k] = alias != null ? alias : d.getName() != null ? d.getName() : d.getAddress();
-                ad[k] = d.getAddress().replace(':', '-');
+                ad[k] = btKey(d.getAddress());
                 cn[k] = conn.get(d.getAddress());
             }
             i.putExtra("name", nm).putExtra("addr", ad).putExtra("connected", cn);
@@ -307,11 +307,20 @@ final class ControlCentre {
         }
     }
 
-    private void btConnect(String addr, boolean connect) {
+    /** Kunci pendek peranti (alamat tidak ditulis ke Settings yang boleh dibaca app lain). */
+    private static String btKey(String addr) {
+        return Integer.toHexString(("cusrom" + addr).hashCode());
+    }
+
+    private void btConnect(String key, boolean connect) {
+        String addr = key;
         try {
             BluetoothAdapter a = c.getSystemService(BluetoothManager.class).getAdapter();
             if (a == null) return;
-            android.bluetooth.BluetoothDevice d = a.getRemoteDevice(addr);
+            android.bluetooth.BluetoothDevice d = null;
+            for (android.bluetooth.BluetoothDevice b : a.getBondedDevices()) if (btKey(b.getAddress()).equals(key)) d = b;
+            if (d == null) { Slog.w(CusRomGestureService.TAG, "pusat kawalan: peranti tidak dijumpai"); return; }
+            addr = d.getName();
             Object r = d.getClass().getMethod(connect ? "connect" : "disconnect").invoke(d);
             Slog.i(CusRomGestureService.TAG, "pusat kawalan: bluetooth " + (connect ? "sambung" : "putus") + " = " + r);
         } catch (Throwable t) {
@@ -361,7 +370,7 @@ final class ControlCentre {
                     return;
                 case "bconn":
                 case "bdisc":
-                    btConnect(p[1].replace('-', ':'), "bconn".equals(p[0]));
+                    btConnect(p[1], "bconn".equals(p[0]));
                     return;
                 case "wifi":
                     c.getSystemService(WifiManager.class).setWifiEnabled(on);

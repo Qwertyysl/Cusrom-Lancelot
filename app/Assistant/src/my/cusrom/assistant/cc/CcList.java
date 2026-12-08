@@ -140,8 +140,11 @@ final class CcList {
     }
 
     /** Jawapan servis sistem. */
+    private boolean lastOk;
+
     void onList(Intent i) {
         got = true;
+        lastOk = false;
         boolean on = i.getBooleanExtra("on", false);
         String[] names = i.getStringArrayExtra("name");
         boolean[] conn = i.getBooleanArrayExtra("connected");
@@ -166,19 +169,18 @@ final class CcList {
             String key = wifi ? (ids != null && k < ids.length ? Integer.toString(ids[k]) : null)
                     : (addr != null && k < addr.length ? addr[k] : null);
             if (key == null) continue;
-            if (busy != null && busy.equals(key) && c) busy = null;
+            if (busy != null && busy.equals(key) && c) { busy = null; lastOk = true; }
             String sub;
             if (busy != null && busy.equals(key)) sub = ctx.getString(R.string.cc_connecting);
             else if (wifi) sub = c ? ctx.getString(R.string.cc_connected) : null;
             else sub = ctx.getString(c ? R.string.cc_connected : R.string.cc_not_connected);
-            int icon = wifi ? (lvl != null && k < lvl.length && lvl[k] <= 1 ? R.drawable.ic_m_wifi_off : R.drawable.ic_m_wifi)
-                    : R.drawable.ic_m_bluetooth;
+            boolean weak = wifi && lvl != null && k < lvl.length && lvl[k] <= 1;
             boolean lock = wifi && sec != null && k < sec.length && sec[k];
-            list.addView(row(icon, names[k], sub, c, lock, key));
+            list.addView(row(wifi ? R.drawable.ic_m_wifi : R.drawable.ic_m_bluetooth, weak, names[k], sub, c, lock, key));
         }
     }
 
-    private View row(int icon, String name, String sub, boolean connected, boolean lock, String key) {
+    private View row(int icon, boolean weak, String name, String sub, boolean connected, boolean lock, String key) {
         LinearLayout r = new LinearLayout(ctx);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -192,7 +194,7 @@ final class CcList {
         r.addView(ck);
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(22), dp(22));
         il.leftMargin = dp(10);
-        r.addView(Tile.icon(ctx, icon, Cc.FG, dp(22)), il);
+        r.addView(Tile.icon(ctx, icon, weak ? Cc.DIM : Cc.FG, dp(22)), il);
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView t = Tile.text(ctx, name, 15, Cc.FG, false);
@@ -218,5 +220,14 @@ final class CcList {
         Log.i(Cc.TAG, (wifi ? "wifi" : "bluetooth") + (connected ? " putus" : " sambung"));
         // segarkan senarai beberapa kali sementara sambungan berlaku
         for (int d : new int[]{1500, 4000, 8000}) sheet.postDelayed(() -> { if (cc.listIs(this)) request(); }, d);
+        // masih belum bersambung selepas ~9 s: beritahu dan hentikan "Menyambung…"
+        final String want = busy;
+        if (want != null) sheet.postDelayed(() -> {
+            if (cc.listIs(this) && want.equals(busy)) {
+                busy = null;
+                android.widget.Toast.makeText(ctx, R.string.cc_failed, android.widget.Toast.LENGTH_SHORT).show();
+                request();
+            }
+        }, 9500);
     }
 }

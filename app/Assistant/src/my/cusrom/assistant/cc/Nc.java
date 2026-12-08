@@ -74,7 +74,7 @@ final class Nc {
     private ScrollView scroll;
     private LinearLayout list;
     private TextView clearBtn, alarm;
-    private boolean closing, clearArmed;
+    private boolean closing, clearArmed, touching, pending;
     private int orientation, uiMode;
     private final Set<String> expanded = new HashSet<>();
     private final Runnable rebuild = this::fill;
@@ -133,6 +133,7 @@ final class Nc {
     /** Pemberitahuan berubah: bina semula senarai (dihimpun 150 ms). */
     void changed() {
         if (root == null) return;
+        if (touching) { pending = true; return; }
         h.removeCallbacks(rebuild);
         h.postDelayed(rebuild, 150);
     }
@@ -149,6 +150,18 @@ final class Nc {
         private final int slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
 
         Root(Context c) { super(c); }
+
+        /** Jari di skrin: bina semula senarai ditangguh sehingga dilepaskan (leretan tidak terganggu). */
+        @Override public boolean dispatchTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) touching = true;
+            boolean r = super.dispatchTouchEvent(e);
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                touching = false;
+                if (pending) { pending = false; changed(); }
+            }
+            return r;
+        }
 
         @Override public boolean dispatchKeyEvent(KeyEvent e) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -175,7 +188,9 @@ final class Nc {
             if (topRight && dy > dp(32) && dy > dx) {
                 mode = CC;
                 hideNow();
-                cc.show();   // kanan atas semasa terbuka: terus ke Pusat Kawalan
+                // kanan atas semasa terbuka: terus ke Pusat Kawalan (atau Tetapan Pantas Android)
+                if (Cc.enabled(ctx)) cc.show();
+                else svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
                 return true;
             }
             if (!closing && dy < -slop && -dy > dx && !scroll.canScrollVertically(1)) {
@@ -257,6 +272,8 @@ final class Nc {
         closing = false;
         clearArmed = false;
         expanded.clear();
+        touching = false;
+        pending = false;
         Cc.theme(ctx);
         root = new Root(ctx);
         Configuration conf = ctx.getResources().getConfiguration();
@@ -339,7 +356,7 @@ final class Nc {
         bar.addView(roundBtn(R.drawable.ic_m_flashlight, R.string.cc_t_torch, this::torch),
                 new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.START | Gravity.BOTTOM));
         bar.addView(roundBtn(R.drawable.ic_m_camera, R.string.cc_t_camera,
-                () -> cc.launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))),
+                () -> { hideNow(); cc.launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); }),
                 new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END | Gravity.BOTTOM));
         root.addView(bar, new FrameLayout.LayoutParams(maxW, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
@@ -467,6 +484,7 @@ final class Nc {
     // ------------------------------------------------------------------ kandungan
     private void fill() {
         if (list == null) return;
+        if (touching) { pending = true; return; }
         // penggera seterusnya
         AlarmManager.AlarmClockInfo next = null;
         try { next = ctx.getSystemService(AlarmManager.class).getNextAlarmClock(); } catch (Throwable ignored) { }
