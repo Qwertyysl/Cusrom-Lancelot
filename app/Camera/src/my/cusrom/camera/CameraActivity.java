@@ -448,7 +448,16 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onStats(int iso, long exp) {
         if (nightFailed || mode != M_PHOTO || prefs.night() != Prefs.NIGHT_AUTO || capturing || recorder.active()) return;
-        boolean dark = iso >= 1600 || exp >= 50_000_000L;
+        // Auto malam hanya bila benar-benar gelap: dedahan di siling DAN ISO hampir maksimum.
+        // (Dedahan panjang sahaja = bilik biasa; satu bingkai HAL sudah cukup baik di situ.)
+        int isoTop = cur != null && cur.isoMax > 0 ? Math.max(1600, cur.isoMax * 7 / 10) : 3200;
+        boolean dark = iso >= isoTop && exp >= 55_000_000L;
+        if (!nightActive && dark && cur != null) {
+            // burst malam akan lebih kecil dari saiz foto: jangan hidupkan (JPEG penuh lebih baik)
+            float a = photoAspect();
+            Size nsz = nightSize(cur, a), psz = chosenPhotoSize(cur, a);
+            if ((long) nsz.getWidth() * nsz.getHeight() < (long) psz.getWidth() * psz.getHeight()) dark = false;
+        }
         boolean bright = iso < 800 && exp < 33_000_000L;
         if (!nightActive) {
             darkTicks = dark ? darkTicks + 1 : 0;

@@ -56,6 +56,8 @@ final class Cam {
         String id; int facing, orient, level;
         Rect active; float focal = 4; SizeF phys;
         Size[] jpeg = new Size[0], yuv = new Size[0], priv = new Size[0], hsSizes = new Size[0];
+        Size[] jpegStd = new Size[0];   // saiz JPEG biasa sahaja (tanpa senarai resolusi tinggi)
+        int isoMax = 0;
         boolean flash, hs, manual;
         Range<Integer>[] fps;
         Range<Float> zoomRange; float maxDigital = 1;
@@ -115,6 +117,7 @@ final class Cam {
     private boolean precapture;
     private long precaptureStart;
     private int openGen;
+    private boolean stdRetry;
 
     Cam(CameraManager mgr, Handler main, Listener l) {
         this.mgr = mgr; this.main = main; this.l = l;
@@ -161,10 +164,11 @@ final class Cam {
                 if (map != null) {
                     Size[] s;
                     // Saiz penuh sensor kadang-kadang hanya dalam senarai resolusi tinggi (HAL MediaTek)
+                    s = map.getOutputSizes(ImageFormat.JPEG); if (s != null) i.jpegStd = sortDesc(s);
                     s = merge(map.getOutputSizes(ImageFormat.JPEG), map.getHighResolutionOutputSizes(ImageFormat.JPEG));
                     if (s.length > 0) i.jpeg = sortDesc(s);
-                    s = merge(map.getOutputSizes(ImageFormat.YUV_420_888), map.getHighResolutionOutputSizes(ImageFormat.YUV_420_888));
-                    if (s.length > 0) i.yuv = sortDesc(s);
+                    // YUV kekal saiz biasa: burst malam 13MP terlalu berat untuk memori
+                    s = map.getOutputSizes(ImageFormat.YUV_420_888); if (s != null) i.yuv = sortDesc(s);
                     Log.i(TAG, "kamera " + id + " jpeg=" + Arrays.toString(map.getOutputSizes(ImageFormat.JPEG))
                             + " jpegHi=" + Arrays.toString(map.getHighResolutionOutputSizes(ImageFormat.JPEG))
                             + " yuv=" + Arrays.toString(i.yuv)
@@ -172,6 +176,8 @@ final class Cam {
                     s = map.getOutputSizes(SurfaceTexture.class); if (s != null) i.priv = sortDesc(s);
                     if (i.hs) { s = map.getHighSpeedVideoSizes(); if (s != null) i.hsSizes = sortDesc(s); }
                 }
+                Range<Integer> sr = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+                if (sr != null) i.isoMax = sr.getUpper();
                 i.fps = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
                 i.zoomRange = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                 Float md = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
@@ -237,6 +243,7 @@ final class Cam {
         final int gen = ++openGen;
         h.post(() -> {
             closeNow();
+            stdRetry = false;
             info = inf; kind = sessionKind; fps = fpsRange;
             st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             preview = new Surface(st);
@@ -283,6 +290,20 @@ final class Cam {
             }
             @Override public void onConfigureFailed(CameraCaptureSession s) {
                 Log.e(TAG, "sesi gagal: jenis=" + kind + " pratonton=" + previewSize);
+                // saiz dari senarai resolusi tinggi ditolak HAL: cuba sekali dengan saiz biasa terbesar
+                if (kind == S_PHOTO && jpegReader != null && !stdRetry) {
+                    Size cur = new Size(jpegReader.getWidth(), jpegReader.getHeight());
+                    if (!Arrays.asList(info.jpegStd).contains(cur) && info.jpegStd.length > 0) {
+                        stdRetry = true;
+                        Size alt = pick(info.jpegStd, cur.getWidth() / (float) cur.getHeight(), 0, 0);
+                        Log.w(TAG, "cuba semula dengan saiz biasa " + alt);
+                        jpegReader.close();
+                        jpegReader = ImageReader.newInstance(alt.getWidth(), alt.getHeight(), ImageFormat.JPEG, 2);
+                        jpegReader.setOnImageAvailableListener(Cam.this::onJpeg, ih);
+                        createSession(previewSize);
+                        return;
+                    }
+                }
                 main.post(() -> l.onError("session"));
             }
         });

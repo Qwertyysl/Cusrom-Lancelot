@@ -6,7 +6,7 @@
     "Game Space: a short summary appears when you leave a game played for over 2 minutes (can be turned off)",
     "Updater: ROM downloads now show a progress notification with speed and a Cancel button, plus a notification when the update is ready or fails",
     "Battery: new Boost charging option. While plugged in it closes background apps and turns off background scanning so the phone stays cooler and charging is not throttled by heat",
-    "Camera: plain photos are saved straight from the camera (no re-compression), full sensor resolution is offered, and exposure details are written to the photo",
+    "Camera: plain photos are saved straight from the camera (no re-compression), full sensor resolution is offered, and exposure details are written to the photo. Auto night mode now only turns on in very dark scenes; in normal indoor light a full-resolution photo is taken",
     "Assistant: descriptions and notes are shown in full, and adjacent card groups no longer touch"
   ],
   "ms": [
@@ -15,7 +15,7 @@
     "Game Space: ringkasan ringkas muncul bila keluar game yang dimain lebih 2 minit (boleh dimatikan)",
     "Updater: muat turun ROM kini ada notifikasi kemajuan dengan kelajuan dan butang Batal, serta notifikasi bila kemas kini sedia atau gagal",
     "Bateri: pilihan baharu Boost cas. Semasa dicucuk ia menutup app latar dan mematikan imbasan latar supaya telefon kurang panas dan cas tidak dihadkan kerana haba",
-    "Kamera: foto biasa disimpan terus dari kamera (tanpa mampatan semula), resolusi penuh sensor ditawarkan, dan butiran dedahan ditulis dalam foto",
+    "Kamera: foto biasa disimpan terus dari kamera (tanpa mampatan semula), resolusi penuh sensor ditawarkan, dan butiran dedahan ditulis dalam foto. Mod malam automatik kini hanya hidup dalam keadaan sangat gelap; dalam cahaya bilik biasa foto resolusi penuh diambil",
     "Assistant: penerangan dan nota dipapar penuh, dan kumpulan kad bersebelahan tidak lagi bercantum"
   ]
 }
