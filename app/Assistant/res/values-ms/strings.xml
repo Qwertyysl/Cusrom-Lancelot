@@ -640,4 +640,11 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dns_since">Sejak mula dikira</string>
     <string name="dns_app_system">Sistem Android</string>
     <string name="dns_stats_note">Hanya kiraan disimpan dalam telefon ini; nama laman tidak pernah direkod. Permintaan dikira disekat bila DNS menjawab 0.0.0.0. Pembekal tanpa penyekat, atau yang menyekat dengan cara lain, tunjuk 0. App yang guna DNS sendiri tidak dikira. Data dijimat ialah anggaran: permintaan yang disekat tidak pernah dimuat turun, jadi ia tidak boleh diukur.</string>
+    <!-- Lampu suluh -->
+    <string name="torch_title">Lampu suluh</string>
+    <string name="torch_level">Kecerahan %1$d%%</string>
+    <string name="torch_off">Mati · seret ke atas untuk hidupkan</string>
+    <string name="torch_on_only">Hidup · telefon ini hanya menyokong hidup dan mati</string>
+    <string name="torch_off_only">Mati · telefon ini hanya menyokong hidup dan mati</string>
+    <string name="torch_none">Lampu suluh tidak ditemui</string>
 </resources>
