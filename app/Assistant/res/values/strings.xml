@@ -762,4 +762,17 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_connecting">Connecting…</string>
     <string name="cc_connected">Connected</string>
     <string name="cc_not_connected">Not connected</string>
+    <string name="nc_title">Notification Centre</string>
+    <string name="nc_clear">Clear</string>
+    <string name="nc_empty">No notifications</string>
+    <string name="nc_less">Show less</string>
+    <string name="nc_style">Notification Centre</string>
+    <string name="nc_style_cusrom">CusRom (iOS style)</string>
+    <string name="nc_style_cusrom_sub">Swipe down from the top left: clock, date, alarm and notifications grouped by app</string>
+    <string name="nc_style_android">Android standard</string>
+    <string name="nc_style_android_sub">The usual Android notification shade</string>
+    <plurals name="nc_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
 </resources>

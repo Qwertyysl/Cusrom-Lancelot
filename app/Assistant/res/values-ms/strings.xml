@@ -746,4 +746,17 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_connecting">Menyambung…</string>
     <string name="cc_connected">Disambungkan</string>
     <string name="cc_not_connected">Tidak disambungkan</string>
+    <string name="nc_title">Pusat Pemberitahuan</string>
+    <string name="nc_clear">Kosongkan</string>
+    <string name="nc_empty">Tiada pemberitahuan</string>
+    <string name="nc_less">Kurangkan</string>
+    <string name="nc_style">Pusat Pemberitahuan</string>
+    <string name="nc_style_cusrom">CusRom (gaya iOS)</string>
+    <string name="nc_style_cusrom_sub">Leret ke bawah dari kiri atas: jam, tarikh, penggera dan pemberitahuan dikumpul ikut app</string>
+    <string name="nc_style_android">Android standard</string>
+    <string name="nc_style_android_sub">Laci pemberitahuan Android biasa</string>
+    <plurals name="nc_more">
+        <item quantity="one">%d lagi</item>
+        <item quantity="other">%d lagi</item>
+    </plurals>
 </resources>

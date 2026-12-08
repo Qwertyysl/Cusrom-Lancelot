@@ -15,7 +15,7 @@ import my.cusrom.assistant.ui.Ui;
  * iOS: kawalan di kanan, pemberitahuan di kiri; atau panel Android standard). Bertukar serta-merta.
  */
 public class NotifStyleActivity extends Activity {
-    private Ui.Row pill, android, ccCusrom, ccAndroid;
+    private Ui.Row pill, android, ccCusrom, ccAndroid, ncCusrom, ncAndroid;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -36,6 +36,11 @@ public class NotifStyleActivity extends Activity {
         });
         Ui.note(root, getString(R.string.cc_note));
 
+        Ui.section(root, getString(R.string.nc_style));
+        LinearLayout n = Ui.group(root);
+        ncCusrom = Ui.choice(n, getString(R.string.nc_style_cusrom), getString(R.string.nc_style_cusrom_sub), () -> setNc(true));
+        ncAndroid = Ui.choice(n, getString(R.string.nc_style_android), getString(R.string.nc_style_android_sub), () -> setNc(false));
+
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
         pill = Ui.choice(g, getString(R.string.pill_style_cusrom), getString(R.string.pill_style_cusrom_sub), () -> set("cusrom"));
@@ -46,6 +51,11 @@ public class NotifStyleActivity extends Activity {
 
     private void setCc(boolean on) {
         Cc.setEnabled(this, on);
+        refresh();
+    }
+
+    private void setNc(boolean on) {
+        Cc.setNcEnabled(this, on);
         refresh();
     }
 
@@ -64,5 +74,8 @@ public class NotifStyleActivity extends Activity {
         boolean cc = Cc.enabled(this);
         ccCusrom.mark(cc);
         ccAndroid.mark(!cc);
+        boolean nc = Cc.ncEnabled(this);
+        ncCusrom.mark(nc);
+        ncAndroid.mark(!nc);
     }
 }

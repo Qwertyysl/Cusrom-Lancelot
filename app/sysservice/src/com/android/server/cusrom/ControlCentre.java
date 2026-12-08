@@ -38,12 +38,15 @@ final class ControlCentre {
     static final String KEY_REQ = "cusrom_cc_req";
     /** 1 = monitor gerak isyarat wujud (leretan boleh dirampas); Assistant hanya sorok QS bila 1. */
     static final String KEY_CAPABLE = "cusrom_cc_capable";
+    /** Pusat Pemberitahuan CusRom (zon kiri atas): sedia / buka / ack, sama seperti Pusat Kawalan. */
+    static final String KEY_NC_READY = "cusrom_nc_ready", KEY_NC_OPEN = "cusrom_nc_open", KEY_NC_ACK = "cusrom_nc_ack";
 
     private final Context c;
     private final Handler h;
     private final ContentResolver cr;
     private final float edge, slop;
-    private volatile boolean ready;
+    private volatile boolean ready, ncReady;
+    private boolean leftZone;
 
     // keadaan sentuhan (thread input sahaja)
     private boolean armed;
@@ -63,7 +66,14 @@ final class ControlCentre {
         try {
             Settings.Global.putInt(cr, KEY_READY, 0);
             Settings.Global.putInt(cr, KEY_CAPABLE, 0);
+            Settings.Global.putInt(cr, KEY_NC_READY, 0);
         } catch (Throwable ignored) { }
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_NC_READY), false, new ContentObserver(h) {
+            @Override public void onChange(boolean self) {
+                ncReady = Settings.Global.getInt(cr, KEY_NC_READY, 0) == 1;
+                Slog.i(CusRomGestureService.TAG, "pusat pemberitahuan " + (ncReady ? "sedia" : "tidak aktif"));
+            }
+        });
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_READY), false, new ContentObserver(h) {
             @Override public void onChange(boolean self) { readReady(); }
         });
@@ -86,11 +96,13 @@ final class ControlCentre {
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
             armed = false;
-            if (!ready || !canPilfer || blocked || e.getPointerCount() != 1) return false;
+            if ((!ready && !ncReady) || !canPilfer || blocked || e.getPointerCount() != 1) return false;
             float y = e.getRawY(), x = e.getRawX();
             if (y > edge) return false;
             int w = screenWidth();
-            if (w <= 0 || x < w * 0.62f) return false;
+            if (w <= 0) return false;
+            leftZone = x < w * 0.62f;
+            if (leftZone ? !ncReady : !ready) return false;   // zon tanpa panel CusRom: panel Android biasa
             if (locked()) return false;
             armed = true;
             downX = x;
@@ -103,7 +115,7 @@ final class ControlCentre {
             float dy = e.getRawY() - downY, dx = Math.abs(e.getRawX() - downX);
             if (dy > slop && dy > dx) {
                 armed = false;
-                h.post(this::open);
+                if (leftZone) h.post(this::openNc); else h.post(this::open);
                 return true;
             }
             return false;
@@ -169,7 +181,9 @@ final class ControlCentre {
             user = (Integer) android.app.ActivityManager.class.getMethod("getCurrentUser").invoke(null);
         } catch (Throwable ignored) { }
         try {
-            c.sendBroadcastAsUser(i, android.os.UserHandle.of(user));
+            android.os.UserHandle uh = (android.os.UserHandle) android.os.UserHandle.class
+                    .getMethod("of", int.class).invoke(null, user);
+            c.sendBroadcastAsUser(i, uh);
         } catch (Throwable t) {
             Slog.w(CusRomGestureService.TAG, "pusat kawalan: hantar senarai", t);
         }
@@ -303,6 +317,24 @@ final class ControlCentre {
         } catch (Throwable t) {
             Slog.w(CusRomGestureService.TAG, "pusat kawalan: bluetooth " + addr, t);
         }
+    }
+
+    private void openNc() {
+        final String nonce = Long.toString(SystemClock.uptimeMillis());
+        try {
+            Settings.Global.putString(cr, KEY_NC_OPEN, nonce);
+        } catch (Throwable t) {
+            Slog.w(CusRomGestureService.TAG, "pusat pemberitahuan: buka", t);
+            return;
+        }
+        h.postDelayed(() -> {
+            String ack = Settings.Global.getString(cr, KEY_NC_ACK);
+            if (!nonce.equals(ack)) {
+                Slog.w(CusRomGestureService.TAG, "pusat pemberitahuan: Assistant tidak menjawab, zon dimatikan");
+                try { Settings.Global.putInt(cr, KEY_NC_READY, 0); } catch (Throwable ignored) { }
+                ncReady = false;
+            }
+        }, 1500);
     }
 
     private void handleRequest() {

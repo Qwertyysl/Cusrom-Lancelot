@@ -19,6 +19,7 @@ public class NotifListener extends NotificationListenerService {
     public void onListenerConnected() {
         sInst = this;
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
+        my.cusrom.assistant.cc.Cc.notifState();
     }
 
     @Override
@@ -26,6 +27,7 @@ public class NotifListener extends NotificationListenerService {
         if (sInst == this) sInst = null;
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tanpa pendengar: heads-up sistem kembali
         my.cusrom.assistant.notif.Pill.dropAll();
+        my.cusrom.assistant.cc.Cc.notifState();
     }
 
     @Override
@@ -38,6 +40,7 @@ public class NotifListener extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
+        my.cusrom.assistant.cc.Cc.notifChanged();
         if (!my.cusrom.assistant.notif.HeadsUpGate.pillOwns(this)) return;
         Ranking pr = new Ranking();
         my.cusrom.assistant.notif.Pill.posted(sbn, map != null && map.getRanking(sbn.getKey(), pr) ? pr : null);
@@ -46,9 +49,23 @@ public class NotifListener extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
         my.cusrom.assistant.notif.Pill.removed(sbn.getKey());
+        my.cusrom.assistant.cc.Cc.notifChanged();
     }
 
     public static boolean connected() { return sInst != null; }
+
+    /** Pemberitahuan aktif (Pusat Pemberitahuan), null jika pendengar tiada. */
+    public static StatusBarNotification[] active() {
+        NotifListener l = sInst;
+        if (l == null) return null;
+        try { return l.getActiveNotifications(); } catch (Exception e) { return null; }
+    }
+
+    /** Kosongkan semua yang boleh dikosongkan (sama seperti "Kosongkan semua" sistem). */
+    public static void clearAll() {
+        NotifListener l = sInst;
+        if (l != null) try { l.cancelAllNotifications(); } catch (Exception ignored) { }
+    }
 
     public static void dismiss(StatusBarNotification n) {
         NotifListener l = sInst;

@@ -112,7 +112,7 @@ public final class Cc {
     private final WindowManager wm;
     private final ContentResolver cr;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private ContentObserver styleObs, openObs;
+    private ContentObserver styleObs, openObs, ncOpenObs;
     private Object sbm;
     private boolean qsHidden, screenOff, active;
     private int orientation;
@@ -151,11 +151,33 @@ public final class Cc {
         @Override public void onReceive(Context c, Intent i) { hide(); }
     };
 
+    /** Pusat Pemberitahuan (leret kiri atas) berkongsi hayat & keadaan dengan panel ini. */
+    final Nc nc;
+
     private Cc(AccessibilityService s) {
         svc = s;
         ctx = s;
         wm = s.getSystemService(WindowManager.class);
         cr = s.getContentResolver();
+        nc = new Nc(this);
+    }
+
+    /** Pendengar pemberitahuan bersambung/terputus: kemas kini kesediaan Pusat Pemberitahuan. */
+    public static void notifState() {
+        Cc c = sInst;
+        if (c != null) c.h.post(c::apply);
+    }
+
+    public static void notifChanged() {
+        Cc c = sInst;
+        if (c != null) c.h.post(c.nc::changed);
+    }
+
+    public static boolean ncEnabled(Context c) { return Nc.enabled(c); }
+
+    public static void setNcEnabled(Context c, boolean on) {
+        Nc.setEnabled(c, on);
+        Features.sync(c);
     }
 
     // ------------------------------------------------------------------ kitaran hayat
@@ -175,14 +197,14 @@ public final class Cc {
     /** Skrin mati: panel ditutup (tiada togol hidup di atas skrin kunci). */
     public static void closeAll() {
         Cc c = sInst;
-        if (c != null) c.hideNow();
+        if (c != null) { c.hideNow(); c.nc.hideNow(); }
     }
 
     /** Skrin hidup/mati: panel ditutup bila mati; Tetapan Pantas sistem kembali di skrin kunci. */
     public static void screen(boolean on) {
         Cc c = sInst;
         if (c == null) return;
-        if (!on) c.hideNow();
+        if (!on) { c.hideNow(); c.nc.hideNow(); }
         c.screenOff = !on;
         c.apply();
     }
@@ -238,12 +260,19 @@ public final class Cc {
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_PC), false, styleObs);
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_GAME), false, styleObs);
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_OPEN), false, openObs);
+        ncOpenObs = new ContentObserver(h) {
+            @Override public void onChange(boolean self) { nc.onOpenRequest(); }
+        };
+        cr.registerContentObserver(Settings.Global.getUriFor(Nc.KEY_STYLE), false, styleObs);
+        cr.registerContentObserver(Settings.Global.getUriFor(Nc.KEY_OPEN), false, ncOpenObs);
         apply();
     }
 
     private void stop() {
         try { cr.unregisterContentObserver(styleObs); } catch (Exception ignored) { }
         try { cr.unregisterContentObserver(openObs); } catch (Exception ignored) { }
+        try { cr.unregisterContentObserver(ncOpenObs); } catch (Exception ignored) { }
+        nc.stop();
         try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Exception ignored) { }
         setQsHidden(false);
         hideNow();
@@ -264,7 +293,9 @@ public final class Cc {
         boolean game = Settings.Secure.getInt(cr, KEY_GAME, 0) == 1;
         boolean pc = Settings.Global.getInt(cr, KEY_PC, 0) == 1;
         boolean capable = Settings.Global.getInt(cr, KEY_CAPABLE, 0) == 1;
-        boolean now = style && !locked && !game && !pc && capable;
+        boolean base = !locked && !game && !pc && capable;
+        boolean now = style && base;
+        nc.apply(base);
         setQsHidden(now);
         try {
             if (Settings.Global.getInt(cr, KEY_READY, -1) != (now ? 1 : 0)) Settings.Global.putInt(cr, KEY_READY, now ? 1 : 0);
@@ -307,7 +338,7 @@ public final class Cc {
 
     private int dp(float v) { return dp(ctx, v); }
 
-    private int statusBarH() {
+    int statusBarH() {
         int id = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
         return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : dp(24);
     }
@@ -447,9 +478,10 @@ public final class Cc {
         scrim.animate().alpha(1f).setDuration(200).start();
     }
 
-    /** Leret dari kiri atas semasa panel terbuka: tutup terus, buka laci pemberitahuan Android. */
+    /** Leret dari kiri atas semasa panel terbuka: tutup terus, buka Pusat Pemberitahuan (atau laci Android). */
     private void openNotifications() {
         hideNow();
+        if (nc.ready()) { nc.show(true); Log.i(TAG, "leret kiri: pusat pemberitahuan"); return; }
         h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), 60);
         Log.i(TAG, "leret kiri: pemberitahuan");
     }
@@ -476,6 +508,7 @@ public final class Cc {
      */
     void show(boolean animate) {
         if (root != null) return;
+        nc.hideNow();   // satu panel pada satu masa
         closing = false;
         theme(ctx);
         root = new Root(ctx);
@@ -576,7 +609,7 @@ public final class Cc {
         Log.i(TAG, "dibuka");
     }
 
-    private int navBarH() {
+    int navBarH() {
         int id = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
         return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : 0;
     }
