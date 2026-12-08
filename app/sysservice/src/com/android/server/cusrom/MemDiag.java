@@ -4,6 +4,7 @@ import android.content.Context;
 import android.database.ContentObserver;
 import android.os.Handler;
 import android.os.SystemProperties;
+import android.provider.DeviceConfig;
 import android.provider.Settings;
 import android.util.Slog;
 import java.io.File;
@@ -22,6 +23,8 @@ final class MemDiag {
     static final String TAG = "CusRomMem";
     static final String KEY_QUERY = "cusrom_mem_query";
     static final String KEY_OUT = "cusrom_mem_diag";
+    /** "1" = benarkan mampatan app cache (perlu kernel dengan process_madvise). Lalai mati. */
+    static final String KEY_COMPACT = "cusrom_compaction";
 
     private final Context ctx;
     private final Handler handler;
@@ -37,9 +40,31 @@ final class MemDiag {
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { report(); }
                     });
+            ctx.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_COMPACT), false,
+                    new ContentObserver(handler) {
+                        @Override public void onChange(boolean self) { applyCompaction(true); }
+                    });
+            applyCompaction(false);
         } catch (Throwable t) {
             Slog.e(TAG, "mula", t);
         }
+    }
+
+    /**
+     * Mampatan app cache (CachedAppOptimizer) hanya dihidupkan bila pengguna memilihnya dan kernel
+     * menyokong process_madvise. Lalai: mati, kerana mampatan penuh boleh menyebabkan thrashing.
+     */
+    private void applyCompaction(boolean reportAfter) {
+        boolean kernel = "1".equals(SystemProperties.get("ro.cusrom.kernel_compaction", "0"));
+        boolean want = kernel && "1".equals(Settings.Global.getString(ctx.getContentResolver(), KEY_COMPACT));
+        try {
+            DeviceConfig.setProperty(DeviceConfig.NAMESPACE_ACTIVITY_MANAGER, "use_compaction",
+                    want ? "true" : "false", false);
+        } catch (Throwable t) {
+            Slog.w(TAG, "compaction", t);
+        }
+        // CachedAppOptimizer membaca perubahan secara async; lapor nilai sebenar sedikit kemudian.
+        if (reportAfter) handler.postDelayed(this::report, 800);
     }
 
     void report() {
@@ -68,6 +93,7 @@ final class MemDiag {
             Object cao = optimizer();
             put(b, "freezer", bool(cao, "useFreezer"));
             put(b, "compaction", bool(cao, "useCompaction"));
+            put(b, "compaction_pref", "1".equals(Settings.Global.getString(ctx.getContentResolver(), KEY_COMPACT)) ? "1" : "0");
             put(b, "freeze_path", new File("/sys/fs/cgroup/uid_0/cgroup.freeze").exists() ? "1" : "0");
             put(b, "kernel_compact", SystemProperties.get("ro.cusrom.kernel_compaction", "0"));
             for (String k : new String[]{"swap_free_low_percentage", "thrashing_limit", "psi_partial_stall_ms",

@@ -23,6 +23,7 @@ import my.cusrom.assistant.ui.Ui;
 public class MemDiagActivity extends Activity {
     static final String KEY_QUERY = "cusrom_mem_query";
     static final String KEY_OUT = "cusrom_mem_diag";
+    static final String KEY_COMPACT = "cusrom_compaction";
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout box;
     private ContentObserver obs;
@@ -89,10 +90,19 @@ public class MemDiagActivity extends Activity {
         Ui.section(box, getString(R.string.mem_sec_android));
         LinearLayout a = Ui.group(box);
         Ui.value(a, getString(R.string.mem_freezer), onOff(m.get("freezer")));
-        String comp = "1".equals(m.get("compaction"))
-                ? ("1".equals(m.get("kernel_compact")) ? getString(R.string.mem_on) : getString(R.string.mem_no_kernel))
-                : onOff(m.get("compaction"));
-        Ui.value(a, getString(R.string.mem_compact), comp);
+        if ("1".equals(m.get("kernel_compact"))) {
+            boolean pref = "1".equals(m.get("compaction_pref"));
+            Ui.toggle(a, R.drawable.ic_m_memory, getString(R.string.mem_compact),
+                    getString(R.string.mem_compact_sub, onOff(m.get("compaction"))), pref, on -> {
+                        try {
+                            Settings.Global.putString(getContentResolver(), KEY_COMPACT, on ? "1" : "0");
+                        } catch (Exception e) {
+                            Toast.makeText(this, R.string.mem_compact_fail, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+        } else {
+            Ui.value(a, getString(R.string.mem_compact), getString(R.string.mem_no_kernel));
+        }
         StringBuilder lmk = new StringBuilder();
         for (String k : new String[]{"swap_free_low_percentage", "thrashing_limit", "psi_partial_stall_ms"}) {
             String v = m.get("lmk_" + k);

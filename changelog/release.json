@@ -1,33 +1,13 @@
 {
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
-    "CusRom updates in one place: download, verify and install from Assistant, with progress and resume",
-    "Settings > System update now opens CusRom updates; LineageOS Updater is hidden after the first successful update",
-    "CusRom Optimize: device health score, clear all app cache, close background apps",
-    "RAM & apps: memory used per app, end tasks, keep apps from being closed",
-    "Assistant home: health strip with one-tap Optimize",
-    "Faster face unlock: camera starts immediately, scans at up to 30 fps",
-    "Face unlock settings show the timing of the last lock-screen scan",
-    "Game panel: no longer covers the FPS pill, solid background, bigger buttons with labels",
-    "Game panel and PC mode follow your system theme colours",
-    "PC mode: Windows-style taskbar no longer stays hidden with the tablet taskbar",
-    "PC mode: status rows readable, new taskbar diagnostics",
-    "Icon styles and icon packs now show real previews",
-    "Assistant pages: shorter descriptions with an info button for details"
+    "Game Space: lower render resolution per game (90, 80 or 70%) for steadier frame rates",
+    "CusRom Optimize > Memory diagnostics: zRAM, memory pressure, app freezer and low-memory killer status, with a copyable report",
+    "Cached app compression switch, off by default (only on builds whose kernel supports it)"
   ],
   "ms": [
-    "Kemas kini CusRom di satu tempat: muat turun, sahkan dan pasang dari Assistant, dengan kemajuan dan sambung semula",
-    "Tetapan > Kemas kini sistem kini membuka kemas kini CusRom; Updater LineageOS disorok selepas kemas kini pertama berjaya",
-    "CusRom Optimumkan: skor kesihatan peranti, kosongkan cache semua app, tutup app latar",
-    "RAM & app: memori setiap app, tamatkan tugas, kecualikan app daripada ditutup",
-    "Laman utama Assistant: jalur kesihatan dengan Optimumkan sekali tekan",
-    "Face unlock lebih pantas: kamera terus dihidupkan, imbas sehingga 30 fps",
-    "Tetapan Face unlock tunjuk masa imbasan skrin kunci terakhir",
-    "Panel game: tidak lagi menindih pil FPS, latar legap, butang lebih besar berlabel",
-    "Panel game dan Mod PC ikut warna tema sistem",
-    "Mod PC: bar tugas gaya Windows tidak lagi tersorok bersama bar tugas tablet",
-    "Mod PC: baris status boleh dibaca, diagnosis bar tugas baharu",
-    "Gaya ikon dan pek ikon kini ada pratonton sebenar",
-    "Halaman Assistant: penerangan lebih ringkas dengan butang maklumat untuk butiran"
+    "Ruang Game: resolusi render lebih rendah untuk setiap game (90, 80 atau 70%) supaya kadar bingkai lebih stabil",
+    "CusRom Optimumkan > Diagnostik memori: status zRAM, tekanan memori, app freezer dan low-memory killer, dengan laporan boleh disalin",
+    "Suis mampatan app cache, mati secara lalai (hanya pada build yang kernelnya menyokong)"
   ]
 }

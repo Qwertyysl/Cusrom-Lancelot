@@ -635,6 +635,8 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="mem_psi_fmt">some %1$s · full %2$s</string>
     <string name="mem_freezer">App freezer</string>
     <string name="mem_compact">Cached app compression</string>
+    <string name="mem_compact_sub">Now: %1$s. Squeezes memory of apps left in the background. Off by default: on some phones it makes apps reload more often.</string>
+    <string name="mem_compact_fail">Could not change the setting</string>
     <string name="mem_lmkd">Low-memory killer</string>
     <string name="mem_default">Android defaults</string>
     <string name="mem_on">Active</string>
