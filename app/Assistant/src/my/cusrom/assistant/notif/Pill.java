@@ -115,6 +115,9 @@ public final class Pill {
             if (!u && (r.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) != 0) return false;
             if (!u && r.getImportance() < NotificationManager.IMPORTANCE_HIGH) return false;
         }
+        // panggilan pendail yang dipapar oleh CallUi (InCallService): tiada kad segera berganda.
+        // Panggilan app lain (WhatsApp, Telegram: urus sendiri) kekal di sini.
+        if (u && CallUi.handles(n)) return false;
         if (u) return !userClosed.contains(n.getKey());
         if ((x.flags & Notification.FLAG_ONGOING_EVENT) != 0) return false;
         if ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return false;
@@ -124,10 +127,12 @@ public final class Pill {
 
     private void onPosted(StatusBarNotification n, NotificationListenerService.Ranking r) {
         HeadsUpGate.sync(svc);   // pulih sendiri jika nilai global berubah di luar kita
+        CallUi.notif(n, r);      // DND, foto & intent skrin panggilan pendail
         // kemas kini entri sedia ada (cth. panggilan bertukar keadaan) walaupun tidak "wanted" lagi
         int at = indexOfPkg(n.getPackageName());
         if (!wanted(n, r)) {
-            if (at >= 0 && queue.get(at).getKey().equals(n.getKey()) && urgent(queue.get(at)) && !urgent(n)) onRemoved(n.getKey());
+            if (at >= 0 && queue.get(at).getKey().equals(n.getKey()) && urgent(queue.get(at))
+                    && (!urgent(n) || CallUi.handles(n))) onRemoved(n.getKey());
             return;
         }
         if (at >= 0 && state == ST_CARD && at == 0 && urgent(n) && queue.get(0).getKey().equals(n.getKey())) {
@@ -239,7 +244,7 @@ public final class Pill {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = statusBarH() + dp(6);
+        lp.y = statusBarH() + dp(6) + CallUi.occupied();   // di bawah pil/tetingkap panggilan
         lp.setFitInsetsTypes(0);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setTitle("CusRomPill");

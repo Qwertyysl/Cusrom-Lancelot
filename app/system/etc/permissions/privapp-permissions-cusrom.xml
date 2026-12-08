@@ -22,5 +22,6 @@
         <permission name="android.permission.FORCE_STOP_PACKAGES" />
         <permission name="android.permission.STATUS_BAR" />
         <permission name="android.permission.CLEAR_APP_CACHE" />
+        <permission name="android.permission.CONTROL_INCALL_EXPERIENCE" />
     </privapp-permissions>
 </permissions>

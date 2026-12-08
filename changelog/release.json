@@ -2,6 +2,7 @@
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
     "New CusRom pill notifications: a small animated pill under the camera, tap for the full notification; switch back to Android pop-ups in Assistant without restarting",
+    "Calls: incoming calls appear in a window at the top; once answered it becomes a pill with a timer, tap it for Mute, Speaker, Keypad and End. Follows Do Not Disturb and shows the contact photo",
     "Private DNS: see how many ad and tracker requests were blocked today, in 7 or 30 days, the apps behind them and a 7-day chart",
     "New Flashlight tile; long-press opens a larger control (brightness levels only where the camera hardware supports them)",
     "Game Space panel redesigned: each tile shows its current value, mode colours and a short banner when something changes",
@@ -9,10 +10,12 @@
     "Game Space panel now closes after 30 seconds without a touch",
     "3-finger screenshot no longer scrolls the app underneath",
     "About: share the CusRom log in one tap",
-    "Battery health: average screen-off drain now sits under the latest reading"
+    "Battery health: average screen-off drain now sits under the latest reading",
+    "CusRom Assistant can no longer be disabled from Settings"
   ],
   "ms": [
     "Notifikasi pil CusRom baharu: pil kecil beranimasi di bawah kamera, tekan untuk notifikasi penuh; boleh tukar kembali ke gaya Android dalam Assistant tanpa restart",
+    "Panggilan: panggilan masuk muncul dalam tetingkap di atas; selepas dijawab ia menjadi pil dengan pemasa, tekan untuk Senyap, Pembesar suara, Kekunci dan Tamat. Ikut Jangan Ganggu dan papar foto kenalan",
     "DNS peribadi: lihat berapa permintaan iklan dan penjejak disekat hari ini, dalam 7 atau 30 hari, app yang paling banyak dan carta 7 hari",
     "Jubin Lampu suluh baharu; tekan lama untuk kawalan lebih besar (tahap kecerahan hanya jika perkakasan kamera menyokongnya)",
     "Panel Ruang Game direka semula: setiap jubin menunjukkan nilai semasa, warna mengikut mod dan jalur ringkas bila sesuatu berubah",
@@ -20,6 +23,7 @@
     "Panel Ruang Game kini tutup sendiri selepas 30 saat tanpa sentuhan",
     "Screenshot 3 jari tidak lagi meleretkan app di bawahnya",
     "Perihal: kongsi log CusRom dengan satu ketikan",
-    "Kesihatan bateri: purata susut skrin mati kini di bawah bacaan terkini"
+    "Kesihatan bateri: purata susut skrin mati kini di bawah bacaan terkini",
+    "CusRom Assistant tidak lagi boleh dilumpuhkan dari Tetapan"
   ]
 }

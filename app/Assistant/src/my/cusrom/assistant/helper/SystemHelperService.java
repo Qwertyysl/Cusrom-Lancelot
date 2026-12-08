@@ -23,7 +23,7 @@ public class SystemHelperService extends AccessibilityService {
     private AppLock lock;
     private Pocket pocket;
     private my.cusrom.assistant.pc.shell.Shell shell;
-    private String fg = "";
+    private String fg = "", fgClass = "";
     /**
      * Kunci app perlu disemak semula untuk app di depan walaupun nama pakejnya sama dengan 'fg'
      * (selepas skrin mati/hidup, atau skrin kunci app ditutup tanpa pengesahan). 'fg' sendiri
@@ -39,10 +39,13 @@ public class SystemHelperService extends AccessibilityService {
                 lock.onScreenOff();
                 pocket.onScreenOff();
                 my.cusrom.assistant.notif.Pill.dropAll();   // tiada pil/kad di atas skrin kunci
+                my.cusrom.assistant.notif.CallUi.refresh();
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
                 pocket.onScreenOn();
+                my.cusrom.assistant.notif.CallUi.refresh();
             } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
                 my.cusrom.assistant.face.FaceLockUi.hide();
+                my.cusrom.assistant.notif.CallUi.refresh();   // panggilan berjalan: pil kembali
                 // skrin kunci dibuka: app terakhir di depan muncul semula (mungkin tanpa peristiwa baharu)
                 if (recheckLock && !fg.isEmpty()) {
                     recheckLock = false;
@@ -62,6 +65,7 @@ public class SystemHelperService extends AccessibilityService {
         pocket = new Pocket(this);
         shell = new my.cusrom.assistant.pc.shell.Shell(this);
         my.cusrom.assistant.notif.Pill.attach(this);
+        my.cusrom.assistant.notif.CallUi.attach(this);
         if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -78,6 +82,11 @@ public class SystemHelperService extends AccessibilityService {
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
         if (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
                 || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
+        String cls = e.getClassName() == null ? "" : e.getClassName().toString();
+        if (!cls.equals(fgClass) || !pkg.equals(fg)) {
+            fgClass = cls;
+            my.cusrom.assistant.notif.CallUi.refresh();   // skrin panggilan pendail dibuka/ditutup
+        }
         if (pkg.equals(fg)) {
             // app yang sama kembali ke depan: hanya kunci app disemak semula (Game Space tidak diulang)
             if (recheckLock) {
@@ -94,6 +103,9 @@ public class SystemHelperService extends AccessibilityService {
 
     public String foreground() { return fg; }
 
+    /** Kelas tetingkap terakhir di depan (cth. InCallActivity pendail). */
+    public String foregroundClass() { return fgClass; }
+
     /** Skrin kunci app ditutup tanpa pengesahan: semak semula bila app itu muncul lagi. */
     public void requestRecheck() { recheckLock = true; }
 
@@ -108,6 +120,7 @@ public class SystemHelperService extends AccessibilityService {
         my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
         my.cusrom.assistant.notif.Pill.detach();
+        my.cusrom.assistant.notif.CallUi.detach();
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tiada tetingkap pil: heads-up sistem kembali
         super.onDestroy();
     }
