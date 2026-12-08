@@ -22,6 +22,7 @@ public class SystemHelperService extends AccessibilityService {
     private GameSpace game;
     private AppLock lock;
     private Pocket pocket;
+    private my.cusrom.assistant.pc.shell.Shell shell;
     private String fg = "";
     /**
      * Kunci app perlu disemak semula untuk app di depan walaupun nama pakejnya sama dengan 'fg'
@@ -31,6 +32,7 @@ public class SystemHelperService extends AccessibilityService {
     private boolean recheckLock;
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
+            if (shell != null) shell.onScreen(i.getAction());
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 recheckLock = true;
                 my.cusrom.assistant.face.FaceLockUi.reset();
@@ -57,6 +59,7 @@ public class SystemHelperService extends AccessibilityService {
         game = new GameSpace(this);
         lock = new AppLock(this);
         pocket = new Pocket(this);
+        shell = new my.cusrom.assistant.pc.shell.Shell(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
@@ -67,6 +70,7 @@ public class SystemHelperService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
+        if (shell != null) shell.onWindow();   // bar tugas Mod PC: app berjalan berubah (ditangguh 250 ms)
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
         if (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
                 || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
@@ -96,6 +100,7 @@ public class SystemHelperService extends AccessibilityService {
         try { unregisterReceiver(screen); } catch (Exception ignored) { }
         if (game != null) game.stop();
         if (pocket != null) pocket.onScreenOff();
+        if (shell != null) shell.stop();
         my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
         super.onDestroy();

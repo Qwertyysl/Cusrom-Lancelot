@@ -32,7 +32,8 @@ public final class Features {
 
     /** Servis pembantu diperlukan jika mana-mana ciri aktif. */
     public static boolean needed(Context c) {
-        return on(c, "game_enabled", true) || !set(c, "locked").isEmpty() || on(c, "pocket", false);
+        return on(c, "game_enabled", true) || !set(c, "locked").isEmpty() || on(c, "pocket", false)
+                || on(c, my.cusrom.assistant.pc.shell.Shell.KEY, false);
     }
 
     /** Daftar/buang servis pembantu dalam senarai kebolehcapaian sistem (WRITE_SECURE_SETTINGS). */

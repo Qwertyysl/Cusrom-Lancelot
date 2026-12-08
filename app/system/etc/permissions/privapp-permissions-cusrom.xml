@@ -19,5 +19,6 @@
         <permission name="android.permission.CHANGE_OVERLAY_PACKAGES" />
         <permission name="android.permission.BIND_WALLPAPER" />
         <permission name="android.permission.FORCE_STOP_PACKAGES" />
+        <permission name="android.permission.STATUS_BAR" />
     </privapp-permissions>
 </permissions>

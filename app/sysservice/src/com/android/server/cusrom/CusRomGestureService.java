@@ -46,6 +46,14 @@ public final class CusRomGestureService extends SystemService {
      */
     static final String KEY_PC_APPLY = "cusrom_pc_apply";
     /**
+     * Permintaan Assistant (Mod PC): beri akses pemberitahuan kepada pendengar CusRom sahaja.
+     * MANAGE_NOTIFICATION_LISTENERS ialah signature|installer, jadi app sistem tak boleh beri
+     * sendiri; system_server boleh. Komponen dikod tetap -> app lain tak boleh guna jalan ini.
+     */
+    static final String KEY_NLS = "cusrom_nls_grant";
+    static final android.content.ComponentName NLS = new android.content.ComponentName(
+            "my.cusrom.assistant", "my.cusrom.assistant.pc.shell.NotifListener");
+    /**
      * Mod Tablet (tanpa restart): Assistant tulis ketumpatan sasaran (dpi; 0 = asal). Servis ini
      * memanggil WMS.setForcedDisplayDensityForUser dalam proses (uid sistem) — konfigurasi baharu
      * dihantar terus ke SystemUI/launcher/app (lebar terkecil >= 600dp = susun atur tablet + bar tugas).
@@ -169,7 +177,12 @@ public final class CusRomGestureService extends SystemService {
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { applyPc(); }
                     });
+            c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_NLS), false,
+                    new ContentObserver(handler) {
+                        @Override public void onChange(boolean self) { grantNls(); }
+                    });
             readSettings();
+            grantNls();
             Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 1);
             step = "daftar";
             register();
@@ -178,6 +191,21 @@ public final class CusRomGestureService extends SystemService {
             stage("sedia (ambang " + Math.round(threshold) + " px, " + sVia + ")");
         } catch (Throwable e) {
             fail(step, e);
+        }
+    }
+
+    private void grantNls() {
+        try {
+            String v = Settings.Global.getString(getContext().getContentResolver(), KEY_NLS);
+            if (v == null || !v.startsWith("1")) return;
+            getContext().getPackageManager().getServiceInfo(NLS, 0); // komponen mesti wujud
+            android.app.NotificationManager nm = getContext().getSystemService(android.app.NotificationManager.class);
+            if (nm.isNotificationListenerAccessGranted(NLS)) return;
+            nm.getClass().getMethod("setNotificationListenerAccessGranted", android.content.ComponentName.class, boolean.class)
+                    .invoke(nm, NLS, true);
+            Slog.i(TAG, "akses pemberitahuan diberi kepada " + NLS.flattenToShortString());
+        } catch (Throwable t) {
+            Slog.w(TAG, "akses pemberitahuan", t);
         }
     }
 

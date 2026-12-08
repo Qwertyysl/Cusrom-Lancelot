@@ -44,6 +44,30 @@ public class PcModeActivity extends Activity {
             if (PcMode.tabletOn(this)) PcMode.setTablet(this, true);
         });
 
+        // Desktop CusRom gaya Windows: bar tugas, dulang, menu Mula, pemberitahuan
+        Ui.section(root, getString(R.string.pcs_sec));
+        LinearLayout wg = Ui.group(root);
+        Ui.toggle(wg, R.drawable.ic_m_start, getString(R.string.pcs_enable), getString(R.string.pcs_enable_sub),
+                my.cusrom.assistant.pc.shell.Shell.enabled(this), on -> {
+                    my.cusrom.assistant.helper.Features.put(this, my.cusrom.assistant.pc.shell.Shell.KEY, on);
+                    my.cusrom.assistant.pc.shell.Shell.refresh();
+                });
+        boolean leftPos = my.cusrom.assistant.helper.Features.on(this, my.cusrom.assistant.pc.shell.Shell.KEY_LEFT, false);
+        Ui.chips(wg, getString(R.string.pcs_pos), new String[]{getString(R.string.pcs_pos_center), getString(R.string.pcs_pos_left)},
+                leftPos ? 1 : 0, i -> {
+                    my.cusrom.assistant.helper.Features.prefs(this).edit()
+                            .putBoolean(my.cusrom.assistant.pc.shell.Shell.KEY_LEFT, i == 1).apply();
+                    my.cusrom.assistant.pc.shell.Shell.refresh();
+                });
+        boolean access = getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(
+                new android.content.ComponentName(this, my.cusrom.assistant.pc.shell.NotifListener.class));
+        Ui.nav(wg, R.drawable.ic_m_bell, getString(R.string.pcs_access),
+                getString(access ? R.string.pcs_access_ok : R.string.pcs_access_need),
+                () -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        Ui.nav(wg, R.drawable.ic_m_palette, getString(R.string.iconpack_nav), getString(R.string.pcs_iconpack_sub),
+                () -> open(new Intent(this, my.cusrom.assistant.theme.IconPackActivity.class)));
+        Ui.note(root, getString(R.string.pcs_note));
+
         Ui.section(root, getString(R.string.pc_desk_title));
         LinearLayout dg = Ui.group(root);
         Ui.toggle(dg, R.drawable.ic_m_desktop, getString(R.string.pc_desk_enable), getString(R.string.pc_desk_sub),
