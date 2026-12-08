@@ -3,13 +3,13 @@
   "en": [
     "Tablet mode and PC mode are now one switch: tablet layout, taskbar and desktop windows together",
     "Removed the CusRom taskbar (Start menu, tray); the Launcher taskbar remains",
-    "Flashlight: the CusRom tile with brightness levels now replaces the system flashlight tile in Quick Settings; long-press it to change brightness",
+    "Flashlight: the CusRom tile with brightness levels is added to the front of Quick Settings; long-press it to change brightness",
     "Call controls: button labels are centred and fit inside their buttons"
   ],
   "ms": [
     "Mod Tablet dan Mod PC kini satu suis: susun atur tablet, bar tugas dan tetingkap desktop sekali gus",
     "Bar tugas CusRom (menu Mula, dulang) dibuang; bar tugas pelancar kekal",
-    "Lampu suluh: jubin CusRom dengan tahap kecerahan kini menggantikan jubin lampu suluh sistem dalam Tetapan Pantas; tekan lama untuk ubah kecerahan",
+    "Lampu suluh: jubin CusRom dengan tahap kecerahan ditambah di depan Tetapan Pantas; tekan lama untuk ubah kecerahan",
     "Kawalan panggilan: label butang di tengah dan muat dalam butang"
   ]
 }

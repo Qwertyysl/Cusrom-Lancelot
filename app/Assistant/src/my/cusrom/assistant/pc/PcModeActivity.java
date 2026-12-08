@@ -19,6 +19,8 @@ public class PcModeActivity extends Activity {
         Ui.Pal p = Ui.pal(this);
         // Mod PC = Mod Tablet (susun atur tablet + bar tugas Launcher3) + tetingkap desktop, satu suis
         boolean on0 = PcMode.on(this) || PcMode.tabletOn(this);
+        // dari dua suis lama: Mod Tablet sahaja hidup -> tetingkap desktop ikut (berkesan pada mula semula UI seterusnya)
+        if (PcMode.tabletOn(this) && !PcMode.on(this)) PcMode.setDesktop(this, true);
         LinearLayout hero = Ui.hero(root, Ui.TONE_TERTIARY);
         TextView h = Ui.text(this, getString(on0 ? R.string.pc_on : R.string.pc_off), 22, p.onTertiaryC, false);
         hero.addView(h);
@@ -30,10 +32,8 @@ public class PcModeActivity extends Activity {
         LinearLayout g = Ui.group(root);
         Ui.toggle(g, R.drawable.ic_m_desktop, getString(R.string.pc_enable), getString(R.string.pc_enable_sub2),
                 on0, on -> {
-                    PcMode.setTablet(this, on);
-                    PcMode.setDesktop(this, on);
                     h.setText(on ? R.string.pc_on : R.string.pc_off);
-                    askReboot(on);
+                    apply(on);
                 });
         String[] sizes = new String[PcMode.TABLET_LABEL.length];
         for (int k = 0; k < sizes.length; k++) sizes[k] = getString(PcMode.TABLET_LABEL[k]);
@@ -63,23 +63,24 @@ public class PcModeActivity extends Activity {
     }
 
     /**
-     * Tanpa reboot: servis CusRom (system_server) set prop, kemudian mula semula SystemUI +
-     * launcher sahaja ("ui"), atau mula semula lembut ("soft"). Jika servis tiada, reboot biasa.
+     * Servis CusRom ada: tulis kedua-dua tetapan dan terus mula semula SystemUI + pelancar ("ui").
+     * Tanpa servis: tanya dahulu (sebelum ketumpatan berubah, yang membina semula halaman ini).
      */
-    private void askReboot(boolean on) {
-        boolean svc = Settings.Global.getInt(getContentResolver(), "cusrom_pc_service", 0) == 1;
-        AlertDialog.Builder d = new AlertDialog.Builder(this)
-                .setTitle(on ? R.string.pc_dlg_on : R.string.pc_dlg_off)
-                .setNegativeButton(R.string.pc_later, null);
-        if (svc) {
-            d.setMessage(R.string.pc_dlg_msg2)
-                    .setPositiveButton(R.string.pc_apply_now, (x, y) -> request("ui"))
-                    .setNeutralButton(R.string.pc_apply_soft, (x, y) -> request("soft"));
-        } else {
-            d.setMessage(R.string.pc_dlg_msg)
-                    .setPositiveButton(R.string.pc_restart, (x, y) -> PcMode.reboot(this));
+    private void apply(boolean on) {
+        if (Settings.Global.getInt(getContentResolver(), "cusrom_pc_service", 0) == 1) {
+            PcMode.setDesktop(this, on);
+            PcMode.setTablet(this, on);
+            request("ui");
+            return;
         }
-        d.show();
+        PcMode.setDesktop(this, on);
+        new AlertDialog.Builder(this)
+                .setTitle(on ? R.string.pc_dlg_on : R.string.pc_dlg_off)
+                .setMessage(R.string.pc_dlg_msg)
+                .setNegativeButton(R.string.pc_later, (x, y) -> PcMode.setTablet(this, on))
+                .setPositiveButton(R.string.pc_restart, (x, y) -> { PcMode.setTablet(this, on); PcMode.reboot(this); })
+                .setOnCancelListener(x -> PcMode.setTablet(this, on))
+                .show();
     }
 
     private void request(String mode) {

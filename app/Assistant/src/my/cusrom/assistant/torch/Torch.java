@@ -73,41 +73,30 @@ public final class Torch {
     }
 
     /**
-     * Kernel CusRom boleh laras kecerahan, tetapi jubin lampu suluh sistem tidak: gantikan jubin
-     * "flashlight" dalam Tetapan Pantas dengan jubin CusRom (sekali sahaja; pengguna boleh ubah semula).
+     * Kernel CusRom boleh laras kecerahan, tetapi jubin lampu suluh sistem tidak: tambah jubin CusRom
+     * di depan Tetapan Pantas melalui IStatusBarService.addTile (STATUS_BAR). SystemUI memegang
+     * senarai jubin sendiri dan menulis semula sysui_qs_tiles, jadi tetapan itu tidak ditulis terus.
+     * Ditanda selesai hanya bila jubin benar-benar ada dalam senarai (pengguna boleh buang selepas itu).
      */
     public static void ensureQsTile(Context ctx) {
         android.content.SharedPreferences p = Features.prefs(ctx);
-        if (p.getBoolean("torch_qs_swapped", false)) return;
-        Torch t = get(ctx);
-        if (!t.kernel) return;
+        if (p.getBoolean("torch_qs_added", false)) return;
+        if (!get(ctx).kernel) return;
+        android.content.ComponentName cn = new android.content.ComponentName(ctx, TorchTile.class);
+        String cur = android.provider.Settings.Secure.getString(ctx.getContentResolver(), "sysui_qs_tiles");
+        if (cur != null && cur.contains("custom(" + cn.flattenToShortString() + ")")) {
+            Log.i(TAG, "jubin QS: jubin CusRom ada");
+            p.edit().putBoolean("torch_qs_added", true).apply();
+            return;
+        }
         try {
-            android.content.ContentResolver cr = ctx.getContentResolver();
-            String cur = android.provider.Settings.Secure.getString(cr, "sysui_qs_tiles");
-            String ours = "custom(" + new android.content.ComponentName(ctx, TorchTile.class).flattenToShortString() + ")";
-            if (cur == null || cur.isEmpty()) {
-                // belum pernah diubah: senarai lalai SystemUI
-                try {
-                    android.content.Context sui = ctx.createPackageContext("com.android.systemui", 0);
-                    int id = sui.getResources().getIdentifier("quick_settings_tiles_default", "string", "com.android.systemui");
-                    if (id != 0) cur = sui.getString(id);
-                } catch (Exception e) { Log.w(TAG, "jubin QS lalai", e); }
-            }
-            if (cur == null || cur.isEmpty()) { Log.i(TAG, "jubin QS: senarai lalai tidak dapat dibaca, tidak diubah"); }
-            else if (cur.contains(ours)) { Log.i(TAG, "jubin QS: jubin CusRom sudah ada"); }
-            else {
-                java.util.List<String> out = new java.util.ArrayList<>();
-                boolean done = false;
-                for (String s : cur.split(",")) {
-                    if (!done && s.trim().equals("flashlight")) { out.add(ours); done = true; }
-                    else out.add(s);
-                }
-                if (!done) out.add(Math.min(out.size(), 6), ours);   // tiada jubin sistem: letak di halaman pertama
-                android.provider.Settings.Secure.putString(cr, "sysui_qs_tiles", String.join(",", out));
-                Log.i(TAG, "jubin QS: " + (done ? "lampu suluh sistem diganti" : "ditambah") + " dengan jubin CusRom (boleh laras)");
-            }
-            p.edit().putBoolean("torch_qs_swapped", true).apply();
-        } catch (Exception e) { Log.w(TAG, "jubin QS", e); }
+            android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager")
+                    .getMethod("getService", String.class).invoke(null, "statusbar");
+            Object sb = Class.forName("com.android.internal.statusbar.IStatusBarService$Stub")
+                    .getMethod("asInterface", android.os.IBinder.class).invoke(null, b);
+            sb.getClass().getMethod("addTile", android.content.ComponentName.class).invoke(sb, cn);
+            Log.i(TAG, "jubin QS: jubin CusRom ditambah di depan (disahkan pada sambungan seterusnya)");
+        } catch (Throwable t) { Log.w(TAG, "jubin QS", t); }
     }
 
     private void fire() { for (Runnable l : listeners) l.run(); }

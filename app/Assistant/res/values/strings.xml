@@ -424,9 +424,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_dur_hm">%1$d h %2$d m</string>
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tap a game to play. Long-press to remove it. Games are also detected automatically (Game category).</string>
-    <string name="pc_dlg_msg2">Apply now: the screen restarts for a few seconds (system bar and home screen). Open apps stay open.\n\nFull restart: closes all apps, about 20 seconds, everything applied fully.</string>
-    <string name="pc_apply_now">Apply now</string>
-    <string name="pc_apply_soft">Full restart</string>
     <string name="game_sec_sound">Game sound</string>
     <string name="game_snd_title">While a game is open</string>
     <string name="game_snd_normal">Same as Sound</string>
@@ -498,7 +495,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="up_iconpacks_desc">Themed icons · Apache 2.0 / CC BY-SA 4.0</string>
     <string name="pcs_answer">Answer</string>
     <string name="pcs_decline">Decline</string>
-    <string name="pcs_listener_label">CusRom PC mode notifications</string>
+    <string name="pcs_listener_label">CusRom notifications</string>
     <string name="opt_title">Optimize</string>
     <string name="opt_excellent">Excellent</string>
     <string name="opt_good">Good</string>

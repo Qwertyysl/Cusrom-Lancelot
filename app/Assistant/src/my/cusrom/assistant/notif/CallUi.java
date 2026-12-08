@@ -653,7 +653,7 @@ public final class CallUi {
         ImageView iv = Ui.icon(svc, icon, fg, 20);
         t.addView(iv);
         TextView tx = Ui.text(svc, svc.getString(label), 12, fg, false);
-        tx.setSingleLine(true);
+        tx.setMaxLines(1);   // bukan setSingleLine: auto-saiz perlu lebar terhad
         tx.setEllipsize(TextUtils.TruncateAt.END);
         tx.setGravity(Gravity.CENTER);
         tx.setPadding(dp(4), dp(4), dp(4), 0);

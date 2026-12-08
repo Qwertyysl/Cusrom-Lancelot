@@ -408,9 +408,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_dur_hm">%1$d j %2$d m</string>
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tekan game untuk main. Tekan lama untuk buang. Game juga dikesan automatik (kategori Game).</string>
-    <string name="pc_dlg_msg2">Guna sekarang: skrin dimulakan semula beberapa saat (bar sistem dan skrin utama). App yang terbuka kekal.\n\nMula semula penuh: tutup semua app, kira-kira 20 saat, semua tetapan digunakan sepenuhnya.</string>
-    <string name="pc_apply_now">Guna sekarang</string>
-    <string name="pc_apply_soft">Mula semula penuh</string>
     <string name="game_sec_sound">Bunyi game</string>
     <string name="game_snd_title">Semasa game dibuka</string>
     <string name="game_snd_normal">Ikut Bunyi</string>
@@ -481,7 +478,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="up_iconpacks_desc">Ikon bertema · Apache 2.0 / CC BY-SA 4.0</string>
     <string name="pcs_answer">Jawab</string>
     <string name="pcs_decline">Tolak</string>
-    <string name="pcs_listener_label">Pemberitahuan Mod PC CusRom</string>
+    <string name="pcs_listener_label">Pemberitahuan CusRom</string>
     <string name="opt_title">Optimumkan</string>
     <string name="opt_excellent">Cemerlang</string>
     <string name="opt_good">Baik</string>
