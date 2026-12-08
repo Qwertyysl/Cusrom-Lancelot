@@ -22,7 +22,6 @@ public class SystemHelperService extends AccessibilityService {
     private GameSpace game;
     private AppLock lock;
     private Pocket pocket;
-    private my.cusrom.assistant.pc.shell.Shell shell;
     private String fg = "", fgClass = "";
     /**
      * Kunci app perlu disemak semula untuk app di depan walaupun nama pakejnya sama dengan 'fg'
@@ -32,7 +31,6 @@ public class SystemHelperService extends AccessibilityService {
     private boolean recheckLock;
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (shell != null) shell.onScreen(i.getAction());
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 recheckLock = true;
                 fgClass = "";   // skrin panggilan yang dijawab di skrin kunci tidak dianggap masih di depan
@@ -64,9 +62,11 @@ public class SystemHelperService extends AccessibilityService {
         game = new GameSpace(this);
         lock = new AppLock(this);
         pocket = new Pocket(this);
-        shell = new my.cusrom.assistant.pc.shell.Shell(this);
+        // bar tugas CusRom (lama) telah dibuang: kosongkan pilihannya
+        Features.prefs(this).edit().remove("pc_shell").remove("pc_shell_left").apply();
         my.cusrom.assistant.notif.Pill.attach(this);
         my.cusrom.assistant.notif.CallUi.attach(this);
+        my.cusrom.assistant.torch.Torch.ensureQsTile(this);
         if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -79,7 +79,6 @@ public class SystemHelperService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
-        if (shell != null) shell.onWindow();   // bar tugas Mod PC: app berjalan berubah (ditangguh 250 ms)
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
         if (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
                 || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
@@ -117,7 +116,6 @@ public class SystemHelperService extends AccessibilityService {
         try { unregisterReceiver(screen); } catch (Exception ignored) { }
         if (game != null) game.stop();
         if (pocket != null) pocket.onScreenOff();
-        if (shell != null) shell.stop();
         my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
         my.cusrom.assistant.notif.Pill.detach();

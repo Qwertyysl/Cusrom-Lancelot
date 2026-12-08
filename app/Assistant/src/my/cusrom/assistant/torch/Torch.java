@@ -72,6 +72,44 @@ public final class Torch {
         } catch (Exception e) { Log.w(TAG, "init", e); }
     }
 
+    /**
+     * Kernel CusRom boleh laras kecerahan, tetapi jubin lampu suluh sistem tidak: gantikan jubin
+     * "flashlight" dalam Tetapan Pantas dengan jubin CusRom (sekali sahaja; pengguna boleh ubah semula).
+     */
+    public static void ensureQsTile(Context ctx) {
+        android.content.SharedPreferences p = Features.prefs(ctx);
+        if (p.getBoolean("torch_qs_swapped", false)) return;
+        Torch t = get(ctx);
+        if (!t.kernel) return;
+        try {
+            android.content.ContentResolver cr = ctx.getContentResolver();
+            String cur = android.provider.Settings.Secure.getString(cr, "sysui_qs_tiles");
+            String ours = "custom(" + new android.content.ComponentName(ctx, TorchTile.class).flattenToShortString() + ")";
+            if (cur == null || cur.isEmpty()) {
+                // belum pernah diubah: senarai lalai SystemUI
+                try {
+                    android.content.Context sui = ctx.createPackageContext("com.android.systemui", 0);
+                    int id = sui.getResources().getIdentifier("quick_settings_tiles_default", "string", "com.android.systemui");
+                    if (id != 0) cur = sui.getString(id);
+                } catch (Exception e) { Log.w(TAG, "jubin QS lalai", e); }
+            }
+            if (cur == null || cur.isEmpty()) { Log.i(TAG, "jubin QS: senarai lalai tidak dapat dibaca, tidak diubah"); }
+            else if (cur.contains(ours)) { Log.i(TAG, "jubin QS: jubin CusRom sudah ada"); }
+            else {
+                java.util.List<String> out = new java.util.ArrayList<>();
+                boolean done = false;
+                for (String s : cur.split(",")) {
+                    if (!done && s.trim().equals("flashlight")) { out.add(ours); done = true; }
+                    else out.add(s);
+                }
+                if (!done) out.add(Math.min(out.size(), 6), ours);   // tiada jubin sistem: letak di halaman pertama
+                android.provider.Settings.Secure.putString(cr, "sysui_qs_tiles", String.join(",", out));
+                Log.i(TAG, "jubin QS: " + (done ? "lampu suluh sistem diganti" : "ditambah") + " dengan jubin CusRom (boleh laras)");
+            }
+            p.edit().putBoolean("torch_qs_swapped", true).apply();
+        } catch (Exception e) { Log.w(TAG, "jubin QS", e); }
+    }
+
     private void fire() { for (Runnable l : listeners) l.run(); }
 
     public void addListener(Runnable r) { if (!listeners.contains(r)) listeners.add(r); }

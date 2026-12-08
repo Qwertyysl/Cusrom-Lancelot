@@ -655,8 +655,11 @@ public final class CallUi {
         TextView tx = Ui.text(svc, svc.getString(label), 12, fg, false);
         tx.setSingleLine(true);
         tx.setEllipsize(TextUtils.TruncateAt.END);
-        tx.setPadding(0, dp(4), 0, 0);
-        t.addView(tx);
+        tx.setGravity(Gravity.CENTER);
+        tx.setPadding(dp(4), dp(4), dp(4), 0);
+        // muat & di tengah jubin (lalai LinearLayout menegak = lebar penuh, teks rapat kiri)
+        tx.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        t.addView(tx, new LinearLayout.LayoutParams(-1, -2));
         t.setOnClickListener(l);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(64), 1);
         if (row.getChildCount() > 0) p.leftMargin = dp(8);

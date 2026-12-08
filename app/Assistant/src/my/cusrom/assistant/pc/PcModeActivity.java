@@ -10,29 +10,30 @@ import android.widget.TextView;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 
-/** Assistant › Mod PC: tetingkap desktop, bar tugas, tetikus & papan kekunci, paparan wayarles. */
+/** Assistant › Mod PC: susun atur tablet + tetingkap desktop (satu suis), tetikus & papan kekunci, paparan wayarles. */
 public class PcModeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout root = Ui.page(this, getString(R.string.pc_title), getString(R.string.pc_sub));
         Ui.Pal p = Ui.pal(this);
-        boolean want = PcMode.on(this);
-
-        boolean tab = PcMode.tabletOn(this);
+        // Mod PC = Mod Tablet (susun atur tablet + bar tugas Launcher3) + tetingkap desktop, satu suis
+        boolean on0 = PcMode.on(this) || PcMode.tabletOn(this);
         LinearLayout hero = Ui.hero(root, Ui.TONE_TERTIARY);
-        TextView h = Ui.text(this, getString(tab ? R.string.tab_on : R.string.tab_off), 22, p.onTertiaryC, false);
+        TextView h = Ui.text(this, getString(on0 ? R.string.pc_on : R.string.pc_off), 22, p.onTertiaryC, false);
         hero.addView(h);
-        TextView hs = Ui.text(this, getString(R.string.tab_hero_desc), 14, Ui.alpha(p.onTertiaryC, 0.85f), false);
+        TextView hs = Ui.text(this, getString(R.string.pc_hero_desc2), 14, Ui.alpha(p.onTertiaryC, 0.85f), false);
         hs.setPadding(0, Ui.dp(this, 8), 0, 0);
         hero.addView(hs);
 
-        Ui.section(root, getString(R.string.tab_title));
+        Ui.section(root, getString(R.string.pc_title));
         LinearLayout g = Ui.group(root);
-        Ui.toggle(g, R.drawable.ic_m_desktop, getString(R.string.tab_enable), getString(R.string.tab_enable_sub),
-                tab, on -> {
+        Ui.toggle(g, R.drawable.ic_m_desktop, getString(R.string.pc_enable), getString(R.string.pc_enable_sub2),
+                on0, on -> {
                     PcMode.setTablet(this, on);
-                    h.setText(on ? R.string.tab_on : R.string.tab_off);
+                    PcMode.setDesktop(this, on);
+                    h.setText(on ? R.string.pc_on : R.string.pc_off);
+                    askReboot(on);
                 });
         String[] sizes = new String[PcMode.TABLET_LABEL.length];
         for (int k = 0; k < sizes.length; k++) sizes[k] = getString(PcMode.TABLET_LABEL[k]);
@@ -41,38 +42,6 @@ public class PcModeActivity extends Activity {
             if (PcMode.tabletOn(this)) PcMode.setTablet(this, true);
         });
 
-        // Desktop CusRom gaya Windows: bar tugas, dulang, menu Mula, pemberitahuan
-        Ui.section(root, getString(R.string.pcs_sec));
-        LinearLayout wg = Ui.group(root);
-        Ui.toggle(wg, R.drawable.ic_m_start, getString(R.string.pcs_enable), getString(R.string.pcs_enable_sub),
-                my.cusrom.assistant.pc.shell.Shell.enabled(this), on -> {
-                    my.cusrom.assistant.helper.Features.put(this, my.cusrom.assistant.pc.shell.Shell.KEY, on);
-                    my.cusrom.assistant.pc.shell.Shell.refresh();
-                });
-        boolean leftPos = my.cusrom.assistant.helper.Features.on(this, my.cusrom.assistant.pc.shell.Shell.KEY_LEFT, false);
-        Ui.chips(wg, getString(R.string.pcs_pos), new String[]{getString(R.string.pcs_pos_center), getString(R.string.pcs_pos_left)},
-                leftPos ? 1 : 0, i -> {
-                    my.cusrom.assistant.helper.Features.prefs(this).edit()
-                            .putBoolean(my.cusrom.assistant.pc.shell.Shell.KEY_LEFT, i == 1).apply();
-                    my.cusrom.assistant.pc.shell.Shell.refresh();
-                });
-        boolean access = getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(
-                new android.content.ComponentName(this, my.cusrom.assistant.pc.shell.NotifListener.class));
-        Ui.nav(wg, R.drawable.ic_m_bell, getString(R.string.pcs_access),
-                getString(access ? R.string.pcs_access_ok : R.string.pcs_access_need),
-                () -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        Ui.nav(wg, R.drawable.ic_m_palette, getString(R.string.iconpack_nav), getString(R.string.pcs_iconpack_sub),
-                () -> open(new Intent(this, my.cusrom.assistant.theme.IconPackActivity.class)));
-        Ui.note(root, getString(R.string.pcs_note));
-
-        Ui.section(root, getString(R.string.pc_desk_title));
-        LinearLayout dg = Ui.group(root);
-        Ui.toggle(dg, R.drawable.ic_m_desktop, getString(R.string.pc_desk_enable), getString(R.string.pc_desk_sub),
-                want, on -> {
-                    PcMode.setDesktop(this, on);
-                    askReboot(on);
-                });
-
         Ui.section(root, getString(R.string.pc_sec_display));
         LinearLayout d = Ui.group(root);
         Ui.nav(d, R.drawable.ic_m_phone, getString(R.string.pc_cast), getString(R.string.pc_cast_sub),
@@ -80,7 +49,7 @@ public class PcModeActivity extends Activity {
         Ui.nav(d, R.drawable.ic_m_keyboard, getString(R.string.pc_input), getString(R.string.pc_input_sub),
                 () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
 
-        Ui.note(root, getString(R.string.pc_note));
+        Ui.note(root, getString(R.string.pc_note2));
     }
 
     /** android.os.SystemProperties.get (API tersembunyi; app dikecualikan dalam sysconfig). */

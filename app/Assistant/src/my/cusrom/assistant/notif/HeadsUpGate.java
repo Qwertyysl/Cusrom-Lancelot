@@ -6,12 +6,11 @@ import android.util.Log;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.helper.SystemHelperService;
 import my.cusrom.assistant.pc.shell.NotifListener;
-import my.cusrom.assistant.pc.shell.Shell;
 
 /**
  * Pemilik tunggal Settings.Global heads_up_notifications_enabled (SystemUI membacanya serta-merta).
  * Heads-up sistem dimatikan HANYA bila pendengar pemberitahuan bersambung, servis pembantu hidup
- * (ia memegang tetingkap pil/toast) DAN (Mod PC aktif ATAU gaya notifikasi = pil CusRom).
+ * (ia memegang tetingkap pil) DAN gaya notifikasi = pil CusRom.
  * Selain itu sentiasa dihidupkan semula. Servis sistem juga menetapkannya 1 setiap boot (gagal-buka).
  */
 public final class HeadsUpGate {
@@ -25,19 +24,14 @@ public final class HeadsUpGate {
         return !"android".equals(Features.prefs(c).getString(KEY_STYLE, "cusrom"));
     }
 
-    public static boolean shellActive() {
-        Shell s = Shell.get();
-        return s != null && s.active();
-    }
-
-    /** Pil yang memaparkan pemberitahuan sekarang (bukan Mod PC). */
+    /** Pil yang memaparkan pemberitahuan sekarang. */
     public static boolean pillOwns(Context c) {
-        return pillStyle(c) && !shellActive() && NotifListener.connected() && SystemHelperService.get() != null;
+        return pillStyle(c) && NotifListener.connected() && SystemHelperService.get() != null;
     }
 
     public static void sync(Context c) {
         boolean ours = NotifListener.connected() && SystemHelperService.get() != null
-                && (shellActive() || pillStyle(c));
+                && pillStyle(c);
         int want = ours ? 0 : 1;
         try {
             if (Settings.Global.getInt(c.getContentResolver(), GLOBAL, 1) != want) {

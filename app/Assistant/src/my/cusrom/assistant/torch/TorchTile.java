@@ -24,7 +24,8 @@ public class TorchTile extends TileService {
         Torch tr = Torch.get(this);
         t.setState(!tr.available() ? Tile.STATE_UNAVAILABLE : tr.isOn() ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         t.setLabel(getString(R.string.torch_title));
-        t.setSubtitle(tr.isOn() && tr.adjustable() ? (tr.level() * 100 / tr.max()) + "%" : null);
+        // boleh laras: tunjuk tahap walaupun mati (tekan lama untuk ubah)
+        t.setSubtitle(tr.adjustable() ? (tr.level() * 100 / tr.max()) + "%" : null);
         t.setIcon(Icon.createWithResource(this, R.drawable.ic_m_flashlight));
         t.updateTile();
     }
