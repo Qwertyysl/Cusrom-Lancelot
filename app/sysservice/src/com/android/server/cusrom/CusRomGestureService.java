@@ -177,6 +177,7 @@ public final class CusRomGestureService extends SystemService {
             try { new OtaDownloader(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "ota", t); }
             try { new MemDiag(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "mem", t); }
             try { new DnsStats(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "dns", t); }
+            try { new TorchLevel(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "torch", t); }
             try {
                 GameScaler gs = new GameScaler(c, handler);
                 gs.start();

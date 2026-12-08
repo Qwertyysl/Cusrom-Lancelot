@@ -67,6 +67,8 @@ public final class GameSpace {
      */
     private void recoverStaleState() {
         gameFlag(false);
+        // proses mati semasa bermain: Jangan Ganggu hanya untuk app Game Space
+        if (Features.prefs(svc).getString("zen_rule", null) != null) dnd(false);
         soundNow(false);
         try {
             int saved = Features.prefs(svc).getInt(KEY_SAVED_BRIGHT, -1);

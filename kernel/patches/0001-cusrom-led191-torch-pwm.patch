@@ -1,0 +1,166 @@
+diff --git a/drivers/misc/mediatek/flashlight/flashlights-led191.c b/drivers/misc/mediatek/flashlight/flashlights-led191.c
+index c1fe026..48bb342 100644
+--- a/drivers/misc/mediatek/flashlight/flashlights-led191.c
++++ b/drivers/misc/mediatek/flashlight/flashlights-led191.c
+@@ -18,6 +18,9 @@
+ #include <linux/list.h>
+ #include <linux/delay.h>
+ #include <linux/pinctrl/consumer.h>
++#include <linux/kthread.h>
++#include <linux/moduleparam.h>
++#include <linux/sched.h>
+ 
+ #define LED191_SYSTEM_NODE //创建sys/devices/platform/att_led191_FLASH
+ #ifdef LED191_SYSTEM_NODE
+@@ -173,6 +176,107 @@ static int led191_pinctrl_set(int pin, int state)
+ }
+ 
+ 
++/******************************************************************************
++ * CusRom: torch brightness by software PWM on the EN pin.
++ * torch_level 1..LED191_LEVELS (LED191_LEVELS = full, no PWM, default).
++ * Userspace owns the level: it lowers it only while the torch is on and
++ * returns it to full when the torch goes off, so camera flash stays full.
++ * PWM runs only for timeout-less (torch) enables; flash always has a timeout.
++ *****************************************************************************/
++#define LED191_LEVELS 5
++#define LED191_PWM_PERIOD_US 2000
++
++static unsigned int led191_timeout_ms;
++static int torch_level = LED191_LEVELS;
++static int torch_pwm_active;
++static int torch_last_duty = -1;
++static int torch_last_timeout = -1;
++module_param(torch_pwm_active, int, 0444);
++module_param(torch_last_duty, int, 0444);
++module_param(torch_last_timeout, int, 0444);
++
++static DEFINE_MUTEX(led191_pwm_mutex);
++static struct task_struct *led191_pwm_task;
++static bool led191_torch;
++
++static int led191_pwm_fn(void *unused)
++{
++	while (!kthread_should_stop()) {
++		int lvl = READ_ONCE(torch_level);
++		unsigned int on_us;
++
++		if (lvl < 1)
++			lvl = 1;
++		if (lvl > LED191_LEVELS)
++			lvl = LED191_LEVELS;
++		on_us = LED191_PWM_PERIOD_US * lvl / LED191_LEVELS;
++		led191_pinctrl_set(LED191_PINCTRL_PIN_HWEN, 1);
++		usleep_range(on_us, on_us + 50);
++		if (lvl >= LED191_LEVELS || kthread_should_stop())
++			continue;
++		led191_pinctrl_set(LED191_PINCTRL_PIN_HWEN, 0);
++		usleep_range(LED191_PWM_PERIOD_US - on_us,
++				LED191_PWM_PERIOD_US - on_us + 50);
++	}
++	return 0;
++}
++
++/* caller holds led191_pwm_mutex; the PWM thread never takes it */
++static void led191_pwm_stop_locked(void)
++{
++	if (!led191_pwm_task)
++		return;
++	kthread_stop(led191_pwm_task);
++	led191_pwm_task = NULL;
++	torch_pwm_active = 0;
++}
++
++/* caller holds led191_pwm_mutex */
++static void led191_pwm_update_locked(void)
++{
++	struct task_struct *t;
++
++	if (led191_torch && READ_ONCE(torch_level) < LED191_LEVELS) {
++		if (led191_pwm_task)
++			return;
++		t = kthread_run(led191_pwm_fn, NULL, "led191_pwm");
++		if (IS_ERR(t)) {
++			pr_info("pwm thread failed\n");
++			led191_pinctrl_set(LED191_PINCTRL_PIN_HWEN, 1);
++			return;
++		}
++		sched_set_fifo_low(t);
++		led191_pwm_task = t;
++		torch_pwm_active = 1;
++	} else {
++		led191_pwm_stop_locked();
++		if (led191_torch)
++			led191_pinctrl_set(LED191_PINCTRL_PIN_HWEN, 1);
++	}
++}
++
++static int torch_level_set(const char *val, const struct kernel_param *kp)
++{
++	int v;
++	int ret = kstrtoint(val, 10, &v);
++
++	if (ret)
++		return ret;
++	if (v < 1 || v > LED191_LEVELS)
++		return -EINVAL;
++	mutex_lock(&led191_pwm_mutex);
++	WRITE_ONCE(torch_level, v);
++	led191_pwm_update_locked();
++	mutex_unlock(&led191_pwm_mutex);
++	return 0;
++}
++
++static const struct kernel_param_ops torch_level_ops = {
++	.set = torch_level_set,
++	.get = param_get_int,
++};
++module_param_cb(torch_level, &torch_level_ops, &torch_level, 0644);
++
+ /******************************************************************************
+  * led191 operations
+  *****************************************************************************/
+@@ -182,6 +286,12 @@ static int led191_enable(void)
+ 	int enpin = LED191_PINCTRL_PIN_HWEN;
+ 	int selpin = LED191_PINCTRL_PIN_HWSEL;
+ 
++	mutex_lock(&led191_pwm_mutex);
++	led191_pwm_stop_locked();
++	torch_last_duty = g_flash_duty;
++	torch_last_timeout = led191_timeout_ms;
++	led191_torch = !led191_timeout_ms;
++
+ 	if (g_flash_duty == 1) {//torch mode
+ 		led191_pinctrl_set(enpin, 1);
+ 	} else {				//flash mode
+@@ -189,6 +299,9 @@ static int led191_enable(void)
+ 		led191_pinctrl_set(selpin, 0);
+ 	}
+ 
++	led191_pwm_update_locked();
++	mutex_unlock(&led191_pwm_mutex);
++
+ 	return 0;
+ }
+ 
+@@ -198,8 +311,12 @@ static int led191_disable(void)
+ 	int enpin = LED191_PINCTRL_PIN_HWEN;
+ 	int selpin = LED191_PINCTRL_PIN_HWSEL;
+ 
++	mutex_lock(&led191_pwm_mutex);
++	led191_torch = false;
++	led191_pwm_stop_locked();
+ 	led191_pinctrl_set(enpin, 0);
+ 	led191_pinctrl_set(selpin, 0);
++	mutex_unlock(&led191_pwm_mutex);
+ 
+ 	return 0;
+ }
+@@ -233,7 +350,6 @@ static int led191_uninit(void)
+  * Timer and work queue
+  *****************************************************************************/
+ static struct hrtimer led191_timer;
+-static unsigned int led191_timeout_ms;
+ 
+ static void led191_work_disable(struct work_struct *data)
+ {

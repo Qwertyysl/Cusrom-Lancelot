@@ -76,6 +76,9 @@ final class LogShare {
         } catch (Throwable t) { b.append(" ralat ").append(t.getClass().getSimpleName()); }
         String[] leds = new java.io.File("/sys/class/leds").list();
         b.append(" · leds: ").append(leds == null ? "-" : String.join(",", leds));
+        b.append(" · pwm: ").append(my.cusrom.assistant.about.ContributorsActivity.prop("ro.cusrom.torch_pwm"));
+        String ks = android.provider.Settings.Global.getString(c.getContentResolver(), "cusrom_torch_kstate");
+        b.append(" · kernel: ").append(ks == null ? "-" : ks);
         return b.toString();
     }
 }

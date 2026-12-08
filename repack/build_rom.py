@@ -189,6 +189,8 @@ def main():
              "ro.cusrom.bypass_charging": "1" if kpatch("0001-cusrom-bypass-boost") else "0",
              # MADV_COLD/PAGEOUT + process_madvise: mampatan app cache Android boleh berfungsi
              "ro.cusrom.kernel_compaction": "1" if kpatch("0001-mm-madv-cold-pageout-process-madvise.patch") else "0",
+             # kecerahan lampu suluh (PWM pada pin EN LED191): Assistant papar pilihan tahap
+             "ro.cusrom.torch_pwm": "1" if kpatch("0001-cusrom-led191-torch-pwm.patch") else "0",
              # identiti release GitHub (sama seperti tag): pengemas kini dalam ROM membandingkan ini
              "ro.cusrom.release": release_tag(stamp),
              # masa binaan CusRom (bukan masa binaan asas) -> Updater kenal build lebih baharu
