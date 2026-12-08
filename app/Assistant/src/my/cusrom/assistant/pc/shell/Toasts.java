@@ -17,6 +17,7 @@ final class Toasts {
     private final Shell s;
     private final WindowManager wm;
     private View cur;
+    private String curKey;
     private final java.util.Set<String> alerted = new java.util.HashSet<>();
     private final Runnable hide = this::dismiss;
 
@@ -25,14 +26,30 @@ final class Toasts {
         wm = s.svc.getSystemService(WindowManager.class);
     }
 
+    /** Panggilan masuk / penggera: ada fullScreenIntent atau kategori panggilan/penggera. */
+    static boolean urgent(StatusBarNotification n) {
+        Notification x = n.getNotification();
+        return x.fullScreenIntent != null
+                || Notification.CATEGORY_CALL.equals(x.category) && (x.flags & Notification.FLAG_ONGOING_EVENT) != 0
+                        && x.actions != null && x.actions.length >= 2
+                || Notification.CATEGORY_ALARM.equals(x.category);
+    }
+
+    /** Pemberitahuan dibuang: tutup toast melekatnya. */
+    void removed(String key) {
+        if (key.equals(curKey)) dismiss();
+    }
+
     void show(StatusBarNotification n, NotificationListenerService.Ranking r) {
-        if (r != null && (!r.matchesInterruptionFilter()
+        boolean urgent = urgent(n);
+        if (!urgent && r != null && (!r.matchesInterruptionFilter()
                 || r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT
                 || r.isSuspended())) return;
         if (n.getPackageName().equals(s.svc.getPackageName())) return;
         Notification x = n.getNotification();
         // kemas kini pemberitahuan "beri amaran sekali" (muat turun, muzik) tidak ditoast semula
-        if ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return;
+        if (!urgent && (x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return;
+        if (urgent && n.getKey().equals(curKey)) return;   // kemas kini panggilan yang sama
         if (alerted.size() > 200) alerted.clear();
         if (NotifPanel.title(n).length() == 0 && NotifPanel.body(n).length() == 0) return;
         dismiss();
@@ -45,14 +62,14 @@ final class Toasts {
         acts.setPadding(Look.dp(c, 6), 0, Look.dp(c, 6), 0);
         int shown = 0;
         if (x.actions != null) for (Notification.Action a : x.actions) {
-            if (shown == 2) break;
+            if (shown == (urgent ? 3 : 2)) break;
             if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) continue; // tiada balas sebaris (v1)
             if (a.actionIntent == null || a.title == null) continue;
             TextView b = Look.text(c, a.title, 12, Look.TEXT, true);
             b.setGravity(Gravity.CENTER);
             b.setBackground(Look.press(c, Look.TILE, 8));
             b.setOnClickListener(v -> {
-                try { a.actionIntent.send(); } catch (Exception ignored) { }
+                NotifPanel.send(c, a.actionIntent);   // cth. Jawab: buka skrin panggilan
                 dismiss();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Look.dp(c, 32), 1);
@@ -74,8 +91,14 @@ final class Toasts {
         lp.windowAnimations = android.R.style.Animation_Toast;
         lp.setTitle("CusRomToast");
         try { wm.addView(box, lp); } catch (Exception e) { return; }
+        if (urgent) {
+            box.setBackground(Look.round(c, Look.FLY, 12, Look.ACCENT));
+            // sentuh kad = buka skrin penuh (skrin panggilan / penggera)
+            box.getChildAt(0).setOnClickListener(v -> { NotifPanel.send(c, x.fullScreenIntent != null ? x.fullScreenIntent : x.contentIntent); dismiss(); });
+        }
         cur = box;
-        s.h.postDelayed(hide, SHOW_MS);
+        curKey = n.getKey();
+        if (!urgent) s.h.postDelayed(hide, SHOW_MS);   // panggilan/penggera kekal sehingga dibuang
     }
 
     void dismiss() {
@@ -83,6 +106,7 @@ final class Toasts {
         if (cur != null) {
             try { wm.removeViewImmediate(cur); } catch (Exception ignored) { }
             cur = null;
+            curKey = null;
         }
     }
 }

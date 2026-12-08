@@ -30,7 +30,9 @@ final class NotifPanel {
         LinearLayout hd = Look.row(c);
         hd.addView(Look.text(c, c.getString(R.string.pcs_notifs), 14, Look.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         List<StatusBarNotification> list = NotifListener.list();
-        if (!list.isEmpty()) {
+        boolean anyClear = false;
+        for (StatusBarNotification n : list) anyClear |= n.isClearable();
+        if (anyClear) {
             TextView clr = Look.text(c, c.getString(R.string.pcs_clear_all), 12, Look.ACCENT, true);
             clr.setPadding(Look.dp(c, 8), Look.dp(c, 6), Look.dp(c, 4), Look.dp(c, 6));
             clr.setBackground(Look.press(c, 0, 8));
@@ -109,16 +111,20 @@ final class NotifPanel {
         return b == null ? "" : b;
     }
 
+    /** Hantar PendingIntent dengan kebenaran mula activity dari latar (app sistem). */
+    static void send(Context c, PendingIntent pi) {
+        if (pi == null) return;
+        try {
+            android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+            o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            pi.send(c, 0, null, null, null, null, o.toBundle());
+        } catch (Exception ignored) { }
+    }
+
     static void open(Shell s, StatusBarNotification n) {
-        PendingIntent pi = n.getNotification().contentIntent;
+        Notification x = n.getNotification();
         s.closeFly();
-        if (pi != null) {
-            try {
-                android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
-                o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                pi.send(s.svc, 0, null, null, null, null, o.toBundle());
-            } catch (Exception ignored) { }
-        }
+        send(s.svc, x.contentIntent != null ? x.contentIntent : x.fullScreenIntent);
         if ((n.getNotification().flags & Notification.FLAG_AUTO_CANCEL) != 0) NotifListener.dismiss(n);
     }
 
@@ -160,6 +166,8 @@ final class NotifPanel {
             NotifListener.dismiss(n);
             s.onNotifs();
         });
+        // berterusan (muzik, muat turun, panggilan): tiada X dalam senarai
+        if (onClose == null && !n.isClearable()) x.setVisibility(View.INVISIBLE);
         LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(Look.dp(c, 24), Look.dp(c, 24));
         xl.topMargin = Look.dp(c, 4);
         side.addView(x, xl);

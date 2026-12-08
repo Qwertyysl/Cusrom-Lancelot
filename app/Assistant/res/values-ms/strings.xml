@@ -509,7 +509,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="up_iconpacks_desc">Ikon bertema · Apache 2.0 / CC BY-SA 4.0</string>
     <string name="pcs_sec">Desktop gaya Windows</string>
     <string name="pcs_enable">Bar tugas CusRom</string>
-    <string name="pcs_enable_sub">Menu Mula, dulang sistem, pusat pemberitahuan. Bar status atas disorok.</string>
+    <string name="pcs_enable_sub">Menu Mula, dulang sistem, pusat pemberitahuan. Bar status atas dikosongkan (jalurnya kekal).</string>
     <string name="pcs_pos">Kedudukan butang Mula</string>
     <string name="pcs_pos_center">Tengah</string>
     <string name="pcs_pos_left">Kiri</string>

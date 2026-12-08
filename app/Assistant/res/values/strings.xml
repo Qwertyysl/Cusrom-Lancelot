@@ -526,7 +526,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="up_iconpacks_desc">Themed icons · Apache 2.0 / CC BY-SA 4.0</string>
     <string name="pcs_sec">Windows-style desktop</string>
     <string name="pcs_enable">CusRom taskbar</string>
-    <string name="pcs_enable_sub">Start menu, system tray, notification centre. Hides the top status bar.</string>
+    <string name="pcs_enable_sub">Start menu, system tray, notification centre. Empties the top status bar (the strip stays).</string>
     <string name="pcs_pos">Start button position</string>
     <string name="pcs_pos_center">Centre</string>
     <string name="pcs_pos_left">Left</string>

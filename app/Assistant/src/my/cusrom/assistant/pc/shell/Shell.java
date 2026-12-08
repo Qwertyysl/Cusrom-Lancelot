@@ -132,7 +132,19 @@ public final class Shell implements Bar.Host {
     /** Tetingkap depan berubah (selepas Game Space dikemas kini). */
     public void onWindow() {
         h.post(this::update);
+        // Bypass charging/Game Space melepaskan keadaan game selepas 1.5 s: semak semula
+        h.removeCallbacks(lateUpdate);
+        h.postDelayed(lateUpdate, 2000);
         scheduleApps();
+    }
+
+    private final Runnable lateUpdate = this::update;
+
+    /** Pek ikon Mod PC ditukar (Assistant › Pek ikon). */
+    public static void iconsChanged() {
+        Apps.clearIcons();
+        Shell s = sInst;
+        if (s != null) s.h.post(() -> { s.refreshApps(); if (s.open == START) s.closeFly(); });
     }
 
     private void update() {
@@ -238,7 +250,8 @@ public final class Shell implements Bar.Host {
             bar.setVisibility(hideNow ? View.INVISIBLE : View.VISIBLE);
             if (hideNow) {
                 barLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-                closeFly();
+                // papan kekunci untuk kotak cari menu Mula sendiri: jangan tutup menu
+                if (!(open == START && ins.isVisible(WindowInsets.Type.ime()))) closeFly();
             } else {
                 barLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             }
@@ -258,7 +271,7 @@ public final class Shell implements Bar.Host {
             int f1 = 0, f2 = 0;
             if (on) {
                 for (String n : new String[]{"DISABLE_EXPAND", "DISABLE_NOTIFICATION_ICONS", "DISABLE_SYSTEM_INFO",
-                        "DISABLE_CLOCK", "DISABLE_ONGOING_CALL_CHIP"}) f1 |= k.getField(n).getInt(null);
+                        "DISABLE_CLOCK"}) f1 |= k.getField(n).getInt(null);
                 for (String n : new String[]{"DISABLE2_QUICK_SETTINGS", "DISABLE2_SYSTEM_ICONS",
                         "DISABLE2_NOTIFICATION_SHADE"}) f2 |= k.getField(n).getInt(null);
             }
@@ -321,9 +334,17 @@ public final class Shell implements Bar.Host {
 
     void onPosted(StatusBarNotification sbn, NotificationListenerService.Ranking r) {
         h.post(() -> {
-            if (bar == null || hiddenTransient || open == NOTIF || toasts == null) return;
+            if (bar == null || toasts == null) return;
+            // panggilan masuk / penggera (fullScreenIntent): heads-up dimatikan & peranti tidak
+            // terkunci -> SystemUI tidak melancarkannya. Toast melekat dengan semua tindakan.
+            if (Toasts.urgent(sbn)) { toasts.show(sbn, r); return; }
+            if (hiddenTransient || open == NOTIF) return;
             toasts.show(sbn, r);
         });
+    }
+
+    void onRemoved(StatusBarNotification sbn) {
+        h.post(() -> { if (toasts != null) toasts.removed(sbn.getKey()); });
     }
 
     // ---------------------------------------------------------------- panel terapung

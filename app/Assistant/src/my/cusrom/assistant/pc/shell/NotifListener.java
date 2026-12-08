@@ -32,7 +32,7 @@ public class NotifListener extends NotificationListenerService {
         Shell s = Shell.get();
         if (s == null) return;
         s.onNotifs();
-        if (!shown(sbn)) return;
+        if (!shown(sbn) && !Toasts.urgent(sbn)) return;
         Ranking r = new Ranking();
         if (map != null && map.getRanking(sbn.getKey(), r)) s.onPosted(sbn, r);
         else s.onPosted(sbn, null);
@@ -41,7 +41,7 @@ public class NotifListener extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
         Shell s = Shell.get();
-        if (s != null) s.onNotifs();
+        if (s != null) { s.onNotifs(); s.onRemoved(sbn); }
     }
 
     static boolean connected() { return sInst != null; }
@@ -53,22 +53,29 @@ public class NotifListener extends NotificationListenerService {
                 && (x.flags & Notification.FLAG_FOREGROUND_SERVICE) == 0;
     }
 
-    /** Terbaru dahulu. */
+    /** Untuk pusat pemberitahuan: semua kecuali ringkasan kumpulan; berterusan dahulu, kemudian terbaru. */
     static List<StatusBarNotification> list() {
         NotifListener l = sInst;
         List<StatusBarNotification> out = new ArrayList<>();
         if (l == null) return out;
         try {
             StatusBarNotification[] a = l.getActiveNotifications();
-            if (a != null) for (StatusBarNotification n : a) if (shown(n)) out.add(n);
+            if (a != null) for (StatusBarNotification n : a)
+                if ((n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) == 0) out.add(n);
         } catch (Exception e) {
             Log.w(Shell.TAG, "notifs", e);
         }
-        Collections.sort(out, (x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));
+        Collections.sort(out, (x, y) -> x.isClearable() != y.isClearable() ? (x.isClearable() ? 1 : -1)
+                : Long.compare(y.getPostTime(), x.getPostTime()));
         return out;
     }
 
-    static int count() { return list().size(); }
+    /** Lencana loceng: hanya yang boleh dikosongkan. */
+    static int count() {
+        int n = 0;
+        for (StatusBarNotification x : list()) if (shown(x)) n++;
+        return n;
+    }
 
     static void dismiss(StatusBarNotification n) {
         NotifListener l = sInst;
@@ -78,7 +85,7 @@ public class NotifListener extends NotificationListenerService {
     static void clearAll() {
         NotifListener l = sInst;
         if (l == null) return;
-        for (StatusBarNotification n : list()) try { l.cancelNotification(n.getKey()); } catch (Exception ignored) { }
+        for (StatusBarNotification n : list()) if (n.isClearable()) try { l.cancelNotification(n.getKey()); } catch (Exception ignored) { }
     }
 
     static boolean granted(Context c) {

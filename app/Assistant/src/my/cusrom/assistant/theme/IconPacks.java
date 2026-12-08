@@ -90,6 +90,7 @@ public final class IconPacks {
     public static void select(Context c, String pkg) {
         c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(KEY, pkg).apply();
         synchronized (IconPacks.class) { sLoadedFor = null; sRes = null; sMap = null; sIds.clear(); }
+        my.cusrom.assistant.pc.shell.Shell.iconsChanged();   // bar tugas & menu Mula guna ikon baharu
     }
 
     /**
