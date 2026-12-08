@@ -620,4 +620,24 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="rec_started">Rakaman bermula</string>
     <string name="rec_saved">Rakaman disimpan dalam Movies/CusRom</string>
     <string name="rec_failed">Skrin tidak dapat dirakam</string>
+    <!-- Statistik DNS peribadi -->
+    <string name="dns_blocked_today">permintaan iklan dan penjejak disekat hari ini</string>
+    <string name="dns_blocked_7">permintaan iklan dan penjejak disekat dalam 7 hari</string>
+    <string name="dns_blocked_30">permintaan iklan dan penjejak disekat dalam 30 hari</string>
+    <string name="dns_stat_of">daripada %1$s carian (%2$d%%)</string>
+    <string name="dns_stat_nodata">Belum ada carian dikira</string>
+    <string name="dns_period_today">Hari ini</string>
+    <string name="dns_period_7">7 hari</string>
+    <string name="dns_period_30">30 hari</string>
+    <string name="dns_saved">Data dijimat</string>
+    <string name="dns_saved_basis">anggaran, %1$d KB setiap permintaan</string>
+    <string name="dns_top">Paling banyak disekat</string>
+    <string name="dns_top_n">%1$s permintaan</string>
+    <string name="dns_apps_title">App yang paling banyak disekat</string>
+    <string name="dns_apps_none">Tiada yang disekat dalam tempoh ini</string>
+    <string name="dns_week_title">7 hari lepas · %1$s disekat</string>
+    <string name="dns_avg_day">Purata sehari</string>
+    <string name="dns_since">Sejak mula dikira</string>
+    <string name="dns_app_system">Sistem Android</string>
+    <string name="dns_stats_note">Hanya kiraan disimpan dalam telefon ini; nama laman tidak pernah direkod. Permintaan dikira disekat bila DNS menjawab 0.0.0.0, iaitu cara AdGuard menyekat, jadi pembekal tanpa penyekat tunjuk 0. App yang guna DNS sendiri tidak dikira. Data dijimat ialah anggaran: permintaan yang disekat tidak pernah dimuat turun, jadi ia tidak boleh diukur.</string>
 </resources>

@@ -174,6 +174,7 @@ public final class CusRomGestureService extends SystemService {
             // Enjin OTA (try sendiri: ralat di sini tidak menghalang ciri lain)
             try { new OtaDownloader(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "ota", t); }
             try { new MemDiag(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "mem", t); }
+            try { new DnsStats(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "dns", t); }
             try {
                 GameScaler gs = new GameScaler(c, handler);
                 gs.start();

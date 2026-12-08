@@ -637,4 +637,24 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="rec_started">Recording started</string>
     <string name="rec_saved">Recording saved to Movies/CusRom</string>
     <string name="rec_failed">Could not record the screen</string>
+    <!-- Statistik DNS peribadi -->
+    <string name="dns_blocked_today">ad and tracker requests blocked today</string>
+    <string name="dns_blocked_7">ad and tracker requests blocked in 7 days</string>
+    <string name="dns_blocked_30">ad and tracker requests blocked in 30 days</string>
+    <string name="dns_stat_of">out of %1$s lookups (%2$d%%)</string>
+    <string name="dns_stat_nodata">No lookups counted yet</string>
+    <string name="dns_period_today">Today</string>
+    <string name="dns_period_7">7 days</string>
+    <string name="dns_period_30">30 days</string>
+    <string name="dns_saved">Data saved</string>
+    <string name="dns_saved_basis">estimate, %1$d KB per request</string>
+    <string name="dns_top">Most blocked</string>
+    <string name="dns_top_n">%1$s requests</string>
+    <string name="dns_apps_title">Apps with the most blocked requests</string>
+    <string name="dns_apps_none">Nothing blocked in this period</string>
+    <string name="dns_week_title">Last 7 days · %1$s blocked</string>
+    <string name="dns_avg_day">Daily average</string>
+    <string name="dns_since">Since counting began</string>
+    <string name="dns_app_system">Android system</string>
+    <string name="dns_stats_note">Only counts are kept on this phone; site names are never recorded. A request counts as blocked when the DNS answers 0.0.0.0, which is how AdGuard blocks, so providers without blocking show 0. Apps that use their own DNS are not counted. Data saved is an estimate: blocked requests are never downloaded, so they cannot be measured.</string>
 </resources>

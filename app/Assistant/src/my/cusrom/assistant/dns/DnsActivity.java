@@ -19,17 +19,25 @@ import my.cusrom.assistant.ui.Ui;
 public class DnsActivity extends Activity {
     private final List<Ui.Row> rows = new ArrayList<>();
     private TextView heroTitle, heroSub;
+    private DnsStatsPanel stats;
+
+    @Override protected void onResume() { super.onResume(); stats.start(); }
+    @Override protected void onPause() { stats.stop(); super.onPause(); }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout root = Ui.page(this, getString(R.string.dns_title), getString(R.string.dns_page_sub));
         Ui.Pal p = Ui.pal(this);
-        LinearLayout hero = Ui.hero(root, Ui.TONE_SECONDARY);
-        heroTitle = Ui.text(this, "", 24, p.onSecondaryC, false);
-        heroSub = Ui.text(this, "", 14, Ui.alpha(p.onSecondaryC, 0.8f), false);
+        // Hero (draf A): pembekal & status di atas, nombor disekat besar di bawah
+        LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
+        heroTitle = Ui.text(this, "", 14, p.onPrimaryC, true);
+        heroSub = Ui.text(this, "", 13, Ui.alpha(p.onPrimaryC, 0.8f), false);
         hero.addView(heroTitle);
         hero.addView(heroSub);
+        stats = new DnsStatsPanel(this);
+        stats.buildHero(hero);
+        stats.buildBody(root);
 
         Ui.section(root, getString(R.string.dns_servers));
         LinearLayout g = Ui.group(root);
@@ -41,6 +49,7 @@ public class DnsActivity extends Activity {
         }
         rows.add(Ui.choice(g, getString(R.string.dns_custom), getString(R.string.dns_custom_sub), this::askCustom));
         Ui.note(root, getString(R.string.dns_note));
+        Ui.note(root, getString(R.string.dns_stats_note));
         refresh();
     }
 
