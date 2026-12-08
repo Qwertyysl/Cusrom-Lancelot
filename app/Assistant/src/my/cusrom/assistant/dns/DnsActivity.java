@@ -37,7 +37,7 @@ public class DnsActivity extends Activity {
         hero.addView(heroSub);
         stats = new DnsStatsPanel(this);
         stats.buildHero(hero);
-        stats.buildBody(root);
+        stats.buildTop(root);
 
         Ui.section(root, getString(R.string.dns_servers));
         LinearLayout g = Ui.group(root);
@@ -48,6 +48,7 @@ public class DnsActivity extends Activity {
             rows.add(Ui.choice(g, getString(Dns.NAMES[i]), getString(Dns.DESCS[i]), () -> { Dns.setHost(this, host); refresh(); }));
         }
         rows.add(Ui.choice(g, getString(R.string.dns_custom), getString(R.string.dns_custom_sub), this::askCustom));
+        stats.buildLists(root);
         Ui.note(root, getString(R.string.dns_note));
         Ui.note(root, getString(R.string.dns_stats_note));
         refresh();

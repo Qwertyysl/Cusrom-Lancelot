@@ -639,5 +639,5 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dns_avg_day">Purata sehari</string>
     <string name="dns_since">Sejak mula dikira</string>
     <string name="dns_app_system">Sistem Android</string>
-    <string name="dns_stats_note">Hanya kiraan disimpan dalam telefon ini; nama laman tidak pernah direkod. Permintaan dikira disekat bila DNS menjawab 0.0.0.0, iaitu cara AdGuard menyekat, jadi pembekal tanpa penyekat tunjuk 0. App yang guna DNS sendiri tidak dikira. Data dijimat ialah anggaran: permintaan yang disekat tidak pernah dimuat turun, jadi ia tidak boleh diukur.</string>
+    <string name="dns_stats_note">Hanya kiraan disimpan dalam telefon ini; nama laman tidak pernah direkod. Permintaan dikira disekat bila DNS menjawab 0.0.0.0. Pembekal tanpa penyekat, atau yang menyekat dengan cara lain, tunjuk 0. App yang guna DNS sendiri tidak dikira. Data dijimat ialah anggaran: permintaan yang disekat tidak pernah dimuat turun, jadi ia tidak boleh diukur.</string>
 </resources>

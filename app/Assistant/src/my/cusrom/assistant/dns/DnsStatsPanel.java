@@ -64,8 +64,8 @@ final class DnsStatsPanel {
         hero.addView(bigSub);
     }
 
-    /** Tempoh, kad MB & app teratas (A), senarai app (B), carta 7 hari (C). */
-    void buildBody(LinearLayout root) {
+    /** Tempoh, kad MB & app teratas (A). */
+    void buildTop(LinearLayout root) {
         LinearLayout cg = Ui.group(root);
         ((LinearLayout.LayoutParams) cg.getLayoutParams()).topMargin = Ui.dp(a, 12);
         Ui.chips(cg, null, new String[]{a.getString(R.string.dns_period_today), a.getString(R.string.dns_period_7),
@@ -85,7 +85,10 @@ final class DnsStatsPanel {
         c2.addView(topName);
         topCount = Ui.text(a, "", 12, p.onSurfaceVar, false);
         c2.addView(topCount);
+    }
 
+    /** Senarai app (B) & carta 7 hari (C), di bawah senarai pembekal. */
+    void buildLists(LinearLayout root) {
         Ui.section(root, a.getString(R.string.dns_apps_title));
         apps = Ui.group(root);
 
@@ -114,6 +117,9 @@ final class DnsStatsPanel {
             @Override public void onChange(boolean self) { load(); render(); }
         };
         a.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY), false, obs);
+        // minta servis sistem simpan kiraan terkini sekarang (biasanya setiap 10 minit)
+        try { Settings.Global.putLong(a.getContentResolver(), "cusrom_dns_flush", System.currentTimeMillis()); }
+        catch (Exception e) { Log.w(TAG, "flush", e); }
         load();
         render();
     }
@@ -157,7 +163,7 @@ final class DnsStatsPanel {
                 JSONArray v = d.getJSONArray(k);
                 int day = Integer.parseInt(k);
                 days.put(day, new long[]{v.optLong(0), v.optLong(1)});
-                JSONObject u = v.optJSONObject(2);
+                JSONObject u = v.optJSONObject(3);
                 if (u == null) continue;
                 Map<Integer, Integer> m = new HashMap<>();
                 for (Iterator<String> j = u.keys(); j.hasNext(); ) {

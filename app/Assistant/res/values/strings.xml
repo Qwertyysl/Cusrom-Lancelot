@@ -656,5 +656,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dns_avg_day">Daily average</string>
     <string name="dns_since">Since counting began</string>
     <string name="dns_app_system">Android system</string>
-    <string name="dns_stats_note">Only counts are kept on this phone; site names are never recorded. A request counts as blocked when the DNS answers 0.0.0.0, which is how AdGuard blocks, so providers without blocking show 0. Apps that use their own DNS are not counted. Data saved is an estimate: blocked requests are never downloaded, so they cannot be measured.</string>
+    <string name="dns_stats_note">Only counts are kept on this phone; site names are never recorded. A request counts as blocked when the DNS answers 0.0.0.0. Providers without blocking, or ones that block another way, show 0. Apps that use their own DNS are not counted. Data saved is an estimate: blocked requests are never downloaded, so they cannot be measured.</string>
 </resources>

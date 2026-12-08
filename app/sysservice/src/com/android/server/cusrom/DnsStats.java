@@ -26,7 +26,9 @@ final class DnsStats extends INetdEventListener.Stub {
     private static final String TAG = "CusRomDns";
     static final String KEY = "cusrom_dns_stats";
     private static final int KEEP_DAYS = 30, TOP_UIDS = 15;
-    private static final long FLUSH_MS = 60_000;
+    private static final long FLUSH_MS = 10 * 60_000;
+    /** Ditulis oleh halaman DNS Assistant bila dibuka: simpan segera supaya angka terkini. */
+    static final String KEY_FLUSH = "cusrom_dns_flush";
 
     private final Context c;
     private final Handler h;
@@ -40,6 +42,10 @@ final class DnsStats extends INetdEventListener.Stub {
 
     void start() {
         load();
+        c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_FLUSH), false,
+                new android.database.ContentObserver(h) {
+                    @Override public void onChange(boolean self) { flush(); }
+                });
         try {
             Object sm = Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
                     .invoke(null, "dnsresolver");
@@ -75,8 +81,9 @@ final class DnsStats extends INetdEventListener.Stub {
         synchronized (this) {
             int day = today();
             long[] v = days.get(day);
-            if (v == null) { v = new long[2]; days.put(day, v); trim(); }
+            if (v == null) { v = new long[3]; days.put(day, v); trim(); }
             v[0]++;
+            if (returnCode != 0) v[2]++;
             if (blk) {
                 v[1]++;
                 allBlocked++;
@@ -101,12 +108,14 @@ final class DnsStats extends INetdEventListener.Stub {
             if (!dirty) return;
             dirty = false;
             s = toJson();
+            long[] t = days.get(today());
+            if (t != null) Slog.i(TAG, "hari ini: carian " + t[0] + ", disekat " + t[1] + ", gagal/tiada jawapan " + t[2]);
         }
         try { Settings.Global.putString(c.getContentResolver(), KEY, s); }
         catch (Throwable t) { Slog.w(TAG, "simpan", t); }
     }
 
-    /** {"since":ms,"all":n,"d":{"20261208":[jumlah,disekat,{"uid":n,...}]}} (uid teratas sahaja) */
+    /** {"since":ms,"all":n,"d":{"20261208":[jumlah,disekat,gagal,{"uid":n,...}]}} (uid teratas sahaja) */
     private String toJson() {
         try {
             JSONObject o = new JSONObject(), d = new JSONObject();
@@ -116,6 +125,7 @@ final class DnsStats extends INetdEventListener.Stub {
                 JSONArray a = new JSONArray();
                 a.put(e.getValue()[0]);
                 a.put(e.getValue()[1]);
+                a.put(e.getValue()[2]);
                 JSONObject u = new JSONObject();
                 SparseIntArray s = byUid.get(e.getKey());
                 if (s != null) {
@@ -129,7 +139,7 @@ final class DnsStats extends INetdEventListener.Stub {
                         u.put(String.valueOf(s.keyAt(best)), s.valueAt(best));
                     }
                 }
-                a.put(u);
+                a.put(u);   // indeks 3
                 d.put(String.valueOf(e.getKey()), a);
             }
             o.put("d", d);
@@ -151,8 +161,8 @@ final class DnsStats extends INetdEventListener.Stub {
                 String k = it.next();
                 JSONArray a = d.getJSONArray(k);
                 int day = Integer.parseInt(k);
-                days.put(day, new long[]{a.optLong(0), a.optLong(1)});
-                JSONObject u = a.optJSONObject(2);
+                days.put(day, new long[]{a.optLong(0), a.optLong(1), a.optLong(2)});
+                JSONObject u = a.optJSONObject(3);
                 if (u != null) {
                     SparseIntArray su = new SparseIntArray();
                     for (Iterator<String> j = u.keys(); j.hasNext(); ) {
