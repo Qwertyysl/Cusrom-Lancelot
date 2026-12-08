@@ -70,8 +70,9 @@ public final class OtaEngine {
             if (UpdateCheckService.localDate() > from) {
                 ContentResolver cr = c.getContentResolver();
                 Settings.Global.putInt(cr, KEY_HIDE, 1);
-                markPending(c, 0);
             }
+            // Dinilai sekali sahaja: dibatalkan dalam recovery lalu dikemas kini cara lain bukan bukti
+            markPending(c, 0);
         } catch (Exception ignored) { }
     }
 

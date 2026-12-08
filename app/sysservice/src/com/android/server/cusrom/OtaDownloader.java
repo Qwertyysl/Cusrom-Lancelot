@@ -90,6 +90,10 @@ final class OtaDownloader {
             if (v.startsWith("start:")) startDownload();
             else if (v.startsWith("cancel:")) cancel = true;
             else if (v.startsWith("query:")) { if (worker == null) revalidate(false); }
+            // Pasang ditekan: zip mungkin diubah uncrypt -> bukan lagi "ready" sehingga disemak semula
+            else if (v.startsWith("consume:")) { if (worker == null) mark("used"); }
+            // Pasang gagal dalam app: sedia untuk semakan semula (Sambung = sha256 + tandatangan sahaja)
+            else if (v.startsWith("discard:")) { if (worker == null) mark("paused"); }
         } catch (Throwable t) {
             Slog.e(TAG, "arahan", t);
         }
@@ -282,9 +286,20 @@ final class OtaDownloader {
         }
     }
 
+    private void mark(String s) {
+        String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);
+        if (v == null) return;
+        String[] p = v.split("\\|", -1);
+        if (p.length < 6 || p[3].isEmpty()) return;
+        File f = new File(DIR, new File(p[3]).getName());
+        long have = f.exists() ? f.length() : 0;
+        state(s, have, parse(p[2]), p[3], parse(p[4]), "", true);
+    }
+
     /**
      * Sahkan semula keadaan selepas boot / bila Assistant bertanya: "ready" mesti masih ada fail
-     * penuh; "downloading"/"checking"/"verifying" lama (tiada pekerja) menjadi "paused".
+     * penuh; "downloading"/"checking"/"verifying"/"used" lama (tiada pekerja) menjadi "paused" —
+     * Sambung menyemak semula sha256 + tandatangan fail sedia ada tanpa memuat turun semula.
      */
     private void revalidate(boolean boot) {
         String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);

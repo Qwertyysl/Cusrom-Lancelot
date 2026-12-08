@@ -198,7 +198,8 @@ public class UpdateActivity extends Activity {
     private void render() {
         if (feedFile.isEmpty() || installing || isFinishing()) return;
         OtaEngine.State st = OtaEngine.state(this);
-        boolean mine = feedFile.equals(st.file);
+        // Fail kosong = ralat sebelum nama fail diketahui (contoh tiada rangkaian) -> milik feed ini
+        boolean mine = st.file.isEmpty() || feedFile.equals(st.file);
         String s = mine ? st.state : "idle";
         int pct = st.total > 0 ? (int) (st.done * 1000 / st.total) : 0;
         install.setVisibility(android.view.View.GONE);
@@ -221,6 +222,13 @@ public class UpdateActivity extends Activity {
                 bar.setIndeterminate(true);
                 detail.setText(feedLine);
                 action.setText(R.string.update_verifying);
+                action.setEnabled(false);
+                return;
+            case "used":   // Pasang sedang berjalan (aktiviti dibina semula semasa penyediaan)
+                bar.setVisibility(android.view.View.GONE);
+                status.setText(R.string.update_preparing);
+                detail.setText(feedLine);
+                action.setText(R.string.update_preparing);
                 action.setEnabled(false);
                 return;
             case "ready":
@@ -284,7 +292,10 @@ public class UpdateActivity extends Activity {
     private void doInstall(String filename, boolean engine) {
         if (installing) return;
         // Bukti OTA melalui enjin: selepas boot ke build ini, Updater LineageOS disorok
-        if (engine) OtaEngine.markPending(this, UpdateCheckService.localDate());
+        if (engine) {
+            OtaEngine.markPending(this, UpdateCheckService.localDate());
+            OtaEngine.send(this, "consume");
+        }
         installing = true;
         action.setEnabled(false);
         install.setEnabled(false);
@@ -296,7 +307,7 @@ public class UpdateActivity extends Activity {
                         p -> h.post(() -> detail.setText(getString(R.string.update_preparing_pct, p))));
             } catch (Exception e) {
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
-                if (engine) OtaEngine.markPending(this, 0);
+                if (engine) { OtaEngine.markPending(this, 0); OtaEngine.send(this, "discard"); }
                 h.post(() -> {
                     installing = false;
                     if (isFinishing() || isDestroyed()) return;

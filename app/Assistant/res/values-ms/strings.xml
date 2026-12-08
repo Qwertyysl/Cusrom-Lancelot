@@ -596,5 +596,5 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="update_backup_updater">Updater LineageOS (sandaran)</string>
     <string name="update_backup_updater_sub">Hanya jika muat turun di sini gagal. Disorok selepas kemas kini pertama berjaya.</string>
     <string name="update_install_steps2">Phone akan menyediakan kemas kini (beberapa minit) dan restart ke recovery.\n\n1. Pada \"Signature verification failed — Install anyway?\" pilih Yes (butang volume untuk gerak, power untuk pilih). Ini dijangka: recovery hanya kenal kunci LineageOS, dan muat turun ini sudah disemak dengan kunci CusRom.\n2. Bila siap, pilih \"Reboot system now\".\n\nData anda kekal.</string>
-    <string name="update_install_failed_detail2">Tekan Muat turun sekali lagi untuk semak semula fail, kemudian cuba lagi. Ralat: %1$s</string>
+    <string name="update_install_failed_detail2">Tekan Sambung untuk semak semula fail yang dimuat turun, kemudian cuba lagi. Ralat: %1$s</string>
 </resources>

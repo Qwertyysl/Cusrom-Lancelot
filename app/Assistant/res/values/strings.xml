@@ -613,5 +613,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="update_backup_updater">LineageOS Updater (backup)</string>
     <string name="update_backup_updater_sub">Only if downloading here fails. Hidden after the first successful update.</string>
     <string name="update_install_steps2">The phone prepares the update (a few minutes) and restarts into recovery.\n\n1. At \"Signature verification failed — Install anyway?\" choose Yes (volume keys to move, power to select). This is expected: recovery only knows LineageOS keys, and this download was already checked against the CusRom key.\n2. When it finishes, choose \"Reboot system now\".\n\nYour data is kept.</string>
-    <string name="update_install_failed_detail2">Tap Download again to re-check the file, then retry. Error: %1$s</string>
+    <string name="update_install_failed_detail2">Tap Resume to re-check the downloaded file, then try again. Error: %1$s</string>
 </resources>
