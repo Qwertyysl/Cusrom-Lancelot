@@ -1,5 +1,5 @@
 diff --git a/drivers/misc/mediatek/flashlight/flashlights-led191.c b/drivers/misc/mediatek/flashlight/flashlights-led191.c
-index c1fe026..48bb342 100644
+index c1fe026..891d95b 100644
 --- a/drivers/misc/mediatek/flashlight/flashlights-led191.c
 +++ b/drivers/misc/mediatek/flashlight/flashlights-led191.c
 @@ -18,6 +18,9 @@
@@ -7,18 +7,21 @@ index c1fe026..48bb342 100644
  #include <linux/delay.h>
  #include <linux/pinctrl/consumer.h>
 +#include <linux/kthread.h>
-+#include <linux/moduleparam.h>
++#include <linux/kobject.h>
 +#include <linux/sched.h>
  
  #define LED191_SYSTEM_NODE //创建sys/devices/platform/att_led191_FLASH
  #ifdef LED191_SYSTEM_NODE
-@@ -173,6 +176,107 @@ static int led191_pinctrl_set(int pin, int state)
+@@ -173,6 +176,114 @@ static int led191_pinctrl_set(int pin, int state)
  }
  
  
 +/******************************************************************************
 + * CusRom: torch brightness by software PWM on the EN pin.
-+ * torch_level 1..LED191_LEVELS (LED191_LEVELS = full, no PWM, default).
++ * /sys/power/state_cusrom_torch: write level 1..LED191_LEVELS
++ * (LED191_LEVELS = full, no PWM, default); read gives level and diagnostics.
++ * It lives under /sys/power so it inherits the sysfs_power SELinux label
++ * (genfs prefix /power/state), which init may write.
 + * Userspace owns the level: it lowers it only while the torch is on and
 + * returns it to full when the torch goes off, so camera flash stays full.
 + * PWM runs only for timeout-less (torch) enables; flash always has a timeout.
@@ -31,9 +34,6 @@ index c1fe026..48bb342 100644
 +static int torch_pwm_active;
 +static int torch_last_duty = -1;
 +static int torch_last_timeout = -1;
-+module_param(torch_pwm_active, int, 0444);
-+module_param(torch_last_duty, int, 0444);
-+module_param(torch_last_timeout, int, 0444);
 +
 +static DEFINE_MUTEX(led191_pwm_mutex);
 +static struct task_struct *led191_pwm_task;
@@ -95,10 +95,19 @@ index c1fe026..48bb342 100644
 +	}
 +}
 +
-+static int torch_level_set(const char *val, const struct kernel_param *kp)
++static ssize_t state_cusrom_torch_show(struct kobject *kobj,
++		struct kobj_attribute *attr, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "level=%d pwm=%d duty=%d timeout=%d\n",
++			READ_ONCE(torch_level), torch_pwm_active,
++			torch_last_duty, torch_last_timeout);
++}
++
++static ssize_t state_cusrom_torch_store(struct kobject *kobj,
++		struct kobj_attribute *attr, const char *buf, size_t count)
 +{
 +	int v;
-+	int ret = kstrtoint(val, 10, &v);
++	int ret = kstrtoint(buf, 10, &v);
 +
 +	if (ret)
 +		return ret;
@@ -108,19 +117,17 @@ index c1fe026..48bb342 100644
 +	WRITE_ONCE(torch_level, v);
 +	led191_pwm_update_locked();
 +	mutex_unlock(&led191_pwm_mutex);
-+	return 0;
++	return count;
 +}
 +
-+static const struct kernel_param_ops torch_level_ops = {
-+	.set = torch_level_set,
-+	.get = param_get_int,
-+};
-+module_param_cb(torch_level, &torch_level_ops, &torch_level, 0644);
++static struct kobj_attribute state_cusrom_torch_attr =
++	__ATTR(state_cusrom_torch, 0644, state_cusrom_torch_show,
++			state_cusrom_torch_store);
 +
  /******************************************************************************
   * led191 operations
   *****************************************************************************/
-@@ -182,6 +286,12 @@ static int led191_enable(void)
+@@ -182,6 +293,12 @@ static int led191_enable(void)
  	int enpin = LED191_PINCTRL_PIN_HWEN;
  	int selpin = LED191_PINCTRL_PIN_HWSEL;
  
@@ -133,7 +140,7 @@ index c1fe026..48bb342 100644
  	if (g_flash_duty == 1) {//torch mode
  		led191_pinctrl_set(enpin, 1);
  	} else {				//flash mode
-@@ -189,6 +299,9 @@ static int led191_enable(void)
+@@ -189,6 +306,9 @@ static int led191_enable(void)
  		led191_pinctrl_set(selpin, 0);
  	}
  
@@ -143,7 +150,7 @@ index c1fe026..48bb342 100644
  	return 0;
  }
  
-@@ -198,8 +311,12 @@ static int led191_disable(void)
+@@ -198,8 +318,12 @@ static int led191_disable(void)
  	int enpin = LED191_PINCTRL_PIN_HWEN;
  	int selpin = LED191_PINCTRL_PIN_HWSEL;
  
@@ -156,7 +163,7 @@ index c1fe026..48bb342 100644
  
  	return 0;
  }
-@@ -233,7 +350,6 @@ static int led191_uninit(void)
+@@ -233,7 +357,6 @@ static int led191_uninit(void)
   * Timer and work queue
   *****************************************************************************/
  static struct hrtimer led191_timer;
@@ -164,3 +171,14 @@ index c1fe026..48bb342 100644
  
  static void led191_work_disable(struct work_struct *data)
  {
+@@ -582,6 +705,10 @@ static int led191_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++	if (!power_kobj ||
++			sysfs_create_file(power_kobj, &state_cusrom_torch_attr.attr))
++		pr_info("state_cusrom_torch not created\n");
++
+ #ifdef LED191_SYSTEM_NODE
+ 	sysfs_create_file(&pdev->dev.kobj, &dev_attr_led191_FLASH.attr);
+ 	mtk_flashlight_create_classdev(pdev);

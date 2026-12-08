@@ -1,4 +1,5 @@
 # CusRom - kecerahan lampu suluh (kernel CusRom, PWM pada pin EN LED191).
-# Hanya servis sistem CusRom menetapkan nilai ini; init menulisnya ke parameter kernel.
+# Hanya servis sistem CusRom menetapkan nilai ini; init menulisnya ke nod kernel.
+# Nod di bawah /sys/power supaya berlabel sysfs_power (init dibenarkan menulis).
 on property:sys.cusrom.torch_level=*
-    write /sys/module/flashlights_led191/parameters/torch_level ${sys.cusrom.torch_level}
+    write /sys/power/state_cusrom_torch ${sys.cusrom.torch_level}

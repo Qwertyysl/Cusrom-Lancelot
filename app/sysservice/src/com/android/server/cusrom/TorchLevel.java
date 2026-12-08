@@ -4,6 +4,7 @@ import android.content.Context;
 import android.database.ContentObserver;
 import android.hardware.camera2.CameraManager;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Slog;
@@ -16,6 +17,7 @@ import java.io.FileReader;
  * sys.cusrom.torch_level, dan init menulisnya ke parameter kernel. Tahap direndahkan HANYA semasa
  * lampu suluh hidup dan dikembalikan penuh (5) bila ia mati / kamera mengambil alih, supaya
  * flash kamera sentiasa penuh. Servis ini tidak mati di tengah, jadi pemulihan sentiasa berlaku.
+ * Semasa malap, wakelock separa dipegang: PWM dijalankan oleh thread kernel yang berhenti bila SoC tidur.
  */
 final class TorchLevel {
     private static final String TAG = "CusRomTorch";
@@ -23,13 +25,14 @@ final class TorchLevel {
     /** Diagnostik untuk log kongsi Assistant: nilai parameter kernel terkini. */
     static final String KEY_STATE = "cusrom_torch_kstate";
     private static final String PROP = "sys.cusrom.torch_level";
-    private static final String PARAMS = "/sys/module/flashlights_led191/parameters/";
+    private static final String NODE = "/sys/power/state_cusrom_torch";
     private static final int FULL = 5;
 
     private final Context c;
     private final Handler h;
     private volatile boolean on;
     private final Runnable dump = this::dump;
+    private PowerManager.WakeLock wl;
 
     TorchLevel(Context c, Handler h) { this.c = c; this.h = h; }
 
@@ -39,6 +42,8 @@ final class TorchLevel {
             return;
         }
         SystemProperties.set(PROP, String.valueOf(FULL));
+        wl = c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CusRom:torch_pwm");
+        wl.setReferenceCounted(false);
         c.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY), false,
                 new ContentObserver(h) {
                     @Override public void onChange(boolean self) { apply(); }
@@ -65,19 +70,19 @@ final class TorchLevel {
             SystemProperties.set(PROP, String.valueOf(want));
             Slog.i(TAG, "tahap " + want + (on ? " (hidup)" : " (mati: penuh)"));
         } catch (Throwable t) { Slog.w(TAG, "set " + want, t); }
+        try {
+            if (want < FULL) { if (!wl.isHeld()) wl.acquire(); }
+            else if (wl.isHeld()) wl.release();
+        } catch (Throwable t) { Slog.w(TAG, "wakelock", t); }
         h.removeCallbacks(dump);
         h.postDelayed(dump, 400);
     }
 
     private void dump() {
-        StringBuilder b = new StringBuilder();
-        for (String p : new String[]{"torch_level", "torch_pwm_active", "torch_last_duty", "torch_last_timeout"}) {
-            String v;
-            try (BufferedReader r = new BufferedReader(new FileReader(PARAMS + p))) { v = r.readLine(); }
-            catch (Throwable t) { v = "?"; }
-            b.append(p.replace("torch_", "")).append('=').append(v).append(' ');
-        }
-        String s = b.toString().trim();
+        String s;
+        try (BufferedReader r = new BufferedReader(new FileReader(NODE))) { s = r.readLine(); }
+        catch (Throwable t) { s = "tidak dapat dibaca: " + t.getClass().getSimpleName(); }
+        if (s == null) s = "-";
         Slog.i(TAG, "kernel: " + s);
         try { Settings.Global.putString(c.getContentResolver(), KEY_STATE, s); } catch (Throwable ignored) { }
     }
