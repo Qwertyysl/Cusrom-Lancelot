@@ -137,6 +137,8 @@ public final class CusRomGestureService extends SystemService {
                 Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 0);
                 Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 0);
                 Settings.Global.putInt(c.getContentResolver(), OtaDownloader.KEY_READY, 0);
+                // heads-up sistem hidup setiap boot; Assistant mematikannya semula hanya bila pil/Mod PC sedia
+                Settings.Global.putInt(c.getContentResolver(), "heads_up_notifications_enabled", 1);
                 // buang sisa diagnostik build lama (kini hanya dalam logcat)
                 for (String k : new String[]{KEY_STAGE, KEY_ERROR, "cusrom_desktop_decision",
                         MemDiag.KEY_QUERY, MemDiag.KEY_OUT}) {

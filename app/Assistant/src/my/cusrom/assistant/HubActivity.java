@@ -48,6 +48,8 @@ public class HubActivity extends Activity {
 
         Ui.section(root, getString(R.string.hub_section_system));
         LinearLayout s = Ui.group(root);
+        Ui.nav(s, R.drawable.ic_m_bell, getString(R.string.pill_title), getString(R.string.pill_entry_sub),
+                () -> go(my.cusrom.assistant.notif.NotifStyleActivity.class));
         Ui.nav(s, R.drawable.ic_m_update, getString(R.string.update_title), getString(R.string.update_entry_sub),
                 () -> go(my.cusrom.assistant.update.UpdateActivity.class));
         Ui.nav(s, R.drawable.ic_m_phone, getString(R.string.callrec_title), getString(R.string.callrec_entry_sub),

@@ -349,6 +349,8 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
+        <activity android:name=".notif.NotifStyleActivity" android:label="@string/pill_title"
+            android:exported="false" android:theme="@style/Theme.Assistant" />
         <!-- Tekan lama jubin QS: penghala tanpa UI (lampu suluh / DNS) -->
         <activity android:name=".TilePrefsRouter" android:exported="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"

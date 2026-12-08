@@ -60,6 +60,9 @@ public class SystemHelperService extends AccessibilityService {
         lock = new AppLock(this);
         pocket = new Pocket(this);
         shell = new my.cusrom.assistant.pc.shell.Shell(this);
+        my.cusrom.assistant.notif.Pill.attach(this);
+        if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);
+        my.cusrom.assistant.notif.HeadsUpGate.sync(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
@@ -103,6 +106,8 @@ public class SystemHelperService extends AccessibilityService {
         if (shell != null) shell.stop();
         my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
+        my.cusrom.assistant.notif.Pill.detach();
+        my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tiada tetingkap pil: heads-up sistem kembali
         super.onDestroy();
     }
 }

@@ -647,4 +647,16 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="torch_on_only">Hidup · telefon ini hanya menyokong hidup dan mati</string>
     <string name="torch_off_only">Mati · telefon ini hanya menyokong hidup dan mati</string>
     <string name="torch_none">Lampu suluh tidak ditemui</string>
+    <!-- Notifikasi pil -->
+    <string name="pill_title">Notifikasi timbul</string>
+    <string name="pill_entry_sub">Pil CusRom atau gaya Android</string>
+    <string name="pill_page_sub">Cara notifikasi baharu muncul di atas skrin</string>
+    <string name="pill_style">Gaya</string>
+    <string name="pill_style_cusrom">Pil CusRom</string>
+    <string name="pill_style_cusrom_sub">Pil kecil beranimasi di bawah kamera. Tekan untuk notifikasi penuh.</string>
+    <string name="pill_style_android">Lalai Android</string>
+    <string name="pill_style_android_sub">Kad timbul biasa Android</string>
+    <string name="pill_note">Perubahan berlaku serta-merta, tanpa restart. Semasa main game, pil tetap muncul kecuali Jangan Ganggu dihidupkan dalam panel Game Space. Jika CusRom Assistant berhenti, notifikasi timbul Android kembali sendiri.</string>
+    <string name="pill_close">Tutup</string>
+    <string name="pill_dismiss">Ketepikan</string>
 </resources>

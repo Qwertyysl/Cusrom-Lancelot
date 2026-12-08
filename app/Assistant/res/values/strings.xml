@@ -664,4 +664,16 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="torch_on_only">On · this phone only supports on and off</string>
     <string name="torch_off_only">Off · this phone only supports on and off</string>
     <string name="torch_none">No flashlight found</string>
+    <!-- Notifikasi pil -->
+    <string name="pill_title">Pop-up notifications</string>
+    <string name="pill_entry_sub">CusRom pill or Android style</string>
+    <string name="pill_page_sub">How new notifications appear at the top of the screen</string>
+    <string name="pill_style">Style</string>
+    <string name="pill_style_cusrom">CusRom pill</string>
+    <string name="pill_style_cusrom_sub">A small animated pill under the camera. Tap it for the full notification.</string>
+    <string name="pill_style_android">Android default</string>
+    <string name="pill_style_android_sub">The standard Android pop-up card</string>
+    <string name="pill_note">Changes apply straight away, no restart needed. While a game is open, the pill still appears unless Do Not Disturb is on in the Game Space panel. If CusRom Assistant stops, Android pop-ups come back automatically.</string>
+    <string name="pill_close">Close</string>
+    <string name="pill_dismiss">Dismiss</string>
 </resources>

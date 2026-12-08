@@ -308,29 +308,15 @@ public final class Shell implements Bar.Host {
      */
     void syncHeadsUp() {
         if (Looper.myLooper() != h.getLooper()) { h.post(this::syncHeadsUp); return; }
-        ContentResolver cr = svc.getContentResolver();
-        try {
-            if (flagsOn && NotifListener.connected()) {
-                if (!prefs(svc).contains(HU_PREV))
-                    prefs(svc).edit().putInt(HU_PREV, Settings.Global.getInt(cr, "heads_up_notifications_enabled", 1)).commit();
-                Settings.Global.putInt(cr, "heads_up_notifications_enabled", 0);
-            } else {
-                restoreHeadsUp();
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "heads-up", e);
-        }
+        my.cusrom.assistant.notif.HeadsUpGate.sync(svc);
     }
 
+    /** Mod PC sedang memaparkan bar & toast sendiri. */
+    public boolean active() { return flagsOn; }
+
+    /** Sisa build lama (simpan/pulih nilai heads-up): kini dikira oleh HeadsUpGate. */
     private void restoreHeadsUp() {
-        SharedPreferences p = prefs(svc);
-        if (!p.contains(HU_PREV)) return;
-        try {
-            Settings.Global.putInt(svc.getContentResolver(), "heads_up_notifications_enabled", p.getInt(HU_PREV, 1));
-            p.edit().remove(HU_PREV).commit();
-        } catch (Exception e) {
-            Log.w(TAG, "heads-up restore", e);
-        }
+        prefs(svc).edit().remove(HU_PREV).apply();
     }
 
     // ---------------------------------------------------------------- data

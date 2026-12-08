@@ -19,7 +19,7 @@ import java.util.List;
 import my.cusrom.assistant.R;
 
 /** Pusat pemberitahuan (sentuh jam / loceng): senarai, Kosongkan semua, tarikh. */
-final class NotifPanel {
+public final class NotifPanel {
     private NotifPanel() { }
 
     static View build(Shell s, int screenH) {
@@ -88,7 +88,7 @@ final class NotifPanel {
         return p;
     }
 
-    static Drawable appIcon(Context c, String pkg) {
+    public static Drawable appIcon(Context c, String pkg) {
         try { return c.getPackageManager().getApplicationIcon(pkg); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
@@ -100,19 +100,19 @@ final class NotifPanel {
         } catch (PackageManager.NameNotFoundException e) { return pkg; }
     }
 
-    static CharSequence title(StatusBarNotification n) {
+    public static CharSequence title(StatusBarNotification n) {
         CharSequence t = n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
         return t == null ? "" : t;
     }
 
-    static CharSequence body(StatusBarNotification n) {
+    public static CharSequence body(StatusBarNotification n) {
         CharSequence b = n.getNotification().extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (b == null) b = n.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT);
         return b == null ? "" : b;
     }
 
     /** Hantar PendingIntent dengan kebenaran mula activity dari latar (app sistem). */
-    static void send(Context c, PendingIntent pi) {
+    public static void send(Context c, PendingIntent pi) {
         if (pi == null) return;
         try {
             android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();

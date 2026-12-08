@@ -19,21 +19,22 @@ public class NotifListener extends NotificationListenerService {
     public void onListenerConnected() {
         sInst = this;
         Shell s = Shell.get();
-        if (s != null) { s.onNotifs(); s.syncHeadsUp(); }
+        if (s != null) s.onNotifs();
+        my.cusrom.assistant.notif.HeadsUpGate.sync(this);
     }
 
     @Override
     public void onListenerDisconnected() {
         if (sInst == this) sInst = null;
-        Shell s = Shell.get();
-        if (s != null) s.syncHeadsUp();   // tanpa pendengar, toast panggilan mati: pulihkan heads-up
+        my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tanpa pendengar: heads-up sistem kembali
+        my.cusrom.assistant.notif.Pill.dropAll();
     }
 
     @Override
     public void onDestroy() {
         if (sInst == this) sInst = null;
-        Shell s = Shell.get();
-        if (s != null) s.syncHeadsUp();
+        my.cusrom.assistant.notif.HeadsUpGate.sync(this);
+        my.cusrom.assistant.notif.Pill.dropAll();
         super.onDestroy();
     }
 
@@ -41,6 +42,15 @@ public class NotifListener extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
         Shell s = Shell.get();
         if (s == null) return;
+        if (!s.active()) {
+            // bukan Mod PC: notifikasi pil CusRom (jika gaya itu dipilih)
+            if (my.cusrom.assistant.notif.HeadsUpGate.pillOwns(this)) {
+                Ranking pr = new Ranking();
+                my.cusrom.assistant.notif.Pill.posted(sbn, map != null && map.getRanking(sbn.getKey(), pr) ? pr : null);
+            }
+            s.onNotifs();
+            return;
+        }
         s.onNotifs();
         if (!shown(sbn) && !Toasts.urgent(sbn)) return;
         Ranking r = new Ranking();
@@ -50,6 +60,7 @@ public class NotifListener extends NotificationListenerService {
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
+        my.cusrom.assistant.notif.Pill.removed(sbn.getKey());
         Shell s = Shell.get();
         if (s != null) { s.onNotifs(); s.onRemoved(sbn); }
     }
@@ -87,7 +98,7 @@ public class NotifListener extends NotificationListenerService {
         return n;
     }
 
-    static void dismiss(StatusBarNotification n) {
+    public static void dismiss(StatusBarNotification n) {
         NotifListener l = sInst;
         if (l != null) try { l.cancelNotification(n.getKey()); } catch (Exception ignored) { }
     }
@@ -108,7 +119,7 @@ public class NotifListener extends NotificationListenerService {
      * (MANAGE_NOTIFICATION_LISTENERS bukan untuk app sistem). Jika servis tiada, Assistant › Mod PC
      * dan pusat pemberitahuan menunjukkan butang ke tetapan akses pemberitahuan.
      */
-    static void ensureAccess(Context c) {
+    public static void ensureAccess(Context c) {
         if (granted(c)) return;
         try {
             android.provider.Settings.Global.putString(c.getContentResolver(), "cusrom_nls_grant",

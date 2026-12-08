@@ -1,0 +1,508 @@
+package my.cusrom.assistant.notif;
+
+import android.accessibilityservice.AccessibilityService;
+import android.animation.ValueAnimator;
+import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.graphics.Outline;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import android.text.TextUtils;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import my.cusrom.assistant.R;
+import my.cusrom.assistant.pc.shell.NotifListener;
+import my.cusrom.assistant.pc.shell.NotifPanel;
+import my.cusrom.assistant.ui.Ui;
+
+/**
+ * Notifikasi pil CusRom (ganti heads-up sistem). Aliran: ikon app muncul di tengah atas, pil
+ * memanjang (ikon ke kiri), teks bergerak 5 s, kemudian pil mengecut, ikon kembali ke tengah & hilang.
+ * Beberapa app: ikon bertindan di kiri, dipapar satu demi satu. Tekan pil = kad penuh + tindakan.
+ * Panggilan masuk / penggera (fullScreenIntent): kad terus, kekal sehingga dibuang (SystemUI tidak
+ * melancarkannya bila heads-up mati & peranti tidak terkunci).
+ */
+public final class Pill {
+    private static final String TAG = HeadsUpGate.TAG;
+    private static final long SHOW_MS = 5000, CARD_MS = 10_000;
+    private static final int ST_GONE = 0, ST_ICON = 1, ST_OPEN = 2, ST_CARD = 3, ST_CLOSING = 4;
+    private static Pill sInst;
+
+    private final AccessibilityService svc;
+    private final WindowManager wm;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    /** Giliran: satu entri setiap app (notifikasi baharu app sama menggantikan). */
+    private final List<StatusBarNotification> queue = new ArrayList<>();
+    private final Set<String> alerted = new HashSet<>(), userClosed = new HashSet<>();
+    private int state = ST_GONE;
+    private FrameLayout win;
+    private LinearLayout pill, icons;
+    private TextView who, msg;
+    private View card;
+    private ValueAnimator anim;
+    private WindowManager.LayoutParams lp;
+    private int bg, fg, fgDim, accent, onAccent;
+    private final Runnable next = this::advance, cardTimeout = this::closeCard;
+
+    private Pill(AccessibilityService s) {
+        svc = s;
+        wm = s.getSystemService(WindowManager.class);
+    }
+
+    public static void attach(AccessibilityService s) { sInst = new Pill(s); }
+
+    public static void detach() {
+        Pill p = sInst;
+        sInst = null;
+        if (p != null) p.h.post(p::removeWindow);
+    }
+
+    public static void dropAll() {
+        Pill p = sInst;
+        if (p != null) p.h.post(() -> { p.queue.clear(); p.removeWindow(); });
+    }
+
+    public static void posted(StatusBarNotification n, NotificationListenerService.Ranking r) {
+        Pill p = sInst;
+        if (p != null) p.h.post(() -> p.onPosted(n, r));
+    }
+
+    public static void removed(String key) {
+        Pill p = sInst;
+        if (p != null) p.h.post(() -> p.onRemoved(key));
+    }
+
+    // ---------------------------------------------------------------- penapis (ikut syarat heads-up)
+
+    private static boolean urgent(StatusBarNotification n) { return n.getNotification().fullScreenIntent != null; }
+
+    private boolean wanted(StatusBarNotification n, NotificationListenerService.Ranking r) {
+        Notification x = n.getNotification();
+        if (n.getPackageName().equals(svc.getPackageName())) return false;
+        if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
+        if (!svc.getSystemService(PowerManager.class).isInteractive()) return false;
+        // skrin kunci: tiada kandungan di atas keyguard (SystemUI sendiri mengendalikan FSI di sana)
+        if (svc.getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
+        boolean u = urgent(n);
+        if (r != null) {
+            if (!r.matchesInterruptionFilter() || r.isSuspended()) return false;
+            // Jangan Ganggu / Game Space menyekat "peek": hormati (D: tutup melalui DND Game Space)
+            if (!u && (r.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) != 0) return false;
+            if (!u && r.getImportance() < NotificationManager.IMPORTANCE_HIGH) return false;
+        }
+        if (u) return !userClosed.contains(n.getKey());
+        if ((x.flags & Notification.FLAG_ONGOING_EVENT) != 0) return false;
+        if ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return false;
+        if (alerted.size() > 300) alerted.clear();
+        return NotifPanel.title(n).length() > 0 || NotifPanel.body(n).length() > 0;
+    }
+
+    private void onPosted(StatusBarNotification n, NotificationListenerService.Ranking r) {
+        HeadsUpGate.sync(svc);   // pulih sendiri jika nilai global berubah di luar kita
+        // kemas kini entri sedia ada (cth. panggilan bertukar keadaan) walaupun tidak "wanted" lagi
+        int at = indexOfPkg(n.getPackageName());
+        if (!wanted(n, r)) {
+            if (at >= 0 && queue.get(at).getKey().equals(n.getKey()) && urgent(queue.get(at)) && !urgent(n)) onRemoved(n.getKey());
+            return;
+        }
+        if (at >= 0) queue.set(at, n);
+        else if (urgent(n)) queue.add(0, n);   // panggilan didahulukan
+        else queue.add(n);
+        Log.i(TAG, "pil: " + n.getPackageName() + (urgent(n) ? " (segera)" : "") + ", giliran " + queue.size());
+        if (state == ST_GONE) { start(); return; }
+        if (urgent(n) && queue.get(0) == n) { showCard(true); return; }
+        if (state == ST_OPEN && (at == 0)) bindCurrent(true);   // app semasa menghantar lagi: segar & lanjut masa
+        else refreshIcons();
+    }
+
+    private int indexOfPkg(String pkg) {
+        for (int i = 0; i < queue.size(); i++) if (queue.get(i).getPackageName().equals(pkg)) return i;
+        return -1;
+    }
+
+    private void onRemoved(String key) {
+        userClosed.remove(key);
+        alerted.remove(key);
+        for (int i = 0; i < queue.size(); i++) {
+            if (!queue.get(i).getKey().equals(key)) continue;
+            queue.remove(i);
+            if (i == 0) {
+                if (state == ST_CARD) closeCard();
+                else if (state == ST_OPEN) { h.removeCallbacks(next); showNextOrClose(); }
+            } else refreshIcons();
+            return;
+        }
+    }
+
+    // ---------------------------------------------------------------- tetingkap & animasi
+
+    private int dp(float v) { return Ui.dp(svc, v); }
+
+    private void loadColors() {
+        Ui.Pal p = Ui.pal(svc);   // dimuat setiap paparan: ikut tema terang/gelap semasa
+        bg = p.primaryC;
+        fg = p.onPrimaryC;
+        fgDim = Ui.alpha(p.onPrimaryC, 0.75f);
+        accent = p.primary;
+        onAccent = p.onPrimary;
+    }
+
+    private int maxW() {
+        return Math.min(svc.getResources().getDisplayMetrics().widthPixels - dp(24), dp(340));
+    }
+
+    private int statusBarH() {
+        int id = svc.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? svc.getResources().getDimensionPixelSize(id) : dp(24);
+    }
+
+    private GradientDrawable round(int color, float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(r);
+        return g;
+    }
+
+    private void start() {
+        if (queue.isEmpty()) return;
+        loadColors();
+        win = new FrameLayout(svc) {
+            @Override public boolean dispatchTouchEvent(MotionEvent e) {
+                if (state == ST_CARD && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    h.removeCallbacks(cardTimeout);
+                    h.postDelayed(cardTimeout, CARD_MS);
+                }
+                return super.dispatchTouchEvent(e);
+            }
+        };
+        pill = new LinearLayout(svc);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(4), dp(4), dp(4), dp(4));
+        pill.setBackground(round(bg, dp(22)));
+        pill.setElevation(dp(6));
+        icons = new LinearLayout(svc);
+        icons.setGravity(Gravity.CENTER_VERTICAL);
+        pill.addView(icons, new LinearLayout.LayoutParams(-2, dp(36)));
+        LinearLayout txt = new LinearLayout(svc);
+        txt.setGravity(Gravity.CENTER_VERTICAL);
+        txt.setAlpha(0f);
+        txt.setPadding(dp(10), 0, dp(12), 0);
+        who = Ui.text(svc, "", 13, fg, true);
+        who.setSingleLine(true);
+        who.setMaxWidth(dp(120));
+        who.setEllipsize(TextUtils.TruncateAt.END);
+        txt.addView(who);
+        msg = Ui.text(svc, "", 13, fgDim, false);
+        msg.setSingleLine(true);
+        msg.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        msg.setMarqueeRepeatLimit(-1);
+        msg.setHorizontalFadingEdgeEnabled(true);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -2, 1);
+        mp.leftMargin = dp(8);
+        txt.addView(msg, mp);
+        pill.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        pill.setOnClickListener(v -> { if (state == ST_OPEN) showCard(false); });
+        win.addView(pill, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+
+        lp = new WindowManager.LayoutParams(maxW(), -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.y = statusBarH() + dp(6);
+        lp.setFitInsetsTypes(0);
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        lp.setTitle("CusRomPill");
+        try { wm.addView(win, lp); } catch (Exception e) { Log.w(TAG, "tetingkap pil", e); win = null; return; }
+        state = ST_ICON;
+        refreshIcons();
+        if (urgent(queue.get(0))) { showCard(true); return; }
+        // 1. ikon muncul di tengah
+        pill.setScaleX(0f);
+        pill.setScaleY(0f);
+        pill.animate().scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(new OvershootInterpolator(1.6f))
+                .withEndAction(this::expand).start();
+    }
+
+    /** 2. pil memanjang (ikon ke kiri), teks muncul & bergerak. */
+    private void expand() {
+        if (win == null || state != ST_ICON) return;
+        state = ST_OPEN;
+        setTouchable(true);
+        animateWidth(pill.getLayoutParams().width, maxW(), 450, new OvershootInterpolator(0.8f), null);
+        bindCurrent(false);
+    }
+
+    private void bindCurrent(boolean fade) {
+        if (win == null) return;
+        if (queue.isEmpty()) { close(); return; }
+        StatusBarNotification n = queue.get(0);
+        View txt = pill.getChildAt(1);
+        Runnable set = () -> {
+            CharSequence t = NotifPanel.title(n), b = NotifPanel.body(n);
+            who.setText(t.length() > 0 ? t : appLabel(n.getPackageName()));
+            msg.setText(b.length() > 0 ? b : "");
+            msg.setSelected(true);   // marquee bergerak tanpa fokus
+            refreshIcons();
+            txt.animate().alpha(1f).setStartDelay(fade ? 0 : 250).setDuration(200).start();
+        };
+        if (fade) txt.animate().alpha(0f).setStartDelay(0).setDuration(150).withEndAction(set).start();
+        else set.run();
+        h.removeCallbacks(next);
+        h.postDelayed(next, SHOW_MS);
+    }
+
+    /** Masa entri semasa tamat: tunjuk app seterusnya atau tutup. */
+    private void advance() {
+        if (state != ST_OPEN || queue.isEmpty()) return;
+        queue.remove(0);
+        showNextOrClose();
+    }
+
+    private void showNextOrClose() {
+        if (queue.isEmpty()) { close(); return; }
+        if (urgent(queue.get(0))) { showCard(true); return; }
+        bindCurrent(true);
+    }
+
+    /** 4-5. teks hilang, pil mengecut, ikon kembali ke tengah lalu hilang. */
+    private void close() {
+        if (win == null) { state = ST_GONE; return; }
+        state = ST_CLOSING;
+        setTouchable(false);
+        h.removeCallbacks(next);
+        msg.setSelected(false);
+        pill.getChildAt(1).animate().alpha(0f).setStartDelay(0).setDuration(150).start();
+        animateWidth(pill.getLayoutParams().width, dp(44), 380, new DecelerateInterpolator(), () ->
+                pill.animate().scaleX(0f).scaleY(0f).setDuration(250).withEndAction(() -> {
+                    removeWindow();
+                    if (!queue.isEmpty()) start();   // notifikasi tiba semasa menutup
+                }).start());
+    }
+
+    private void animateWidth(int from, int to, long ms, android.animation.TimeInterpolator in, Runnable end) {
+        if (anim != null) anim.cancel();
+        anim = ValueAnimator.ofInt(from, to);
+        anim.setDuration(ms);
+        anim.setInterpolator(in);
+        anim.addUpdateListener(a -> {
+            if (pill == null) return;
+            pill.getLayoutParams().width = (int) a.getAnimatedValue();
+            pill.requestLayout();
+        });
+        if (end != null) anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) end.run(); }
+        });
+        anim.start();
+    }
+
+    private void setTouchable(boolean on) {
+        if (win == null) return;
+        if (on) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        else lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
+    }
+
+    /** Ikon bertindan di kiri: semasa penuh, yang lain (maks 2) separuh pudar di belakang. */
+    private void refreshIcons() {
+        if (icons == null) return;
+        icons.removeAllViews();
+        int n = Math.min(3, queue.size());
+        for (int i = 0; i < n; i++) {
+            StatusBarNotification s = queue.get(i);
+            ImageView v = new ImageView(svc);
+            Drawable d = NotifPanel.appIcon(svc, s.getPackageName());
+            if (d != null) v.setImageDrawable(d);
+            v.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline o) { o.setOval(0, 0, view.getWidth(), view.getHeight()); }
+            });
+            v.setClipToOutline(true);
+            int size = i == 0 ? dp(36) : dp(26);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(size, size);
+            if (i > 0) { p.leftMargin = -dp(8); v.setAlpha(0.6f); v.setTranslationZ(-i); }
+            icons.addView(v, p);
+        }
+        // ikon tambahan hanya bila pil terbuka (fasa ikon di tengah = satu ikon)
+        for (int i = 1; i < icons.getChildCount(); i++) icons.getChildAt(i).setVisibility(state == ST_ICON ? View.GONE : View.VISIBLE);
+    }
+
+    private CharSequence appLabel(String pkg) {
+        try { return svc.getPackageManager().getApplicationInfo(pkg, 0).loadLabel(svc.getPackageManager()); }
+        catch (Exception e) { return pkg; }
+    }
+
+    // ---------------------------------------------------------------- kad penuh
+
+    private void showCard(boolean urgentCard) {
+        if (win == null || queue.isEmpty()) return;
+        StatusBarNotification n = queue.get(0);
+        Notification x = n.getNotification();
+        boolean u = urgent(n);
+        h.removeCallbacks(next);
+        h.removeCallbacks(cardTimeout);
+        if (anim != null) anim.cancel();
+        if (card != null) { win.removeView(card); card = null; }
+        state = ST_CARD;
+        Context c = svc;
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+        box.setBackground(round(bg, dp(28)));
+        box.setElevation(dp(8));
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView ic = new ImageView(c);
+        Drawable d = NotifPanel.appIcon(c, n.getPackageName());
+        if (d != null) ic.setImageDrawable(d);
+        head.addView(ic, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        LinearLayout tt = new LinearLayout(c);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        tt.setPadding(dp(12), 0, dp(8), 0);
+        TextView t1 = Ui.text(c, NotifPanel.title(n).toString(), 15, fg, true);
+        t1.setSingleLine(true);
+        t1.setEllipsize(TextUtils.TruncateAt.END);
+        tt.addView(t1);
+        tt.addView(Ui.text(c, appLabel(n.getPackageName()).toString(), 12, fgDim, false));
+        head.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView cl = Ui.icon(c, R.drawable.ic_m_close, fg, 20);
+        FrameLayout cb = new FrameLayout(c);
+        cb.addView(cl, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        cb.setBackground(round(Ui.alpha(fg, 0.10f), dp(22)));
+        cb.setContentDescription(c.getString(R.string.pill_close));
+        cb.setOnClickListener(v -> { if (u) userClosed.add(n.getKey()); closeCard(); });
+        head.addView(cb, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        box.addView(head);
+        CharSequence body = NotifPanel.body(n);
+        if (body.length() > 0) {
+            TextView b = Ui.text(c, body.toString(), 14, fg, false);
+            b.setMaxLines(5);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            b.setPadding(0, dp(10), 0, 0);
+            box.addView(b);
+        }
+        // sentuh kad = buka (skrin panggilan untuk yang segera)
+        box.setOnClickListener(v -> {
+            NotifPanel.send(c, u ? x.fullScreenIntent : (x.contentIntent != null ? x.contentIntent : x.fullScreenIntent));
+            if (!u && (x.flags & Notification.FLAG_AUTO_CANCEL) != 0) NotifListener.dismiss(n);
+            if (u) userClosed.add(n.getKey());
+            closeCard();
+        });
+        LinearLayout acts = new LinearLayout(c);
+        acts.setPadding(0, dp(12), 0, 0);
+        int shown = 0;
+        android.os.Bundle ex = x.extras;
+        if (u && ex != null) {
+            // CallStyle: Jawab/Tolak dalam extras (bukan actions)
+            PendingIntent dec = ex.getParcelable("android.declineIntent", PendingIntent.class);
+            if (dec == null) dec = ex.getParcelable("android.hangUpIntent", PendingIntent.class);
+            PendingIntent ans = ex.getParcelable("android.answerIntent", PendingIntent.class);
+            if (dec != null) { button(acts, c.getString(R.string.pcs_decline), dec, 0xFFB3261E, 0xFFFFFFFF, n, true); shown++; }
+            if (ans != null) { button(acts, c.getString(R.string.pcs_answer), ans, 0xFF1E7D32, 0xFFFFFFFF, n, true); shown++; }
+        }
+        if (x.actions != null) for (Notification.Action a : x.actions) {
+            if (shown >= 3) break;
+            if (a.actionIntent == null || a.title == null) continue;
+            boolean input = a.getRemoteInputs() != null && a.getRemoteInputs().length > 0;
+            // tindakan perlukan teks (Balas): buka app, jangan hantar tanpa input
+            PendingIntent pi = input ? x.contentIntent : a.actionIntent;
+            if (pi == null) continue;
+            button(acts, a.title, pi, shown == 0 ? accent : Ui.alpha(fg, 0.12f), shown == 0 ? onAccent : fg, n, input);
+            shown++;
+        }
+        if (!u && shown < 3 && n.isClearable()) {
+            button(acts, c.getString(R.string.pill_dismiss), null, Ui.alpha(fg, 0.12f), fg, n, false);
+        }
+        if (acts.getChildCount() > 0) box.addView(acts);
+
+        // pil disembunyi; kad menggantikannya dengan animasi skala
+        pill.setVisibility(View.GONE);
+        int w = Math.min(svc.getResources().getDisplayMetrics().widthPixels - dp(16), dp(380));
+        lp.width = w;
+        win.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        card = box;
+        setTouchable(true);
+        box.setPivotY(0);
+        box.setScaleX(0.6f);
+        box.setScaleY(0.6f);
+        box.setAlpha(0f);
+        box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280).setInterpolator(new OvershootInterpolator(1f)).start();
+        if (!u) h.postDelayed(cardTimeout, CARD_MS);   // panggilan kekal sehingga dibuang
+    }
+
+    private void button(LinearLayout acts, CharSequence title, PendingIntent pi, int bgc, int fgc,
+                        StatusBarNotification n, boolean openOnly) {
+        TextView b = Ui.text(svc, title.toString(), 14, fgc, true);
+        b.setGravity(Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setBackground(round(bgc, dp(22)));
+        b.setOnClickListener(v -> {
+            if (pi == null) NotifListener.dismiss(n);   // Ketepikan
+            else NotifPanel.send(svc, pi);
+            if (urgent(n)) userClosed.add(n.getKey());
+            closeCard();
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(44), 1);
+        if (acts.getChildCount() > 0) p.leftMargin = dp(8);
+        acts.addView(b, p);
+    }
+
+    /** Tutup kad: entri ini selesai; teruskan giliran dalam bentuk pil atau tutup. */
+    private void closeCard() {
+        if (state != ST_CARD || win == null) return;
+        h.removeCallbacks(cardTimeout);
+        if (!queue.isEmpty()) queue.remove(0);
+        View c = card;
+        card = null;
+        if (c != null) win.removeView(c);
+        lp.width = maxW();
+        try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
+        pill.setVisibility(View.VISIBLE);
+        pill.setScaleX(1f);
+        pill.setScaleY(1f);
+        state = ST_OPEN;
+        pill.getLayoutParams().width = maxW();
+        pill.requestLayout();
+        if (queue.isEmpty()) close();
+        else showNextOrClose();
+    }
+
+    private void removeWindow() {
+        h.removeCallbacks(next);
+        h.removeCallbacks(cardTimeout);
+        if (anim != null) anim.cancel();
+        if (win != null) try { wm.removeViewImmediate(win); } catch (Exception ignored) { }
+        win = null;
+        pill = null;
+        icons = null;
+        card = null;
+        state = ST_GONE;
+    }
+}
