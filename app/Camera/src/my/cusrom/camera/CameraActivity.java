@@ -351,7 +351,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     }
 
     private Size chosenPhotoSize(Cam.Info i, float aspect) {
-        String want = prefs.s(sizeKey(i), "");
+        String want = prefs.gs(sizeKey(i), "");
         if (!want.isEmpty()) {
             for (Size s : i.jpeg) if ((s.getWidth() + "x" + s.getHeight()).equals(want)) return s;
         }
