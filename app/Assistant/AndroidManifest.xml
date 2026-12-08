@@ -238,6 +238,8 @@
             android:theme="@style/Theme.Assistant" />
         <activity android:name=".opt.ProcessesActivity" android:label="@string/opt_apps" android:exported="false"
             android:theme="@style/Theme.Assistant" />
+        <activity android:name=".opt.MemDiagActivity" android:label="@string/mem_title" android:exported="false"
+            android:theme="@style/Theme.Assistant" />
         <activity android:name=".update.UpdateActivity" android:label="@string/update_title" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <!-- Tetapan > Sistem > Kemas kini sistem dibuka di sini (keutamaan > Updater LineageOS = 2) -->

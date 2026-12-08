@@ -54,6 +54,8 @@ public class OptimizeActivity extends Activity {
         bgRow = rowOf(bgSw);
         Ui.nav(Ui.group(root), R.drawable.ic_m_speed, getString(R.string.opt_apps), getString(R.string.opt_apps_sub),
                 () -> startActivity(new Intent(this, ProcessesActivity.class)));
+        Ui.nav(Ui.group(root), R.drawable.ic_m_memory, getString(R.string.mem_title), getString(R.string.mem_entry_sub),
+                () -> startActivity(new Intent(this, MemDiagActivity.class)));
 
         run = Ui.button(root, getString(R.string.opt_run), Ui.BTN_FILLED, this::runNow);
         ((LinearLayout.LayoutParams) run.getLayoutParams()).topMargin = Ui.dp(this, 20);

@@ -1,0 +1,149 @@
+package com.android.server.cusrom;
+
+import android.content.Context;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.os.SystemProperties;
+import android.provider.Settings;
+import android.util.Slog;
+import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+
+/**
+ * Diagnostik memori untuk CusRom Optimize: data yang menentukan tuning zRAM & lmkd, dan sama ada
+ * app freezer / mampatan app cache benar-benar aktif (dibaca dari ActivityManagerService sendiri).
+ * App tidak boleh membaca kebanyakan fail ini (SELinux); system_server boleh.
+ *
+ * Arahan: Settings.Global cusrom_mem_query = "<masa>"  ->  cusrom_mem_diag = "k=v;k=v;..."
+ */
+final class MemDiag {
+    static final String TAG = "CusRomMem";
+    static final String KEY_QUERY = "cusrom_mem_query";
+    static final String KEY_OUT = "cusrom_mem_diag";
+
+    private final Context ctx;
+    private final Handler handler;
+
+    MemDiag(Context c, Handler h) {
+        ctx = c;
+        handler = h;
+    }
+
+    void start() {
+        try {
+            ctx.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_QUERY), false,
+                    new ContentObserver(handler) {
+                        @Override public void onChange(boolean self) { report(); }
+                    });
+        } catch (Throwable t) {
+            Slog.e(TAG, "mula", t);
+        }
+    }
+
+    void report() {
+        StringBuilder b = new StringBuilder();
+        try {
+            String mi = read("/proc/meminfo");
+            put(b, "mem_total_kb", field(mi, "MemTotal:"));
+            put(b, "mem_avail_kb", field(mi, "MemAvailable:"));
+            put(b, "swap_total_kb", field(mi, "SwapTotal:"));
+            put(b, "swap_free_kb", field(mi, "SwapFree:"));
+            // mm_stat: orig_data_size compr_data_size mem_used_total mem_limit mem_used_max ...
+            String[] mm = read("/sys/block/zram0/mm_stat").trim().split("\\s+");
+            if (mm.length >= 3) {
+                put(b, "zram_orig", mm[0]);
+                put(b, "zram_compr", mm[1]);
+                put(b, "zram_used", mm[2]);
+            }
+            put(b, "zram_disksize", read("/sys/block/zram0/disksize").trim());
+            String alg = read("/sys/block/zram0/comp_algorithm").trim();
+            int a = alg.indexOf('['), z = alg.indexOf(']');
+            put(b, "zram_alg", a >= 0 && z > a ? alg.substring(a + 1, z) : alg);
+            String psi = read("/proc/pressure/memory");
+            put(b, "psi_some", psiAvg(psi, "some"));
+            put(b, "psi_full", psiAvg(psi, "full"));
+            put(b, "swappiness", read("/proc/sys/vm/swappiness").trim());
+            Object cao = optimizer();
+            put(b, "freezer", bool(cao, "useFreezer"));
+            put(b, "compaction", bool(cao, "useCompaction"));
+            put(b, "freeze_path", new File("/sys/fs/cgroup/uid_0/cgroup.freeze").exists() ? "1" : "0");
+            put(b, "kernel_compact", SystemProperties.get("ro.cusrom.kernel_compaction", "0"));
+            for (String k : new String[]{"swap_free_low_percentage", "thrashing_limit", "psi_partial_stall_ms",
+                    "psi_complete_stall_ms", "low_ram"}) {
+                put(b, "lmk_" + k, SystemProperties.get("ro.lmk." + k, ""));
+            }
+        } catch (Throwable t) {
+            put(b, "error", String.valueOf(t.getMessage()));
+            Slog.w(TAG, "diag", t);
+        }
+        try {
+            Settings.Global.putString(ctx.getContentResolver(), KEY_OUT, b.toString());
+        } catch (Throwable t) {
+            Slog.w(TAG, "tulis", t);
+        }
+    }
+
+    /** CachedAppOptimizer milik ActivityManagerService (objek tempatan dalam system_server). */
+    private static Object optimizer() {
+        try {
+            Object am = Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
+                    .invoke(null, Context.ACTIVITY_SERVICE);
+            Class<?> c = am.getClass();
+            while (c != null) {
+                try {
+                    Field f = c.getDeclaredField("mCachedAppOptimizer");
+                    f.setAccessible(true);
+                    return f.get(am);
+                } catch (NoSuchFieldException e) {
+                    c = c.getSuperclass();
+                }
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "optimizer", t);
+        }
+        return null;
+    }
+
+    private static String bool(Object o, String m) {
+        if (o == null) return "?";
+        try {
+            Method mm = o.getClass().getMethod(m);
+            return Boolean.TRUE.equals(mm.invoke(o)) ? "1" : "0";
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    private static String read(String p) {
+        try { return new String(Files.readAllBytes(new File(p).toPath())); }
+        catch (Throwable t) { return ""; }
+    }
+
+    private static String field(String text, String name) {
+        for (String l : text.split("\n")) {
+            if (l.startsWith(name)) return l.substring(name.length()).replace("kB", "").trim();
+        }
+        return "";
+    }
+
+    /** "some avg10=0.00 avg60=0.00 avg300=0.00 total=0" -> "avg10/avg60". */
+    private static String psiAvg(String text, String kind) {
+        for (String l : text.split("\n")) {
+            if (!l.startsWith(kind)) continue;
+            String a10 = "", a60 = "";
+            for (String t : l.split("\\s+")) {
+                if (t.startsWith("avg10=")) a10 = t.substring(6);
+                if (t.startsWith("avg60=")) a60 = t.substring(6);
+            }
+            return a10 + "/" + a60;
+        }
+        return "";
+    }
+
+    private static void put(StringBuilder b, String k, String v) {
+        if (b.length() > 0) b.append(';');
+        b.append(k).append('=').append(v == null ? "" : v.replace(';', ',').replace('=', ':'));
+    }
+}

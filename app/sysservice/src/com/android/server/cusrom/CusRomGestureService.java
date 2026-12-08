@@ -61,6 +61,7 @@ public final class CusRomGestureService extends SystemService {
     static final String KEY_TABLET_DENSITY = "cusrom_tablet_density";
 
     private Handler handler;
+    private volatile GameScaler gameScaler;
     /** Untuk cermin peringkat ke Settings.Global (app tak boleh baca prop sys.*). */
     private static volatile Context sCtx;
     static final String KEY_STAGE = "cusrom_gesture_stage";
@@ -147,6 +148,12 @@ public final class CusRomGestureService extends SystemService {
 
     @Override
     public void onBootPhase(int phase) {
+        if (phase == PHASE_BOOT_COMPLETED) {
+            // Tetapan GameManager pengguna sudah dimuat pada fasa ini (sebelumnya override senyap gagal)
+            GameScaler gs = gameScaler;
+            if (gs != null) handler.post(gs::apply);
+            return;
+        }
         if (phase != PHASE_THIRD_PARTY_APPS_CAN_START) return;
         String step = "fasa600";
         try {
@@ -187,6 +194,12 @@ public final class CusRomGestureService extends SystemService {
             step = "ota";
             // Enjin OTA (try sendiri: ralat di sini tidak menghalang ciri lain)
             try { new OtaDownloader(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "ota", t); }
+            try { new MemDiag(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "mem", t); }
+            try {
+                GameScaler gs = new GameScaler(c, handler);
+                gs.start();
+                gameScaler = gs;
+            } catch (Throwable t) { Slog.e(TAG, "game", t); }
             Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 1);
             step = "daftar";
             register();

@@ -40,6 +40,7 @@ public class GameSpaceActivity extends Activity {
     private LinearLayout dndGroup;
     private GridLayout grid;
     private TextView weekText;
+    private List<Object[]> games = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final int[] SND_SUB = {R.string.game_snd_normal_sub, R.string.game_snd_steps_sub,
             R.string.game_snd_immersive_sub, R.string.game_snd_off_sub};
@@ -72,6 +73,12 @@ public class GameSpaceActivity extends Activity {
         tile(tiles, R.drawable.ic_m_game, R.string.game_panel, "game_panel", true, Ui.TONE_SECONDARY);
         tile(tiles, R.drawable.ic_m_sun, R.string.game_bright, "game_bright", false, Ui.TONE_SURFACE);
         tile(tiles, R.drawable.ic_m_bolt, R.string.game_boost, "game_boost", false, Ui.TONE_TERTIARY);
+
+        // Resolusi render per game (Game Mode Android): kurang piksel = GPU kurang beban
+        Ui.section(root, getString(R.string.game_sec_res));
+        LinearLayout res = Ui.group(root);
+        Ui.nav(res, R.drawable.ic_m_game, getString(R.string.game_res_title),
+                getString(R.string.game_res_sub), this::pickScaleGame);
 
         // Bunyi semasa bermain (SoundEngine): tapak kaki / imersif / tanpa kesan
         Ui.section(root, getString(R.string.game_sec_sound));
@@ -169,6 +176,7 @@ public class GameSpaceActivity extends Activity {
 
     private void render(List<Object[]> rows, long total) {
         if (isFinishing() || isDestroyed()) return;
+        games = rows;
         Ui.Pal p = Ui.pal(this);
         weekText.setText(rows.isEmpty() ? getString(R.string.game_none)
                 : getString(R.string.game_week, dur(total)));
@@ -200,6 +208,61 @@ public class GameSpaceActivity extends Activity {
         View add = cell(null, getString(R.string.game_add), null, p, true);
         add.setOnClickListener(x -> startActivity(new Intent(this, GamePickerActivity.class)));
         grid.addView(add, cellLp());
+    }
+
+    /** Pilih game, kemudian resolusi. */
+    private void pickScaleGame() {
+        if (games.isEmpty()) {
+            new AlertDialog.Builder(this).setMessage(R.string.game_none)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        String[] names = new String[games.size()];
+        for (int i = 0; i < names.length; i++) {
+            String pkg = (String) games.get(i)[1];
+            names[i] = games.get(i)[0] + "  ·  " + GameScale.percent(GameScale.get(this, pkg));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.game_res_title)
+                .setItems(names, (d, w) -> pickScale((String) games.get(w)[0], (String) games.get(w)[1]))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void pickScale(String name, String pkg) {
+        String[] labels = new String[GameScale.VALUES.length];
+        int sel = 0;
+        String cur = GameScale.get(this, pkg);
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = i == 0 ? getString(R.string.game_res_full) : GameScale.percent(GameScale.VALUES[i]);
+            if (GameScale.VALUES[i].equals(cur)) sel = i;
+        }
+        String eff = GameScale.effective(this, pkg);
+        String msg = "-1".equals(eff) && !"1".equals(cur) ? getString(R.string.game_res_rejected)
+                : getString(R.string.game_res_hint);
+        TextView note = Ui.text(this, msg, 14, Ui.pal(this).onSurfaceVar, false);
+        note.setPadding(Ui.dp(this, 24), Ui.dp(this, 8), Ui.dp(this, 24), 0);
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setSingleChoiceItems(labels, sel, (d, w) -> {
+                    GameScale.set(this, pkg, GameScale.VALUES[w]);
+                    d.dismiss();
+                    // Servis sistem melapor nilai berkesan sejurus selepas itu
+                    main.postDelayed(() -> checkScale(name, pkg), 1500);
+                })
+                .setView(note)
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void checkScale(String name, String pkg) {
+        if (isFinishing() || isDestroyed()) return;
+        String cur = GameScale.get(this, pkg);
+        if ("1".equals(cur)) return;
+        String eff = GameScale.effective(this, pkg);
+        int msg = "-1".equals(eff) ? R.string.game_res_rejected
+                : eff == null ? R.string.game_res_pending : R.string.game_res_applied;
+        android.widget.Toast.makeText(this, getString(msg), android.widget.Toast.LENGTH_LONG).show();
     }
 
     private GridLayout.LayoutParams cellLp() {
