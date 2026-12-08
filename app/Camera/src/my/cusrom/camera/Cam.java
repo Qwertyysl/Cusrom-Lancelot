@@ -71,6 +71,18 @@ final class Cam {
         int deviceOrient; boolean front; int sensorOrient;
         Rect faceSpace; Rect[] faces = new Rect[0];
         long time = System.currentTimeMillis();
+        /** Dari TotalCaptureResult tangkapan (untuk EXIF bila JPEG HAL tiada/tidak digunakan). */
+        volatile Long exposureNs; volatile Integer iso; volatile Float focal, aperture;
+
+        void fill(TotalCaptureResult r) {
+            if (exposureNs != null) return;
+            try {
+                exposureNs = r.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+                iso = r.get(CaptureResult.SENSOR_SENSITIVITY);
+                focal = r.get(CaptureResult.LENS_FOCAL_LENGTH);
+                aperture = r.get(CaptureResult.LENS_APERTURE);
+            } catch (Exception ignored) { }
+        }
     }
 
     private final CameraManager mgr;
@@ -80,6 +92,7 @@ final class Cam {
     private final HandlerThread imgThread = new HandlerThread("cam-img");
     private Handler h, ih;
 
+    private volatile Shot shotNow;
     private CameraDevice dev;
     private CameraCaptureSession session;
     private ImageReader jpegReader, yuvReader;
@@ -147,8 +160,14 @@ final class Cam {
                 }
                 if (map != null) {
                     Size[] s;
-                    s = map.getOutputSizes(ImageFormat.JPEG); if (s != null) i.jpeg = sortDesc(s);
-                    s = map.getOutputSizes(ImageFormat.YUV_420_888); if (s != null) i.yuv = sortDesc(s);
+                    // Saiz penuh sensor kadang-kadang hanya dalam senarai resolusi tinggi (HAL MediaTek)
+                    s = merge(map.getOutputSizes(ImageFormat.JPEG), map.getHighResolutionOutputSizes(ImageFormat.JPEG));
+                    if (s.length > 0) i.jpeg = sortDesc(s);
+                    s = merge(map.getOutputSizes(ImageFormat.YUV_420_888), map.getHighResolutionOutputSizes(ImageFormat.YUV_420_888));
+                    if (s.length > 0) i.yuv = sortDesc(s);
+                    Log.i(TAG, "kamera " + id + " jpeg=" + Arrays.toString(map.getOutputSizes(ImageFormat.JPEG))
+                            + " jpegHi=" + Arrays.toString(map.getHighResolutionOutputSizes(ImageFormat.JPEG))
+                            + " piksel=" + c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE));
                     s = map.getOutputSizes(SurfaceTexture.class); if (s != null) i.priv = sortDesc(s);
                     if (i.hs) { s = map.getHighSpeedVideoSizes(); if (s != null) i.hsSizes = sortDesc(s); }
                 }
@@ -182,6 +201,13 @@ final class Cam {
             }
         }
         return out;
+    }
+
+    private static Size[] merge(Size[] a, Size[] b) {
+        List<Size> out = new ArrayList<>();
+        if (a != null) for (Size x : a) if (!out.contains(x)) out.add(x);
+        if (b != null) for (Size x : b) if (!out.contains(x)) out.add(x);
+        return out.toArray(new Size[0]);
     }
 
     private static Size[] sortDesc(Size[] s) {
@@ -439,6 +465,7 @@ final class Cam {
     private void stillNow() {
         try {
             if (kind == S_NIGHT) { nightBurst(); return; }
+            shotNow = pending;
             CaptureRequest.Builder b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             b.addTarget(jpegReader.getSurface());
             b.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
@@ -448,6 +475,9 @@ final class Cam {
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
                 @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long ts, long fn) {
                     main.post(l::onShutter);
+                }
+                @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult res) {
+                    Shot p = shotNow; if (p != null) p.fill(res);
                 }
             }, h);
         } catch (Exception e) {
@@ -461,6 +491,7 @@ final class Cam {
         int iso = lastIso;
         int n = iso >= 1600 ? 8 : iso >= 600 ? 6 : 4;
         nightCount = n; nightLeft = n;
+        shotNow = pending;
         List<CaptureRequest> list = new ArrayList<>();
         int comp = aeComp;
         if (info.aeStep != null && info.aeRange != null && iso >= 600) {
@@ -483,6 +514,9 @@ final class Cam {
             boolean first = true;
             @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long ts, long fn) {
                 if (first) { first = false; main.post(l::onShutter); }
+            }
+            @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult res) {
+                Shot p = shotNow; if (p != null) p.fill(res);
             }
         }, h);
     }

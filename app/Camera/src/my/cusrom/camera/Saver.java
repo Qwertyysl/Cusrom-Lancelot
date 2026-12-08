@@ -63,6 +63,22 @@ final class Saver {
             Uri u = null; Bitmap thumb = null;
             long t0 = System.currentTimeMillis();
             try {
+                if (plain(j)) {
+                    // Foto biasa: simpan JPEG HAL apa adanya (tiada nyahkod + mampat semula = kualiti penuh),
+                    // putaran dalam tag EXIF orientasi
+                    u = writeRaw(j);
+                    thumb = thumb(j);
+                    Log.i(TAG, "disimpan terus (HAL) " + u + " " + j.jpeg.length / 1024 + " KB dalam " + (System.currentTimeMillis() - t0) + " ms");
+                    final Uri fu = u; final Bitmap ft = thumb;
+                    synchronized (this) { busy--; }
+                    main.post(() -> { if (fu != null) d.saved(fu, ft); else d.failed(); });
+                    return;
+                }
+            } catch (Throwable e) {
+                Log.w(TAG, "simpan terus gagal, guna laluan biasa", e);
+                u = null;
+            }
+            try {
                 Bitmap b = j.raw ? j.bitmap : prepare(j);
                 if (!j.raw) {
                     if (j.portrait) portrait(b, j.shot == null ? null : facesIn(j), j);
@@ -80,6 +96,76 @@ final class Saver {
             synchronized (this) { busy--; }
             main.post(() -> { if (fu != null) d.saved(fu, ft); else d.failed(); });
         });
+    }
+
+    // ------------------------------------------------------------------ simpan terus (tanpa mampat semula)
+
+    /** Tiada kesan yang perlu piksel diubah: boleh tulis bait JPEG HAL terus. */
+    private static boolean plain(Job j) {
+        if (j.jpeg == null || j.output != null || j.raw || j.shot == null || j.portrait || j.square) return false;
+        if (j.shot.front && j.mirror) return false;
+        boolean anyLook = j.lut != null && j.mix > 0.001f && j.look != null && !"none".equals(j.look.id);
+        return !anyLook && j.grain <= 0 && j.hal <= 0;
+    }
+
+    private static int rotation(Cam.Shot s) {
+        int d = s.deviceOrient;
+        return s.front ? (s.sensorOrient - d + 360) % 360 : (s.sensorOrient + d) % 360;
+    }
+
+    private static int exifOrient(int rot) {
+        switch (rot) {
+            case 90: return ExifInterface.ORIENTATION_ROTATE_90;
+            case 180: return ExifInterface.ORIENTATION_ROTATE_180;
+            case 270: return ExifInterface.ORIENTATION_ROTATE_270;
+            default: return ExifInterface.ORIENTATION_NORMAL;
+        }
+    }
+
+    private Uri writeRaw(Job j) throws Exception {
+        ContentResolver cr = c.getContentResolver();
+        int orient = exifOrient(rotation(j.shot));
+        if (j.output != null) {
+            try (OutputStream os = cr.openOutputStream(j.output, "wt")) { os.write(j.jpeg); }
+            try (ParcelFileDescriptor pfd = cr.openFileDescriptor(j.output, "rw")) {
+                exif(new ExifInterface(pfd.getFileDescriptor()), j, orient, false);
+            } catch (Exception e) { Log.w(TAG, "exif", e); }
+            return j.output;
+        }
+        Uri u = insert(cr, j);
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw");
+             FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
+            os.write(j.jpeg);
+            os.flush();
+        }
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw")) {
+            exif(new ExifInterface(pfd.getFileDescriptor()), j, orient, false);
+        } catch (Exception e) { Log.w(TAG, "exif", e); }
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Images.Media.IS_PENDING, 0);
+        cr.update(u, v, null, null);
+        return u;
+    }
+
+    /** Gambar kecil dari JPEG (dinyahkod kecil) diputar tegak. */
+    private static Bitmap thumb(Job j) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(j.jpeg, 0, j.jpeg.length, o);
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 480) sample *= 2;
+        o = new BitmapFactory.Options();
+        o.inSampleSize = sample;
+        Bitmap b = BitmapFactory.decodeByteArray(j.jpeg, 0, j.jpeg.length, o);
+        if (b == null) return null;
+        Matrix m = new Matrix();
+        m.postRotate(rotation(j.shot));
+        Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+        if (r != b) b.recycle();
+        int tw = 240, th = Math.max(1, r.getHeight() * tw / r.getWidth());
+        Bitmap t = Bitmap.createScaledBitmap(r, tw, th, true);
+        if (t != r) r.recycle();
+        return t;
     }
 
     // ------------------------------------------------------------------ orientasi & potong
@@ -312,10 +398,27 @@ final class Saver {
         ContentResolver cr = c.getContentResolver();
         if (j.output != null) {
             try (OutputStream os = cr.openOutputStream(j.output, "wt")) {
-                b.compress(Bitmap.CompressFormat.JPEG, 95, os);
+                b.compress(Bitmap.CompressFormat.JPEG, 97, os);
             }
             return j.output;
         }
+        Uri u = insert(cr, j);
+        ContentValues v = new ContentValues();
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw");
+             FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
+            b.compress(Bitmap.CompressFormat.JPEG, 97, os);
+            os.flush();
+        }
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw")) {
+            exif(new ExifInterface(pfd.getFileDescriptor()), j, ExifInterface.ORIENTATION_NORMAL, true);
+        } catch (Exception e) { Log.w(TAG, "exif", e); }
+        v.clear();
+        v.put(MediaStore.Images.Media.IS_PENDING, 0);
+        cr.update(u, v, null, null);
+        return u;
+    }
+
+    private static Uri insert(ContentResolver cr, Job j) {
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date(j.shot != null ? j.shot.time : System.currentTimeMillis()));
         ContentValues v = new ContentValues();
         v.put(MediaStore.Images.Media.DISPLAY_NAME, (j.raw ? "PANO_" : "IMG_") + stamp + ".jpg");
@@ -325,17 +428,6 @@ final class Saver {
         v.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri u = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
         if (u == null) throw new IllegalStateException("MediaStore insert");
-        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw");
-             FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
-            b.compress(Bitmap.CompressFormat.JPEG, 95, os);
-            os.flush();
-        }
-        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw")) {
-            exif(new ExifInterface(pfd.getFileDescriptor()), j);
-        } catch (Exception e) { Log.w(TAG, "exif", e); }
-        v.clear();
-        v.put(MediaStore.Images.Media.IS_PENDING, 0);
-        cr.update(u, v, null, null);
         return u;
     }
 
@@ -346,10 +438,23 @@ final class Saver {
         ExifInterface.TAG_METERING_MODE, ExifInterface.TAG_SHUTTER_SPEED_VALUE,
     };
 
-    private void exif(ExifInterface out, Job j) throws Exception {
-        if (j.jpeg != null) {
+    /** copy = salin tag dari JPEG HAL (laluan bitmap); laluan terus sudah ada tag HAL dalam fail. */
+    private void exif(ExifInterface out, Job j, int orientation, boolean copy) throws Exception {
+        if (copy && j.jpeg != null) {
             ExifInterface in = new ExifInterface(new ByteArrayInputStream(j.jpeg));
             for (String t : COPY) { String v = in.getAttribute(t); if (v != null) out.setAttribute(t, v); }
+        }
+        // Isi yang masih tiada dari keputusan tangkapan (malam, atau HAL tanpa EXIF dedahan)
+        Cam.Shot s = j.shot;
+        if (s != null) {
+            if (out.getAttribute(ExifInterface.TAG_EXPOSURE_TIME) == null && s.exposureNs != null && s.exposureNs > 0)
+                out.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (s.exposureNs / 1000) + "/1000000");
+            if (out.getAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS) == null && s.iso != null)
+                out.setAttribute(ExifInterface.TAG_ISO_SPEED_RATINGS, String.valueOf(s.iso));
+            if (out.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null && s.focal != null)
+                out.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, Math.round(s.focal * 1000) + "/1000");
+            if (out.getAttribute(ExifInterface.TAG_F_NUMBER) == null && s.aperture != null)
+                out.setAttribute(ExifInterface.TAG_F_NUMBER, Math.round(s.aperture * 100) + "/100");
         }
         String now = new SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(new Date(j.shot != null ? j.shot.time : System.currentTimeMillis()));
         out.setAttribute(ExifInterface.TAG_DATETIME, now);
@@ -357,7 +462,7 @@ final class Saver {
         out.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER);
         out.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL);
         out.setAttribute(ExifInterface.TAG_SOFTWARE, "CusRom Camera");
-        out.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(ExifInterface.ORIENTATION_NORMAL));
+        out.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(orientation));
         if (j.location != null) {
             double la = j.location.getLatitude(), lo = j.location.getLongitude();
             out.setAttribute(ExifInterface.TAG_GPS_LATITUDE, dms(la));
