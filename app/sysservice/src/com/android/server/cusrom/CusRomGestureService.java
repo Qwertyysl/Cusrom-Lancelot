@@ -32,8 +32,6 @@ public final class CusRomGestureService extends SystemService {
     static final String KEY_ON = "cusrom_three_finger_screenshot";
     static final String KEY_GAME = "cusrom_game_active";
     static final String KEY_READY = "cusrom_gesture_service";
-    /** Diagnostik: peringkat terakhir / ralat (adb shell getprop sys.cusrom.gesture). */
-    static final String PROP_STAGE = "sys.cusrom.gesture";
     /** Mod PC (Assistant) menulis tetapan ini; 1 = mod desktop dihidupkan. */
     static final String KEY_PC = "override_desktop_mode_features";
     /** Phone layak mod desktop hanya bila "false" (dibaca SystemUI/WM semasa boot). */
@@ -62,10 +60,8 @@ public final class CusRomGestureService extends SystemService {
 
     private Handler handler;
     private volatile GameScaler gameScaler;
-    /** Untuk cermin peringkat ke Settings.Global (app tak boleh baca prop sys.*). */
-    private static volatile Context sCtx;
+    /** Kunci diagnostik build lama; dikosongkan setiap boot (status kini dalam logcat sahaja). */
     static final String KEY_STAGE = "cusrom_gesture_stage";
-    /** Surih tindanan penuh ralat terakhir (Settings.Global) — dipaparkan dalam status Mod PC. */
     static final String KEY_ERROR = "cusrom_gesture_error";
     /** Pemerhati Mod PC sedia (bebas daripada pendaftaran sentuhan 3 jari). */
     static final String KEY_PC_READY = "cusrom_pc_service";
@@ -79,7 +75,6 @@ public final class CusRomGestureService extends SystemService {
 
     public CusRomGestureService(Context context) {
         super(context);
-        sCtx = context;
         stage("dimuatkan");
     }
 
@@ -100,29 +95,10 @@ public final class CusRomGestureService extends SystemService {
     private static void stage(String s) {
         if (s.startsWith("daftar: ")) sVia = s.substring(8);
         try { Slog.i(TAG, s); } catch (Throwable ignored) { }
-        try {
-            SystemProperties.set(PROP_STAGE, s.length() > 90 ? s.substring(0, 90) : s);
-        } catch (Throwable ignored) { }
-        try {
-            Context c = sCtx;
-            if (c != null) Settings.Global.putString(c.getContentResolver(), KEY_STAGE, s);
-        } catch (Throwable ignored) { }
     }
 
     private static void fail(String where, Throwable e) {
         try { Slog.e(TAG, where, e); } catch (Throwable ignored) { }
-        try {
-            Context c = sCtx;
-            if (c != null) {
-                java.io.StringWriter sw = new java.io.StringWriter();
-                e.printStackTrace(new java.io.PrintWriter(sw));
-                String t = where + "\n" + sw;
-                Settings.Global.putString(c.getContentResolver(), KEY_ERROR, t.length() > 4000 ? t.substring(0, 4000) : t);
-            }
-        } catch (Throwable ignored) { }
-        Throwable root = e;
-        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
-        stage("gagal " + where + ": " + root.getClass().getSimpleName() + ": " + root.getMessage());
     }
 
     /**
@@ -133,10 +109,6 @@ public final class CusRomGestureService extends SystemService {
         try {
             boolean pc = Settings.Global.getInt(getContext().getContentResolver(), KEY_PC, -1) == 1;
             String want = pc ? "false" : "true";
-            try {
-                Settings.Global.putString(getContext().getContentResolver(), "cusrom_desktop_decision",
-                        "PC=" + (pc ? 1 : 0) + " -> " + want + " @" + SystemClock.elapsedRealtime() / 1000 + "s");
-            } catch (Throwable ignored) { }
             if (!want.equals(SystemProperties.get(PROP_DESKTOP, "true"))) {
                 SystemProperties.set(PROP_DESKTOP, want);
                 Slog.i(TAG, "mod desktop " + (pc ? "layak" : "dimatikan") + " (berkesan selepas reboot)");
@@ -162,8 +134,12 @@ public final class CusRomGestureService extends SystemService {
             try {
                 Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 0);
                 Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 0);
-                Settings.Global.putString(c.getContentResolver(), KEY_ERROR, null);
                 Settings.Global.putInt(c.getContentResolver(), OtaDownloader.KEY_READY, 0);
+                // buang sisa diagnostik build lama (kini hanya dalam logcat)
+                for (String k : new String[]{KEY_STAGE, KEY_ERROR, "cusrom_desktop_decision",
+                        MemDiag.KEY_QUERY, MemDiag.KEY_OUT}) {
+                    Settings.Global.putString(c.getContentResolver(), k, null);
+                }
             } catch (Throwable ignored) { }
             step = "skrin";
             threshold = 110 * c.getResources().getDisplayMetrics().density;
@@ -512,7 +488,7 @@ public final class CusRomGestureService extends SystemService {
                 if (minDy > threshold && maxDx < threshold) {
                     tracking = false;
                     fired = true;
-                    stage("leret dikesan");
+                    Slog.d(TAG, "leret dikesan");
                     handler.post(this::screenshot);
                 }
                 break;

@@ -415,12 +415,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="callrec_dialer_missing">Phone app settings not found</string>
     <string name="callrec_failed">Could not change the audio source</string>
     <string name="callrec_note">Tap the record button during a call. Recordings are saved in Recordings/Call recordings. The change applies to the next recording, no restart needed.</string>
-    <string name="pc_status">System status</string>
-    <string name="pc_status_service">CusRom service</string>
-    <string name="pc_status_prop">Device restriction (prop)</string>
-    <string name="pc_status_setting">PC mode setting</string>
-    <string name="pc_status_live">Desktop windowing active</string>
-    <string name="pc_status_none">(empty or not readable)</string>
     <string name="theme_prev_title">Large title</string>
     <string name="theme_prev_body">Body text for reading. The quick brown fox jumps over the lazy dog.</string>
     <string name="theme_apply">Apply</string>
@@ -439,7 +433,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_dur_hm">%1$d h %2$d m</string>
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tap a game to play. Long-press to remove it. Games are also detected automatically (Game category).</string>
-    <string name="pc_status_decision">Service decision (boot)</string>
     <string name="pc_dlg_msg2">Apply now: the screen restarts for a few seconds (system bar and home screen). Open apps stay open.\n\nFull restart: closes all apps, about 20 seconds, everything applied fully.</string>
     <string name="pc_apply_now">Apply now</string>
     <string name="pc_apply_soft">Full restart</string>
@@ -450,10 +443,9 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_snd_immersive">Immersive</string>
     <string name="game_snd_off">No effects</string>
     <string name="game_snd_normal_sub">Uses your CusRom Sound preset unchanged.</string>
-    <string name="game_snd_steps_sub">Cuts bass rumble, lifts 1.4–11 kHz (step clicks) and raises quiet sounds while holding back explosions. Starting values from research; not yet tuned on this phone.</string>
+    <string name="game_snd_steps_sub">Cuts bass rumble, lifts 1.4–11 kHz (step clicks) and raises quiet sounds while holding back explosions.</string>
     <string name="game_snd_immersive_sub">Fuller bass and effects (Movies on speaker, Bass on headphones) with faster processing.</string>
-    <string name="game_snd_off_sub">Turns CusRom Sound off while the game is open. Whether the game then gets the low-latency audio path depends on when it opened its audio; not yet checked on this phone.</string>
-    <string name="pc_status_copied">Error copied</string>
+    <string name="game_snd_off_sub">Turns CusRom Sound off while the game is open.</string>
     <string name="face_swipe">Swipe to open after recognizing</string>
     <string name="face_swipe_sub">Like iPhone: the lock-screen padlock opens when your face is recognized, then you swipe up. Off = unlock straight away.</string>
     <string name="face_pin_after">Show PIN after 3 failed scans</string>
@@ -478,7 +470,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pc_desk_title">Desktop windows (experimental)</string>
     <string name="pc_desk_enable">Desktop-style windows</string>
     <string name="pc_desk_sub">Floating windows with a title bar, like a PC. Needs SystemUI to restart (a few seconds).</string>
-    <string name="tab_status_now">Display now (smallest width)</string>
     <string name="update_whats_new">What\'s new</string>
     <string name="update_log_none">No change list for this build.</string>
     <string name="update_log_more">Show all (%1$d more)</string>
@@ -564,10 +555,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pcs_grant">Allow access</string>
     <string name="pcs_no_notifs">No new notifications</string>
     <string name="pcs_dismiss">Dismiss</string>
-    <string name="face_last_scan">Last lock-screen scan</string>
-    <string name="pcs_st_a11y">CusRom Accessibility</string>
-    <string name="pcs_st_bar">Windows-style taskbar</string>
-    <string name="pcs_st_nls">Notification access</string>
     <string name="opt_title">Optimize</string>
     <string name="opt_excellent">Excellent</string>
     <string name="opt_good">Good</string>
@@ -622,29 +609,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_res_rejected">Android did not accept this for the game: it is not marked as a game, or it manages its own performance modes.</string>
     <string name="game_res_pending">Saved. Applies the next time the game starts.</string>
     <string name="game_res_applied">Applied. Close the game fully and open it again.</string>
-    <string name="mem_title">Memory diagnostics</string>
-    <string name="mem_entry_sub">zRAM, memory pressure, app freezer</string>
-    <string name="mem_sec_ram">Memory</string>
-    <string name="mem_sec_android">Android memory features</string>
-    <string name="mem_total">Total RAM</string>
-    <string name="mem_avail">Available</string>
-    <string name="mem_zram">zRAM in use</string>
-    <string name="mem_zram_fmt">%1$s of %2$s · %3$s</string>
-    <string name="mem_ratio">Compression</string>
-    <string name="mem_psi">Memory pressure</string>
-    <string name="mem_psi_fmt">some %1$s · full %2$s</string>
-    <string name="mem_freezer">App freezer</string>
     <string name="mem_compact">Cached app compression</string>
-    <string name="mem_compact_sub">Now: %1$s. Squeezes memory of apps left in the background. Off by default: on some phones it makes apps reload more often.</string>
+    <string name="mem_compact_sub">Squeezes memory of apps left in the background. Off by default: on some phones apps reload more often.</string>
     <string name="mem_compact_fail">Could not change the setting</string>
-    <string name="mem_lmkd">Low-memory killer</string>
-    <string name="mem_default">Android defaults</string>
-    <string name="mem_on">Active</string>
-    <string name="mem_off">Off</string>
-    <string name="mem_no_kernel">Not supported on this build</string>
-    <string name="mem_status">Status</string>
-    <string name="mem_waiting">Waiting for the system service…</string>
-    <string name="mem_copy">Copy report</string>
-    <string name="mem_copied">Report copied</string>
-    <string name="mem_note">Use the phone normally for a while, especially when apps reload or games stutter, then copy this report. zRAM and low-memory killer tuning is based on these numbers.</string>
 </resources>

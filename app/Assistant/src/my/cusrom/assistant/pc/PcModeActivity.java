@@ -18,9 +18,6 @@ public class PcModeActivity extends Activity {
         LinearLayout root = Ui.page(this, getString(R.string.pc_title), getString(R.string.pc_sub));
         Ui.Pal p = Ui.pal(this);
         boolean want = PcMode.on(this);
-        // DesktopModeFlags sentiasa "true" pada build ini (bendera read-only), jadi status sebenar
-        // ialah prop sekatan yang ditetapkan servis: "false" = mod desktop layak.
-        boolean live = "false".equals(prop("persist.wm.debug.desktop_mode_enforce_device_restrictions"));
 
         boolean tab = PcMode.tabletOn(this);
         LinearLayout hero = Ui.hero(root, Ui.TONE_TERTIARY);
@@ -82,45 +79,6 @@ public class PcModeActivity extends Activity {
                 () -> open(new Intent("android.settings.CAST_SETTINGS")));
         Ui.nav(d, R.drawable.ic_m_keyboard, getString(R.string.pc_input), getString(R.string.pc_input_sub),
                 () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
-
-        // Status dalaman (untuk diagnosis — screenshot bahagian ini ganti arahan adb)
-        Ui.section(root, getString(R.string.pc_status));
-        LinearLayout st = Ui.group(root);
-        String svc = Settings.Global.getString(getContentResolver(), "cusrom_gesture_stage");
-        if (svc == null || svc.isEmpty()) svc = prop("sys.cusrom.gesture");
-        Ui.value(st, getString(R.string.pc_status_service), svc.isEmpty() ? getString(R.string.pc_status_none) : svc);
-        // Keadaan sebenar paparan (bukan sekadar tetapan): > 600dp = susun atur tablet launcher
-        String forced = Settings.Secure.getString(getContentResolver(), "display_density_forced");
-        Ui.value(st, getString(R.string.tab_status_now), getResources().getConfiguration().smallestScreenWidthDp + " dp · "
-                + getResources().getConfiguration().densityDpi + " dpi" + (forced == null || forced.isEmpty() ? "" : " (" + forced + ")"));
-        String enf = prop("persist.wm.debug.desktop_mode_enforce_device_restrictions");
-        Ui.value(st, getString(R.string.pc_status_prop), enf.isEmpty() ? getString(R.string.pc_status_none) : enf);
-        Ui.value(st, getString(R.string.pc_status_setting), String.valueOf(
-                Settings.Global.getInt(getContentResolver(), PcMode.OVERRIDE, -1)));
-        String dec = Settings.Global.getString(getContentResolver(), "cusrom_desktop_decision");
-        Ui.value(st, getString(R.string.pc_status_decision), dec == null ? getString(R.string.pc_status_none) : dec);
-        Ui.value(st, getString(R.string.pc_status_live), getString(live ? R.string.state_on : R.string.state_off));
-        // Mod PC gaya Windows: setiap syarat bar tugas CusRom
-        Ui.value(st, getString(R.string.pcs_st_a11y), getString(my.cusrom.assistant.helper.SystemHelperService.get() != null ? R.string.state_on : R.string.state_off));
-        Ui.value(st, getString(R.string.pcs_st_bar), my.cusrom.assistant.pc.shell.Shell.state());
-        Ui.value(st, getString(R.string.pcs_st_nls), getString(my.cusrom.assistant.pc.shell.NotifListener.connected() ? R.string.state_on : R.string.state_off));
-        String err = Settings.Global.getString(getContentResolver(), "cusrom_gesture_error");
-        if (err != null && !err.isEmpty()) {
-            // 6 baris pertama surih ralat; tekan lama untuk salin penuh
-            String[] ln = err.split("\n");
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < Math.min(6, ln.length); i++) sb.append(i > 0 ? "\n" : "").append(ln[i].trim());
-            TextView et = Ui.text(this, sb.toString(), 12, Ui.pal(this).onSurfaceVar, false);
-            et.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 14));
-            et.setTextIsSelectable(true);
-            et.setOnLongClickListener(v -> {
-                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
-                        android.content.ClipData.newPlainText("cusrom", err));
-                android.widget.Toast.makeText(this, R.string.pc_status_copied, android.widget.Toast.LENGTH_SHORT).show();
-                return true;
-            });
-            st.addView(et);
-        }
 
         Ui.note(root, getString(R.string.pc_note));
     }

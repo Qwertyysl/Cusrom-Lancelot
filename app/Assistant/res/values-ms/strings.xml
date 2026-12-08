@@ -399,12 +399,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="callrec_dialer_missing">Tetapan app Telefon tidak dijumpai</string>
     <string name="callrec_failed">Tidak dapat menukar sumber audio</string>
     <string name="callrec_note">Tekan butang rakam semasa panggilan. Rakaman disimpan dalam Recordings/Call recordings. Perubahan berkesan pada rakaman seterusnya, tanpa restart.</string>
-    <string name="pc_status">Status sistem</string>
-    <string name="pc_status_service">Servis CusRom</string>
-    <string name="pc_status_prop">Sekatan peranti (prop)</string>
-    <string name="pc_status_setting">Tetapan Mod PC</string>
-    <string name="pc_status_live">Tetingkap desktop aktif</string>
-    <string name="pc_status_none">(kosong / tak boleh dibaca)</string>
     <string name="theme_prev_title">Tajuk besar</string>
     <string name="theme_prev_body">Teks badan untuk membaca. Pantas si kancil melompat ke seberang sungai.</string>
     <string name="theme_apply">Guna</string>
@@ -423,7 +417,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_dur_hm">%1$d j %2$d m</string>
     <string name="game_dur_m">%1$d m</string>
     <string name="game_note2">Tekan game untuk main. Tekan lama untuk buang. Game juga dikesan automatik (kategori Game).</string>
-    <string name="pc_status_decision">Keputusan servis (boot)</string>
     <string name="pc_dlg_msg2">Guna sekarang: skrin dimulakan semula beberapa saat (bar sistem dan skrin utama). App yang terbuka kekal.\n\nMula semula penuh: tutup semua app, kira-kira 20 saat, semua tetapan digunakan sepenuhnya.</string>
     <string name="pc_apply_now">Guna sekarang</string>
     <string name="pc_apply_soft">Mula semula penuh</string>
@@ -434,10 +427,9 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_snd_immersive">Imersif</string>
     <string name="game_snd_off">Tanpa kesan</string>
     <string name="game_snd_normal_sub">Guna pratetap CusRom Sound anda tanpa ubah.</string>
-    <string name="game_snd_steps_sub">Potong dengung bass, naikkan 1.4–11 kHz (klik langkah) dan kuatkan bunyi perlahan sambil tahan letupan. Nilai permulaan daripada riset; belum dilaras pada telefon ini.</string>
+    <string name="game_snd_steps_sub">Potong dengung bass, naikkan 1.4–11 kHz (klik langkah) dan kuatkan bunyi perlahan sambil tahan letupan.</string>
     <string name="game_snd_immersive_sub">Bass dan kesan lebih penuh (Filem pada speaker, Bass pada fon kepala) dengan pemprosesan lebih pantas.</string>
-    <string name="game_snd_off_sub">Matikan CusRom Sound semasa game dibuka. Sama ada game dapat laluan audio latensi rendah bergantung pada bila ia buka audionya; belum disemak pada telefon ini.</string>
-    <string name="pc_status_copied">Ralat disalin</string>
+    <string name="game_snd_off_sub">Matikan CusRom Sound semasa game dibuka.</string>
     <string name="face_swipe">Leret untuk buka selepas dikenali</string>
     <string name="face_swipe_sub">Seperti iPhone: ikon mangga di skrin kunci terbuka bila muka dikenali, kemudian leret ke atas. Mati = terus buka.</string>
     <string name="face_pin_after">Tunjuk PIN selepas 3 kali gagal</string>
@@ -462,7 +454,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pc_desk_title">Tetingkap desktop (eksperimen)</string>
     <string name="pc_desk_enable">Tetingkap gaya desktop</string>
     <string name="pc_desk_sub">Tetingkap terapung dengan bar tajuk, macam PC. Perlu mula semula SystemUI (beberapa saat).</string>
-    <string name="tab_status_now">Paparan sekarang (lebar terkecil)</string>
     <string name="update_whats_new">Apa yang baharu</string>
     <string name="update_log_none">Tiada senarai perubahan untuk build ini.</string>
     <string name="update_log_more">Tunjuk semua (%1$d lagi)</string>
@@ -547,10 +538,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pcs_grant">Benarkan akses</string>
     <string name="pcs_no_notifs">Tiada pemberitahuan baharu</string>
     <string name="pcs_dismiss">Tutup</string>
-    <string name="face_last_scan">Imbasan skrin kunci terakhir</string>
-    <string name="pcs_st_a11y">Kebolehcapaian CusRom</string>
-    <string name="pcs_st_bar">Bar tugas gaya Windows</string>
-    <string name="pcs_st_nls">Akses pemberitahuan</string>
     <string name="opt_title">Optimumkan</string>
     <string name="opt_excellent">Cemerlang</string>
     <string name="opt_good">Baik</string>
@@ -605,29 +592,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_res_rejected">Android tidak menerimanya untuk game ini: ia tidak ditanda sebagai game, atau ia urus mod prestasi sendiri.</string>
     <string name="game_res_pending">Disimpan. Berkesan bila game dibuka semula.</string>
     <string name="game_res_applied">Dikenakan. Tutup game sepenuhnya dan buka semula.</string>
-    <string name="mem_title">Diagnostik memori</string>
-    <string name="mem_entry_sub">zRAM, tekanan memori, app freezer</string>
-    <string name="mem_sec_ram">Memori</string>
-    <string name="mem_sec_android">Ciri memori Android</string>
-    <string name="mem_total">Jumlah RAM</string>
-    <string name="mem_avail">Tersedia</string>
-    <string name="mem_zram">zRAM digunakan</string>
-    <string name="mem_zram_fmt">%1$s daripada %2$s · %3$s</string>
-    <string name="mem_ratio">Mampatan</string>
-    <string name="mem_psi">Tekanan memori</string>
-    <string name="mem_psi_fmt">some %1$s · full %2$s</string>
-    <string name="mem_freezer">App freezer</string>
     <string name="mem_compact">Mampatan app cache</string>
-    <string name="mem_compact_sub">Sekarang: %1$s. Memampatkan memori app yang ditinggal di latar. Mati secara lalai: pada sesetengah telefon app lebih kerap dimuat semula.</string>
+    <string name="mem_compact_sub">Memampatkan memori app yang ditinggal di latar. Mati secara lalai: pada sesetengah telefon app lebih kerap dimuat semula.</string>
     <string name="mem_compact_fail">Tetapan tidak dapat diubah</string>
-    <string name="mem_lmkd">Pembunuh memori rendah</string>
-    <string name="mem_default">Lalai Android</string>
-    <string name="mem_on">Aktif</string>
-    <string name="mem_off">Mati</string>
-    <string name="mem_no_kernel">Tidak disokong pada build ini</string>
-    <string name="mem_status">Status</string>
-    <string name="mem_waiting">Menunggu servis sistem…</string>
-    <string name="mem_copy">Salin laporan</string>
-    <string name="mem_copied">Laporan disalin</string>
-    <string name="mem_note">Guna phone seperti biasa seketika, terutamanya bila app dimuat semula atau game tersentak, kemudian salin laporan ini. Tuning zRAM dan pembunuh memori rendah dibuat berdasarkan nombor ini.</string>
 </resources>

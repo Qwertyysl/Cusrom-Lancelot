@@ -110,11 +110,12 @@ public final class Shell implements Bar.Host {
 
     public static Shell get() { return sInst; }
 
-    /** Keadaan untuk Mod PC › Status (diagnosis melalui screenshot). */
+    /** Keadaan bar tugas: dilog bila berubah (adb logcat -s CusRomShell). */
     private String state = "off";
-    public static String state() {
-        Shell s = sInst;
-        return s == null ? "no service" : s.state;
+    private void setState(String v) {
+        if (v.equals(state)) return;
+        state = v;
+        android.util.Log.i("CusRomShell", "bar tugas: " + v);
     }
 
     static SharedPreferences prefs(Context c) { return Features.prefs(c); }
@@ -160,9 +161,9 @@ public final class Shell implements Bar.Host {
                 lk = svc.getSystemService(KeyguardManager.class).isKeyguardLocked(), game = ChargeGuard.get(svc).inGame();
         boolean want = en && on && !lk && !game;
         if (want) show(); else hide();
-        if (!want) state = !en ? "off" : !on ? "screen off" : lk ? "locked" : "game";
-        else if (barWin == null) state = "failed: " + lastErr;
-        else if (!hiddenTransient) state = "shown";
+        if (!want) setState(!en ? "off" : !on ? "screen off" : lk ? "locked" : "game");
+        else if (barWin == null) setState("failed: " + lastErr);
+        else if (!hiddenTransient) setState("shown");
     }
 
     public void stop() {
@@ -260,7 +261,7 @@ public final class Shell implements Bar.Host {
         // sahaja, bar CusRom tersorok selama-lamanya.
         boolean full = !ins.isVisible(WindowInsets.Type.statusBars()) && !ins.isVisible(WindowInsets.Type.navigationBars());
         boolean hideNow = ins.isVisible(WindowInsets.Type.ime()) || full;
-        state = hideNow ? (full ? "hidden: full screen" : "hidden: keyboard") : "shown";
+        setState(hideNow ? (full ? "hidden: full screen" : "hidden: keyboard") : "shown");
         boolean changed = false;
         if (want != barH) { barH = want; barLp.height = want; changed = true; }
         if (hideNow != hiddenTransient) {

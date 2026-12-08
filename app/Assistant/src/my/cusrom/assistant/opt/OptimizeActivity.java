@@ -54,8 +54,18 @@ public class OptimizeActivity extends Activity {
         bgRow = rowOf(bgSw);
         Ui.nav(Ui.group(root), R.drawable.ic_m_speed, getString(R.string.opt_apps), getString(R.string.opt_apps_sub),
                 () -> startActivity(new Intent(this, ProcessesActivity.class)));
-        Ui.nav(Ui.group(root), R.drawable.ic_m_memory, getString(R.string.mem_title), getString(R.string.mem_entry_sub),
-                () -> startActivity(new Intent(this, MemDiagActivity.class)));
+        // Mampatan app cache: hanya bila kernel & Android menyokongnya (diterbit servis CusRom)
+        if ("1".equals(android.provider.Settings.Global.getString(getContentResolver(), "cusrom_compaction_ok"))) {
+            boolean on = "1".equals(android.provider.Settings.Global.getString(getContentResolver(), "cusrom_compaction"));
+            Ui.toggle(Ui.group(root), R.drawable.ic_m_memory, getString(R.string.mem_compact),
+                    getString(R.string.mem_compact_sub), on, v -> {
+                        try {
+                            android.provider.Settings.Global.putString(getContentResolver(), "cusrom_compaction", v ? "1" : "0");
+                        } catch (Exception e) {
+                            android.widget.Toast.makeText(this, R.string.mem_compact_fail, android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+        }
 
         run = Ui.button(root, getString(R.string.opt_run), Ui.BTN_FILLED, this::runNow);
         ((LinearLayout.LayoutParams) run.getLayoutParams()).topMargin = Ui.dp(this, 20);

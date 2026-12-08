@@ -152,7 +152,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         main.post(this::finish);
     }
 
-    /** Garis masa imbasan terakhir (ms dari pencetus) untuk Face unlock › Imbasan terakhir. */
+    /** Garis masa imbasan (ms dari pencetus) — dalam logcat sahaja. */
     private void saveTimeline() {
         if (!scanning) return;
         long t0 = sTrigger > 0 && sTrigger <= started ? sTrigger : started, end = SystemClock.elapsedRealtime();
@@ -160,7 +160,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
                 + (tFrame == 0 ? "-" : (tFrame - t0)) + " · face " + (tFace == 0 ? "-" : (tFace - t0))
                 + " · " + (matched ? "OK " : "end ") + (end - t0) + " ms · " + frames + "f/" + faceFrames;
         Log.i(FaceTrustAgent.TAG, "garis masa: " + s);
-        getSharedPreferences("face", MODE_PRIVATE).edit().putString("timeline", s).apply();
+        getSharedPreferences("face", MODE_PRIVATE).edit().remove("timeline").apply();
     }
 
     private void finish() {

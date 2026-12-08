@@ -13,16 +13,19 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 
 /**
- * Diagnostik memori untuk CusRom Optimize: data yang menentukan tuning zRAM & lmkd, dan sama ada
- * app freezer / mampatan app cache benar-benar aktif (dibaca dari ActivityManagerService sendiri).
- * App tidak boleh membaca kebanyakan fail ini (SELinux); system_server boleh.
- *
- * Arahan: Settings.Global cusrom_mem_query = "<masa>"  ->  cusrom_mem_diag = "k=v;k=v;..."
+ * Status memori CusRom dalam logcat (tag CusRomMem): zRAM, PSI, app freezer & mampatan app cache,
+ * nilai lmkd. Dilog selepas boot dan setiap 30 minit:  adb logcat -s CusRomMem
+ * Juga mengawal suis mampatan app cache (cusrom_compaction) dan menerbitkan sama ada ia disokong
+ * (cusrom_compaction_ok) untuk Assistant.
  */
 final class MemDiag {
     static final String TAG = "CusRomMem";
+    /** Kunci build lama (laporan dalam Settings); dikosongkan setiap boot. */
     static final String KEY_QUERY = "cusrom_mem_query";
     static final String KEY_OUT = "cusrom_mem_diag";
+    /** "1" bila suis mampatan boleh ditawarkan (kernel + laluan Android sesuai). */
+    static final String KEY_COMPACT_OK = "cusrom_compaction_ok";
+    private static final long PERIOD_MS = 30 * 60 * 1000L;
     /** "1" = benarkan mampatan app cache (perlu kernel dengan process_madvise). Lalai mati. */
     static final String KEY_COMPACT = "cusrom_compaction";
 
@@ -36,18 +39,21 @@ final class MemDiag {
 
     void start() {
         try {
-            ctx.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_QUERY), false,
-                    new ContentObserver(handler) {
-                        @Override public void onChange(boolean self) { report(); }
-                    });
             ctx.getContentResolver().registerContentObserver(Settings.Global.getUriFor(KEY_COMPACT), false,
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { applyCompaction(true); }
                     });
+            Settings.Global.putString(ctx.getContentResolver(), KEY_COMPACT_OK, compactionSupported() ? "1" : "0");
             applyCompaction(false);
+            handler.postDelayed(this::periodic, 2 * 60 * 1000L);
         } catch (Throwable t) {
             Slog.e(TAG, "mula", t);
         }
+    }
+
+    private void periodic() {
+        report();
+        handler.postDelayed(this::periodic, PERIOD_MS);
     }
 
     /**
@@ -141,11 +147,7 @@ final class MemDiag {
             put(b, "error", String.valueOf(t.getMessage()));
             Slog.w(TAG, "diag", t);
         }
-        try {
-            Settings.Global.putString(ctx.getContentResolver(), KEY_OUT, b.toString());
-        } catch (Throwable t) {
-            Slog.w(TAG, "tulis", t);
-        }
+        Slog.i(TAG, b.toString());
     }
 
     /** CachedAppOptimizer milik ActivityManagerService (objek tempatan dalam system_server). */
