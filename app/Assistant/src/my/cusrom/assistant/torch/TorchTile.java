@@ -7,12 +7,14 @@ import my.cusrom.assistant.R;
 
 /** Jubin Quick Settings: ketik = hidup/mati; tekan lama = kawalan kecerahan (TorchActivity). */
 public class TorchTile extends TileService {
+    private final Runnable upd = this::update;
+
     @Override public void onStartListening() {
-        Torch.get(this).setListener(this::update);
+        Torch.get(this).addListener(upd);
         update();
     }
 
-    @Override public void onStopListening() { Torch.get(this).setListener(null); }
+    @Override public void onStopListening() { Torch.get(this).removeListener(upd); }
 
     @Override public void onClick() { Torch.get(this).toggle(); }
 

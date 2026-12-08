@@ -46,8 +46,10 @@ public class TorchActivity extends Activity {
         refresh();
     }
 
-    @Override protected void onResume() { super.onResume(); t.setListener(this::refresh); refresh(); }
-    @Override protected void onPause() { t.setListener(null); super.onPause(); }
+    private final Runnable upd = this::refresh;
+
+    @Override protected void onResume() { super.onResume(); t.addListener(upd); refresh(); }
+    @Override protected void onPause() { t.removeListener(upd); super.onPause(); }
 
     private void refresh() {
         if (!t.available()) label.setText(R.string.torch_none);

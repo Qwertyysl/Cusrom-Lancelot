@@ -2,7 +2,6 @@ package my.cusrom.assistant.dns;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -28,14 +27,6 @@ public class DnsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // Tekan lama jubin: SystemUI mencari QS_TILE_PREFERENCES dalam pakej ini (hanya halaman ini
-        // mendaftarnya). Jubin lampu suluh dihala ke kawalan kecerahan.
-        android.content.ComponentName tile = getIntent().getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName.class);
-        if (tile != null && tile.getClassName().endsWith(".torch.TorchTile")) {
-            startActivity(new Intent(this, my.cusrom.assistant.torch.TorchActivity.class));
-            finish();
-            return;
-        }
         LinearLayout root = Ui.page(this, getString(R.string.dns_title), getString(R.string.dns_page_sub));
         Ui.Pal p = Ui.pal(this);
         // Hero (draf A): pembekal & status di atas, nombor disekat besar di bawah

@@ -21,7 +21,7 @@ public final class Torch {
     private int max = 1, def = 1;
     private volatile boolean on;
     private volatile int level;
-    private Runnable listener;
+    private final java.util.List<Runnable> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public static synchronized Torch get(Context ctx) {
         if (sInst == null) sInst = new Torch(ctx.getApplicationContext());
@@ -60,9 +60,10 @@ public final class Torch {
         } catch (Exception e) { Log.w(TAG, "init", e); }
     }
 
-    private void fire() { Runnable l = listener; if (l != null) l.run(); }
+    private void fire() { for (Runnable l : listeners) l.run(); }
 
-    public void setListener(Runnable r) { listener = r; }
+    public void addListener(Runnable r) { if (!listeners.contains(r)) listeners.add(r); }
+    public void removeListener(Runnable r) { listeners.remove(r); }
     public boolean available() { return id != null; }
     public boolean adjustable() { return max > 1; }
     public int max() { return max; }

@@ -140,9 +140,6 @@
             <meta-data android:name="com.android.settings.title" android:resource="@string/dns_settings_title" />
             <meta-data android:name="com.android.settings.summary" android:resource="@string/dns_presets_short" />
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_dns" />
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
-            </intent-filter>
         </activity>
         <activity android:name=".health.BatteryHealthActivity" android:label="@string/health_title" android:exported="true"
             android:theme="@style/Theme.Assistant">
@@ -352,7 +349,15 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
-        <!-- Kawalan kecerahan lampu suluh (tekan lama jubin; dihala dari DnsActivity yang menerima QS_TILE_PREFERENCES) -->
+        <!-- Tekan lama jubin QS: penghala tanpa UI (lampu suluh / DNS) -->
+        <activity android:name=".TilePrefsRouter" android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="my.cusrom.assistant.tileprefs">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+        <!-- Kawalan kecerahan lampu suluh -->
         <activity android:name=".torch.TorchActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:taskAffinity="my.cusrom.assistant.torch" />

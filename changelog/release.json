@@ -2,7 +2,7 @@
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
     "Private DNS: see how many ad and tracker requests were blocked today, in 7 or 30 days, the apps behind them and a 7-day chart",
-    "New Flashlight tile: long-press for a brightness slider (on phones whose camera supports brightness levels)",
+    "New Flashlight tile; long-press opens a larger control (brightness levels only where the camera hardware supports them)",
     "Game Space panel redesigned: each tile shows its current value, mode colours and a short banner when something changes",
     "Game Space: the Record tile now records the screen straight away (saved to Movies/CusRom); tap again or use the notification to stop",
     "Game Space panel now closes after 30 seconds without a touch",
@@ -12,7 +12,7 @@
   ],
   "ms": [
     "DNS peribadi: lihat berapa permintaan iklan dan penjejak disekat hari ini, dalam 7 atau 30 hari, app yang paling banyak dan carta 7 hari",
-    "Jubin Lampu suluh baharu: tekan lama untuk bar kecerahan (pada telefon yang kameranya menyokong tahap kecerahan)",
+    "Jubin Lampu suluh baharu; tekan lama untuk kawalan lebih besar (tahap kecerahan hanya jika perkakasan kamera menyokongnya)",
     "Panel Ruang Game direka semula: setiap jubin menunjukkan nilai semasa, warna mengikut mod dan jalur ringkas bila sesuatu berubah",
     "Ruang Game: jubin Rakam kini terus merakam skrin (disimpan dalam Movies/CusRom); tekan sekali lagi atau guna pemberitahuan untuk berhenti",
     "Panel Ruang Game kini tutup sendiri selepas 30 saat tanpa sentuhan",
