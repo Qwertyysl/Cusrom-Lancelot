@@ -75,6 +75,7 @@ public final class CallUi {
     private final WindowManager wm;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Map<Call, Drawable> photos = new HashMap<>();
+    private final java.util.Set<Call> uriTried = new java.util.HashSet<>();
     private final List<ValueAnimator> loops = new ArrayList<>();
     private FrameLayout win;
     private WindowManager.LayoutParams lp;
@@ -85,6 +86,9 @@ public final class CallUi {
     private long endedUntil;
     private TextView timerView, subView;
     private View muteTile, spkTile, keyTile;
+    private FrameLayout avatarView;
+    private int avatarSize;
+    private boolean avatarPhoto;
     private int bg, fg, fgDim;
     private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; render(); };
 
@@ -176,13 +180,16 @@ public final class CallUi {
     }
 
     /** Sebab tidak dipapar, atau "" jika boleh dipapar. */
-    private String gate() {
+    private String gate(boolean ring) {
         if (!HeadsUpGate.pillOwns(svc)) return "gaya bukan pil / Mod PC / pendengar tiada";
         if (!svc.getSystemService(PowerManager.class).isInteractive()) return "skrin mati";
         if (svc.getSystemService(KeyguardManager.class).isKeyguardLocked()) return "skrin kunci (UI pendail)";
         SystemHelperService hs = SystemHelperService.get();
-        if (hs != null && hs.foreground().equals(dialer()) && hs.foregroundClass().toLowerCase(Locale.ROOT).contains("incall"))
-            return "skrin panggilan pendail di depan";
+        // berdering: sorok hanya bila skrin panggilan pendail sendiri di depan (app pendail biasa
+        // tidak memaparkan panggilan masuk). Selepas itu: sorok bila mana-mana skrin pendail di depan.
+        if (hs != null && hs.foreground().equals(dialer())
+                && (!ring || hs.foregroundClass().toLowerCase(Locale.ROOT).contains("incall")))
+            return "skrin pendail di depan";
         boolean allow = dndAllowed != null ? dndAllowed
                 : svc.getSystemService(NotificationManager.class).getCurrentInterruptionFilter() <= NotificationManager.INTERRUPTION_FILTER_ALL;
         if (!allow) return "Jangan Ganggu";
@@ -205,6 +212,7 @@ public final class CallUi {
             notifPhoto = null;
             dialerKey = null;
             photos.clear();
+            uriTried.clear();
             keypad = false;
             digits = "";
         }
@@ -224,7 +232,7 @@ public final class CallUi {
         else if (endedUntil > System.currentTimeMillis()) { want = M_ENDED; target = shown; }
         else { want = M_NONE; target = null; }
         if (want != M_NONE) {
-            String g = gate();
+            String g = gate(want == M_RING);
             if (!g.equals(lastGate)) { Log.i(TAG, g.isEmpty() ? "dipapar" : "tidak dipapar: " + g); lastGate = g; }
             if (!g.isEmpty()) want = M_NONE;
         }
@@ -284,6 +292,7 @@ public final class CallUi {
         shown = null;
         timerView = subView = null;
         muteTile = spkTile = keyTile = null;
+        avatarView = null;
     }
 
     private void stopLoops() {
@@ -306,23 +315,31 @@ public final class CallUi {
         win.removeAllViews();
         timerView = subView = null;
         muteTile = spkTile = keyTile = null;
+        avatarView = null;
         View v;
         switch (want) {
             case M_RING: v = buildRing(target, p); break;
             case M_CARD: v = buildCard(target, p); h.postDelayed(cardTimeout, CARD_MS); break;
             default: v = buildPill(target, want == M_ENDED); break;
         }
-        win.addView(v, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+        FrameLayout.LayoutParams vl = v.getLayoutParams() instanceof FrameLayout.LayoutParams
+                ? (FrameLayout.LayoutParams) v.getLayoutParams() : new FrameLayout.LayoutParams(-2, -2);
+        vl.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+        win.setPadding(0, 0, 0, 0);
+        win.addView(v, vl);
         mode = want;
         shown = target;
         // animasi peralihan (draf: jatuh dari atas; pil "morph" dari tetingkap)
         v.setPivotY(0);
         if (want == M_PILL && (from == M_RING || from == M_CARD)) {
-            v.setPivotX(v.getLayoutParams().width > 0 ? v.getLayoutParams().width / 2f : dp(95));
+            v.setPivotX(dp(95));
             v.setScaleX(1.25f);
             v.setScaleY(2.2f);
             v.setAlpha(0.4f);
-            v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420).setInterpolator(new OvershootInterpolator(0.9f)).start();
+            // ruang sementara supaya "morph" tidak terpotong oleh tetingkap sebesar pil
+            win.setPadding(dp(24), 0, dp(24), dp(48));
+            v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420).setInterpolator(new OvershootInterpolator(0.9f))
+                    .withEndAction(() -> { if (win != null && mode == M_PILL) win.setPadding(0, 0, 0, 0); }).start();
         } else if (want == M_ENDED) {
             v.setScaleX(1f);
         } else {
@@ -342,6 +359,9 @@ public final class CallUi {
     /** Kemas kini kandungan tanpa membina semula (pemasa, senyap, pembesar suara). */
     private void update() {
         onTickText();
+        // foto pendail tiba selepas tetingkap dibina: tukar huruf awal kepada foto
+        if (avatarView != null && !avatarPhoto && shown != null && photo(shown) != null)
+            fillAvatar(avatarView, shown, Ui.pal(svc), avatarSize);
         if (muteTile != null) setTile(muteTile, CallService.muted);
         if (spkTile != null) setTile(spkTile, CallService.speaker);
         if (keyTile != null) setTile(keyTile, keypad);
@@ -402,7 +422,7 @@ public final class CallUi {
         if (photos.containsKey(c)) return photos.get(c);
         Drawable d = null;
         Uri u = c.getDetails().getContactPhotoUri();
-        if (u != null) {
+        if (u != null && uriTried.add(c)) {
             try (InputStream in = svc.getContentResolver().openInputStream(u)) {
                 Bitmap b = in == null ? null : BitmapFactory.decodeStream(in);
                 if (b != null) d = new BitmapDrawable(svc.getResources(), b);
@@ -418,7 +438,17 @@ public final class CallUi {
     private View avatar(Call c, Ui.Pal p, int size) {
         FrameLayout f = new FrameLayout(svc);
         f.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+        avatarView = f;
+        avatarSize = size;
+        fillAvatar(f, c, p, size);
+        return f;
+    }
+
+    private void fillAvatar(FrameLayout f, Call c, Ui.Pal p, int size) {
+        f.removeAllViews();
+        f.setBackground(null);
         Drawable d = photo(c);
+        avatarPhoto = d != null;
         if (d != null) {
             ImageView iv = new ImageView(svc);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -442,7 +472,6 @@ public final class CallUi {
                 f.addView(t, new FrameLayout.LayoutParams(-1, -1));
             }
         }
-        return f;
     }
 
     // ---------------------------------------------------------------- binaan

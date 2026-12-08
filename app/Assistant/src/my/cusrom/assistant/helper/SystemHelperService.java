@@ -35,6 +35,7 @@ public class SystemHelperService extends AccessibilityService {
             if (shell != null) shell.onScreen(i.getAction());
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 recheckLock = true;
+                fgClass = "";   // skrin panggilan yang dijawab di skrin kunci tidak dianggap masih di depan
                 my.cusrom.assistant.face.FaceLockUi.reset();
                 lock.onScreenOff();
                 pocket.onScreenOff();
