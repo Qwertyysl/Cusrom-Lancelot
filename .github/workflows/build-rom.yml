@@ -203,6 +203,13 @@ jobs:
           echo "Changelog dari ${PREV:-awal} (maks 40)"
           git log --no-merges --format='%s' $RANGE | grep -v '^Merge' | head -40 > out/CHANGELOG.txt || true
           [ -s out/CHANGELOG.txt ] || echo "$CL_EMPTY" > out/CHANGELOG.txt
+          # Changelog dwibahasa yang ditulis tangan (changelog/release.json) jika dikemas kini untuk release ini:
+          # Updater/Assistant tunjuk EN atau MS ikut bahasa sistem
+          if [ -n "$(git log --format=%H $RANGE -- changelog/release.json | head -1)" ]; then
+            python3 -c "import json;d=json.load(open('changelog/release.json'));open('out/CHANGELOG.txt','w').write('\n'.join(d['ms'])+'\n');open('out/CHANGELOG_EN.txt','w').write('\n'.join(d['en'])+'\n')"
+          else
+            cp out/CHANGELOG.txt out/CHANGELOG_EN.txt
+          fi
           cat out/CHANGELOG.txt
 
       - name: Nota release
@@ -262,8 +269,10 @@ jobs:
           open(f"out/{m['device']}.json", "w").write(json.dumps(entry, indent=2))
           # Changelog dalam fail sampingan (feed Updater LineageOS tidak diubah); dibaca Assistant > Kemas kini
           log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
+          log_en = [l.strip() for l in open('out/CHANGELOG_EN.txt') if l.strip()]
           open(f"out/{m['device']}.changelog.json", "w").write(json.dumps(
-              {"version": m['version'], "datetime": m['datetime'], "tag": tag, "changelog": log}, indent=2))
+              {"version": m['version'], "datetime": m['datetime'], "tag": tag,
+               "changelog": log_en, "changelog_ms": log}, indent=2))
           print(json.dumps(entry, indent=2))
           EOF2
           # Tanpa force-push: ruleset repo melarang non-fast-forward pada semua branch.
@@ -279,7 +288,9 @@ jobs:
             python3 - <<'EOF3'
           import json
           new = json.load(open('out/lancelot.changelog.json'))
-          new['changelog'] = json.load(open('ota/lancelot.changelog.json')).get('changelog') or new['changelog']
+          old = json.load(open('ota/lancelot.changelog.json'))
+          new['changelog'] = old.get('changelog') or new['changelog']
+          new['changelog_ms'] = old.get('changelog_ms') or new['changelog_ms']
           open('out/lancelot.changelog.json', 'w').write(json.dumps(new, indent=2))
           EOF3
           fi

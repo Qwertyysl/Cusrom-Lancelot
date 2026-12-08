@@ -191,7 +191,10 @@ public class UpdateActivity extends Activity {
     }
 
     private void fillLog(JSONObject best) {
-        JSONArray a = best == null ? null : best.optJSONArray("changelog");
+        // EN/MS ikut bahasa sistem (changelog_ms ditulis CI dari changelog/release.json)
+        boolean ms = "ms".equals(java.util.Locale.getDefault().getLanguage());
+        JSONArray a = best == null ? null : ms && best.optJSONArray("changelog_ms") != null
+                ? best.optJSONArray("changelog_ms") : best.optJSONArray("changelog");
         log = new String[a == null ? 0 : a.length()];
         for (int i = 0; i < log.length; i++) log[i] = a.optString(i, "");
         logVer = best == null ? "" : best.optString("version", "");
