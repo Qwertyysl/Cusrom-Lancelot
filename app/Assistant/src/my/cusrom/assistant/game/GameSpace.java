@@ -604,6 +604,12 @@ public final class GameSpace {
         int tint = kind == K_OFF ? DIM : fg(kind);
         q.addView(icon(iconRes, kind == K_OFF ? TXT : tint, 22));
         TextView v = label(value, 12, kind == K_OFF ? TXT : tint, true);
+        // nilai panjang ("Performance", "Tapak kaki") dikecilkan hingga 9sp supaya muat dalam jubin
+        float avail = dp(74) - dp(6);
+        for (float sp = 12f; sp >= 9f; sp -= 0.5f) {
+            v.setTextSize(sp);
+            if (v.getPaint().measureText(value) <= avail) break;
+        }
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         v.setGravity(Gravity.CENTER);
