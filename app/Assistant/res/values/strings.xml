@@ -104,7 +104,6 @@
     <string name="update_version">Version</string>
     <string name="update_build_date">Build date</string>
     <string name="update_changelog">Changelog</string>
-    <string name="update_changelog_sub">Full list for the latest build</string>
     <string name="update_downloads">Downloads &amp; history</string>
     <string name="update_downloads_sub">Download updates, progress &amp; auto-check settings</string>
     <string name="update_note">Checks once a day on Wi-Fi. Download and install right here: the phone restarts into recovery to finish, and your data is kept. lancelot-tool on a PC (3-UPDATE-ROM) also works.</string>
@@ -451,7 +450,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="update_whats_new">What\'s new</string>
     <string name="update_log_none">No change list for this build.</string>
     <string name="update_log_more">Show all (%1$d more)</string>
-    <string name="update_log_github" translatable="false">GitHub</string>
     <string name="face_lock_icon">Face ID icon on lock screen</string>
     <string name="face_lock_icon_sub">A face in a circle while scanning, the padlock opens when recognized. Needs CusRom Accessibility on.</string>
     <string name="bypass_title" translatable="false">Bypass charging</string>

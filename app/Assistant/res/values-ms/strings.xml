@@ -88,7 +88,6 @@
     <string name="update_version">Versi</string>
     <string name="update_build_date">Tarikh build</string>
     <string name="update_changelog">Senarai perubahan</string>
-    <string name="update_changelog_sub">Senarai penuh untuk build terkini</string>
     <string name="update_downloads">Muat turun &amp; sejarah</string>
     <string name="update_downloads_sub">Muat turun kemas kini, kemajuan &amp; tetapan auto-semak</string>
     <string name="update_note">Semak sekali sehari melalui Wi-Fi. Muat turun dan pasang terus di sini: phone restart ke recovery untuk selesaikan, dan data anda kekal. lancelot-tool di PC (3-UPDATE-ROM) juga boleh.</string>

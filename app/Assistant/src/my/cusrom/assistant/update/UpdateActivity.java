@@ -87,12 +87,10 @@ public class UpdateActivity extends Activity {
         if (kern.isEmpty()) kern = System.getProperty("os.version", "");
         Ui.value(g, getString(R.string.kernel), kern.isEmpty() ? "–" : kern);
 
-        Ui.section(root, getString(R.string.section_other));
-        LinearLayout o = Ui.group(root);
-        Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_changelog), getString(R.string.update_changelog_sub),
-                this::showChangelog);
         // Updater LineageOS hanya sebagai sandaran (disorok automatik selepas OTA pertama berjaya)
         if (!OtaEngine.available(this) || !OtaEngine.updaterHidden(this)) {
+            Ui.section(root, getString(R.string.section_other));
+            LinearLayout o = Ui.group(root);
             Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_backup_updater),
                     getString(R.string.update_backup_updater_sub), this::openUpdater);
         }
@@ -354,7 +352,7 @@ public class UpdateActivity extends Activity {
     }
 
     private void showChangelog() {
-        if (log.length == 0) { openReleases(); return; }
+        if (log.length == 0) return;
         StringBuilder sb = new StringBuilder();
         for (String l : log) sb.append("\u2022  ").append(l).append("\n\n");
         new AlertDialog.Builder(this)
@@ -362,12 +360,7 @@ public class UpdateActivity extends Activity {
                         : getString(R.string.update_whats_new) + " · " + logVer)
                 .setMessage(sb.toString().trim())
                 .setPositiveButton(android.R.string.ok, null)
-                .setNeutralButton(R.string.update_log_github, (d, w) -> openReleases())
                 .show();
-    }
-
-    private void openReleases() {
-        open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Qwertyysl/Cusrom-Lancelot/releases")));
     }
 
     private void openUpdater() {
