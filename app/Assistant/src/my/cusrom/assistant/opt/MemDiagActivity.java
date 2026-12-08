@@ -90,7 +90,7 @@ public class MemDiagActivity extends Activity {
         Ui.section(box, getString(R.string.mem_sec_android));
         LinearLayout a = Ui.group(box);
         Ui.value(a, getString(R.string.mem_freezer), onOff(m.get("freezer")));
-        if ("1".equals(m.get("kernel_compact"))) {
+        if ("1".equals(m.get("compact_ok"))) {
             boolean pref = "1".equals(m.get("compaction_pref"));
             Ui.toggle(a, R.drawable.ic_m_memory, getString(R.string.mem_compact),
                     getString(R.string.mem_compact_sub, onOff(m.get("compaction"))), pref, on -> {

@@ -55,8 +55,19 @@ final class MemDiag {
      * menyokong process_madvise. Lalai: mati, kerana mampatan penuh boleh menyebabkan thrashing.
      */
     private void applyCompaction(boolean reportAfter) {
-        boolean kernel = "1".equals(SystemProperties.get("ro.cusrom.kernel_compaction", "0"));
-        boolean want = kernel && "1".equals(Settings.Global.getString(ctx.getContentResolver(), KEY_COMPACT));
+        boolean want = compactionSupported()
+                && "1".equals(Settings.Global.getString(ctx.getContentResolver(), KEY_COMPACT));
+        // Pengaman: system_server pernah mula semula dalam boot ini ketika pilihan hidup
+        // (mungkin sebab mampatan) -> matikan pilihan supaya ia tidak berulang.
+        if (want && !reportAfter && SystemProperties.getInt("sys.system_server.start_count", 1) > 1) {
+            want = false;
+            try {
+                Settings.Global.putString(ctx.getContentResolver(), KEY_COMPACT, "0");
+            } catch (Throwable t) {
+                Slog.w(TAG, "compaction reset", t);
+            }
+            Slog.w(TAG, "system_server restarted: cached app compression turned off");
+        }
         try {
             DeviceConfig.setProperty(DeviceConfig.NAMESPACE_ACTIVITY_MANAGER, "use_compaction",
                     want ? "true" : "false", false);
@@ -65,6 +76,30 @@ final class MemDiag {
         }
         // CachedAppOptimizer membaca perubahan secara async; lapor nilai sebenar sedikit kemudian.
         if (reportAfter) handler.postDelayed(this::report, 800);
+    }
+
+    /**
+     * Kernel ada process_madvise, dan Android tidak memakai laluan memcg (laluan itu membaling
+     * IllegalArgumentException untuk mampatan FULL dan menjatuhkan system_server).
+     */
+    static boolean compactionSupported() {
+        return "1".equals(SystemProperties.get("ro.cusrom.kernel_compaction", "0"))
+                && "0".equals(memcgFlag());
+    }
+
+    /** Flag aconfig com.android.server.am.use_memcg_for_compaction: "1", "0" atau "?" (tidak diketahui). */
+    static String memcgFlag() {
+        try {
+            // Muat dari class loader ActivityManagerService (services.jar), bukan loader kita.
+            Object am = Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
+                    .invoke(null, Context.ACTIVITY_SERVICE);
+            Method m = Class.forName("com.android.server.am.Flags", true, am.getClass().getClassLoader())
+                    .getMethod("useMemcgForCompaction");
+            m.setAccessible(true);
+            return Boolean.TRUE.equals(m.invoke(null)) ? "1" : "0";
+        } catch (Throwable t) {
+            return "?";
+        }
     }
 
     void report() {
@@ -96,6 +131,8 @@ final class MemDiag {
             put(b, "compaction_pref", "1".equals(Settings.Global.getString(ctx.getContentResolver(), KEY_COMPACT)) ? "1" : "0");
             put(b, "freeze_path", new File("/sys/fs/cgroup/uid_0/cgroup.freeze").exists() ? "1" : "0");
             put(b, "kernel_compact", SystemProperties.get("ro.cusrom.kernel_compaction", "0"));
+            put(b, "memcg_compact", memcgFlag());
+            put(b, "compact_ok", compactionSupported() ? "1" : "0");
             for (String k : new String[]{"swap_free_low_percentage", "thrashing_limit", "psi_partial_stall_ms",
                     "psi_complete_stall_ms", "low_ram"}) {
                 put(b, "lmk_" + k, SystemProperties.get("ro.lmk." + k, ""));

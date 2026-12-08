@@ -624,7 +624,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="mem_default">Lalai Android</string>
     <string name="mem_on">Aktif</string>
     <string name="mem_off">Mati</string>
-    <string name="mem_no_kernel">Tidak disokong kernel</string>
+    <string name="mem_no_kernel">Tidak disokong pada build ini</string>
     <string name="mem_status">Status</string>
     <string name="mem_waiting">Menunggu servis sistem…</string>
     <string name="mem_copy">Salin laporan</string>

@@ -641,7 +641,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="mem_default">Android defaults</string>
     <string name="mem_on">Active</string>
     <string name="mem_off">Off</string>
-    <string name="mem_no_kernel">Not supported by kernel</string>
+    <string name="mem_no_kernel">Not supported on this build</string>
     <string name="mem_status">Status</string>
     <string name="mem_waiting">Waiting for the system service…</string>
     <string name="mem_copy">Copy report</string>
