@@ -863,6 +863,67 @@ public final class Cc {
 
     int rootHeight() { return root != null && root.getHeight() > 0 ? root.getHeight() : ctx.getResources().getDisplayMetrics().heightPixels; }
 
+    /**
+     * Tekan lama lampu suluh: gelangsar kecerahan besar di atas panel (gaya iOS). Panel kekal
+     * terbuka; ketik di luar kad untuk tutup kad sahaja.
+     */
+    private void showTorch() {
+        if (sheet == null || panelEditing()) return;
+        final my.cusrom.assistant.torch.Torch t = my.cusrom.assistant.torch.Torch.get(ctx);
+        if (!t.available()) return;
+        list = null;
+        sheet.removeAllViews();
+        sheet.setBackgroundColor((BG & 0x00FFFFFF) | 0x99000000);
+        sheet.setClickable(true);
+        sheet.setOnClickListener(v -> closeSheet());
+
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setClickable(true);
+        card.setPadding(dp(24), dp(22), dp(24), dp(26));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(SHEET);
+        g.setCornerRadius(dp(32));
+        card.setBackground(g);
+        card.setElevation(dp(12));
+
+        card.addView(Tile.text(ctx, ctx.getString(R.string.cc_t_torch), 17, FG, true));
+        final TextView st = Tile.text(ctx, "", 13, DIM, false);
+        card.addView(st);
+        final int max = Math.max(1, t.max());
+        final Runnable label = () -> st.setText(!t.isOn() ? ctx.getString(R.string.state_off)
+                : t.adjustable() ? Math.round(t.level() * 100f / max) + "%" : ctx.getString(R.string.state_on));
+        label.run();
+
+        CcSlider sl = new CcSlider(ctx);
+        sl.setContentDescription(ctx.getString(R.string.cc_t_torch));
+        android.graphics.drawable.Drawable ic = ctx.getDrawable(R.drawable.ic_m_flashlight).mutate();
+        sl.setIcon(ic);
+        sl.setValue(t.isOn() ? (t.adjustable() ? t.level() / (float) max : 1f) : 0f);
+        sl.setListener((v, done) -> safe(() -> {
+            if (t.adjustable()) {
+                if (v < 0.04f) { if (t.isOn()) t.set(false, t.level()); }
+                else t.set(true, Math.max(1, Math.round(v * max)));
+            } else if (done || (v >= 0.5f) != t.isOn()) {
+                t.set(v >= 0.5f, t.level());
+            }
+            label.run();
+            refreshSoon();
+        }));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(120), dp(300));
+        sp.topMargin = dp(18);
+        card.addView(sl, sp);
+
+        sheet.addView(card, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        sheet.setVisibility(View.VISIBLE);
+        card.setScaleX(0.85f);
+        card.setScaleY(0.85f);
+        card.setAlpha(0f);
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(CURTAIN).start();
+        Log.i(TAG, "lampu suluh: gelangsar");
+    }
+
     /** Kad senarai Wi-Fi / Bluetooth (tekan lama). */
     private void showList(String kind) {
         if (sheet == null || panelEditing()) return;
@@ -1240,7 +1301,7 @@ public final class Cc {
                 else t.set(true, s[index() + 1]);
             }
             @Override public void longClick() {
-                launch(new Intent(ctx, my.cusrom.assistant.torch.TorchActivity.class));
+                showTorch();
             }
             @Override public int dots() { return t().adjustable() ? 3 : 0; }
             @Override public int dotsOn() { return index() + 1; }
