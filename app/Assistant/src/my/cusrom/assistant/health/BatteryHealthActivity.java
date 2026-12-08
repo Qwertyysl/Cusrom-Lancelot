@@ -84,13 +84,14 @@ public class BatteryHealthActivity extends Activity {
             long[] last = sl.get(sl.size() - 1);
             Ui.value(sg, sleepLabel(last), sleepValue(last));
             if (sl.size() > 1) {
+                // purata semua sesi terus di bawah terkini (sentiasa kelihatan, bukan dalam sejarah)
+                long mins = 0, drop = 0;
+                for (long[] r : sl) { mins += r[1]; drop += Math.max(0, r[2] - r[3]); }
+                Ui.value(sg, getString(R.string.health_sleep_avg), mins > 0
+                        ? String.format(Locale.US, getString(R.string.health_sleep_rate), drop * 60.0 / mins) : "-");
                 LinearLayout hist = new LinearLayout(this);
                 hist.setOrientation(LinearLayout.VERTICAL);
                 hist.setVisibility(android.view.View.GONE);
-                long mins = 0, drop = 0;
-                for (long[] r : sl) { mins += r[1]; drop += Math.max(0, r[2] - r[3]); }
-                Ui.value(hist, getString(R.string.health_sleep_avg), mins > 0
-                        ? String.format(Locale.US, getString(R.string.health_sleep_rate), drop * 60.0 / mins) : "-");
                 for (int i = sl.size() - 2; i >= 0; i--) Ui.value(hist, sleepLabel(sl.get(i)), sleepValue(sl.get(i)));
                 Ui.Row more = Ui.nav(sg, 0, getString(R.string.health_sleep_history, sl.size() - 1), null, null);
                 more.view.setOnClickListener(v -> {
