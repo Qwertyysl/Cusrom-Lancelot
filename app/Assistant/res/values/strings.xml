@@ -527,6 +527,8 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pcs_sec">Windows-style desktop</string>
     <string name="pcs_enable">CusRom taskbar</string>
     <string name="pcs_enable_sub">Start menu, system tray, notification centre. Empties the top status bar (the strip stays).</string>
+    <string name="pcs_answer">Answer</string>
+    <string name="pcs_decline">Decline</string>
     <string name="pcs_pos">Start button position</string>
     <string name="pcs_pos_center">Centre</string>
     <string name="pcs_pos_left">Left</string>

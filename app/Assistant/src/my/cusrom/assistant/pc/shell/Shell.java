@@ -156,6 +156,7 @@ public final class Shell implements Bar.Host {
     }
 
     public void stop() {
+        h.removeCallbacks(lateUpdate);
         hide();
         if (sInst == this) sInst = null;
     }
@@ -223,6 +224,7 @@ public final class Shell implements Bar.Host {
         if (toasts != null) { toasts.dismiss(); toasts = null; }
         h.removeCallbacks(tickJob);
         h.removeCallbacks(appsJob);
+        h.removeCallbacks(lateUpdate);
         if (registered) {
             try { svc.unregisterReceiver(rx); } catch (Exception ignored) { }
             try { svc.getSystemService(LauncherApps.class).unregisterCallback(pkgCb); } catch (Exception ignored) { }
@@ -280,9 +282,18 @@ public final class Shell implements Bar.Host {
         } catch (Throwable t) {
             Log.e(TAG, "statusbar", t);
         }
+        syncHeadsUp();
+    }
+
+    /**
+     * Heads-up dimatikan hanya bila shell aktif DAN pendengar pemberitahuan bersambung: toast kita
+     * (termasuk panggilan masuk) bergantung padanya. Tanpa pendengar, heads-up SystemUI kekal.
+     */
+    void syncHeadsUp() {
+        if (Looper.myLooper() != h.getLooper()) { h.post(this::syncHeadsUp); return; }
         ContentResolver cr = svc.getContentResolver();
         try {
-            if (on) {
+            if (flagsOn && NotifListener.connected()) {
                 if (!prefs(svc).contains(HU_PREV))
                     prefs(svc).edit().putInt(HU_PREV, Settings.Global.getInt(cr, "heads_up_notifications_enabled", 1)).commit();
                 Settings.Global.putInt(cr, "heads_up_notifications_enabled", 0);

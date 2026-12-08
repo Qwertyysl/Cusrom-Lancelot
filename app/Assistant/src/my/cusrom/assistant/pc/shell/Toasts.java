@@ -26,25 +26,36 @@ final class Toasts {
         wm = s.svc.getSystemService(WindowManager.class);
     }
 
-    /** Panggilan masuk / penggera: ada fullScreenIntent atau kategori panggilan/penggera. */
+    /**
+     * Panggilan masuk / penggera berbunyi: ada fullScreenIntent. Hanya ini yang SystemUI tidak
+     * lancarkan bila heads-up dimatikan & peranti tidak terkunci (NO_FSI_NO_HUN_OR_KEYGUARD).
+     */
     static boolean urgent(StatusBarNotification n) {
-        Notification x = n.getNotification();
-        return x.fullScreenIntent != null
-                || Notification.CATEGORY_CALL.equals(x.category) && (x.flags & Notification.FLAG_ONGOING_EVENT) != 0
-                        && x.actions != null && x.actions.length >= 2
-                || Notification.CATEGORY_ALARM.equals(x.category);
+        return n.getNotification().fullScreenIntent != null;
     }
+
+    /** Toast melekat yang pengguna tutup / sentuh: jangan papar semula untuk kemas kini kunci sama. */
+    private final java.util.Set<String> userClosed = new java.util.HashSet<>();
+    private boolean curUrgent;
 
     /** Pemberitahuan dibuang: tutup toast melekatnya. */
     void removed(String key) {
+        userClosed.remove(key);
+        alerted.remove(key);
         if (key.equals(curKey)) dismiss();
+    }
+
+    private void userClose() {
+        if (curUrgent && curKey != null) userClosed.add(curKey);
+        dismiss();
     }
 
     void show(StatusBarNotification n, NotificationListenerService.Ranking r) {
         boolean urgent = urgent(n);
-        if (!urgent && r != null && (!r.matchesInterruptionFilter()
-                || r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT
-                || r.isSuspended())) return;
+        if (urgent && userClosed.contains(n.getKey())) return;
+        // Jangan Ganggu: SystemUI juga menyekat FSI yang tidak lepas penapis
+        if (r != null && (!r.matchesInterruptionFilter() || r.isSuspended())) return;
+        if (!urgent && r != null && r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT) return;
         if (n.getPackageName().equals(s.svc.getPackageName())) return;
         Notification x = n.getNotification();
         // kemas kini pemberitahuan "beri amaran sekali" (muat turun, muzik) tidak ditoast semula
@@ -57,24 +68,24 @@ final class Toasts {
         LinearLayout box = Look.col(c);
         box.setPadding(Look.dp(c, 4), Look.dp(c, 4), Look.dp(c, 4), Look.dp(c, 8));
         box.setBackground(Look.round(c, Look.FLY, 12, Look.BORDER));
-        box.addView(NotifPanel.card(s, n, false, this::dismiss));
+        box.addView(NotifPanel.card(s, n, false, this::userClose));
         LinearLayout acts = Look.row(c);
         acts.setPadding(Look.dp(c, 6), 0, Look.dp(c, 6), 0);
-        int shown = 0;
+        int max = urgent ? 3 : 2, shown = 0;
+        // CallStyle: Jawab/Tolak tiada dalam actions (dijana SystemUI semasa lukis), ambil dari extras
+        android.os.Bundle ex = x.extras;
+        if (ex != null) {
+            android.app.PendingIntent dec = ex.getParcelable("android.declineIntent", android.app.PendingIntent.class);
+            if (dec == null) dec = ex.getParcelable("android.hangUpIntent", android.app.PendingIntent.class);
+            android.app.PendingIntent ans = ex.getParcelable("android.answerIntent", android.app.PendingIntent.class);
+            if (dec != null) { button(c, acts, c.getString(my.cusrom.assistant.R.string.pcs_decline), dec, 0xFFE5484D); shown++; }
+            if (ans != null) { button(c, acts, c.getString(my.cusrom.assistant.R.string.pcs_answer), ans, 0xFF2EA043); shown++; }
+        }
         if (x.actions != null) for (Notification.Action a : x.actions) {
-            if (shown == (urgent ? 3 : 2)) break;
+            if (shown >= max) break;
             if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) continue; // tiada balas sebaris (v1)
             if (a.actionIntent == null || a.title == null) continue;
-            TextView b = Look.text(c, a.title, 12, Look.TEXT, true);
-            b.setGravity(Gravity.CENTER);
-            b.setBackground(Look.press(c, Look.TILE, 8));
-            b.setOnClickListener(v -> {
-                NotifPanel.send(c, a.actionIntent);   // cth. Jawab: buka skrin panggilan
-                dismiss();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Look.dp(c, 32), 1);
-            lp.leftMargin = lp.rightMargin = Look.dp(c, 3);
-            acts.addView(b, lp);
+            button(c, acts, a.title, a.actionIntent, 0);
             shown++;
         }
         if (shown > 0) box.addView(acts);
@@ -94,11 +105,25 @@ final class Toasts {
         if (urgent) {
             box.setBackground(Look.round(c, Look.FLY, 12, Look.ACCENT));
             // sentuh kad = buka skrin penuh (skrin panggilan / penggera)
-            box.getChildAt(0).setOnClickListener(v -> { NotifPanel.send(c, x.fullScreenIntent != null ? x.fullScreenIntent : x.contentIntent); dismiss(); });
+            box.getChildAt(0).setOnClickListener(v -> { NotifPanel.send(c, x.fullScreenIntent); userClose(); });
         }
         cur = box;
         curKey = n.getKey();
+        curUrgent = urgent;
         if (!urgent) s.h.postDelayed(hide, SHOW_MS);   // panggilan/penggera kekal sehingga dibuang
+    }
+
+    private void button(Context c, LinearLayout acts, CharSequence title, android.app.PendingIntent pi, int bg) {
+        TextView b = Look.text(c, title, 12, bg != 0 ? 0xFFFFFFFF : Look.TEXT, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Look.press(c, bg != 0 ? bg : Look.TILE, 8));
+        b.setOnClickListener(v -> {
+            NotifPanel.send(c, pi);   // cth. Jawab: buka skrin panggilan
+            userClose();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Look.dp(c, 32), 1);
+        lp.leftMargin = lp.rightMargin = Look.dp(c, 3);
+        acts.addView(b, lp);
     }
 
     void dismiss() {

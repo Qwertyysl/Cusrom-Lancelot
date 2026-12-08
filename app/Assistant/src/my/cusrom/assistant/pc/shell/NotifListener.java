@@ -19,12 +19,22 @@ public class NotifListener extends NotificationListenerService {
     public void onListenerConnected() {
         sInst = this;
         Shell s = Shell.get();
-        if (s != null) s.onNotifs();
+        if (s != null) { s.onNotifs(); s.syncHeadsUp(); }
     }
 
     @Override
     public void onListenerDisconnected() {
         if (sInst == this) sInst = null;
+        Shell s = Shell.get();
+        if (s != null) s.syncHeadsUp();   // tanpa pendengar, toast panggilan mati: pulihkan heads-up
+    }
+
+    @Override
+    public void onDestroy() {
+        if (sInst == this) sInst = null;
+        Shell s = Shell.get();
+        if (s != null) s.syncHeadsUp();
+        super.onDestroy();
     }
 
     @Override
