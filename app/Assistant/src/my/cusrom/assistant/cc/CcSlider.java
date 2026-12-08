@@ -53,6 +53,8 @@ final class CcSlider extends View {
         fill.setColor(Cc.ON);
         int w = getWidth(), h = getHeight();
         float rad = Math.min(w, h) / 2f;
+        if (getParent() instanceof Tile && getParent().getParent() instanceof CcGrid)
+            rad = Math.min(rad, ((CcGrid) getParent().getParent()).cell / 2f);   // sama dengan Tile.radius()
         r.set(0, 0, w, h);
         clip.reset();
         clip.addRoundRect(r, rad, rad, Path.Direction.CW);

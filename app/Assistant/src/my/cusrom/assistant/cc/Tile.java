@@ -78,6 +78,9 @@ abstract class Tile extends FrameLayout {
         title.setSingleLine(false);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
+        sub.setSingleLine(false);   // sari kata (contoh nama hos DNS) boleh 2 baris bila tajuk sebaris
+        sub.setMaxLines(2);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
         title.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int want = title.getLineCount() > 1 || sub.getText().length() == 0 ? View.GONE : View.VISIBLE;
             if (sub.getVisibility() != want) sub.post(() -> sub.setVisibility(want));

@@ -87,7 +87,7 @@ public final class Cc {
      * Warna panel (gaya C: legap, tanpa kabur), diambil dari palet Material You sistem setiap kali
      * panel dibuka, jadi ia ikut warna kertas dinding dan mod terang/gelap.
      */
-    static int BG, SCRIM, OFF, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET;
+    static int BG, SCRIM, OFF, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET, ON_SHEET;
 
     static void theme(Context c) {
         my.cusrom.assistant.ui.Ui.Pal p = my.cusrom.assistant.ui.Ui.pal(c);
@@ -102,6 +102,7 @@ public final class Cc {
         ON_ACCENT = p.onPrimary;
         RIPPLE = (p.onSurface & 0x00FFFFFF) | 0x33000000;
         SHEET = p.surface;
+        ON_SHEET = (p.onSurface & 0x00FFFFFF) | 0x1F000000;   // butang atas helaian: permukaan sama tona dalam mod gelap
     }
 
     private static Cc sInst;
@@ -340,7 +341,7 @@ public final class Cc {
             }
             if (free() && dy < -slop && -dy > dx && !scroll.canScrollVertically(1)) {
                 mode = DRAG;
-                grab = e.getY();
+                grab = e.getY() - scroll.getTranslationY();   // ditangkap semasa animasi buka: tiada lompatan
                 scroll.animate().cancel();
                 scrim.animate().cancel();
                 return true;
@@ -422,7 +423,7 @@ public final class Cc {
 
     /** Panel ikut jari semasa leret ke atas; lapisan pudar seiring. */
     private void follow(float ty) {
-        if (scroll == null) return;
+        if (scroll == null || scrim == null) return;
         scroll.setTranslationY(ty);
         int hgt = Math.max(1, scroll.getHeight());
         scrim.setAlpha(Math.max(0f, 1f + ty / hgt));
@@ -430,7 +431,7 @@ public final class Cc {
 
     /** Leretan tidak cukup jauh: panel kembali ke tempat. */
     private void settle() {
-        if (scroll == null) return;
+        if (scroll == null || scrim == null) return;
         scroll.animate().translationY(0).setDuration(260).setInterpolator(CURTAIN).start();
         scrim.animate().alpha(1f).setDuration(200).start();
     }
@@ -689,7 +690,7 @@ public final class Cc {
             FrameLayout b = new FrameLayout(ctx);
             b.addView(Tile.icon(ctx, a[i][0], FG, dp(22)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(OFF);
+            bg.setColor(ON_SHEET);
             bg.setCornerRadius(dp(14));
             b.setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(RIPPLE), bg, null));
@@ -705,6 +706,11 @@ public final class Cc {
         TextView add = pillBtn(ctx.getString(R.string.cc_add), false, this::openSheet);
         add.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.ic_m_add), null, null, null);
         add.setCompoundDrawablePadding(dp(8));
+        GradientDrawable ag = new GradientDrawable();
+        ag.setColor(ON_SHEET);
+        ag.setCornerRadius(dp(20));
+        add.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(RIPPLE), ag, null));
         LinearLayout.LayoutParams ad = new LinearLayout.LayoutParams(-1, dp(46));
         ad.topMargin = dp(10);
         bar.addView(add, ad);
@@ -825,7 +831,7 @@ public final class Cc {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(14), 0, dp(14), 0);
             GradientDrawable rb = new GradientDrawable();
-            rb.setColor(OFF);
+            rb.setColor(ON_SHEET);
             rb.setCornerRadius(dp(16));
             row.setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(RIPPLE), rb, null));
