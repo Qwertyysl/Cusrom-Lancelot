@@ -41,7 +41,13 @@ public class FaceGlyphView extends View {
         glow.setStrokeCap(Paint.Cap.ROUND);
         glow.setStrokeWidth(2.2f * d);
         setLayerType(LAYER_TYPE_HARDWARE, null);
+        int g = 0xFF3DD6C4;
+        try { g = c.getColor(android.R.color.system_accent1_200); } catch (Exception ignored) { }
+        accent = g;
     }
+
+    /** Warna aksen tema sistem (Monet) untuk lengkung imbasan. */
+    private final int accent;
 
     public int state() { return state; }
 
@@ -122,7 +128,7 @@ public class FaceGlyphView extends View {
         stroke.setAlpha(fail ? a : Math.round(a * 0.45f));
         c.drawOval(r, stroke);
         if (!fail) {
-            glow.setColor(0xFF3DD6C4);
+            glow.setColor(accent);
             glow.setAlpha(a);
             c.drawArc(r, spin - 90, 70, false, glow);
             stroke.setAlpha(a);

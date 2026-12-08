@@ -306,7 +306,7 @@ public final class Ui {
         int cut = -1;
         for (String sep : new String[]{". ", " — ", "; ", ": ", "\n"}) {
             int i = s.indexOf(sep);
-            if (i > 12 && i <= BRIEF && (cut < 0 || i < cut)) cut = i;
+            if (i > 24 && i <= BRIEF && (cut < 0 || i < cut)) cut = i;
         }
         if (cut > 0) return s.substring(0, cut).trim() + (s.charAt(cut) == '.' ? "." : "");
         int sp = s.lastIndexOf(' ', BRIEF - 1);
@@ -397,6 +397,9 @@ public final class Ui {
         // Nilai panjang di bawah label: di sebelah kanan ia menghimpit label sehingga satu huruf sebaris
         if (val != null && val.length() > 16) {
             Row r = row(group, 0, label, val, null);
+            // Nilai (status/diagnostik) dipaparkan penuh, tidak dipendekkan
+            r.sub.setText(val);
+            if (r.info != null) r.info.setVisibility(View.GONE);
             r.sub.setTextColor(pal(c).onSurface);
             return r.sub;
         }
