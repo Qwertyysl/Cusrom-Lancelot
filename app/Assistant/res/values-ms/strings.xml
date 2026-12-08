@@ -91,7 +91,7 @@
     <string name="update_changelog_sub">Senarai penuh untuk build terkini</string>
     <string name="update_downloads">Muat turun &amp; sejarah</string>
     <string name="update_downloads_sub">Muat turun kemas kini, kemajuan &amp; tetapan auto-semak</string>
-    <string name="update_note">Assistant semak kemas kini sekali sehari melalui Wi-Fi. Untuk pasang dari phone: muat turun dalam Updater, kemudian tekan Pasang di sini — phone restart ke recovery, pilih \"Install anyway\" dan kemudian \"Reboot system now\". lancelot-tool di PC (3-UPDATE-ROM) juga boleh. Data anda kekal.</string>
+    <string name="update_note">Semak sekali sehari melalui Wi-Fi. Muat turun dan pasang terus di sini: phone restart ke recovery untuk selesaikan, dan data anda kekal. lancelot-tool di PC (3-UPDATE-ROM) juga boleh.</string>
     <string name="update_check_failed">Tidak dapat menyemak</string>
     <string name="update_check_failed_detail">Pastikan internet tersambung, kemudian cuba lagi.</string>
     <string name="update_none">Tiada kemas kini</string>
@@ -101,7 +101,7 @@
     <string name="update_available">Kemas kini tersedia</string>
     <string name="update_version_fmt">Versi %1$s</string>
     <string name="update_build_fmt">Build %1$s</string>
-    <string name="update_install_hint">Muat turun dalam Updater, kemudian tekan Pasang di sini. Boleh juga guna lancelot-tool di PC (3-UPDATE-ROM).</string>
+    <string name="update_install_hint">Muat turun dalam Updater, kemudian tekan Pasang di sini.</string>
     <string name="update_channel_desc">Makluman bila versi CusRom baharu tersedia</string>
     <string name="update_notif_title">Kemas kini CusRom tersedia</string>
     <string name="update_notif_tap">ketik untuk butiran</string>
@@ -584,4 +584,17 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="opt_health">Kesihatan peranti</string>
     <string name="opt_health_sub">RAM %1$d%% · cache %2$s</string>
     <string name="more_info">Maklumat lanjut</string>
+    <string name="update_get">Muat turun</string>
+    <string name="update_resume">Sambung</string>
+    <string name="update_downloading">Memuat turun…</string>
+    <string name="update_verifying">Mengesahkan…</string>
+    <string name="update_ready">Sedia untuk dipasang</string>
+    <string name="update_dl_progress">%1$d%% · %2$s daripada %3$s</string>
+    <string name="update_dl_failed">Muat turun terhenti: %1$s</string>
+    <string name="update_metered_title">Data mudah alih</string>
+    <string name="update_metered_msg">Kemas kini ini %1$s. Muat turun guna data mudah alih?</string>
+    <string name="update_backup_updater">Updater LineageOS (sandaran)</string>
+    <string name="update_backup_updater_sub">Hanya jika muat turun di sini gagal. Disorok selepas kemas kini pertama berjaya.</string>
+    <string name="update_install_steps2">Phone akan menyediakan kemas kini (beberapa minit) dan restart ke recovery.\n\n1. Pada \"Signature verification failed — Install anyway?\" pilih Yes (butang volume untuk gerak, power untuk pilih). Ini dijangka: recovery hanya kenal kunci LineageOS, dan muat turun ini sudah disemak dengan kunci CusRom.\n2. Bila siap, pilih \"Reboot system now\".\n\nData anda kekal.</string>
+    <string name="update_install_failed_detail2">Tekan Muat turun sekali lagi untuk semak semula fail, kemudian cuba lagi. Ralat: %1$s</string>
 </resources>

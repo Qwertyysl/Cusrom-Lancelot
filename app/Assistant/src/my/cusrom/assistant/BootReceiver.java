@@ -32,6 +32,7 @@ public class BootReceiver extends BroadcastReceiver {
             applyAnimationOnce(ctx);
             applyBatteryPercentOnce(ctx);
             my.cusrom.assistant.helper.Features.sync(ctx);   // pembantu Game Space/Kunci app/Mod poket
+            my.cusrom.assistant.update.OtaEngine.onBoot(ctx);   // sorok Updater selepas OTA pertama berjaya
         }
         if (isCharging(ctx) && chargeNotifOn(ctx)) startCharge(ctx);
     }

@@ -107,7 +107,7 @@
     <string name="update_changelog_sub">Full list for the latest build</string>
     <string name="update_downloads">Downloads &amp; history</string>
     <string name="update_downloads_sub">Download updates, progress &amp; auto-check settings</string>
-    <string name="update_note">Assistant checks for updates once a day over Wi-Fi. To install from the phone: download in Updater, then tap Install here — the phone restarts into recovery, where you choose \"Install anyway\" and then \"Reboot system now\". lancelot-tool on a PC (3-UPDATE-ROM) also works. Your data is kept.</string>
+    <string name="update_note">Checks once a day on Wi-Fi. Download and install right here: the phone restarts into recovery to finish, and your data is kept. lancelot-tool on a PC (3-UPDATE-ROM) also works.</string>
     <string name="update_check_failed">Couldn\'t check</string>
     <string name="update_check_failed_detail">Make sure you\'re connected to the internet, then try again.</string>
     <string name="update_none">No updates</string>
@@ -117,7 +117,7 @@
     <string name="update_available">Update available</string>
     <string name="update_version_fmt">Version %1$s</string>
     <string name="update_build_fmt">Build %1$s</string>
-    <string name="update_install_hint">Download it in Updater, then tap Install here. You can also use lancelot-tool on a PC (3-UPDATE-ROM).</string>
+    <string name="update_install_hint">Download it in Updater, then tap Install here.</string>
     <string name="update_channel_desc">Alerts when a new CusRom version is available</string>
     <string name="update_notif_title">CusRom update available</string>
     <string name="update_notif_tap">tap for details</string>
@@ -601,4 +601,17 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="opt_health">Device health</string>
     <string name="opt_health_sub">RAM %1$d%% · %2$s cache</string>
     <string name="more_info">More info</string>
+    <string name="update_get">Download</string>
+    <string name="update_resume">Resume</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_verifying">Verifying…</string>
+    <string name="update_ready">Ready to install</string>
+    <string name="update_dl_progress">%1$d%% · %2$s of %3$s</string>
+    <string name="update_dl_failed">Download stopped: %1$s</string>
+    <string name="update_metered_title">Mobile data</string>
+    <string name="update_metered_msg">This update is %1$s. Download over mobile data?</string>
+    <string name="update_backup_updater">LineageOS Updater (backup)</string>
+    <string name="update_backup_updater_sub">Only if downloading here fails. Hidden after the first successful update.</string>
+    <string name="update_install_steps2">The phone prepares the update (a few minutes) and restarts into recovery.\n\n1. At \"Signature verification failed — Install anyway?\" choose Yes (volume keys to move, power to select). This is expected: recovery only knows LineageOS keys, and this download was already checked against the CusRom key.\n2. When it finishes, choose \"Reboot system now\".\n\nYour data is kept.</string>
+    <string name="update_install_failed_detail2">Tap Download again to re-check the file, then retry. Error: %1$s</string>
 </resources>

@@ -34,6 +34,11 @@ public class UpdateActivity extends Activity {
     private String logVer = "";
     private boolean wantLog;   // dibuka dari menu Changelog Updater
     private final Handler h = new Handler(Looper.getMainLooper());
+    private android.widget.ProgressBar bar;
+    /** Build terbaru dalam feed (bila lebih baharu) — dipadankan dengan keadaan enjin OTA. */
+    private String feedFile = "", feedLine = "";
+    private long feedSize;
+    private android.database.ContentObserver otaObs;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -58,6 +63,14 @@ public class UpdateActivity extends Activity {
         action = Ui.button(hero, getString(R.string.update_recheck), Ui.BTN_FILLED, this::check);
         install = Ui.button(hero, getString(R.string.update_install), Ui.BTN_TONAL, () -> { });
         install.setVisibility(android.view.View.GONE);
+        bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(p.onPrimaryC));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.alpha(p.onPrimaryC, 0.25f)));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 6));
+        bl.setMargins(Ui.dp(this, 24), Ui.dp(this, 12), Ui.dp(this, 24), 0);
+        hero.addView(bar, 3, bl);
+        bar.setVisibility(android.view.View.GONE);
 
         // Changelog terus dari feed OTA (medan "changelog"), tanpa perlu ke GitHub
         Ui.section(root, getString(R.string.update_whats_new));
@@ -78,8 +91,11 @@ public class UpdateActivity extends Activity {
         LinearLayout o = Ui.group(root);
         Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_changelog), getString(R.string.update_changelog_sub),
                 this::showChangelog);
-        Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_downloads), getString(R.string.update_downloads_sub),
-                this::openUpdater);
+        // Updater LineageOS hanya sebagai sandaran (disorok automatik selepas OTA pertama berjaya)
+        if (!OtaEngine.available(this) || !OtaEngine.updaterHidden(this)) {
+            Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_backup_updater),
+                    getString(R.string.update_backup_updater_sub), this::openUpdater);
+        }
         Ui.note(root, getString(R.string.update_note));
         android.net.Uri u = getIntent().getData();
         wantLog = u != null && "/changelog".equals(u.getPath());
@@ -89,6 +105,9 @@ public class UpdateActivity extends Activity {
     private void check() {
         if (installing) return;
         install.setVisibility(android.view.View.GONE);
+        bar.setVisibility(android.view.View.GONE);
+        feedFile = "";
+        action.setEnabled(true);
         status.setText(R.string.update_checking);
         detail.setText("");
         action.setText(R.string.update_recheck);
@@ -135,10 +154,19 @@ public class UpdateActivity extends Activity {
         }
         final String fname = filename;
         status.setText(R.string.update_available);
-        detail.setText((ver.isEmpty() ? "" : getString(R.string.update_version_fmt, ver) + " · ")
+        String line = (ver.isEmpty() ? "" : getString(R.string.update_version_fmt, ver) + " · ")
                 + getString(R.string.update_build_fmt, when)
-                + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : "")
-                + "\n" + getString(R.string.update_install_hint));
+                + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : "");
+        if (OtaEngine.available(this) && !fname.isEmpty()) {
+            // Satu tempat: muat turun, sahkan & pasang semuanya di sini (enjin OTA dalam sistem)
+            feedFile = new java.io.File(fname).getName();
+            feedLine = line;
+            feedSize = size;
+            OtaEngine.send(this, "query");
+            render();
+            return;
+        }
+        detail.setText(line + "\n" + getString(R.string.update_install_hint));
         // Langkah 1: muat turun & sahkan dalam Updater LineageOS; langkah 2: pasang dari sini
         action.setText(R.string.update_download);
         action.setOnClickListener(v -> openUpdater());
@@ -148,7 +176,95 @@ public class UpdateActivity extends Activity {
         }
     }
 
-    private void confirmInstall(String filename) {
+    // ------------------------------------------------------------------ enjin OTA
+    @Override
+    protected void onResume() {
+        super.onResume();
+        otaObs = new android.database.ContentObserver(h) {
+            @Override public void onChange(boolean self) { render(); }
+        };
+        getContentResolver().registerContentObserver(
+                android.provider.Settings.Global.getUriFor(OtaEngine.KEY_STATE), false, otaObs);
+        render();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (otaObs != null) getContentResolver().unregisterContentObserver(otaObs);
+        otaObs = null;
+    }
+
+    private void render() {
+        if (feedFile.isEmpty() || installing || isFinishing()) return;
+        OtaEngine.State st = OtaEngine.state(this);
+        boolean mine = feedFile.equals(st.file);
+        String s = mine ? st.state : "idle";
+        int pct = st.total > 0 ? (int) (st.done * 1000 / st.total) : 0;
+        install.setVisibility(android.view.View.GONE);
+        action.setEnabled(true);
+        switch (s) {
+            case "checking":
+            case "downloading":
+                status.setText(R.string.update_downloading);
+                bar.setVisibility(android.view.View.VISIBLE);
+                bar.setIndeterminate(st.total <= 0);
+                bar.setProgress(pct);
+                detail.setText(st.total <= 0 ? feedLine : getString(R.string.update_dl_progress, pct / 10,
+                        Formatter.formatShortFileSize(this, st.done), Formatter.formatShortFileSize(this, st.total)));
+                action.setText(R.string.cancel);
+                action.setOnClickListener(v -> OtaEngine.send(this, "cancel"));
+                return;
+            case "verifying":
+                status.setText(R.string.update_verifying);
+                bar.setVisibility(android.view.View.VISIBLE);
+                bar.setIndeterminate(true);
+                detail.setText(feedLine);
+                action.setText(R.string.update_verifying);
+                action.setEnabled(false);
+                return;
+            case "ready":
+                bar.setVisibility(android.view.View.GONE);
+                status.setText(R.string.update_ready);
+                detail.setText(feedLine);
+                action.setText(R.string.update_install);
+                action.setOnClickListener(v -> confirmInstall(
+                        new java.io.File(OtaEngine.DIR, feedFile).getPath(), true));
+                return;
+            default:
+                bar.setVisibility("paused".equals(s) && st.total > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+                bar.setIndeterminate(false);
+                bar.setProgress(pct);
+                status.setText(R.string.update_available);
+                String extra = "";
+                if ("failed".equals(s)) extra = "\n" + getString(R.string.update_dl_failed, st.msg);
+                else if ("paused".equals(s) && st.total > 0) extra = "\n" + getString(R.string.update_dl_progress,
+                        pct / 10, Formatter.formatShortFileSize(this, st.done), Formatter.formatShortFileSize(this, st.total));
+                detail.setText(feedLine + extra);
+                action.setText("paused".equals(s) || "failed".equals(s) && st.done > 0
+                        ? R.string.update_resume : R.string.update_get);
+                action.setOnClickListener(v -> startDownload());
+        }
+    }
+
+    private void startDownload() {
+        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+        if (cm != null && cm.isActiveNetworkMetered()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.update_metered_title)
+                    .setMessage(getString(R.string.update_metered_msg,
+                            Formatter.formatShortFileSize(this, feedSize)))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.update_get, (d, w) -> OtaEngine.send(this, "start"))
+                    .show();
+            return;
+        }
+        OtaEngine.send(this, "start");
+    }
+
+    private void confirmInstall(String filename) { confirmInstall(filename, false); }
+
+    private void confirmInstall(String filename, boolean engine) {
         if (!RecoveryInstall.batteryOk(this)) {
             new AlertDialog.Builder(this)
                     .setTitle(R.string.update_install)
@@ -159,14 +275,16 @@ public class UpdateActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle(R.string.update_install)
-                .setMessage(R.string.update_install_steps)
+                .setMessage(engine ? R.string.update_install_steps2 : R.string.update_install_steps)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.update_install_go, (d, w) -> doInstall(filename))
+                .setPositiveButton(R.string.update_install_go, (d, w) -> doInstall(filename, engine))
                 .show();
     }
 
-    private void doInstall(String filename) {
+    private void doInstall(String filename, boolean engine) {
         if (installing) return;
+        // Bukti OTA melalui enjin: selepas boot ke build ini, Updater LineageOS disorok
+        if (engine) OtaEngine.markPending(this, UpdateCheckService.localDate());
         installing = true;
         action.setEnabled(false);
         install.setEnabled(false);
@@ -174,17 +292,19 @@ public class UpdateActivity extends Activity {
         detail.setText("");
         new Thread(() -> {
             try {
-                RecoveryInstall.install(this, RecoveryInstall.packageFile(filename),
+                RecoveryInstall.install(this, engine ? new java.io.File(filename) : RecoveryInstall.packageFile(filename),
                         p -> h.post(() -> detail.setText(getString(R.string.update_preparing_pct, p))));
             } catch (Exception e) {
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                if (engine) OtaEngine.markPending(this, 0);
                 h.post(() -> {
                     installing = false;
                     if (isFinishing() || isDestroyed()) return;
                     action.setEnabled(true);
                     install.setEnabled(true);
                     status.setText(R.string.update_install_failed);
-                    detail.setText(getString(R.string.update_install_failed_detail, msg));
+                    detail.setText(getString(engine ? R.string.update_install_failed_detail2
+                            : R.string.update_install_failed_detail, msg));
                 });
             }
         }, "update-install").start();

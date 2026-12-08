@@ -156,6 +156,7 @@ public final class CusRomGestureService extends SystemService {
                 Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 0);
                 Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 0);
                 Settings.Global.putString(c.getContentResolver(), KEY_ERROR, null);
+                Settings.Global.putInt(c.getContentResolver(), OtaDownloader.KEY_READY, 0);
             } catch (Throwable ignored) { }
             step = "skrin";
             threshold = 110 * c.getResources().getDisplayMetrics().density;
@@ -183,6 +184,9 @@ public final class CusRomGestureService extends SystemService {
                     });
             readSettings();
             grantNls();
+            step = "ota";
+            // Enjin OTA (try sendiri: ralat di sini tidak menghalang ciri lain)
+            try { new OtaDownloader(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "ota", t); }
             Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 1);
             step = "daftar";
             register();
