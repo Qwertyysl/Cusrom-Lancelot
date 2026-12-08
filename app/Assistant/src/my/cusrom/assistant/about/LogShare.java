@@ -13,10 +13,10 @@ import my.cusrom.assistant.R;
  * Kongsi log CusRom tanpa komputer: hanya baris bertag CusRom (app, servis system_server, crash
  * berkaitan) dari logcat. Perlu READ_LOGS (priv-app); Android mungkin bertanya sekali untuk izin.
  */
-final class LogShare {
+public final class LogShare {
     private static final int MAX_LINES = 2500, MAX_CHARS = 180_000;
 
-    static void share(Activity a) {
+    public static void share(Activity a) {
         Toast.makeText(a, R.string.log_collecting, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String text = collect(a.getApplicationContext());

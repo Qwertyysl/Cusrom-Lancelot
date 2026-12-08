@@ -98,4 +98,5 @@
     <string name="s_location">Lokasi</string>
     <string name="s_location_sub">Tag GPS dalam foto dan video</string>
     <string name="s_note">Resolusi dan kadar bingkai dibaca dari kamera. Pilihan yang tidak disokong sensor tidak dipaparkan.</string>
+    <string name="res_only_one">Hanya satu resolusi tersedia untuk nisbah ini</string>
 </resources>

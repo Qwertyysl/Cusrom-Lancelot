@@ -98,4 +98,5 @@
     <string name="s_location">Location</string>
     <string name="s_location_sub">GPS tag in photos and videos</string>
     <string name="s_note">Resolutions and frame rates are read from the camera. Options the sensor does not support are not shown.</string>
+    <string name="res_only_one">Only one resolution is available for this aspect</string>
 </resources>

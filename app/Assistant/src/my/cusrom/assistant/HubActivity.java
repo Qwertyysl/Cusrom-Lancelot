@@ -56,6 +56,8 @@ public class HubActivity extends Activity {
                 () -> go(my.cusrom.assistant.call.CallRecordActivity.class));
         Ui.nav(s, R.drawable.ic_m_pin, getString(R.string.hub_pin_title), getString(R.string.hub_pin_sub),
                 () -> open(new Intent("android.settings.SECURITY_SETTINGS")));
+        Ui.nav(s, R.drawable.ic_m_info, getString(R.string.log_share), getString(R.string.log_share_sub),
+                () -> my.cusrom.assistant.about.LogShare.share(this));
         Ui.note(root, getString(R.string.hub_hidden_note));
     }
 

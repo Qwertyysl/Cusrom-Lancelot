@@ -314,10 +314,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 previewSize = Cam.pick(cur.priv, a, a > 1.5f ? 1920L * 1080 : 1440L * 1080, 1920);
                 boolean wantNight = !nightFailed && mode == M_PHOTO && (prefs.night() == Prefs.NIGHT_ON || (prefs.night() == Prefs.NIGHT_AUTO && nightActive));
                 if (wantNight) {
-                    still = Cam.pick(cur.yuv, a, 0, 0);
-                    long budget = Runtime.getRuntime().maxMemory() / 2;
-                    if (Night.bytesNeeded(still.getWidth(), still.getHeight()) > budget)
-                        still = Cam.pick(cur.yuv, a, 8_000_000, 0);
+                    still = nightSize(cur, a);
                     kind = Cam.S_NIGHT;
                 } else {
                     still = chosenPhotoSize(cur, a);
@@ -348,12 +345,31 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         refreshUi();
     }
 
+    /** Kunci tetapan saiz foto: kamera utama berkongsi dengan Tetapan, kamera lain ikut ID. */
+    private String sizeKey(Cam.Info i) {
+        return "psize_" + prefs.ratio() + (i == backMain ? "" : "_" + i.id);
+    }
+
     private Size chosenPhotoSize(Cam.Info i, float aspect) {
-        String want = prefs.photoSize(prefs.ratio());
-        if (!want.isEmpty() && i == backMain) {
+        String want = prefs.s(sizeKey(i), "");
+        if (!want.isEmpty()) {
             for (Size s : i.jpeg) if ((s.getWidth() + "x" + s.getHeight()).equals(want)) return s;
         }
         return Cam.pick(i.jpeg, aspect, 0, 0);
+    }
+
+    /** Saiz YUV mod malam: ikut saiz foto pilihan (sama atau terdekat lebih kecil), dalam bajet memori. */
+    private Size nightSize(Cam.Info i, float aspect) {
+        Size want = chosenPhotoSize(i, aspect);
+        long wantArea = (long) want.getWidth() * want.getHeight();
+        long budget = Runtime.getRuntime().maxMemory() / 2;
+        for (Size y : i.yuv) {
+            if (Math.abs(y.getWidth() / (float) y.getHeight() - aspect) > 0.02f) continue;
+            long area = (long) y.getWidth() * y.getHeight();
+            if (area > wantArea || Night.bytesNeeded(y.getWidth(), y.getHeight()) > budget) continue;
+            return y;
+        }
+        return Cam.pick(i.yuv, aspect, 8_000_000, 0);
     }
 
     /** Saiz JPEG (MP berbeza) bagi nisbah semasa, terbesar dahulu, maksimum 4. */
@@ -363,7 +379,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         for (Size s : i.jpeg) {
             if (Math.abs(s.getWidth() / (float) s.getHeight() - aspect) > 0.02f) continue;
             int mp = Math.round(s.getWidth() * (float) s.getHeight() / 1e6f);
-            if (mp == lastMp || mp < 2) continue;
+            if (mp == lastMp || mp < 1) continue;
             lastMp = mp;
             out.add(s);
             if (out.size() == 4) break;
@@ -790,13 +806,15 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 cam.focus(e.getX() / vf.getWidth(), e.getY() / vf.getHeight(), cur != null && !cur.back());
                 return true;
             }
-            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (recorder.active() || pano.running() || Math.abs(vx) < Math.abs(vy) * 1.5f) return false;
-                shiftMode(vx < 0 ? 1 : -1);
-                return true;
-            }
         });
-        vf.setOnTouchListener((v, e) -> { sg.onTouchEvent(e); if (!sg.isInProgress()) gd.onTouchEvent(e); return true; });
+        vf.setOnTouchListener((v, e) -> {
+            sg.onTouchEvent(e);
+            boolean swiped = swipe(e, sg.isInProgress());
+            if (!sg.isInProgress() && !swiped) gd.onTouchEvent(e);
+            return true;
+        });
+        // leret di kawasan bawah (bukan butang) juga menukar mod
+        root.setOnTouchListener((v, e) -> { swipe(e, false); return true; });
 
         // bar atas
         resChip = Ui.text(this, "", 12, 0xFFFFFFFF, true);
@@ -845,9 +863,17 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             TextView t = Ui.text(this, getString(MODE_NAMES[m]).toUpperCase(Locale.getDefault()), 12, 0xFFFFFFFF, true);
             t.setLetterSpacing(0.06f);
             t.setSingleLine(true);
-            t.setOnClickListener(v -> setMode(m));
             modeRow.addView(t, new LinearLayout.LayoutParams(dp(96), -1));
         }
+        // karusel: leret kiri/kanan atau ketik label
+        modeBox.setOnTouchListener((v, e) -> {
+            if (swipe(e, false)) return true;
+            if (e.getAction() == MotionEvent.ACTION_UP && Math.abs(e.getX() - downX) < dp(12)) {
+                int i = (int) Math.floor((e.getX() - modeRow.getTranslationX()) / dp(96));
+                if (i >= 0 && i < modes.size()) setMode(modes.get(i));
+            }
+            return true;
+        });
         if (modes.size() <= 1) modeBox.setVisibility(View.INVISIBLE);
 
         // baris bawah
@@ -957,8 +983,12 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         flashBtn.setContentDescription(getString(R.string.a11y_flash) + ": " + flashLabel());
         // karusel
         int idx = modes.indexOf(mode);
-        for (int i = 0; i < modeRow.getChildCount(); i++)
-            ((TextView) modeRow.getChildAt(i)).setTextColor(i == idx ? Ui.YELLOW : 0xFFFFFFFF);
+        for (int i = 0; i < modeRow.getChildCount(); i++) {
+            TextView t = (TextView) modeRow.getChildAt(i);
+            boolean on = i == idx;
+            t.setTextColor(on ? Ui.YELLOW : 0xFFFFFFFF);
+            t.setBackground(on ? new android.graphics.drawable.InsetDrawable(Ui.round(0x33FFFFFF, dp(15)), dp(4), dp(3), dp(4), dp(3)) : null);
+        }
         float target = W / 2f - dp(96) * (idx + 0.5f);
         modeRow.animate().translationX(target).setDuration(250).start();
         refreshZoom();
@@ -974,8 +1004,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             default:
                 if (cur == null) return "";
                 if (nightActive && prefs.night() == Prefs.NIGHT_AUTO || prefs.night() == Prefs.NIGHT_ON && mode == M_PHOTO) {
-                    Size y = Cam.pick(cur.yuv, photoAspect(), 0, 0);
-                    return mp(y) + " · " + ratioLabel();
+                    return mp(nightSize(cur, photoAspect())) + " · " + ratioLabel();
                 }
                 return mp(chosenPhotoSize(cur, photoAspect())) + " · " + ratioLabel();
         }
@@ -1045,6 +1074,36 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         reopen();
     }
 
+    private float downX, downY;
+    private boolean swipeDone, multi;
+
+    /** Leret mendatar: true jika gerak isyarat ini sudah menukar mod (jangan dianggap ketik). */
+    private boolean swipe(MotionEvent e, boolean scaling) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX(); downY = e.getY(); swipeDone = false; multi = false;
+                return false;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                multi = true;
+                return false;
+            case MotionEvent.ACTION_MOVE:
+            case MotionEvent.ACTION_UP: {
+                if (swipeDone) return true;
+                if (multi || scaling || recorder.active() || pano.running()) return false;
+                float dx = e.getX() - downX, dy = e.getY() - downY;
+                if (Math.abs(dx) > dp(56) && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                    swipeDone = true;
+                    closeSheets();
+                    shiftMode(dx < 0 ? 1 : -1);
+                    return true;
+                }
+                return false;
+            }
+            default:
+                return swipeDone;
+        }
+    }
+
     private void shiftMode(int d) {
         int i = modes.indexOf(mode) + d;
         if (i >= 0 && i < modes.size()) setMode(modes.get(i));
@@ -1077,14 +1136,16 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             prefs.i("videoq", q);
             reopen();
         } else if (mode == M_PHOTO || mode == M_PORTRAIT) {
-            if (cur != backMain) return;
+            if (cur == null) return;
             List<Size> s = photoSizes(cur, photoAspect());
-            if (s.size() < 2) return;
+            Log.i(TAG, "cip resolusi: kamera " + cur.id + " pilihan " + s);
+            if (s.size() < 2) { Toast.makeText(this, R.string.res_only_one, Toast.LENGTH_SHORT).show(); return; }
             Size c0 = chosenPhotoSize(cur, photoAspect());
             int i = 0;
             for (int k = 0; k < s.size(); k++) if (s.get(k).equals(c0)) i = k;
             Size n = s.get((i + 1) % s.size());
-            prefs.s("psize_" + prefs.ratio(), n.getWidth() + "x" + n.getHeight());
+            prefs.s(sizeKey(cur), n.getWidth() + "x" + n.getHeight());
+            resChip.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             reopen();
         }
     }
@@ -1147,6 +1208,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         boolean any = false;
         if (sheet != null && sheet.getVisibility() == View.VISIBLE) { sheet.setVisibility(View.GONE); expRow.setVisibility(View.GONE); any = true; }
         if (filterPanel != null && filterPanel.getVisibility() == View.VISIBLE) { filterPanel.setVisibility(View.GONE); any = true; }
+        if (filterStrip != null && filterStrip.getVisibility() == View.VISIBLE) { filterStrip.setVisibility(View.GONE); any = true; }
         return any;
     }
 
@@ -1203,9 +1265,9 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 });
         tile(R.drawable.ic_ratio, R.string.ctl_ratio, ratioLabel(), false, photo,
                 () -> { prefs.i("ratio", (prefs.ratio() + 1) % 3); reopen(); });
-        tile(R.drawable.ic_res, R.string.ctl_res, resLabel(), true, mode == M_VIDEO || (photo && cur == backMain), this::cycleRes);
+        tile(R.drawable.ic_res, R.string.ctl_res, resLabel(), true, mode == M_VIDEO || photo, this::cycleRes);
         tile(R.drawable.ic_filter, R.string.ctl_filter, getString(Looks.ALL_LOOKS[lookIdx].name), lookIdx != 0, mode != M_PANO,
-                () -> { closeSheets(); filterStrip.setVisibility(filterStrip.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); refreshFilterStrip(); });
+                () -> { closeSheets(); filterStrip.setVisibility(View.VISIBLE); refreshFilterStrip(); });
         tile(R.drawable.ic_grid, R.string.ctl_grid, getString(prefs.grid() ? R.string.on : R.string.off), prefs.grid(), true,
                 () -> { prefs.b("grid", !prefs.grid()); refreshUi(); });
     }
@@ -1416,7 +1478,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onBackPressed() {
         if (closeSheets()) return;
-        if (filterStrip.getVisibility() == View.VISIBLE) { filterStrip.setVisibility(View.GONE); return; }
         super.onBackPressed();
     }
 
