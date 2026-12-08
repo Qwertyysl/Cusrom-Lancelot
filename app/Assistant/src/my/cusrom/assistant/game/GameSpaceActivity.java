@@ -40,6 +40,7 @@ public class GameSpaceActivity extends Activity {
     private LinearLayout dndGroup;
     private GridLayout grid;
     private TextView weekText;
+    private LinearLayout statsBox, sessList;
     private List<Object[]> games = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final int[] SND_SUB = {R.string.game_snd_normal_sub, R.string.game_snd_steps_sub,
@@ -64,6 +65,18 @@ public class GameSpaceActivity extends Activity {
         grid = new GridLayout(this);
         grid.setColumnCount(4);
         hero.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+
+        // Sesi direkod (GameStats): ringkasan 7 hari + senarai sesi terkini
+        Ui.section(root, getString(R.string.gs_recent));
+        statsBox = Ui.hero(root, Ui.TONE_PRIMARY);
+        ((LinearLayout.LayoutParams) statsBox.getLayoutParams()).topMargin = 0;
+        sessList = Ui.group(root);
+        ((LinearLayout.LayoutParams) sessList.getLayoutParams()).topMargin = Ui.dp(this, 8);
+        LinearLayout sumG = Ui.group(root);
+        ((LinearLayout.LayoutParams) sumG.getLayoutParams()).topMargin = Ui.dp(this, 8);
+        Ui.toggle(sumG, R.drawable.ic_m_timer, getString(R.string.gs_summary), getString(R.string.gs_summary_sub),
+                Features.on(this, "game_summary", true),
+                on -> Features.prefs(this).edit().putBoolean("game_summary", on).apply());
 
         // Semasa bermain: 4 jubin togol
         Ui.section(root, getString(R.string.game_sec_playing));
@@ -128,6 +141,66 @@ public class GameSpaceActivity extends Activity {
         }
         Features.sync(this);
         loadGames();
+        loadSessions();
+    }
+
+    /** Ringkasan 7 hari & 10 sesi terkini (fail JSON GameStats), dimuat di latar. */
+    private void loadSessions() {
+        new Thread(() -> {
+            List<GameStats.Session> all = GameStats.load(this);
+            PackageManager pm = getPackageManager();
+            Map<String, Drawable> icons = new java.util.HashMap<>();
+            for (int i = 0; i < all.size() && i < 10; i++) {
+                String pkg = all.get(i).pkg;
+                if (icons.containsKey(pkg)) continue;
+                try { icons.put(pkg, pm.getApplicationIcon(pkg)); } catch (Exception e) { icons.put(pkg, null); }
+            }
+            main.post(() -> renderSessions(all, icons));
+        }, "game-sessions").start();
+    }
+
+    private void renderSessions(List<GameStats.Session> all, Map<String, Drawable> icons) {
+        if (isFinishing() || isDestroyed()) return;
+        Ui.Pal p = Ui.pal(this);
+        int fg = p.onPrimaryC;
+        statsBox.removeAllViews();
+        sessList.removeAllViews();
+        long since = System.currentTimeMillis() - WEEK, play = 0, fsum = 0;
+        long[] modes = new long[4];
+        int n = 0, fn = 0;
+        for (GameStats.Session s : all) {
+            if (s.start < since) continue;
+            n++; play += s.playMs; fsum += s.fpsSum; fn += s.fpsN;
+            for (int i = 0; i < 4; i++) modes[i] += s.modeMs[i];
+        }
+        statsBox.addView(Ui.text(this, getString(R.string.gs_week), 14, Ui.alpha(fg, 0.8f), false));
+        if (n == 0) {
+            TextView t = Ui.text(this, getString(R.string.gs_empty), 15, fg, false);
+            t.setPadding(0, Ui.dp(this, 8), 0, 0);
+            statsBox.addView(t);
+            sessList.setVisibility(View.GONE);
+            return;
+        }
+        LinearLayout r = Ui.hrow(statsBox);
+        Ui.stat(r, getString(R.string.gs_play), GameStats.dur(this, play), fg).setTextSize(24);
+        Ui.stat(r, getString(R.string.gs_avg), fn > 0 ? String.valueOf(Math.round((float) fsum / fn)) : "--", fg).setTextSize(24);
+        Ui.stat(r, getString(R.string.gs_sessions), String.valueOf(n), fg).setTextSize(24);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 8));
+        bl.topMargin = Ui.dp(this, 14);
+        statsBox.addView(GameSessionActivity.modeBar(this, modes, 8), bl);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, -2);
+        ll.topMargin = Ui.dp(this, 8);
+        statsBox.addView(GameSessionActivity.legend(this, modes, Ui.alpha(fg, 0.85f)), ll);
+
+        sessList.setVisibility(View.VISIBLE);
+        for (int i = 0; i < all.size() && i < 10; i++) {
+            GameStats.Session s = all.get(i);
+            View v = GameSessionActivity.sessionRow(this, s, icons.get(s.pkg));
+            v.setClickable(true);   // sebelum addView: restyle() memberi riak hanya pada baris boleh ketik
+            v.setOnClickListener(x -> startActivity(new Intent(this, GameSessionActivity.class)
+                    .putExtra(GameSessionActivity.EXTRA_START, s.start)));
+            sessList.addView(v);
+        }
     }
 
     private void tile(Ui.Grid g, int icon, int label, String key, boolean def, int tone) {

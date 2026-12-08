@@ -52,11 +52,24 @@ public final class GameSpace {
     private volatile float fps = -1;
     private Object fpsCb;
     private int savedBrightMode = -1;
+    /** Rakaman sesi (masa, FPS, mod) — lihat GameStats. */
+    private final GameStats.Probe probe = new GameStats.Probe() {
+        @Override public float fps() { return fps; }
+        @Override public int mode() {
+            int k = modeKind();
+            return k == K_BOOST ? GameStats.M_BOOST : k == K_PERF ? GameStats.M_PERF
+                    : k == K_SAVER ? GameStats.M_SAVER : GameStats.M_STD;
+        }
+        @Override public boolean dnd() { return dndOn; }
+        @Override public boolean bright() { return brightOn; }
+    };
+    private final GameStats stats;
     /** Mod kecerahan asal disimpan juga dalam prefs supaya boleh dipulihkan jika proses mati semasa game. */
     private static final String KEY_SAVED_BRIGHT = "game_saved_bright_mode";
 
     public GameSpace(AccessibilityService s) {
         svc = s;
+        stats = new GameStats(s, probe);
         wm = s.getSystemService(WindowManager.class);
         recoverStaleState();
     }
@@ -108,6 +121,7 @@ public final class GameSpace {
         gameFlag(true);
         sound(true);
         try { my.cusrom.assistant.charge.ChargeGuard.get(svc).setGame(true); } catch (Throwable t) { Log.w(TAG, "bypass", t); }
+        try { stats.begin(pkg); } catch (Throwable t) { Log.w(TAG, "stats", t); }
     }
 
     /** Jeda screenshot 3 jari (servis sistem) semasa bermain — kawalan 3 jari game tak terganggu. */
@@ -118,6 +132,7 @@ public final class GameSpace {
 
     private void end() {
         Log.i(TAG, "tamat: " + game);
+        try { stats.end(); } catch (Throwable t) { Log.w(TAG, "stats", t); }
         dnd(false);
         lockBrightness(false);
         dndOn = false; brightOn = false;
@@ -129,7 +144,10 @@ public final class GameSpace {
         game = null;
     }
 
-    public void stop() { if (game != null) end(); }
+    public void stop() {
+        if (game != null) end();
+        try { stats.stopNow(); } catch (Throwable t) { Log.w(TAG, "stats", t); }
+    }
 
     /** Profil bunyi game (tapak kaki / imersif / tanpa kesan) — lihat SoundEngine. */
     private void sound(boolean on) {

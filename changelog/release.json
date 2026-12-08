@@ -1,19 +1,15 @@
 {
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
-    "New Control Centre (iOS style): swipe down from the top right for controls, from the left for notifications. Sliders for brightness and volume, flashlight levels, media, Game Space and private DNS",
-    "Control Centre can be arranged: tap the pencil, then move tiles with the arrows, drag a corner to resize, add or remove controls",
-    "Assistant: the Pop-up notifications entry is now UI/UX, with a choice between the CusRom Control Centre and the standard Android panel",
-    "Assistant: grouped cards now have clear gaps between them",
-    "Assistant: Share logs is on the home page",
-    "Camera: swipe left or right to change mode, the selected mode has a pill, the resolution chip changes when tapped, and the filter strip closes with the menu"
+    "Game Space records each session: play time, average and 1% low FPS, time in each mode (BOOST, Performance, Standard, Saver), settings used, max temperature and battery",
+    "Game Space: 7-day summary, recent sessions list and a detail page with an FPS chart coloured by mode",
+    "Game Space: a short summary appears when you leave a game played for over 2 minutes (can be turned off)",
+    "Updater: ROM downloads now show a progress notification with speed and a Cancel button, plus a notification when the update is ready or fails"
   ],
   "ms": [
-    "Pusat Kawalan baharu (gaya iOS): leret dari kanan atas untuk kawalan, dari kiri untuk pemberitahuan. Gelangsar kecerahan dan kelantangan, tahap lampu suluh, media, Ruang Permainan dan DNS peribadi",
-    "Pusat Kawalan boleh disusun: tekan pensel, gerak jubin dengan anak panah, tarik bucu untuk ubah saiz, tambah atau buang kawalan",
-    "Assistant: menu Notifikasi timbul kini UI/UX, dengan pilihan antara Pusat Kawalan CusRom dan panel Android standard",
-    "Assistant: kad berkumpulan kini ada jarak yang jelas",
-    "Assistant: Kongsi log ada di halaman utama",
-    "Kamera: leret kiri atau kanan untuk tukar mod, mod terpilih ada pil, cip resolusi bertukar bila ditekan, dan jalur filter tutup bersama menu"
+    "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
+    "Game Space: ringkasan 7 hari, senarai sesi terkini dan halaman butiran dengan graf FPS berwarna mengikut mod",
+    "Game Space: ringkasan ringkas muncul bila keluar game yang dimain lebih 2 minit (boleh dimatikan)",
+    "Updater: muat turun ROM kini ada notifikasi kemajuan dengan kelajuan dan butang Batal, serta notifikasi bila kemas kini sedia atau gagal"
   ]
 }
