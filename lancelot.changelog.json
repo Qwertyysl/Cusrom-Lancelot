@@ -1,35 +1,11 @@
 {
   "version": "20261208",
-  "datetime": 1796701684,
-  "tag": "rom-20261208-27",
+  "datetime": 1796702352,
+  "tag": "rom-20261208-28",
   "changelog": [
-    "CusRom updates in one place: download, verify and install from Assistant, with progress and resume",
-    "Settings > System update now opens CusRom updates; LineageOS Updater is hidden after the first successful update",
-    "CusRom Optimize: device health score, clear all app cache, close background apps",
-    "RAM & apps: memory used per app, end tasks, keep apps from being closed",
-    "Assistant home: health strip with one-tap Optimize",
-    "Faster face unlock: camera starts immediately, scans at up to 30 fps",
-    "Face unlock settings show the timing of the last lock-screen scan",
-    "Game panel: no longer covers the FPS pill, solid background, bigger buttons with labels",
-    "Game panel and PC mode follow your system theme colours",
-    "PC mode: Windows-style taskbar no longer stays hidden with the tablet taskbar",
-    "PC mode: status rows readable, new taskbar diagnostics",
-    "Icon styles and icon packs now show real previews",
-    "Assistant pages: shorter descriptions with an info button for details"
+    "OTA engine: re-verify the zip after an install attempt, show early errors, one-shot proof flag"
   ],
   "changelog_ms": [
-    "Kemas kini CusRom di satu tempat: muat turun, sahkan dan pasang dari Assistant, dengan kemajuan dan sambung semula",
-    "Tetapan > Kemas kini sistem kini membuka kemas kini CusRom; Updater LineageOS disorok selepas kemas kini pertama berjaya",
-    "CusRom Optimumkan: skor kesihatan peranti, kosongkan cache semua app, tutup app latar",
-    "RAM & app: memori setiap app, tamatkan tugas, kecualikan app daripada ditutup",
-    "Laman utama Assistant: jalur kesihatan dengan Optimumkan sekali tekan",
-    "Face unlock lebih pantas: kamera terus dihidupkan, imbas sehingga 30 fps",
-    "Tetapan Face unlock tunjuk masa imbasan skrin kunci terakhir",
-    "Panel game: tidak lagi menindih pil FPS, latar legap, butang lebih besar berlabel",
-    "Panel game dan Mod PC ikut warna tema sistem",
-    "Mod PC: bar tugas gaya Windows tidak lagi tersorok bersama bar tugas tablet",
-    "Mod PC: baris status boleh dibaca, diagnosis bar tugas baharu",
-    "Gaya ikon dan pek ikon kini ada pratonton sebenar",
-    "Halaman Assistant: penerangan lebih ringkas dengan butang maklumat untuk butiran"
+    "OTA engine: re-verify the zip after an install attempt, show early errors, one-shot proof flag"
   ]
 }
