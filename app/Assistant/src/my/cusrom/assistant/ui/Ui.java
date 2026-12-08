@@ -222,6 +222,14 @@ public final class Ui {
         TextView t = text(c, text, 14, pal(c).onSurfaceVar, false);
         t.setLineSpacing(0, 1.15f);
         t.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 4));
+        // Nota panjang dilipat ke 3 baris; ketik untuk baca penuh / lipat semula
+        t.setMaxLines(3);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setOnClickListener(v -> {
+            boolean open = t.getMaxLines() != Integer.MAX_VALUE;
+            t.setMaxLines(open ? Integer.MAX_VALUE : 3);
+            t.setEllipsize(open ? null : TextUtils.TruncateAt.END);
+        });
         root.addView(t);
         return t;
     }
@@ -274,10 +282,42 @@ public final class Ui {
             title.setTypeface(on ? medium() : Typeface.DEFAULT);
         }
 
+        public ImageView info;
+        String full;
+
+        /**
+         * Subtajuk panjang dipendekkan ke ayat pertama; teks penuh dalam butang (i) (helaian).
+         * Satu tempat untuk semua halaman Assistant: kurang teks tanpa membuang maklumat.
+         */
         public void setSub(String s) {
-            sub.setText(s == null ? "" : s);
+            full = s;
+            String shown = brief(s);
+            sub.setText(shown == null ? "" : shown);
             sub.setVisibility(TextUtils.isEmpty(s) ? View.GONE : View.VISIBLE);
+            if (info != null) info.setVisibility(s != null && !s.equals(shown) ? View.VISIBLE : View.GONE);
         }
+    }
+
+    static final int BRIEF = 64;
+
+    /** Ayat/klausa pertama jika teks panjang; teks pendek dipulangkan tanpa diubah. */
+    static String brief(String s) {
+        if (s == null || s.length() <= BRIEF) return s;
+        int cut = -1;
+        for (String sep : new String[]{". ", " — ", "; ", ": ", "\n"}) {
+            int i = s.indexOf(sep);
+            if (i > 12 && i <= BRIEF && (cut < 0 || i < cut)) cut = i;
+        }
+        if (cut > 0) return s.substring(0, cut).trim() + (s.charAt(cut) == '.' ? "." : "");
+        int sp = s.lastIndexOf(' ', BRIEF - 1);
+        return s.substring(0, sp > 20 ? sp : BRIEF - 1).trim() + "…";
+    }
+
+    static void showInfo(Context c, String title, String body) {
+        try {
+            new android.app.AlertDialog.Builder(c).setTitle(title).setMessage(body)
+                    .setPositiveButton(android.R.string.ok, null).show();
+        } catch (Exception ignored) { }
     }
 
     public static Row row(LinearLayout group, int iconRes, String title, String sub, Runnable onClick) {
@@ -301,8 +341,13 @@ public final class Ui {
         r.sub = text(c, "", 14, p.onSurfaceVar, false);
         txt.addView(r.title);
         txt.addView(r.sub);
-        r.setSub(sub);
         l.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        r.info = icon(c, R.drawable.ic_m_info, p.outline, 20);
+        r.info.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+        r.info.setContentDescription(c.getString(R.string.more_info));
+        r.info.setOnClickListener(v -> showInfo(c, r.title.getText().toString(), r.full));
+        l.addView(r.info, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
+        r.setSub(sub);
         if (onClick != null) {
             l.setClickable(true);
             l.setOnClickListener(v -> onClick.run());
