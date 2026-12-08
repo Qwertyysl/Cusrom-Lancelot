@@ -1,12 +1,19 @@
 {
-  "version": "20261207",
-  "datetime": 1796662045,
-  "tag": "rom-20261207-25",
+  "version": "20261208",
+  "datetime": 1796695845,
+  "tag": "rom-20261208-26",
   "changelog": [
-    "Changelog dalam fail sampingan lancelot.changelog.json (feed Updater tidak diubah)",
-    "Ikon Face ID di skrin kunci & changelog dalam ROM (4.10)",
-    "Mod Tablet: bacaan enable_taskbar berasingan, susunan bar tugas/ketumpatan",
-    "Mod Tablet: sasaran >600dp, hidupkan bar tugas Lineage (enable_taskbar), status paparan sebenar; jenama Updater Lineage 24",
-    "Mod Tablet tanpa restart (4.9)"
+    "PC shell: heads-up off only while listener connected; sticky toast only for fullScreenIntent",
+    "PC shell: incoming calls/alarms as sticky toasts, ongoing notifications in the centre, review fixes",
+    "Mod PC: had lebar app bar tugas, susunan kiri automatik pada skrin sempit, menu Mula boleh fokus, bina semula bila berputar; Assistant 4.12",
+    "Mod PC: desktop gaya Windows (bar tugas CusRom, menu Mula, dulang, tetapan pantas, pusat pemberitahuan, toast)",
+    "Ikon: henti pelancar dengan forceStopPackage, kekalkan Ikon bertema bila pilih Tiada, tolak pathData panjang/nan, selaras saiz ikon",
+    "Ikon: gaya sistem Circular/Filled/Rounded, ikon bertema Lawnicons/Arcticons, import pek ikon",
+    "Papan kekunci lalai: Gboard 18.8.3 lite (arm64) dari release Prereleasekeyboard",
+    "Papan kekunci: sokongan Gboard dalam ROM (gboard_url), HeliBoard sebagai sandaran",
+    "Bypass charging khas mod game",
+    "Ikon Face ID: ruang gegaran, tidak muncul atas pad PIN selepas leret; ikon Bunyi pada kad mini",
+    "Panel game kompak: pil FPS di penjuru + kad mini 4x2 (4.11)",
+    "Ikon Face ID lebih kecil (30 dp) dan rapat ke bar status"
   ]
 }
