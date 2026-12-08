@@ -167,6 +167,7 @@ final class Cam {
                     if (s.length > 0) i.yuv = sortDesc(s);
                     Log.i(TAG, "kamera " + id + " jpeg=" + Arrays.toString(map.getOutputSizes(ImageFormat.JPEG))
                             + " jpegHi=" + Arrays.toString(map.getHighResolutionOutputSizes(ImageFormat.JPEG))
+                            + " yuv=" + Arrays.toString(i.yuv)
                             + " piksel=" + c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE));
                     s = map.getOutputSizes(SurfaceTexture.class); if (s != null) i.priv = sortDesc(s);
                     if (i.hs) { s = map.getHighSpeedVideoSizes(); if (s != null) i.hsSizes = sortDesc(s); }

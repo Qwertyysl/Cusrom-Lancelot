@@ -67,7 +67,7 @@ final class Saver {
                     // Foto biasa: simpan JPEG HAL apa adanya (tiada nyahkod + mampat semula = kualiti penuh),
                     // putaran dalam tag EXIF orientasi
                     u = writeRaw(j);
-                    thumb = thumb(j);
+                    try { thumb = thumb(j); } catch (Throwable t) { Log.w(TAG, "gambar kecil", t); }
                     Log.i(TAG, "disimpan terus (HAL) " + u + " " + j.jpeg.length / 1024 + " KB dalam " + (System.currentTimeMillis() - t0) + " ms");
                     final Uri fu = u; final Bitmap ft = thumb;
                     synchronized (this) { busy--; }

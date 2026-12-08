@@ -313,6 +313,15 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 float a = photoAspect();
                 previewSize = Cam.pick(cur.priv, a, a > 1.5f ? 1920L * 1080 : 1440L * 1080, 1920);
                 boolean wantNight = !nightFailed && mode == M_PHOTO && (prefs.night() == Prefs.NIGHT_ON || (prefs.night() == Prefs.NIGHT_AUTO && nightActive));
+                // Auto malam: jangan turunkan resolusi. Jika saiz YUV malam lebih kecil dari saiz foto
+                // pilihan, guna tangkapan JPEG penuh (HAL sudah ada pengurangan hingar sendiri).
+                if (wantNight && prefs.night() == Prefs.NIGHT_AUTO) {
+                    Size nsz = nightSize(cur, a), psz = chosenPhotoSize(cur, a);
+                    if ((long) nsz.getWidth() * nsz.getHeight() < (long) psz.getWidth() * psz.getHeight()) {
+                        Log.i(TAG, "auto malam dilangkau: yuv " + nsz + " < foto " + psz);
+                        wantNight = false;
+                    }
+                }
                 if (wantNight) {
                     still = nightSize(cur, a);
                     kind = Cam.S_NIGHT;
