@@ -222,14 +222,7 @@ public final class Ui {
         TextView t = text(c, text, 14, pal(c).onSurfaceVar, false);
         t.setLineSpacing(0, 1.15f);
         t.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 4));
-        // Nota panjang dilipat ke 3 baris; ketik untuk baca penuh / lipat semula
-        t.setMaxLines(3);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setOnClickListener(v -> {
-            boolean open = t.getMaxLines() != Integer.MAX_VALUE;
-            t.setMaxLines(open ? Integer.MAX_VALUE : 3);
-            t.setEllipsize(open ? null : TextUtils.TruncateAt.END);
-        });
+        // Nota dipapar penuh (tiada lipatan "..."): pengguna mahu baca semua penerangan
         root.addView(t);
         return t;
     }
@@ -299,10 +292,10 @@ public final class Ui {
          */
         public void setSub(String s) {
             full = s;
-            String shown = brief(s);
-            sub.setText(shown == null ? "" : shown);
+            // Penerangan dipapar penuh (tiada potongan "..."); butang (i) tidak diperlukan lagi
+            sub.setText(s == null ? "" : s);
             sub.setVisibility(TextUtils.isEmpty(s) ? View.GONE : View.VISIBLE);
-            if (info != null) info.setVisibility(s != null && !s.equals(shown) ? View.VISIBLE : View.GONE);
+            if (info != null) info.setVisibility(View.GONE);
         }
     }
 
@@ -591,7 +584,6 @@ public final class Ui {
         tt.setPadding(0, dp(c, 14), 0, 0);
         t.addView(tt);
         TextView st = text(c, sub == null ? "" : sub, 13, alpha(fg, 0.78f), false);
-        st.setMaxLines(2);
         t.addView(st);
         t.setOnClickListener(v -> onClick.run());
         g.add(t);
