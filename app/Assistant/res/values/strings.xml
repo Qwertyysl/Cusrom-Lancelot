@@ -746,4 +746,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="gs_yesterday">Yesterday</string>
     <string name="gs_range">%1$s to %2$s</string>
     <string name="gs_not_found">This session is no longer available.</string>
+    <string name="gs_chip_dnd">DND</string>
+    <string name="gs_chip_bypass">Bypass</string>
 </resources>

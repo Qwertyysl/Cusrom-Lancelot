@@ -239,6 +239,8 @@ public final class Ui {
      * Bekas baris bersegmen (gaya Settings Android 16+): setiap baris kad sendiri, sudut besar pada
      * hujung kumpulan, jurang 8 dp (kad jelas terpisah). Bentuk dikemas kini sendiri bila baris ditambah/dibuang.
      */
+    private static final String GROUP_TAG = "cusrom_ui_group";
+
     public static LinearLayout group(LinearLayout root) {
         Context c = root.getContext();
         LinearLayout g = new LinearLayout(c);
@@ -247,7 +249,13 @@ public final class Ui {
             @Override public void onChildViewAdded(View parent, View child) { restyle(g); }
             @Override public void onChildViewRemoved(View parent, View child) { restyle(g); }
         });
-        root.addView(g);
+        g.setTag(GROUP_TAG);
+        // Kumpulan terus selepas kumpulan lain: beri jarak supaya kad tidak bertindih/bercantum.
+        // Margin yang ditetapkan pemanggil selepas ini masih menang.
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        int n = root.getChildCount();
+        if (n > 0 && GROUP_TAG.equals(root.getChildAt(n - 1).getTag())) lp.topMargin = dp(c, 8);
+        root.addView(g, lp);
         return g;
     }
 

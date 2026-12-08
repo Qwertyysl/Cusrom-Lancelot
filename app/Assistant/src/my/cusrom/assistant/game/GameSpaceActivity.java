@@ -174,11 +174,19 @@ public class GameSpaceActivity extends Activity {
             for (int i = 0; i < 4; i++) modes[i] += s.modeMs[i];
         }
         statsBox.addView(Ui.text(this, getString(R.string.gs_week), 14, Ui.alpha(fg, 0.8f), false));
+        sessList.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < all.size() && i < 10; i++) {
+            GameStats.Session s = all.get(i);
+            View v = GameSessionActivity.sessionRow(this, s, icons.get(s.pkg));
+            v.setClickable(true);   // sebelum addView: restyle() memberi riak hanya pada baris boleh ketik
+            v.setOnClickListener(x -> startActivity(new Intent(this, GameSessionActivity.class)
+                    .putExtra(GameSessionActivity.EXTRA_START, s.start)));
+            sessList.addView(v);
+        }
         if (n == 0) {
             TextView t = Ui.text(this, getString(R.string.gs_empty), 15, fg, false);
             t.setPadding(0, Ui.dp(this, 8), 0, 0);
             statsBox.addView(t);
-            sessList.setVisibility(View.GONE);
             return;
         }
         LinearLayout r = Ui.hrow(statsBox);
@@ -192,15 +200,6 @@ public class GameSpaceActivity extends Activity {
         ll.topMargin = Ui.dp(this, 8);
         statsBox.addView(GameSessionActivity.legend(this, modes, Ui.alpha(fg, 0.85f)), ll);
 
-        sessList.setVisibility(View.VISIBLE);
-        for (int i = 0; i < all.size() && i < 10; i++) {
-            GameStats.Session s = all.get(i);
-            View v = GameSessionActivity.sessionRow(this, s, icons.get(s.pkg));
-            v.setClickable(true);   // sebelum addView: restyle() memberi riak hanya pada baris boleh ketik
-            v.setOnClickListener(x -> startActivity(new Intent(this, GameSessionActivity.class)
-                    .putExtra(GameSessionActivity.EXTRA_START, s.start)));
-            sessList.addView(v);
-        }
     }
 
     private void tile(Ui.Grid g, int icon, int label, String key, boolean def, int tone) {

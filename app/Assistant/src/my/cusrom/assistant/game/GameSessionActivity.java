@@ -263,10 +263,22 @@ public class GameSessionActivity extends Activity {
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mid.addView(name);
         mid.addView(Ui.text(c, when(c, s.start) + ", " + clock(c, s.start), 12, p.onSurfaceVar, false));
-        View mb = modeBar(c, s.modeMs, 6);
-        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, Ui.dp(c, 6));
+        // Cip: mod yang digunakan (berwarna, ikut masa), kemudian tetapan yang hidup
+        LinearLayout chips = new LinearLayout(c);
+        Integer[] order = {0, 1, 2, 3};
+        java.util.Arrays.sort(order, (x, y) -> Long.compare(s.modeMs[y], s.modeMs[x]));
+        int shown = 0;
+        for (int i : order) {
+            if (s.modeMs[i] < 60_000 && !(shown == 0 && s.modeMs[i] > 0)) continue;
+            chip(chips, c.getString(GameStats.MODE_NAME[i]), GameStats.MODE_COLOR[i], 0xFF15171C);
+            if (++shown == 2) break;
+        }
+        if (s.dnd) chip(chips, c.getString(R.string.gs_chip_dnd), p.surfaceHi, p.onSurface);
+        if (s.bypassMs >= 60_000) chip(chips, c.getString(R.string.gs_chip_bypass), p.surfaceHi, p.onSurface);
+        if (s.scale > 0 && s.scale < 100) chip(chips, s.scale + "%", p.surfaceHi, p.onSurface);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
         ml.topMargin = Ui.dp(c, 8);
-        mid.addView(mb, ml);
+        mid.addView(chips, ml);
         r.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout end = new LinearLayout(c);
         end.setOrientation(LinearLayout.VERTICAL);
@@ -278,6 +290,19 @@ public class GameSessionActivity extends Activity {
         el.leftMargin = Ui.dp(c, 12);
         r.addView(end, el);
         return r;
+    }
+
+    private static void chip(LinearLayout row, String label, int bg, int fg) {
+        if (row.getChildCount() >= 4) return;
+        Context c = row.getContext();
+        TextView t = Ui.text(c, label, 11, fg, true);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(Ui.dp(c, 10), 0, Ui.dp(c, 10), 0);
+        t.setBackground(box(c, bg, 12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(c, 24));
+        if (row.getChildCount() > 0) lp.leftMargin = Ui.dp(c, 6);
+        row.addView(t, lp);
     }
 
     /** Bar FPS mengikut masa, diwarnakan mengikut mod semasa bar itu. Garis putus = sasaran 60. */
