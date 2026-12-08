@@ -656,7 +656,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pill_style_cusrom_sub">Pil kecil beranimasi di bawah kamera. Tekan untuk notifikasi penuh.</string>
     <string name="pill_style_android">Lalai Android</string>
     <string name="pill_style_android_sub">Kad timbul biasa Android</string>
-    <string name="pill_note">Perubahan berlaku serta-merta, tanpa restart. Semasa main game, pil tetap muncul kecuali Jangan Ganggu dihidupkan dalam panel Game Space. Jika CusRom Assistant berhenti, notifikasi timbul Android kembali sendiri.</string>
+    <string name="pill_note">Perubahan berlaku serta-merta, tanpa restart. Semasa main game, pil tetap muncul kecuali Jangan Ganggu dihidupkan dalam panel Game Space. Jika CusRom Assistant berhenti secara biasa, notifikasi timbul Android kembali sendiri; selepas ranap ia kembali pada restart seterusnya.</string>
     <string name="pill_close">Tutup</string>
     <string name="pill_dismiss">Ketepikan</string>
 </resources>

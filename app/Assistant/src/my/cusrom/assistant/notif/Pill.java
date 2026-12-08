@@ -108,6 +108,7 @@ public final class Pill {
         // skrin kunci: tiada kandungan di atas keyguard (SystemUI sendiri mengendalikan FSI di sana)
         if (svc.getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
         boolean u = urgent(n);
+        if (r == null && !u) return false;
         if (r != null) {
             if (!r.matchesInterruptionFilter() || r.isSuspended()) return false;
             // Jangan Ganggu / Game Space menyekat "peek": hormati (D: tutup melalui DND Game Space)
@@ -127,6 +128,10 @@ public final class Pill {
         int at = indexOfPkg(n.getPackageName());
         if (!wanted(n, r)) {
             if (at >= 0 && queue.get(at).getKey().equals(n.getKey()) && urgent(queue.get(at)) && !urgent(n)) onRemoved(n.getKey());
+            return;
+        }
+        if (at >= 0 && state == ST_CARD && at == 0 && urgent(n) && queue.get(0).getKey().equals(n.getKey())) {
+            queue.set(0, n);   // panggilan sama dikemas kini (cth. masa berdering): kad kekal
             return;
         }
         if (at >= 0) queue.set(at, n);
@@ -149,10 +154,10 @@ public final class Pill {
         alerted.remove(key);
         for (int i = 0; i < queue.size(); i++) {
             if (!queue.get(i).getKey().equals(key)) continue;
+            if (i == 0 && state == ST_CARD) { closeCard(); return; }   // closeCard membuang entri ini
             queue.remove(i);
             if (i == 0) {
-                if (state == ST_CARD) closeCard();
-                else if (state == ST_OPEN) { h.removeCallbacks(next); showNextOrClose(); }
+                if (state == ST_OPEN) { h.removeCallbacks(next); showNextOrClose(); }
             } else refreshIcons();
             return;
         }

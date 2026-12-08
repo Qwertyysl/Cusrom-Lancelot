@@ -673,7 +673,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pill_style_cusrom_sub">A small animated pill under the camera. Tap it for the full notification.</string>
     <string name="pill_style_android">Android default</string>
     <string name="pill_style_android_sub">The standard Android pop-up card</string>
-    <string name="pill_note">Changes apply straight away, no restart needed. While a game is open, the pill still appears unless Do Not Disturb is on in the Game Space panel. If CusRom Assistant stops, Android pop-ups come back automatically.</string>
+    <string name="pill_note">Changes apply straight away, no restart needed. While a game is open, the pill still appears unless Do Not Disturb is on in the Game Space panel. If CusRom Assistant stops normally, Android pop-ups come back by themselves; after a crash they return at the next restart.</string>
     <string name="pill_close">Close</string>
     <string name="pill_dismiss">Dismiss</string>
 </resources>

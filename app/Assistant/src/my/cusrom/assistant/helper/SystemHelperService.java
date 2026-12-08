@@ -38,6 +38,7 @@ public class SystemHelperService extends AccessibilityService {
                 my.cusrom.assistant.face.FaceLockUi.reset();
                 lock.onScreenOff();
                 pocket.onScreenOff();
+                my.cusrom.assistant.notif.Pill.dropAll();   // tiada pil/kad di atas skrin kunci
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
                 pocket.onScreenOn();
             } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
