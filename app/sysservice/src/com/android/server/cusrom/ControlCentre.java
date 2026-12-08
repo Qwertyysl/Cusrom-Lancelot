@@ -36,6 +36,8 @@ final class ControlCentre {
     static final String KEY_OPEN = "cusrom_cc_open";
     static final String KEY_ACK = "cusrom_cc_ack";
     static final String KEY_REQ = "cusrom_cc_req";
+    /** 1 = monitor gerak isyarat wujud (leretan boleh dirampas); Assistant hanya sorok QS bila 1. */
+    static final String KEY_CAPABLE = "cusrom_cc_capable";
 
     private final Context c;
     private final Handler h;
@@ -58,7 +60,10 @@ final class ControlCentre {
     }
 
     void start() {
-        try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Throwable ignored) { }
+        try {
+            Settings.Global.putInt(cr, KEY_READY, 0);
+            Settings.Global.putInt(cr, KEY_CAPABLE, 0);
+        } catch (Throwable ignored) { }
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_READY), false, new ContentObserver(h) {
             @Override public void onChange(boolean self) { readReady(); }
         });

@@ -38,13 +38,16 @@ public class SystemHelperService extends AccessibilityService {
                 lock.onScreenOff();
                 pocket.onScreenOff();
                 my.cusrom.assistant.notif.Pill.dropAll();   // tiada pil/kad di atas skrin kunci
-                my.cusrom.assistant.cc.Cc.closeAll();       // Pusat Kawalan tidak kekal di atas skrin kunci
+                try { my.cusrom.assistant.cc.Cc.screen(false); }   // Pusat Kawalan tidak kekal di atas skrin kunci
+                catch (Throwable t) { android.util.Log.w("CusRomCC", "skrin mati", t); }
                 my.cusrom.assistant.notif.CallUi.refresh();
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                try { my.cusrom.assistant.cc.Cc.screen(true); } catch (Throwable t) { android.util.Log.w("CusRomCC", "skrin hidup", t); }
                 pocket.onScreenOn();
                 my.cusrom.assistant.notif.CallUi.refresh();
             } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
                 my.cusrom.assistant.face.FaceLockUi.hide();
+                try { my.cusrom.assistant.cc.Cc.unlocked(); } catch (Throwable t) { android.util.Log.w("CusRomCC", "buka kunci", t); }
                 my.cusrom.assistant.notif.CallUi.refresh();   // panggilan berjalan: pil kembali
                 // skrin kunci dibuka: app terakhir di depan muncul semula (mungkin tanpa peristiwa baharu)
                 if (recheckLock && !fg.isEmpty()) {
@@ -67,7 +70,7 @@ public class SystemHelperService extends AccessibilityService {
         Features.prefs(this).edit().remove("pc_shell").remove("pc_shell_left").apply();
         my.cusrom.assistant.notif.Pill.attach(this);
         my.cusrom.assistant.notif.CallUi.attach(this);
-        my.cusrom.assistant.cc.Cc.attach(this);
+        try { my.cusrom.assistant.cc.Cc.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomCC", "attach", t); }
         my.cusrom.assistant.torch.Torch.ensureQsTile(this);
         if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
@@ -121,7 +124,7 @@ public class SystemHelperService extends AccessibilityService {
         my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
         my.cusrom.assistant.notif.Pill.detach();
-        my.cusrom.assistant.cc.Cc.detach();
+        try { my.cusrom.assistant.cc.Cc.detach(); } catch (Throwable t) { android.util.Log.w("CusRomCC", "detach", t); }
         my.cusrom.assistant.notif.CallUi.detach();
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tiada tetingkap pil: heads-up sistem kembali
         super.onDestroy();

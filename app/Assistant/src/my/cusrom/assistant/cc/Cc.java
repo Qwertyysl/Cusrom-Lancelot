@@ -71,6 +71,9 @@ public final class Cc {
     public static final String KEY_STYLE = "cusrom_cc";
     static final String KEY_READY = "cusrom_cc_ready", KEY_OPEN = "cusrom_cc_open",
             KEY_ACK = "cusrom_cc_ack", KEY_REQ = "cusrom_cc_req";
+    /** Ditulis servis sistem: 1 = monitor gerak isyarat wujud (leretan boleh dirampas). */
+    static final String KEY_CAPABLE = "cusrom_cc_capable";
+    private static final String KEY_GAME = "cusrom_game_active", KEY_PC = "override_desktop_mode_features";
     static final String PREF_LAYOUT = "cc_layout";
     static final String DEFAULT_LAYOUT = "conn:2:2,media:2:2,focus:2:1,bright:1:2,vol:1:2,rot:1:1,torch:1:1,"
             + "rec:1:1,game:1:1,dns:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1";
@@ -90,7 +93,10 @@ public final class Cc {
     private final Handler h = new Handler(Looper.getMainLooper());
     private ContentObserver styleObs, openObs;
     private Object sbm;
-    private boolean qsHidden;
+    private boolean qsHidden, screenOff, active;
+    private int orientation;
+    private long lastBack;
+    private final java.util.Map<String, Runnable> pending = new java.util.HashMap<>();
 
     // tetingkap
     private Root root;
@@ -138,6 +144,27 @@ public final class Cc {
         if (c != null) c.hideNow();
     }
 
+    /** Skrin hidup/mati: panel ditutup bila mati; Tetapan Pantas sistem kembali di skrin kunci. */
+    public static void screen(boolean on) {
+        Cc c = sInst;
+        if (c == null) return;
+        if (!on) c.hideNow();
+        c.screenOff = !on;
+        c.apply();
+    }
+
+    public static void unlocked() {
+        Cc c = sInst;
+        if (c == null) return;
+        c.screenOff = false;
+        c.apply();
+    }
+
+    /** Jalankan tindakan jubin; ralat dilog, tidak menjatuhkan servis (pil, kunci app, Game Space). */
+    void safe(Runnable r) {
+        try { r.run(); } catch (Throwable t) { Log.w(TAG, "tindakan", t); }
+    }
+
     public static boolean enabled(Context c) {
         return Settings.Global.getInt(c.getContentResolver(), KEY_STYLE, 1) == 1;
     }
@@ -146,6 +173,7 @@ public final class Cc {
     public static void setEnabled(Context c, boolean on) {
         Settings.Global.putInt(c.getContentResolver(), KEY_STYLE, on ? 1 : 0);
         if (on) NotifListener.ensureAccess(c);
+        Features.sync(c);   // servis pembantu (hos panel) perlu hidup
     }
 
     /** Buka panel terus dalam mod suai (dari halaman UI/UX). Pulang false jika servis tiada. */
@@ -171,6 +199,10 @@ public final class Cc {
             @Override public void onChange(boolean self) { onOpenRequest(); }
         };
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_STYLE), false, styleObs);
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_CAPABLE), false, styleObs);
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_READY), false, styleObs);
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_PC), false, styleObs);
+        cr.registerContentObserver(Settings.Secure.getUriFor(KEY_GAME), false, styleObs);
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_OPEN), false, openObs);
         apply();
     }
@@ -183,13 +215,33 @@ public final class Cc {
         hideNow();
     }
 
+    /**
+     * Panel aktif hanya bila ia benar-benar boleh dibuka: gaya CusRom, skrin tidak dikunci, bukan
+     * dalam game / Mod PC, dan servis sistem boleh merampas leretan. Di luar keadaan itu Tetapan
+     * Pantas Android dipulihkan, jadi pengguna tidak pernah tinggal tanpa kawalan pantas.
+     */
     private void apply() {
-        boolean on = enabled(ctx);
-        setQsHidden(on);
-        try { Settings.Global.putInt(cr, KEY_READY, on ? 1 : 0); } catch (Exception e) { Log.w(TAG, "ready", e); }
-        if (on) NotifListener.ensureAccess(ctx);
-        else hideNow();
-        Log.i(TAG, on ? "Pusat Kawalan CusRom aktif" : "panel Android standard");
+        boolean style = enabled(ctx);
+        boolean locked = screenOff;
+        try {
+            android.app.KeyguardManager km = ctx.getSystemService(android.app.KeyguardManager.class);
+            locked |= km != null && km.isKeyguardLocked();
+        } catch (Throwable ignored) { }
+        boolean game = Settings.Secure.getInt(cr, KEY_GAME, 0) == 1;
+        boolean pc = Settings.Global.getInt(cr, KEY_PC, 0) == 1;
+        boolean capable = Settings.Global.getInt(cr, KEY_CAPABLE, 0) == 1;
+        boolean now = style && !locked && !game && !pc && capable;
+        setQsHidden(now);
+        try {
+            if (Settings.Global.getInt(cr, KEY_READY, -1) != (now ? 1 : 0)) Settings.Global.putInt(cr, KEY_READY, now ? 1 : 0);
+        } catch (Exception e) { Log.w(TAG, "ready", e); }
+        if (!style || pc || game) hideNow();
+        if (now != active || !style) {
+            Log.i(TAG, now ? "Pusat Kawalan CusRom aktif"
+                    : "panel Android (gaya=" + style + " kunci=" + locked + " game=" + game + " pc=" + pc + " monitor=" + capable + ")");
+        }
+        if (now && !active) NotifListener.ensureAccess(ctx);
+        active = now;
     }
 
     /**
@@ -267,11 +319,15 @@ public final class Cc {
 
         @Override protected void onConfigurationChanged(Configuration c) {
             super.onConfigurationChanged(c);
-            hideNow();
+            // hanya putaran menutup panel (mod gelap juga menukar konfigurasi)
+            if (c.orientation != orientation) hideNow();
         }
     }
 
     private void back() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastBack < 250) return;   // kekunci Back dan panggilan balik ramalan: sekali sahaja
+        lastBack = now;
         if (sheet != null && sheet.getVisibility() == View.VISIBLE) { sheet.setVisibility(View.GONE); return; }
         if (panelEditing()) { exitEdit(); return; }
         hide();
@@ -283,6 +339,7 @@ public final class Cc {
         boolean blur = false;
         try { blur = wm.isCrossWindowBlurEnabled(); } catch (Throwable ignored) { }
         root = new Root(ctx);
+        orientation = ctx.getResources().getConfiguration().orientation;
         root.setBackgroundColor(blur ? 0x8C05070B : 0xEB0E1117);
 
         scroll = new ScrollView(ctx);
@@ -350,6 +407,10 @@ public final class Cc {
             IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
             ctx.registerReceiver(closer, f, Context.RECEIVER_EXPORTED);
         } catch (Exception e) { Log.w(TAG, "penerima", e); }
+        try {
+            android.window.OnBackInvokedDispatcher d = root.findOnBackInvokedDispatcher();
+            if (d != null) d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        } catch (Throwable t) { Log.w(TAG, "back", t); }
         root.setAlpha(0f);
         root.animate().alpha(1f).setDuration(180).start();
         scroll.setTranslationY(-dp(28));
@@ -766,7 +827,10 @@ public final class Cc {
     private void reqChecked(String act, Tile.Spec s, String settingsAction) {
         final boolean want = !s.on();
         req(act, want);
-        h.postDelayed(() -> {
+        Runnable old = pending.remove(act);
+        if (old != null) h.removeCallbacks(old);   // ketik berganda: semak keadaan terakhir sahaja
+        Runnable check = () -> {
+            pending.remove(act);
             if (root == null) return;
             boolean now;
             try { now = s.on(); } catch (Throwable t) { now = !want; }
@@ -775,7 +839,9 @@ public final class Cc {
                 Toast.makeText(ctx, R.string.cc_failed, Toast.LENGTH_SHORT).show();
                 launch(new Intent(settingsAction));
             }
-        }, 3000);
+        };
+        pending.put(act, check);
+        h.postDelayed(check, "bt".equals(act) || "air".equals(act) ? 6000 : 3500);
     }
 
     void launch(Intent i) {

@@ -200,6 +200,8 @@ public final class CusRomGestureService extends SystemService {
             try { gmon = GestureMonitor.create(c, this::onPointer); }
             catch (Throwable t) { Slog.w(TAG, "monitor", t); }
             if (gmon != null) stage("daftar: GestureMonitor"); else register();
+            try { Settings.Global.putInt(c.getContentResolver(), ControlCentre.KEY_CAPABLE, gmon != null ? 1 : 0); }
+            catch (Throwable t) { Slog.w(TAG, "cc capable", t); }
             step = "simpan";
             Settings.Secure.putInt(c.getContentResolver(), KEY_READY, 1);
             stage("sedia (ambang " + Math.round(threshold) + " px, " + sVia + ")");

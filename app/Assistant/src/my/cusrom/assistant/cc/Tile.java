@@ -156,12 +156,12 @@ abstract class Tile extends FrameLayout {
             box.setClickable(true);
             box.setOnClickListener(v -> {
                 if (cc.panelEditing()) return;
-                spec.click();
+                cc.safe(spec::click);
                 cc.refreshSoon();
             });
             box.setOnLongClickListener(v -> {
                 if (cc.panelEditing()) return false;
-                spec.longClick();
+                cc.safe(spec::longClick);
                 return true;
             });
             box.setContentDescription(label());
@@ -236,12 +236,12 @@ abstract class Tile extends FrameLayout {
                 final int k = i;
                 b.setOnClickListener(v -> {
                     if (cc.panelEditing()) return;
-                    specs[k].click();
+                    cc.safe(specs[k]::click);
                     cc.refreshSoon();
                 });
                 b.setOnLongClickListener(v -> {
                     if (cc.panelEditing()) return false;
-                    specs[k].longClick();
+                    cc.safe(specs[k]::longClick);
                     return true;
                 });
                 android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams(
@@ -306,7 +306,7 @@ abstract class Tile extends FrameLayout {
             s.setContentDescription(label());
             s.setListener((v, done) -> {
                 if (cc.panelEditing()) return;
-                level.set(v, done);
+                cc.safe(() -> level.set(v, done));
                 s.setIcon(getContext().getDrawable(level.icon(v)).mutate());
             });
             addView(s, new FrameLayout.LayoutParams(-1, -1));
@@ -395,7 +395,7 @@ abstract class Tile extends FrameLayout {
             }
             box.addView(ctl, new LinearLayout.LayoutParams(tall ? -1 : -2, -2));
             box.setClickable(true);
-            box.setOnClickListener(v -> { if (!cc.panelEditing()) m.open(); });
+            box.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
             body = box;
             addView(box, new FrameLayout.LayoutParams(-1, -1));
             refresh();
@@ -410,7 +410,7 @@ abstract class Tile extends FrameLayout {
             b.setClickable(true);
             b.setOnClickListener(v -> {
                 if (cc.panelEditing()) return;
-                r.run();
+                cc.safe(r);
                 cc.refreshSoon();
             });
             return b;

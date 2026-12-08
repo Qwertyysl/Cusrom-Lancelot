@@ -176,13 +176,13 @@ final class CcGrid extends ViewGroup {
         float x = e.getX(), y = e.getY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
-                getParent().requestDisallowInterceptTouchEvent(true);
                 downTile = null;
                 downBadge = false;
                 resizing = false;
                 Tile s = selected;
                 if (s != null && near(x, y, s.getRight() - handleR * 0.3f, s.getBottom() - handleR * 0.3f, handleR * 1.6f)) {
                     resizing = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);   // hanya ubah saiz; selain itu panel boleh skrol
                     sx = x;
                     sy = y;
                     sw = s.w;
