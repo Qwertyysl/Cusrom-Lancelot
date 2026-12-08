@@ -17,8 +17,8 @@ import android.util.Log;
  * arus input bila panas) lambat dicetuskan. Tidak menaikkan had perkakasan: lancelot (SMB1351)
  * sudah membenarkan sehingga 3 A dengan pengecas HVDCP/QC; kelajuan sebenar ikut pengecas & kabel.
  *
- * Bila dicucuk & hidup: tutup app latar (killBackgroundProcesses, berulang setiap 15 min), jeda
- * segerak automatik, matikan imbasan Wi-Fi/Bluetooth sentiasa. Semua dipulihkan bila dicabut,
+ * Bila dicucuk & hidup: tutup app latar (killBackgroundProcesses, berulang setiap 15 min), matikan
+ * imbasan Wi-Fi/Bluetooth sentiasa. Segerak tidak dijeda (e-mel/kalendar kekal dikemas kini). Semua dipulihkan bila dicabut,
  * dimatikan, atau selepas proses mati (bendera "engaged").
  */
 public final class ChargeBoost extends BroadcastReceiver {
@@ -82,13 +82,11 @@ public final class ChargeBoost extends BroadcastReceiver {
         SharedPreferences.Editor e = prefs(ctx).edit();
         // simpan nilai asal SEKALI (jangan tindih dengan nilai boost jika engage berulang)
         if (!prefs(ctx).getBoolean(P_ENGAGED, false)) {
-            try { e.putBoolean(P_SYNC, ContentResolver.getMasterSyncAutomatically()); } catch (Throwable ignored) { }
             e.putInt(P_WIFI, Settings.Global.getInt(cr, "wifi_scan_always_enabled", 0));
             e.putInt(P_BLE, Settings.Global.getInt(cr, "ble_scan_always_enabled", 0));
         }
         e.putBoolean(P_ENGAGED, true).commit();
         engaged = true;
-        try { ContentResolver.setMasterSyncAutomatically(false); } catch (Throwable t) { Log.w(TAG, "segerak", t); }
         try { Settings.Global.putInt(cr, "wifi_scan_always_enabled", 0); } catch (Throwable t) { Log.w(TAG, "wifi", t); }
         try { Settings.Global.putInt(cr, "ble_scan_always_enabled", 0); } catch (Throwable t) { Log.w(TAG, "ble", t); }
         h.removeCallbacks(clean);
@@ -112,7 +110,10 @@ public final class ChargeBoost extends BroadcastReceiver {
         SharedPreferences p = prefs(ctx);
         if (p.getBoolean(P_ENGAGED, false)) {
             ContentResolver cr = ctx.getContentResolver();
-            try { ContentResolver.setMasterSyncAutomatically(p.getBoolean(P_SYNC, true)); } catch (Throwable t) { Log.w(TAG, "segerak", t); }
+            if (p.contains(P_SYNC)) {   // versi awal menjeda segerak: pulihkan sekali
+                try { ContentResolver.setMasterSyncAutomatically(p.getBoolean(P_SYNC, true)); } catch (Throwable t) { Log.w(TAG, "segerak", t); }
+                p.edit().remove(P_SYNC).apply();
+            }
             try { Settings.Global.putInt(cr, "wifi_scan_always_enabled", p.getInt(P_WIFI, 0)); } catch (Throwable t) { Log.w(TAG, "wifi", t); }
             try { Settings.Global.putInt(cr, "ble_scan_always_enabled", p.getInt(P_BLE, 0)); } catch (Throwable t) { Log.w(TAG, "ble", t); }
             p.edit().putBoolean(P_ENGAGED, false).commit();

@@ -750,6 +750,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="gs_chip_bypass">Bypass</string>
     <string name="boost_sec">Charge boost</string>
     <string name="boost_title">Boost charging</string>
-    <string name="boost_sub">While plugged in: closes background apps, pauses auto-sync and Wi-Fi/Bluetooth scanning so the phone runs cooler and the charger is not throttled by heat. Everything is restored when you unplug. Top speed still depends on the charger and cable (up to 18W with a Quick Charge charger).</string>
+    <string name="boost_sub">While plugged in: closes background apps every 15 minutes and turns off always-on Wi-Fi/Bluetooth scanning, so the phone runs a little cooler and heat is less likely to throttle charging. Restored when you unplug. The effect is modest; top speed depends on the charger and cable.</string>
     <string name="boost_active">Boost on</string>
 </resources>
