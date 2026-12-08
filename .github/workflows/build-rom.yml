@@ -10,6 +10,10 @@ on:
         description: 'Build asas: "latest" atau tarikh (contoh 20261205)'
         default: latest
         required: true
+      kernel_compaction:
+        description: 'Kernel: MADV_COLD/MADV_PAGEOUT + process_madvise (kernel/optional, ujian)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
@@ -38,18 +42,13 @@ jobs:
       - name: Kemas kini CIP 4.19 SLTS terkini
         run: bash kernel/cip-update.sh kernel-src || true
 
-      - name: Tampalan CusRom (kernel/patches, jika ada)
+      - name: Tampalan CusRom (kernel/patches, dan kernel/optional jika dipilih)
+        env:
+          OPTIONAL: ${{ github.event.inputs.kernel_compaction == 'true' && 'kernel/optional/*.patch' || '' }}
         run: |
-          shopt -s nullglob
-          : > cusrom-patches.txt
-          for p in kernel/patches/*.patch; do
-            if git -C kernel-src apply "$PWD/$p" || patch -d kernel-src -p1 --fuzz=2 --no-backup-if-mismatch < "$p"; then
-              echo "$(basename $p)" >> cusrom-patches.txt
-            else
-              echo "::warning::Tampalan $(basename $p) gagal dikenakan — ciri itu tiada dalam kernel ini"
-            fi
-          done
-          cat cusrom-patches.txt
+          # git apply sahaja: semua-atau-tiada, tanpa fuzz (tampalan mm tidak boleh separuh masuk)
+          echo "$OPTIONAL" > cusrom-optional.txt
+          bash kernel/apply-patches.sh kernel-src cusrom-patches.txt $OPTIONAL
 
       - name: Compile ProjectSiKucing
         run: |
@@ -76,11 +75,7 @@ jobs:
             echo "::warning::Compile dengan tampalan CIP gagal — guna kernel tanpa tampalan baharu"
             git -C kernel-src checkout -q . && git -C kernel-src clean -qfd -e .cip-update.txt
             # kenakan semula tampalan CusRom atas source asal
-            shopt -s nullglob
-            : > cusrom-patches.txt
-            for p in kernel/patches/*.patch; do
-              git -C kernel-src apply "$PWD/$p" && echo "$(basename $p)" >> cusrom-patches.txt
-            done
+            bash kernel/apply-patches.sh kernel-src cusrom-patches.txt $(cat cusrom-optional.txt)
             CIPV=$(cipver)
             build
           fi
@@ -88,6 +83,14 @@ jobs:
           cp cusrom-patches.txt kout/
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG)=" kout/.config
           ls -l kout/arch/arm64/boot/Image.gz
+
+      - name: Pastikan tampalan pilihan benar-benar masuk
+        if: ${{ github.event.inputs.kernel_compaction == 'true' }}
+        run: |
+          for p in kernel/optional/*.patch; do
+            grep -qx "$(basename "$p")" kout/cusrom-patches.txt ||
+              { echo "::error::$(basename "$p") tidak masuk ke kernel — build dibatalkan"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -154,7 +157,7 @@ jobs:
   rom:
     name: Repack ROM
     needs: [kernel, gapps, app]
-    if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' }}
+    if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' && (github.event.inputs.kernel_compaction != 'true' || needs.kernel.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

@@ -1,0 +1,642 @@
+diff --git a/include/linux/mm.h b/include/linux/mm.h
+index 73d67388f..940c23427 100644
+--- a/include/linux/mm.h
++++ b/include/linux/mm.h
+@@ -2380,6 +2380,8 @@ extern unsigned long do_mmap(struct file *file, unsigned long addr,
+ 	struct list_head *uf);
+ extern int do_munmap(struct mm_struct *, unsigned long, size_t,
+ 		     struct list_head *uf);
++extern int do_madvise(struct mm_struct *mm, unsigned long start, size_t len_in,
++		      int behavior);
+ 
+ static inline unsigned long
+ do_mmap_pgoff(struct file *file, unsigned long addr,
+diff --git a/include/linux/swap.h b/include/linux/swap.h
+index 198078939..693058a99 100644
+--- a/include/linux/swap.h
++++ b/include/linux/swap.h
+@@ -340,6 +340,8 @@ extern void lru_add_drain_cpu(int cpu);
+ extern void lru_add_drain_all(void);
+ extern void rotate_reclaimable_page(struct page *page);
+ extern void deactivate_file_page(struct page *page);
++extern void deactivate_page(struct page *page);
++extern unsigned long reclaim_pages(struct list_head *page_list);
+ extern void mark_page_lazyfree(struct page *page);
+ extern void swap_setup(void);
+ 
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index 4741aacb8..4b7736f27 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -863,6 +863,8 @@ asmlinkage long sys_clock_adjtime(clockid_t which_clock,
+ asmlinkage long sys_syncfs(int fd);
+ asmlinkage long sys_setns(int fd, int nstype);
+ asmlinkage long sys_pidfd_open(pid_t pid, unsigned int flags);
++asmlinkage long sys_process_madvise(int pidfd, const struct iovec __user *vec,
++				    size_t vlen, int behavior, unsigned int flags);
+ asmlinkage long sys_sendmmsg(int fd, struct mmsghdr __user *msg,
+ 			     unsigned int vlen, unsigned flags);
+ asmlinkage long sys_process_vm_readv(pid_t pid,
+diff --git a/include/uapi/asm-generic/mman-common.h b/include/uapi/asm-generic/mman-common.h
+index e7ee32861..d88996256 100644
+--- a/include/uapi/asm-generic/mman-common.h
++++ b/include/uapi/asm-generic/mman-common.h
+@@ -66,6 +66,9 @@
+ #define MADV_WIPEONFORK 18		/* Zero memory on fork, child only */
+ #define MADV_KEEPONFORK 19		/* Undo MADV_WIPEONFORK */
+ 
++#define MADV_COLD	20		/* deactivate these pages */
++#define MADV_PAGEOUT	21		/* reclaim these pages */
++
+ /* compatibility flags */
+ #define MAP_FILE	0
+ 
+diff --git a/include/uapi/asm-generic/unistd.h b/include/uapi/asm-generic/unistd.h
+index 4f282ec60..dab6a32e0 100644
+--- a/include/uapi/asm-generic/unistd.h
++++ b/include/uapi/asm-generic/unistd.h
+@@ -744,6 +744,8 @@ __SYSCALL(__NR_pidfd_open, sys_pidfd_open)
+ __SYSCALL(__NR_clone3, sys_clone3)
+ #define __NR_close_range 436
+ __SYSCALL(__NR_close_range, sys_close_range)
++#define __NR_process_madvise 440
++__SYSCALL(__NR_process_madvise, sys_process_madvise)
+ #define __NR_epoll_pwait2 441
+ __SC_COMP(__NR_epoll_pwait2, sys_epoll_pwait2, compat_sys_epoll_pwait2)
+ 
+diff --git a/kernel/sys_ni.c b/kernel/sys_ni.c
+index 80f1bb9cf..7c5026f58 100644
+--- a/kernel/sys_ni.c
++++ b/kernel/sys_ni.c
+@@ -272,6 +272,7 @@ COND_SYSCALL(mlockall);
+ COND_SYSCALL(munlockall);
+ COND_SYSCALL(mincore);
+ COND_SYSCALL(madvise);
++COND_SYSCALL(process_madvise);
+ COND_SYSCALL(remap_file_pages);
+ COND_SYSCALL(mbind);
+ COND_SYSCALL_COMPAT(mbind);
+diff --git a/mm/madvise.c b/mm/madvise.c
+index 4ea858440..a75c5fd0d 100644
+--- a/mm/madvise.c
++++ b/mm/madvise.c
+@@ -24,11 +24,21 @@
+ #include <linux/swapops.h>
+ #include <linux/shmem_fs.h>
+ #include <linux/mmu_notifier.h>
++#include <linux/uio.h>
++#include <linux/pid.h>
++#include <linux/ptrace.h>
++#include <linux/sched/mm.h>
++#include <linux/page_idle.h>
+ 
+ #include <asm/tlb.h>
+ 
+ #include "internal.h"
+ 
++struct madvise_walk_private {
++	struct mmu_gather *tlb;
++	bool pageout;
++};
++
+ /*
+  * Any behaviour which results in changes to the vma->vm_flags needs to
+  * take mmap_sem for writing. Others, which simply traverse vmas, need
+@@ -41,6 +51,8 @@ static int madvise_need_mmap_write(int behavior)
+ 	case MADV_WILLNEED:
+ 	case MADV_DONTNEED:
+ 	case MADV_FREE:
++	case MADV_COLD:
++	case MADV_PAGEOUT:
+ 		return 0;
+ 	default:
+ 		/* be safe, default to 1. list exceptions explicitly */
+@@ -307,6 +319,164 @@ static long madvise_willneed(struct vm_area_struct *vma,
+ 	return 0;
+ }
+ 
++static inline bool can_madv_lru_vma(struct vm_area_struct *vma)
++{
++	return !(vma->vm_flags & (VM_LOCKED|VM_HUGETLB|VM_PFNMAP));
++}
++
++static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
++				unsigned long addr, unsigned long end,
++				struct mm_walk *walk)
++{
++	struct madvise_walk_private *private = walk->private;
++	struct mmu_gather *tlb = private->tlb;
++	bool pageout = private->pageout;
++	struct mm_struct *mm = tlb->mm;
++	struct vm_area_struct *vma = walk->vma;
++	pte_t *orig_pte, *pte, ptent;
++	spinlock_t *ptl;
++	struct page *page;
++	LIST_HEAD(page_list);
++
++	if (fatal_signal_pending(current))
++		return -EINTR;
++
++	/* CONFIG_TRANSPARENT_HUGEPAGE is off on this target: no PMD path. */
++	if (pmd_trans_unstable(pmd))
++		return 0;
++
++	tlb_change_page_size(tlb, PAGE_SIZE);
++	orig_pte = pte = pte_offset_map_lock(vma->vm_mm, pmd, addr, &ptl);
++	flush_tlb_batched_pending(mm);
++	arch_enter_lazy_mmu_mode();
++	for (; addr < end; pte++, addr += PAGE_SIZE) {
++		ptent = *pte;
++
++		if (pte_none(ptent))
++			continue;
++
++		if (!pte_present(ptent))
++			continue;
++
++		page = vm_normal_page(vma, addr, ptent);
++		if (!page)
++			continue;
++
++		if (PageTransCompound(page))
++			continue;
++
++		/* Do not interfere with other mappings of this page */
++		if (page_mapcount(page) != 1)
++			continue;
++
++		if (pte_young(ptent)) {
++			ptent = ptep_get_and_clear_full(mm, addr, pte,
++							tlb->fullmm);
++			ptent = pte_mkold(ptent);
++			set_pte_at(mm, addr, pte, ptent);
++			tlb_remove_tlb_entry(tlb, pte, addr);
++		}
++
++		/*
++		 * Clear the referenced bits so reclaim treats the page as
++		 * cold. This hides recent access history from idle page
++		 * tracking, as upstream does.
++		 */
++		ClearPageReferenced(page);
++		test_and_clear_page_young(page);
++		if (pageout) {
++			if (PageUnevictable(page))
++				continue;
++			if (!isolate_lru_page(page))
++				list_add(&page->lru, &page_list);
++		} else
++			deactivate_page(page);
++	}
++
++	arch_leave_lazy_mmu_mode();
++	pte_unmap_unlock(orig_pte, ptl);
++	if (pageout)
++		reclaim_pages(&page_list);
++	cond_resched();
++
++	return 0;
++}
++
++static void madvise_cold_or_pageout_range(struct mmu_gather *tlb,
++			     struct vm_area_struct *vma,
++			     unsigned long addr, unsigned long end,
++			     bool pageout)
++{
++	struct madvise_walk_private walk_private = {
++		.pageout = pageout,
++		.tlb = tlb,
++	};
++	struct mm_walk walk = {
++		.pmd_entry = madvise_cold_or_pageout_pte_range,
++		.mm = vma->vm_mm,
++		.private = &walk_private,
++	};
++
++	tlb_start_vma(tlb, vma);
++	walk_page_range(addr, end, &walk);
++	tlb_end_vma(tlb, vma);
++}
++
++static long madvise_cold(struct vm_area_struct *vma,
++			struct vm_area_struct **prev,
++			unsigned long start_addr, unsigned long end_addr)
++{
++	struct mm_struct *mm = vma->vm_mm;
++	struct mmu_gather tlb;
++
++	*prev = vma;
++	if (!can_madv_lru_vma(vma))
++		return -EINVAL;
++
++	lru_add_drain();
++	tlb_gather_mmu(&tlb, mm, start_addr, end_addr);
++	madvise_cold_or_pageout_range(&tlb, vma, start_addr, end_addr, false);
++	tlb_finish_mmu(&tlb, start_addr, end_addr);
++
++	return 0;
++}
++
++static inline bool can_do_pageout(struct vm_area_struct *vma)
++{
++	if (vma_is_anonymous(vma))
++		return true;
++	if (!vma->vm_file)
++		return false;
++	/*
++	 * Page out page cache only for files the caller could open for
++	 * writing; otherwise shared mappings would open a side channel.
++	 */
++	return inode_owner_or_capable(file_inode(vma->vm_file)) ||
++		inode_permission(file_inode(vma->vm_file), MAY_WRITE) == 0;
++}
++
++static long madvise_pageout(struct vm_area_struct *vma,
++			struct vm_area_struct **prev,
++			unsigned long start_addr, unsigned long end_addr)
++{
++	struct mm_struct *mm = vma->vm_mm;
++	struct mmu_gather tlb;
++
++	*prev = vma;
++	if (!can_madv_lru_vma(vma))
++		return -EINVAL;
++
++	if (!can_do_pageout(vma))
++		return 0;
++
++	lru_add_drain();
++	tlb_gather_mmu(&tlb, mm, start_addr, end_addr);
++	madvise_cold_or_pageout_range(&tlb, vma, start_addr, end_addr, true);
++	tlb_finish_mmu(&tlb, start_addr, end_addr);
++
++	return 0;
++}
++
+ static int madvise_free_pte_range(pmd_t *pmd, unsigned long addr,
+ 				unsigned long end, struct mm_walk *walk)
+ 
+@@ -518,6 +688,8 @@ static long madvise_dontneed_free(struct vm_area_struct *vma,
+ 				  unsigned long start, unsigned long end,
+ 				  int behavior)
+ {
++	struct mm_struct *mm = vma->vm_mm;
++
+ 	*prev = vma;
+ 	if (!can_madv_dontneed_vma(vma))
+ 		return -EINVAL;
+@@ -525,8 +697,8 @@ static long madvise_dontneed_free(struct vm_area_struct *vma,
+ 	if (!userfaultfd_remove(vma, start, end)) {
+ 		*prev = NULL; /* mmap_sem has been dropped, prev is stale */
+ 
+-		mmap_read_lock(current->mm);
+-		vma = find_vma(current->mm, start);
++		mmap_read_lock(mm);
++		vma = find_vma(mm, start);
+ 		if (!vma)
+ 			return -ENOMEM;
+ 		if (start < vma->vm_start) {
+@@ -580,6 +752,7 @@ static long madvise_remove(struct vm_area_struct *vma,
+ 	loff_t offset;
+ 	int error;
+ 	struct file *f;
++	struct mm_struct *mm = vma->vm_mm;
+ 
+ 	*prev = NULL;	/* tell sys_madvise we drop mmap_sem */
+ 
+@@ -607,13 +780,13 @@ static long madvise_remove(struct vm_area_struct *vma,
+ 	get_file(f);
+ 	if (userfaultfd_remove(vma, start, end)) {
+ 		/* mmap_sem was not released by userfaultfd_remove() */
+-		mmap_read_unlock(current->mm);
++		mmap_read_unlock(mm);
+ 	}
+ 	error = vfs_fallocate(f,
+ 				FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+ 				offset, end - start);
+ 	fput(f);
+-	mmap_read_lock(current->mm);
++	mmap_read_lock(mm);
+ 	return error;
+ }
+ 
+@@ -698,6 +871,10 @@ madvise_vma(struct vm_area_struct *vma, struct vm_area_struct **prev,
+ 	case MADV_FREE:
+ 	case MADV_DONTNEED:
+ 		return madvise_dontneed_free(vma, prev, start, end, behavior);
++	case MADV_COLD:
++		return madvise_cold(vma, prev, start, end);
++	case MADV_PAGEOUT:
++		return madvise_pageout(vma, prev, start, end);
+ 	default:
+ 		return madvise_behavior(vma, prev, start, end, behavior);
+ 	}
+@@ -728,6 +905,8 @@ madvise_behavior_valid(int behavior)
+ 	case MADV_DODUMP:
+ 	case MADV_WIPEONFORK:
+ 	case MADV_KEEPONFORK:
++	case MADV_COLD:
++	case MADV_PAGEOUT:
+ #ifdef CONFIG_MEMORY_FAILURE
+ 	case MADV_SOFT_OFFLINE:
+ 	case MADV_HWPOISON:
+@@ -800,7 +979,7 @@ madvise_behavior_valid(int behavior)
+  *  -EBADF  - map exists, but area maps something that isn't a file.
+  *  -EAGAIN - a kernel resource was temporarily unavailable.
+  */
+-SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
++int do_madvise(struct mm_struct *mm, unsigned long start, size_t len_in, int behavior)
+ {
+ 	unsigned long end, tmp;
+ 	struct vm_area_struct *vma, *prev;
+@@ -838,10 +1017,10 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
+ 
+ 	write = madvise_need_mmap_write(behavior);
+ 	if (write) {
+-		if (mmap_write_lock_killable(current->mm))
++		if (mmap_write_lock_killable(mm))
+ 			return -EINTR;
+ 	} else {
+-		mmap_read_lock(current->mm);
++		mmap_read_lock(mm);
+ 	}
+ 
+ 	/*
+@@ -849,7 +1028,7 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
+ 	 * ranges, just ignore them, but return -ENOMEM at the end.
+ 	 * - different from the way of handling in mlock etc.
+ 	 */
+-	vma = find_vma_prev(current->mm, start, &prev);
++	vma = find_vma_prev(mm, start, &prev);
+ 	if (vma && start > vma->vm_start)
+ 		prev = vma;
+ 
+@@ -886,14 +1065,119 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
+ 		if (prev)
+ 			vma = prev->vm_next;
+ 		else	/* madvise_remove dropped mmap_sem */
+-			vma = find_vma(current->mm, start);
++			vma = find_vma(mm, start);
+ 	}
+ out:
+ 	blk_finish_plug(&plug);
+ 	if (write)
+-		mmap_write_unlock(current->mm);
++		mmap_write_unlock(mm);
+ 	else
+-		mmap_read_unlock(current->mm);
++		mmap_read_unlock(mm);
+ 
+ 	return error;
+ }
++
++SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
++{
++	return do_madvise(current->mm, start, len_in, behavior);
++}
++
++/*
++ * process_madvise(2), backport dari Linux 5.10 dalam bentuk akhir upstream:
++ *  - 96cfe2c0fd23 ("mm/madvise: replace ptrace attach requirement for process_madvise")
++ *    PTRACE_MODE_READ + CAP_SYS_NICE (bukan ATTACH: SELinux Android tidak membenarkan
++ *    system_server ptrace app; ActivityManager memegang CAP_SYS_NICE)
++ *  - a68a0262abda ("mm/madvise: remove racy mm ownership check")
++ * Hanya MADV_COLD dan MADV_PAGEOUT (yang digunakan CachedAppOptimizer). Tiada compat 32-bit.
++ */
++static bool process_madvise_behavior_valid(int behavior)
++{
++	switch (behavior) {
++	case MADV_COLD:
++	case MADV_PAGEOUT:
++		return true;
++	default:
++		return false;
++	}
++}
++
++SYSCALL_DEFINE5(process_madvise, int, pidfd, const struct iovec __user *, vec,
++		size_t, vlen, int, behavior, unsigned int, flags)
++{
++	ssize_t ret;
++	struct iovec iovstack[UIO_FASTIOV], iovec;
++	struct iovec *iov = iovstack;
++	struct iov_iter iter;
++	struct pid *pid;
++	struct task_struct *task;
++	struct mm_struct *mm;
++	size_t total_len;
++	unsigned int f_flags;
++
++	if (flags != 0) {
++		ret = -EINVAL;
++		goto out;
++	}
++
++	ret = import_iovec(READ, vec, vlen, ARRAY_SIZE(iovstack), &iov, &iter);
++	if (ret < 0)
++		goto out;
++
++	pid = pidfd_get_pid(pidfd, &f_flags);
++	if (IS_ERR(pid)) {
++		ret = PTR_ERR(pid);
++		goto free_iov;
++	}
++
++	task = get_pid_task(pid, PIDTYPE_PID);
++	if (!task) {
++		ret = -ESRCH;
++		goto put_pid;
++	}
++
++	if (!process_madvise_behavior_valid(behavior)) {
++		ret = -EINVAL;
++		goto release_task;
++	}
++
++	/* Require PTRACE_MODE_READ to avoid leaking ASLR metadata. */
++	mm = mm_access(task, PTRACE_MODE_READ_FSCREDS);
++	if (IS_ERR_OR_NULL(mm)) {
++		ret = IS_ERR(mm) ? PTR_ERR(mm) : -ESRCH;
++		goto release_task;
++	}
++
++	/*
++	 * Require CAP_SYS_NICE for influencing process performance. Note that
++	 * only non-destructive hints are currently supported.
++	 */
++	if (!capable(CAP_SYS_NICE)) {
++		ret = -EPERM;
++		goto release_mm;
++	}
++
++	total_len = iov_iter_count(&iter);
++
++	while (iov_iter_count(&iter)) {
++		iovec = iov_iter_iovec(&iter);
++		ret = do_madvise(mm, (unsigned long)iovec.iov_base,
++					iovec.iov_len, behavior);
++		if (ret < 0)
++			break;
++		iov_iter_advance(&iter, iovec.iov_len);
++	}
++
++	if (ret == 0)
++		ret = total_len - iov_iter_count(&iter);
++
++release_mm:
++	mmput(mm);
++release_task:
++	put_task_struct(task);
++put_pid:
++	put_pid(pid);
++free_iov:
++	kfree(iov);
++out:
++	return ret;
++}
+diff --git a/mm/swap.c b/mm/swap.c
+index 5d9d102f1..7ff553ff7 100644
+--- a/mm/swap.c
++++ b/mm/swap.c
+@@ -47,6 +47,7 @@ int page_cluster;
+ static DEFINE_PER_CPU(struct pagevec, lru_add_pvec);
+ static DEFINE_PER_CPU(struct pagevec, lru_rotate_pvecs);
+ static DEFINE_PER_CPU(struct pagevec, lru_deactivate_file_pvecs);
++static DEFINE_PER_CPU(struct pagevec, lru_deactivate_pvecs);
+ static DEFINE_PER_CPU(struct pagevec, lru_lazyfree_pvecs);
+ #ifdef CONFIG_SMP
+ static DEFINE_PER_CPU(struct pagevec, activate_page_pvecs);
+@@ -539,6 +540,23 @@ static void lru_deactivate_file_fn(struct page *page, struct lruvec *lruvec,
+ }
+ 
+ 
++static void lru_deactivate_fn(struct page *page, struct lruvec *lruvec,
++			    void *arg)
++{
++	if (PageLRU(page) && PageActive(page) && !PageUnevictable(page)) {
++		int file = page_is_file_cache(page);
++		int lru = page_lru_base_type(page);
++
++		del_page_from_lru_list(page, lruvec, lru + LRU_ACTIVE);
++		ClearPageActive(page);
++		ClearPageReferenced(page);
++		add_page_to_lru_list(page, lruvec, lru);
++
++		__count_vm_events(PGDEACTIVATE, hpage_nr_pages(page));
++		update_page_reclaim_stat(lruvec, file, 0);
++	}
++}
++
+ static void lru_lazyfree_fn(struct page *page, struct lruvec *lruvec,
+ 			    void *arg)
+ {
+@@ -590,6 +608,10 @@ void lru_add_drain_cpu(int cpu)
+ 	if (pagevec_count(pvec))
+ 		pagevec_lru_move_fn(pvec, lru_deactivate_file_fn, NULL);
+ 
++	pvec = &per_cpu(lru_deactivate_pvecs, cpu);
++	if (pagevec_count(pvec))
++		pagevec_lru_move_fn(pvec, lru_deactivate_fn, NULL);
++
+ 	pvec = &per_cpu(lru_lazyfree_pvecs, cpu);
+ 	if (pagevec_count(pvec))
+ 		pagevec_lru_move_fn(pvec, lru_lazyfree_fn, NULL);
+@@ -623,6 +645,26 @@ void deactivate_file_page(struct page *page)
+ 	}
+ }
+ 
++/*
++ * deactivate_page - deactivate a page
++ * @page: page to deactivate
++ *
++ * deactivate_page() moves @page to the inactive list if @page was on the active
++ * list and was not an unevictable page.  This is done to accelerate the reclaim
++ * of @page.
++ */
++void deactivate_page(struct page *page)
++{
++	if (PageLRU(page) && PageActive(page) && !PageUnevictable(page)) {
++		struct pagevec *pvec = &get_cpu_var(lru_deactivate_pvecs);
++
++		get_page(page);
++		if (!pagevec_add(pvec, page) || PageCompound(page))
++			pagevec_lru_move_fn(pvec, lru_deactivate_fn, NULL);
++		put_cpu_var(lru_deactivate_pvecs);
++	}
++}
++
+ /**
+  * mark_page_lazyfree - make an anon page lazyfree
+  * @page: page to deactivate
+@@ -687,6 +729,7 @@ void lru_add_drain_all(void)
+ 		if (pagevec_count(&per_cpu(lru_add_pvec, cpu)) ||
+ 		    pagevec_count(&per_cpu(lru_rotate_pvecs, cpu)) ||
+ 		    pagevec_count(&per_cpu(lru_deactivate_file_pvecs, cpu)) ||
++		    pagevec_count(&per_cpu(lru_deactivate_pvecs, cpu)) ||
+ 		    pagevec_count(&per_cpu(lru_lazyfree_pvecs, cpu)) ||
+ 		    need_activate_page_drain(cpu)) {
+ 			INIT_WORK(work, lru_add_drain_per_cpu);
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+index 9e0629a1e..25239acdc 100644
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -2076,6 +2076,59 @@ static unsigned move_active_pages_to_lru(struct lruvec *lruvec,
+ 	return nr_moved;
+ }
+ 
++static unsigned long reclaim_node_list(struct list_head *list, int nid)
++{
++	struct reclaim_stat dummy_stat;
++	unsigned long nr_reclaimed;
++	struct page *page;
++	struct scan_control sc = {
++		.gfp_mask = GFP_KERNEL,
++		.priority = DEF_PRIORITY,
++		.may_writepage = 1,
++		.may_unmap = 1,
++		.may_swap = 1,
++	};
++
++	nr_reclaimed = shrink_page_list(list, NODE_DATA(nid), &sc, 0,
++					&dummy_stat, false);
++	while (!list_empty(list)) {
++		page = lru_to_page(list);
++		list_del(&page->lru);
++		putback_lru_page(page);
++	}
++	return nr_reclaimed;
++}
++
++unsigned long reclaim_pages(struct list_head *page_list)
++{
++	int nid = -1;
++	unsigned long nr_reclaimed = 0;
++	LIST_HEAD(node_page_list);
++	struct page *page;
++
++	while (!list_empty(page_list)) {
++		page = lru_to_page(page_list);
++		if (nid == -1) {
++			nid = page_to_nid(page);
++			INIT_LIST_HEAD(&node_page_list);
++		}
++
++		if (nid == page_to_nid(page)) {
++			ClearPageActive(page);
++			list_move(&page->lru, &node_page_list);
++			continue;
++		}
++
++		nr_reclaimed += reclaim_node_list(&node_page_list, nid);
++		nid = -1;
++	}
++
++	if (!list_empty(&node_page_list))
++		nr_reclaimed += reclaim_node_list(&node_page_list, nid);
++
++	return nr_reclaimed;
++}
++
+ static void shrink_active_list(unsigned long nr_to_scan,
+ 			       struct lruvec *lruvec,
+ 			       struct scan_control *sc,
