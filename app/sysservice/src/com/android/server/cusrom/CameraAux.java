@@ -25,8 +25,11 @@ final class CameraAux {
         String cur = SystemProperties.get(PROP, "");
         boolean has = false;
         for (String p : cur.split(",")) if (PKG.equals(p.trim())) has = true;
-        if (!has) {
-            String next = cur.isEmpty() ? PKG : cur + "," + PKG;
+        if (cur.isEmpty()) {
+            // kosong = semua pakej dibenarkan (shouldExposeAuxCamera); jangan sempitkan
+            Slog.i(TAG, PROP + " kosong: semua app boleh guna kamera tambahan");
+        } else if (!has) {
+            String next = cur + "," + PKG;
             try {
                 SystemProperties.set(PROP, next);
                 Slog.i(TAG, "senarai aux: " + next);

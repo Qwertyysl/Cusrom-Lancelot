@@ -48,7 +48,7 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
 
     private static final String FS = "#version 300 es\n"
             + "#extension GL_OES_EGL_image_external_essl3 : require\n"
-            + "precision mediump float;\n"
+            + "precision highp float;\n"
             + "uniform samplerExternalOES uCam; uniform mediump sampler3D uLut;\n"
             + "uniform float uMix, uGrain, uHal, uSeed; uniform vec2 uTexel;\n"
             + "in vec2 vTex; out vec4 o;\n"

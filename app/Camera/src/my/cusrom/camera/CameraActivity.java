@@ -88,6 +88,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private final List<Integer> modes = new ArrayList<>();
     private int deviceOrient;
     private int intentKind = I_NONE;
+    private int sessionKind = -1;
     private Uri intentOutput;
     protected boolean secure;
 
@@ -98,7 +99,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private int darkTicks, brightTicks;
     private boolean capturing;
     private Size previewSize = new Size(1440, 1080);
-    private Night night;
+    private volatile Night night;
+    private Cam.Shot lastShot;
     private Uri lastUri;
     private int lookIdx;
     private final byte[][] luts = new byte[Looks.ALL_LOOKS.length][];
@@ -122,6 +124,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private SeekBar expBar;
     private ProgressBar panoBar;
     private Bitmap sample;
+    private int aeSteps;
+    private boolean nightFailed;
 
     // ------------------------------------------------------------------ kitar hayat
 
@@ -162,6 +166,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         buildUi();
         lookIdx = Looks.index(prefs.look());
         applyLook();
+        refreshFilterStrip();
         orientL = new OrientationEventListener(this) {
             @Override public void onOrientationChanged(int o) {
                 if (o == ORIENTATION_UNKNOWN) return;
@@ -307,7 +312,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             default: {
                 float a = photoAspect();
                 previewSize = Cam.pick(cur.priv, a, a > 1.5f ? 1920L * 1080 : 1440L * 1080, 1920);
-                boolean wantNight = mode == M_PHOTO && (prefs.night() == Prefs.NIGHT_ON || (prefs.night() == Prefs.NIGHT_AUTO && nightActive));
+                boolean wantNight = !nightFailed && mode == M_PHOTO && (prefs.night() == Prefs.NIGHT_ON || (prefs.night() == Prefs.NIGHT_AUTO && nightActive));
                 if (wantNight) {
                     still = Cam.pick(cur.yuv, a, 0, 0);
                     long budget = Runtime.getRuntime().maxMemory() / 2;
@@ -330,9 +335,14 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         cam.setFlash(prefs.flash());
         cam.setTorch(isVideoMode() && prefs.flash() == Prefs.FLASH_ON);
         cam.setExposure(0);
+        sessionKind = kind;
         zoom = useWide ? 1 : Math.min(zoom, 8);
         cam.setZoom(zoom);
-        if (expBar != null) expBar.setProgress(expBar.getMax() / 2);
+        aeSteps = 0;
+        if (expBar != null && cur.aeRange != null) {
+            expBar.setMax(cur.aeRange.getUpper() - cur.aeRange.getLower());
+            expBar.setProgress(-cur.aeRange.getLower());
+        }
         Log.i(TAG, "buka " + cur.id + " mod=" + mode + " sesi=" + kind + " pratonton=" + previewSize + " still=" + still + " fps=" + fps);
         cam.open(cur, camTex, kind, previewSize, still, fps);
         refreshUi();
@@ -400,12 +410,19 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     @Override public void onError(String why) {
         Log.e(TAG, "ralat kamera: " + why);
         capturing = false;
+        if (sessionKind == Cam.S_NIGHT && !nightFailed) {
+            // sesi YUV penuh tidak disokong: matikan malam untuk sesi ini, buka semula sebagai foto biasa
+            Log.w(TAG, "mod malam dimatikan (sesi gagal)");
+            nightFailed = true; nightActive = false;
+            reopen();
+            return;
+        }
         Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
         refreshUi();
     }
 
     @Override public void onStats(int iso, long exp) {
-        if (mode != M_PHOTO || prefs.night() != Prefs.NIGHT_AUTO || capturing || recorder.active()) return;
+        if (nightFailed || mode != M_PHOTO || prefs.night() != Prefs.NIGHT_AUTO || capturing || recorder.active()) return;
         boolean dark = iso >= 1600 || exp >= 50_000_000L;
         boolean bright = iso < 800 && exp < 33_000_000L;
         if (!nightActive) {
@@ -433,7 +450,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     /** Thread imej: bingkai malam. */
     @Override public void onNightFrame(Image yuv, int index, int count, Cam.Shot shot) {
         try {
-            if (index == 0) night = new Night(yuv.getWidth(), yuv.getHeight());
+            if (index == 0) { night = new Night(yuv.getWidth(), yuv.getHeight()); lastShot = shot; }
             if (night == null) return;
             night.add(yuv);
             final int done = index + 1;
@@ -444,7 +461,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 night = null;
                 Saver.Job j = baseJob(shot);
                 j.bitmap = b;
-                main.post(() -> { countdown(null); submit(j); });
+                main.post(() -> { main.removeCallbacks(nightTimeout); countdown(null); submit(j); });
             }
         } catch (OutOfMemoryError e) {
             Log.e(TAG, "malam: memori tidak cukup", e);
@@ -452,6 +469,18 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             main.post(() -> { countdown(null); capturing = false; Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); });
         }
     }
+
+    /** Bingkai burst hilang: siapkan dengan bingkai yang sudah diterima. */
+    private final Runnable nightTimeout = () -> cam.post(() -> {
+        Night n = night;
+        if (n == null) return;
+        night = null;
+        Log.w(TAG, "malam: burst tidak lengkap, siapkan dengan bingkai yang ada");
+        Bitmap b = n.finish(0.6f);
+        Saver.Job j = baseJob(lastShot);
+        j.bitmap = b;
+        main.post(() -> { countdown(null); submit(j); });
+    });
 
     private Saver.Job baseJob(Cam.Shot shot) {
         Saver.Job j = new Saver.Job();
@@ -541,6 +570,10 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     private void takePhoto() {
         capturing = true;
+        if (sessionKind == Cam.S_NIGHT) {
+            main.removeCallbacks(nightTimeout);
+            main.postDelayed(nightTimeout, 8000);
+        }
         Cam.Shot s = new Cam.Shot();
         s.deviceOrient = deviceOrient;
         cam.takePhoto(s);
@@ -565,6 +598,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             main.post(tick);
         } catch (Exception e) {
             Log.e(TAG, "mula rakam", e);
+            if (recorder.active()) { gl.clearEncoder(); recorder.stop(); }
             Toast.makeText(this, R.string.err_record, Toast.LENGTH_SHORT).show();
         }
         refreshUi();
@@ -742,7 +776,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         ScaleGestureDetector sg = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector d) {
                 if (useWide || mode == M_SLOMO) return true;
-                float max = 8;
+                float max = cam.maxZoom();
                 zoom = Math.max(1, Math.min(max, zoom * d.getScaleFactor()));
                 cam.setZoom(zoom);
                 refreshZoom();
@@ -804,7 +838,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         modeBox = new FrameLayout(this);
         modeRow = new LinearLayout(this);
         modeRow.setGravity(Gravity.CENTER_VERTICAL);
-        modeBox.addView(modeRow, new FrameLayout.LayoutParams(-2, -1, Gravity.START));
+        modeBox.addView(modeRow, new FrameLayout.LayoutParams(dp(96) * Math.max(1, modes.size()), -1, Gravity.START));
         root.addView(modeBox, at(-1, dp(36), Gravity.BOTTOM, 0, 0, 0, 0));
         for (int i = 0; i < modes.size(); i++) {
             final int m = modes.get(i);
@@ -1089,7 +1123,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         expBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 if (!user || cur == null || cur.aeRange == null) return;
-                cam.setExposure(cur.aeRange.getLower() + p);
+                aeSteps = cur.aeRange.getLower() + p;
+                cam.setExposure(aeSteps);
                 refreshSheet();
             }
             @Override public void onStartTrackingTouch(SeekBar s) { }
@@ -1158,14 +1193,12 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 () -> prefs.i("timer", t == 0 ? 3 : t == 3 ? 10 : 0));
         String ev = "±0.0";
         if (cur != null && cur.aeRange != null && cur.aeStep != null) {
-            float e = (expBar.getProgress() + cur.aeRange.getLower()) * cur.aeStep.floatValue();
+            float e = aeSteps * cur.aeStep.floatValue();
             ev = Math.abs(e) < 0.05f ? "±0.0" : String.format(Locale.US, "%+.1f", e);
         }
         tile(R.drawable.ic_exposure, R.string.ctl_exposure, ev, !ev.equals("±0.0"), cur != null && cur.aeRange != null && cur.aeRange.getUpper() > 0,
                 () -> {
                     if (cur == null || cur.aeRange == null) return;
-                    expBar.setMax(cur.aeRange.getUpper() - cur.aeRange.getLower());
-                    if (expRow.getVisibility() != View.VISIBLE && expBar.getProgress() == 0) expBar.setProgress(-cur.aeRange.getLower());
                     expRow.setVisibility(expRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
                 });
         tile(R.drawable.ic_ratio, R.string.ctl_ratio, ratioLabel(), false, photo,

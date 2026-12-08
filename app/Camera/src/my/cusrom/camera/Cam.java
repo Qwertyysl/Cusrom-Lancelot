@@ -406,6 +406,9 @@ final class Cam {
     };
 
     int iso() { return lastIso; }
+
+    /** Jalankan pada thread imej (siri dengan bingkai malam). */
+    void post(Runnable r) { ih.post(r); }
     long exposure() { return lastExp; }
 
     // ------------------------------------------------------------------ tangkap
