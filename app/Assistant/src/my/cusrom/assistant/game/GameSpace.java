@@ -321,6 +321,9 @@ public final class GameSpace {
         pill.setPadding(dp(9), dp(3), dp(9), dp(3));
         pill.setBackground(round(GLASS, 999));
         pill.setElevation(dp(4));
+        hudDot = new View(svc);   // titik warna mod semasa (BOOST / Prestasi / Standard / Jimat)
+        pill.addView(hudDot, new LinearLayout.LayoutParams(dp(7), dp(7)));
+        gap(pill, 6);
         hudFps = label("--", 14, TEAL, true);
         pill.addView(hudFps);
         gap(pill, 6);
@@ -360,6 +363,8 @@ public final class GameSpace {
 
     private void updateHud() {
         if (hud == null) return;
+        int mk = modeKind();
+        hudDot.setBackground(mk == K_SAVER ? outline(0, SAVER_LINE, 4) : round(mk == K_STD ? TEAL : mk == K_PERF ? 0xFFFFB77C : fg(mk), 4));
         hudFps.setText(fps >= 0 ? String.format(java.util.Locale.US, "%.0f", fps) : "--");
         Intent bi = svc.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         float temp = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
@@ -370,102 +375,91 @@ public final class GameSpace {
         hudBatt.setTextColor(lvl <= 15 ? 0xFFFF6B5B : DIM);
     }
 
+    // ---- kad: setiap jubin = ikon + NILAI + kapsyen; jalur perubahan di atas kad (draf yang dipilih)
+    /** Jenis warna jubin/jalur. */
+    private static final int K_OFF = 0, K_ON = 1, K_BOOST = 2, K_PERF = 3, K_STD = 4, K_SAVER = 5, K_REC = 6;
+    private static final int CARD_TIMEOUT = 30_000;
+    private static final int PERF_BG = 0xFF7D4A1F, PERF_FG = 0xFFFFDCC1, SAVER_LINE = 0xFF938F99,
+            REC_BG = 0xFF8C1D18, REC_FG = 0xFFFFDAD6;
+    private final Handler bandH = new Handler(Looper.getMainLooper());
+    private LinearLayout grid;
+    private TextView band, info;
+    private View hudDot;
+
+    private int bg(int k) {
+        switch (k) {
+            case K_BOOST: return BOOST_BG;
+            case K_PERF: return PERF_BG;
+            case K_REC: return REC_BG;
+            case K_ON: case K_STD: return CELL_ON;
+            default: return CELL;
+        }
+    }
+
+    private int fg(int k) {
+        switch (k) {
+            case K_BOOST: return BOOST_FG;
+            case K_PERF: return PERF_FG;
+            case K_REC: return REC_FG;
+            case K_ON: case K_STD: return TEAL;
+            case K_SAVER: return TXT;
+            default: return TXT;
+        }
+    }
+
+    private int modeKind() { return boost() ? K_BOOST : mode() == 2 ? K_PERF : mode() == 3 ? K_SAVER : K_STD; }
+
+    private String onOff(boolean on) { return svc.getString(on ? R.string.game_val_on : R.string.game_val_off); }
+
+    private String soundShort() {
+        int[] n = {R.string.game_snd_short_normal, R.string.game_snd_short_steps,
+                R.string.game_snd_short_immersive, R.string.game_snd_short_off};
+        return svc.getString(n[audio()]);
+    }
+
+    /** Kedudukan dalam kitaran mod (Jimat -> Standard -> Prestasi). */
+    private int modeIdx() { int m = mode(); return m == 3 ? 0 : m == 1 ? 1 : 2; }
+
     /**
-     * Kad mini (reka bentuk G) di bawah pil: grid 4x2 ikon tanpa label + satu baris mod semasa.
-     * Ikon berwarna = hidup. Tutup sendiri selepas 6 s; setiap sentuhan melanjutkan masa.
+     * Kad mini di bawah pil: grid 4x2 jubin. Tutup sendiri selepas 30 s tanpa sentuhan pada kad;
+     * setiap sentuhan (termasuk ruang kosong kad) memulakan semula masa.
      */
     private void showCard() {
         if (card != null) return;
         loadColors();
-        LinearLayout box = new LinearLayout(svc);
+        LinearLayout box = new LinearLayout(svc) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) armTimeout();
+                return super.dispatchTouchEvent(e);
+            }
+        };
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(10), dp(10), dp(10), dp(8));
         box.setBackground(round(GLASS, 22));
         box.setElevation(dp(8));
 
-        boolean b = boost();
-        int m = mode(), a = audio();
-        boolean calls = Features.on(svc, "game_block_calls", false);
-        View[] t = {
-            tile(R.drawable.ic_m_bolt, b ? 2 : 0, () -> {
-                put("game_boost", !boost());
-                applyStates();
-                refreshCard();
-            }),
-            tile(R.drawable.ic_m_speed, m == 2 ? 3 : m == 3 ? 0 : 1, () -> {
-                if (boost()) put("game_boost", false);   // pilih mod sendiri = keluar BOOST
-                int[] cyc = {3, 1, 2};
-                int cur = Features.prefs(svc).getInt("game_mode", 2), i = 0;
-                while (i < 3 && cyc[i] != cur) i++;
-                Features.prefs(svc).edit().putInt("game_mode", cyc[(i + 1) % 3]).apply();
-                applyStates();
-                refreshCard();
-            }),
-            tile(R.drawable.ic_m_sound, a == 3 ? 0 : 1, () -> {
-                Features.prefs(svc).edit().putInt("game_audio", (audio() + 1) % 4).apply();
-                my.cusrom.assistant.sound.SoundEngine.get(svc).apply();
-                refreshCard();
-            }),
-            tile(R.drawable.ic_m_dnd, dndOn ? 1 : 0, () -> {
-                put("game_dnd", !dndOn);          // ikut apa yang kelihatan, bukan pref tersimpan
-                if (boost()) put("game_boost", false);
-                applyStates();
-                refreshCard();
-            }),
-            tile(R.drawable.ic_m_call_off, calls ? 1 : 0, () -> {
-                put("game_block_calls", !Features.on(svc, "game_block_calls", false));
-                try { ruleId(svc, svc.getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
-                refreshCard();
-            }),
-            tile(R.drawable.ic_m_camera, 0, () -> {
-                hideHud();   // pil & kad tidak masuk dalam tangkapan skrin
-                h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
-                new Handler(Looper.getMainLooper()).postDelayed(() -> { if (game != null && Features.on(svc, "game_panel", true)) showHud(); }, 1500);
-            }),
-            tile(R.drawable.ic_m_record, 0, () -> {
-                hideCard();
-                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
-            }),
-            tile(R.drawable.ic_m_sun, brightOn ? 1 : 0, () -> {
-                put("game_bright", !brightOn);
-                if (boost()) put("game_boost", false);
-                applyStates();
-                refreshCard();
-            }),
-        };
-        int[] desc = {R.string.game_boost, R.string.game_card_perf, R.string.game_card_sound, R.string.game_btn_dnd,
-                R.string.game_btn_calls, R.string.game_btn_screenshot, R.string.game_btn_record, R.string.game_btn_bright};
-        for (int i = 0; i < t.length; i++) {
-            String d = svc.getString(desc[i]);
-            t[i].setContentDescription(d);
-            // label kecil di bawah ikon (butang 60x64 dp; dahulu 34 dp tanpa label)
-            TextView l = label(d, 10, DIM, false);
-            l.setSingleLine(true);
-            l.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            l.setGravity(Gravity.CENTER);
-            l.setPadding(dp(2), dp(4), dp(2), 0);
-            ((LinearLayout) t[i]).addView(l, new LinearLayout.LayoutParams(-1, -2));
-        }
-        for (int r = 0; r < 2; r++) {
-            LinearLayout row = new LinearLayout(svc);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            if (r > 0) row.setPadding(0, dp(6), 0, 0);
-            for (int c = 0; c < 4; c++) {
-                if (c > 0) gap(row, 6);
-                row.addView(t[r * 4 + c], new LinearLayout.LayoutParams(dp(60), dp(64)));
-            }
-            box.addView(row);
-        }
-        TextView info = label((b ? svc.getString(R.string.game_boost) : modeName(m)) + " · " + soundName(), 12, DIM, false);
+        band = label("", 13, TXT, true);
+        band.setPadding(dp(12), dp(7), dp(12), dp(7));
+        band.setSingleLine(true);
+        band.setVisibility(View.GONE);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.bottomMargin = dp(8);
+        box.addView(band, blp);
+
+        grid = new LinearLayout(svc);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        box.addView(grid);
+
+        info = label("", 12, DIM, false);
         info.setGravity(Gravity.CENTER);
         info.setPadding(0, dp(8), 0, 0);
         info.setSingleLine(true);
         info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         box.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        buildTiles();
 
         try {
-            // Tepat di bawah pil (kedudukan sebenar pil pada skrin): dahulu y tetap 36 dp sedangkan
-            // pil ditolak ke bawah bar status -> kad menindih pil.
+            // Tepat di bawah pil (kedudukan sebenar pil pada skrin)
             WindowManager.LayoutParams clp = lp(Gravity.TOP | Gravity.START, dp(36));
             if (hud != null && hud.isAttachedToWindow()) {
                 int[] at = new int[2];
@@ -477,40 +471,175 @@ public final class GameSpace {
             }
             wm.addView(box, clp);
             card = box;
-            h.removeCallbacksAndMessages(null);
-            h.postDelayed(this::hideCard, 6000);
-        } catch (Exception e) { Log.w(TAG, "kad", e); }
+            armTimeout();
+        } catch (Exception e) { Log.w(TAG, "kad", e); grid = null; band = null; info = null; }
     }
 
-    /** Bina semula kad selepas perubahan (kad kecil) & lanjutkan masa tutup. */
-    private void refreshCard() {
-        hideCard();
-        showCard();
+    private void armTimeout() {
+        h.removeCallbacksAndMessages(null);
+        h.postDelayed(this::hideCard, CARD_TIMEOUT);
+    }
+
+    /** Bina semula jubin dalam kad yang sama (tetingkap tidak dibuang: denyut & jalur kekal). */
+    private void buildTiles() {
+        if (grid == null) return;
+        grid.removeAllViews();
+        boolean b = boost();
+        int mk = modeKind();
+        boolean calls = Features.on(svc, "game_block_calls", false);
+        boolean rec = ScreenRecorder.running;
+        View[] t = {
+            tile(R.drawable.ic_m_bolt, b ? K_BOOST : K_OFF, onOff(b), R.string.game_boost, 0, 0, v -> {
+                put("game_boost", !boost());
+                applyStates();
+                changed(v, R.string.game_boost, onOff(boost()), boost() ? K_BOOST : K_OFF);
+            }),
+            tile(R.drawable.ic_m_speed, mk, b ? svc.getString(R.string.game_boost) : modeName(mode()),
+                    R.string.game_cap_mode, 3, modeIdx(), v -> {
+                if (boost()) put("game_boost", false);   // pilih mod sendiri = keluar BOOST
+                int[] cyc = {3, 1, 2};
+                int cur = Features.prefs(svc).getInt("game_mode", 2), i = 0;
+                while (i < 3 && cyc[i] != cur) i++;
+                Features.prefs(svc).edit().putInt("game_mode", cyc[(i + 1) % 3]).apply();
+                applyStates();
+                changed(v, R.string.game_cap_mode, modeName(mode()), modeKind());
+            }),
+            tile(R.drawable.ic_m_sound, audio() == 3 ? K_OFF : K_ON, soundShort(), R.string.game_card_sound, 4, audio(), v -> {
+                Features.prefs(svc).edit().putInt("game_audio", (audio() + 1) % 4).apply();
+                my.cusrom.assistant.sound.SoundEngine.get(svc).apply();
+                changed(v, R.string.game_card_sound, soundShort(), audio() == 3 ? K_OFF : K_ON);
+            }),
+            tile(R.drawable.ic_m_dnd, dndOn ? K_ON : K_OFF, onOff(dndOn), R.string.game_btn_dnd, 0, 0, v -> {
+                put("game_dnd", !dndOn);          // ikut apa yang kelihatan, bukan pref tersimpan
+                if (boost()) put("game_boost", false);
+                applyStates();
+                changed(v, R.string.game_btn_dnd, onOff(dndOn), dndOn ? K_ON : K_OFF);
+            }),
+            tile(R.drawable.ic_m_call_off, calls ? K_ON : K_OFF,
+                    svc.getString(calls ? R.string.game_val_blocked : R.string.game_val_allowed),
+                    R.string.game_btn_calls, 0, 0, v -> {
+                boolean nb = !Features.on(svc, "game_block_calls", false);
+                put("game_block_calls", nb);
+                try { ruleId(svc, svc.getSystemService(NotificationManager.class)); } catch (Exception ignored) { }
+                changed(v, R.string.game_btn_calls,
+                        svc.getString(nb ? R.string.game_val_blocked : R.string.game_val_allowed), nb ? K_ON : K_OFF);
+            }),
+            tile(R.drawable.ic_m_camera, K_OFF, svc.getString(R.string.game_val_take), R.string.game_btn_screenshot, 0, 0, v -> {
+                hideHud();   // pil & kad tidak masuk dalam tangkapan skrin
+                h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT), 300);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> { if (game != null && Features.on(svc, "game_panel", true)) showHud(); }, 1500);
+            }),
+            tile(R.drawable.ic_m_record, rec ? K_REC : K_OFF,
+                    svc.getString(rec ? R.string.game_val_stop : R.string.game_val_start), R.string.game_btn_record, 0, 0, v -> {
+                if (ScreenRecorder.running) {
+                    ScreenRecorder.stop(svc);
+                    hideCard();
+                    return;
+                }
+                hideCard();
+                try {
+                    svc.startActivity(new Intent(svc, RecordActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception e) { Log.w(TAG, "rakam", e); }
+            }),
+            tile(R.drawable.ic_m_sun, brightOn ? K_ON : K_OFF,
+                    svc.getString(brightOn ? R.string.game_val_locked : R.string.game_val_auto),
+                    R.string.game_btn_bright, 0, 0, v -> {
+                put("game_bright", !brightOn);
+                if (boost()) put("game_boost", false);
+                applyStates();
+                changed(v, R.string.game_btn_bright,
+                        svc.getString(brightOn ? R.string.game_val_locked : R.string.game_val_auto), brightOn ? K_ON : K_OFF);
+            }),
+        };
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(svc);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            if (r > 0) row.setPadding(0, dp(6), 0, 0);
+            for (int c = 0; c < 4; c++) {
+                if (c > 0) gap(row, 6);
+                t[r * 4 + c].setTag(r * 4 + c);
+                row.addView(t[r * 4 + c], new LinearLayout.LayoutParams(dp(74), dp(80)));
+            }
+            grid.addView(row);
+        }
+        info.setText((b ? svc.getString(R.string.game_boost) : modeName(mode())) + " · " + soundName());
+    }
+
+    /** Selepas jubin ditekan: bina semula, denyut jubin itu & tunjuk jalur "Kapsyen: Nilai" 1.5 s. */
+    private void changed(View tapped, int capRes, String value, int kind) {
+        int idx = tapped.getTag() instanceof Integer ? (Integer) tapped.getTag() : -1;
+        buildTiles();
         updateHud();
+        View nt = idx >= 0 ? grid.findViewWithTag(idx) : null;
+        if (nt != null) {
+            nt.animate().cancel();
+            nt.setScaleX(1.09f); nt.setScaleY(1.09f);
+            nt.animate().scaleX(1f).scaleY(1f).setDuration(220).start();
+        }
+        if (band == null) return;
+        band.setText(svc.getString(R.string.game_band_fmt, svc.getString(capRes), value));
+        band.setBackground(kind == K_SAVER ? outline(CELL, SAVER_LINE, 12) : round(bg(kind), 12));
+        band.setTextColor(fg(kind));
+        band.setVisibility(View.VISIBLE);
+        band.setAlpha(0f);
+        band.setTranslationY(-dp(4));
+        band.animate().alpha(1f).translationY(0).setDuration(250).start();
+        bandH.removeCallbacksAndMessages(null);
+        bandH.postDelayed(() -> { if (band != null) band.setVisibility(View.GONE); }, 1500);
     }
 
-    /** Petak ikon. state: 0 = mati, 1 = hidup (teal), 2 = BOOST (gradien jingga), 3 = Prestasi (amber). */
-    private View tile(int iconRes, int state, Runnable r) {
+    private GradientDrawable outline(int fill, int line, float radiusDp) {
+        GradientDrawable g = round(fill, radiusDp);
+        g.setStroke(dp(1), line);
+        return g;
+    }
+
+    /** Jubin: ikon, NILAI (tebal, warna jenis), kapsyen kecil & titik kitaran (jika dots > 0). */
+    private View tile(int iconRes, int kind, String value, int capRes, int dots, int at, java.util.function.Consumer<View> r) {
         LinearLayout q = new LinearLayout(svc);
         q.setOrientation(LinearLayout.VERTICAL);
         q.setGravity(Gravity.CENTER);
-        int tint;
-        if (state == 2) {
-            q.setBackground(round(BOOST_BG, 16));
-            tint = BOOST_FG;
-        } else {
-            q.setBackground(round(state == 0 ? CELL : CELL_ON, 16));
-            tint = state == 3 ? AMBER : state == 1 ? TEAL : TXT;
+        q.setPadding(dp(3), dp(4), dp(3), dp(4));
+        q.setBackground(kind == K_SAVER ? outline(CELL, SAVER_LINE, 16) : round(bg(kind), 16));
+        int tint = kind == K_OFF ? DIM : fg(kind);
+        q.addView(icon(iconRes, kind == K_OFF ? TXT : tint, 22));
+        TextView v = label(value, 12, kind == K_OFF ? TXT : tint, true);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(0, dp(4), 0, 0);
+        q.addView(v, new LinearLayout.LayoutParams(-1, -2));
+        String cap = svc.getString(capRes);
+        TextView c = label(cap, 10, DIM, false);
+        c.setSingleLine(true);
+        c.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.setGravity(Gravity.CENTER);
+        c.setPadding(0, dp(2), 0, 0);
+        q.addView(c, new LinearLayout.LayoutParams(-1, -2));
+        if (dots > 0) {
+            LinearLayout d = new LinearLayout(svc);
+            d.setGravity(Gravity.CENTER);
+            d.setPadding(0, dp(3), 0, 0);
+            for (int i = 0; i < dots; i++) {
+                View dot = new View(svc);
+                dot.setBackground(round(i == at ? (kind == K_OFF || kind == K_SAVER ? TXT : tint) : CELL_ON, 3));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(i == at ? 10 : 4), dp(4));
+                if (i > 0) p.leftMargin = dp(3);
+                d.addView(dot, p);
+            }
+            q.addView(d, new LinearLayout.LayoutParams(-1, -2));
         }
-        q.addView(icon(iconRes, tint, 24));
-        q.setOnClickListener(x -> r.run());
+        q.setContentDescription(cap + ": " + value);
+        q.setOnClickListener(r::accept);
         return q;
     }
 
     private void hideCard() {
         h.removeCallbacksAndMessages(null);
+        bandH.removeCallbacksAndMessages(null);
         removeView(card);
         card = null;
+        grid = null; band = null; info = null;
     }
 
     private void hidePanel() { hideCard(); }

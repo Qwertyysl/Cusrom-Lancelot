@@ -1,13 +1,19 @@
 {
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
-    "Game Space: lower render resolution per game (90, 80 or 70%) for steadier frame rates",
-    "Cleaner pages: internal status and timing readouts removed from PC mode and Face unlock",
-    "Clearer error messages; technical details now go to the system log"
+    "Game Space panel redesigned: each tile shows its current value, mode colours and a short banner when something changes",
+    "Game Space: the Record tile now records the screen straight away (saved to Movies/CusRom); tap again or use the notification to stop",
+    "Game Space panel now closes after 30 seconds without a touch",
+    "3-finger screenshot no longer scrolls the app underneath",
+    "About: share the CusRom log in one tap",
+    "Battery health: average screen-off drain now sits under the latest reading"
   ],
   "ms": [
-    "Ruang Game: resolusi render lebih rendah untuk setiap game (90, 80 atau 70%) supaya kadar bingkai lebih stabil",
-    "Halaman lebih kemas: paparan status dalaman dan masa imbasan dibuang daripada Mod PC dan Face unlock",
-    "Mesej ralat lebih jelas; butiran teknikal kini dalam log sistem"
+    "Panel Ruang Game direka semula: setiap jubin menunjukkan nilai semasa, warna mengikut mod dan jalur ringkas bila sesuatu berubah",
+    "Ruang Game: jubin Rakam kini terus merakam skrin (disimpan dalam Movies/CusRom); tekan sekali lagi atau guna pemberitahuan untuk berhenti",
+    "Panel Ruang Game kini tutup sendiri selepas 30 saat tanpa sentuhan",
+    "Screenshot 3 jari tidak lagi meleretkan app di bawahnya",
+    "Perihal: kongsi log CusRom dengan satu ketikan",
+    "Kesihatan bateri: purata susut skrin mati kini di bawah bacaan terkini"
   ]
 }

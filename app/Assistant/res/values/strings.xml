@@ -452,7 +452,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="face_pin_after_sub">Only counts when a face was seen but didn\'t match</string>
     <string name="game_boost">BOOST</string>
     <string name="game_boost_sub">Performance · Do Not Disturb · brightness lock</string>
-    <string name="game_card_perf">Performance</string>
     <string name="game_card_sound">Sound</string>
     <string name="game_btn_dnd">DND</string>
     <string name="game_btn_calls">Calls</string>
@@ -616,4 +615,26 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="log_share_sub">For reporting a problem. Only CusRom lines, no other app data.</string>
     <string name="log_collecting">Collecting log…</string>
     <string name="log_failed">Could not read the log</string>
+    <!-- Game Space: nilai jubin, jalur perubahan, perakam skrin -->
+    <string name="game_cap_mode">Mode</string>
+    <string name="game_val_on">On</string>
+    <string name="game_val_off">Off</string>
+    <string name="game_val_blocked">Blocked</string>
+    <string name="game_val_allowed">Allowed</string>
+    <string name="game_val_take">Take</string>
+    <string name="game_val_start">Start</string>
+    <string name="game_val_stop">Stop</string>
+    <string name="game_val_locked">Locked</string>
+    <string name="game_val_auto">Auto</string>
+    <string name="game_snd_short_normal">Normal</string>
+    <string name="game_snd_short_steps">Footsteps</string>
+    <string name="game_snd_short_immersive">Immersive</string>
+    <string name="game_snd_short_off">Off</string>
+    <string name="game_band_fmt">%1$s: %2$s</string>
+    <string name="rec_channel">Screen recording</string>
+    <string name="rec_ongoing">Recording screen</string>
+    <string name="rec_stop">Stop</string>
+    <string name="rec_started">Recording started</string>
+    <string name="rec_saved">Recording saved to Movies/CusRom</string>
+    <string name="rec_failed">Could not record the screen</string>
 </resources>

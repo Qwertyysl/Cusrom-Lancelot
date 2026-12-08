@@ -436,7 +436,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="face_pin_after_sub">Hanya dikira bila muka dikesan tetapi tak padan</string>
     <string name="game_boost">BOOST</string>
     <string name="game_boost_sub">Prestasi · Jangan Ganggu · kunci kecerahan</string>
-    <string name="game_card_perf">Prestasi</string>
     <string name="game_card_sound">Bunyi</string>
     <string name="game_btn_dnd">DND</string>
     <string name="game_btn_calls">Panggilan</string>
@@ -599,4 +598,26 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="log_share_sub">Untuk melaporkan masalah. Hanya baris CusRom, tiada data app lain.</string>
     <string name="log_collecting">Mengumpul log…</string>
     <string name="log_failed">Log tidak dapat dibaca</string>
+    <!-- Game Space: nilai jubin, jalur perubahan, perakam skrin -->
+    <string name="game_cap_mode">Mod</string>
+    <string name="game_val_on">Hidup</string>
+    <string name="game_val_off">Mati</string>
+    <string name="game_val_blocked">Disekat</string>
+    <string name="game_val_allowed">Dibenar</string>
+    <string name="game_val_take">Ambil</string>
+    <string name="game_val_start">Mula</string>
+    <string name="game_val_stop">Henti</string>
+    <string name="game_val_locked">Dikunci</string>
+    <string name="game_val_auto">Auto</string>
+    <string name="game_snd_short_normal">Biasa</string>
+    <string name="game_snd_short_steps">Tapak kaki</string>
+    <string name="game_snd_short_immersive">Imersif</string>
+    <string name="game_snd_short_off">Mati</string>
+    <string name="game_band_fmt">%1$s: %2$s</string>
+    <string name="rec_channel">Rakaman skrin</string>
+    <string name="rec_ongoing">Sedang merakam skrin</string>
+    <string name="rec_stop">Henti</string>
+    <string name="rec_started">Rakaman bermula</string>
+    <string name="rec_saved">Rakaman disimpan dalam Movies/CusRom</string>
+    <string name="rec_failed">Skrin tidak dapat dirakam</string>
 </resources>

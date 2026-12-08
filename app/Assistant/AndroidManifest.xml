@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- tulis tetapan sistem (diberi automatik kepada app prapasang) -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
@@ -369,5 +370,13 @@
             android:name=".face.FaceScanService"
             android:exported="false"
             android:foregroundServiceType="camera" />
+
+        <!-- Rakam skrin dari Game Space (app op PROJECT_MEDIA diberi oleh servis sistem CusRom) -->
+        <activity android:name=".game.RecordActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:noHistory="false"
+            android:taskAffinity="my.cusrom.assistant.record" android:launchMode="singleTask" />
+        <service android:name=".game.ScreenRecorder" android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>

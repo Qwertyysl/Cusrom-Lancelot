@@ -179,6 +179,7 @@ public final class CusRomGestureService extends SystemService {
                 gs.start();
                 gameScaler = gs;
             } catch (Throwable t) { Slog.e(TAG, "game", t); }
+            grantProjection(c);
             Settings.Global.putInt(c.getContentResolver(), KEY_PC_READY, 1);
             step = "daftar";
             // Monitor dahulu (boleh menghalang app meleret); pendengar lama hanya jika monitor gagal.
@@ -191,6 +192,21 @@ public final class CusRomGestureService extends SystemService {
         } catch (Throwable e) {
             fail(step, e);
         }
+    }
+
+    /**
+     * Rakam skrin terus dari Game Space: app op PROJECT_MEDIA = dibenar untuk Assistant, maka
+     * dialog kebenaran SystemUI dilangkau (hasProjectionPermission). Gagal = dialog biasa muncul.
+     */
+    private static void grantProjection(Context c) {
+        try {
+            String pkg = "my.cusrom.assistant";
+            int uid = c.getPackageManager().getPackageUid(pkg, 0);
+            Object ao = c.getSystemService(Context.APP_OPS_SERVICE);
+            ao.getClass().getMethod("setMode", String.class, int.class, String.class, int.class)
+                    .invoke(ao, "android:project_media", uid, pkg, 0 /* MODE_ALLOWED */);
+            Slog.i(TAG, "project_media dibenar untuk " + pkg);
+        } catch (Throwable t) { Slog.w(TAG, "project_media", t); }
     }
 
     private void grantNls() {
