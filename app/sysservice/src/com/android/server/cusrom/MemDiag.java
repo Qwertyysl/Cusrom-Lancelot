@@ -110,6 +110,7 @@ final class MemDiag {
         if (o == null) return "?";
         try {
             Method mm = o.getClass().getMethod(m);
+            mm.setAccessible(true);
             return Boolean.TRUE.equals(mm.invoke(o)) ? "1" : "0";
         } catch (Throwable t) {
             return "?";

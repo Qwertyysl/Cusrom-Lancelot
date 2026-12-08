@@ -85,6 +85,17 @@ final class GameScaler {
                 } catch (Throwable t) {
                     Slog.w(TAG, "set " + pkg, t);
                 }
+                if (got <= 0) {
+                    // Ditolak (bukan kategori game / game urus mod sendiri): jangan tinggalkan override
+                    // atau mod Performance tersangkut
+                    try {
+                        call(gms, "resetGameModeConfigOverride", new Class[]{String.class, int.class, int.class},
+                                pkg, user, -1);
+                        call(gms, "setGameMode", new Class[]{String.class, int.class, int.class}, pkg, 1, user);
+                    } catch (Throwable t) {
+                        Slog.w(TAG, "undo " + pkg, t);
+                    }
+                }
                 append(state, pkg, got <= 0 ? "-1" : Float.toString(got));
                 append(applied, pkg, e.getValue());
             }
@@ -130,6 +141,7 @@ final class GameScaler {
 
     private static Object call(Object o, String name, Class<?>[] sig, Object... args) throws Exception {
         Method m = o.getClass().getMethod(name, sig);
+        m.setAccessible(true);   // kelas rangka kerja mungkin bukan public
         return m.invoke(o, args);
     }
 
