@@ -46,6 +46,7 @@ public class IconPackActivity extends Activity {
         Ui.Row none = Ui.choice(tg, getString(R.string.iconpack_home_none), getString(R.string.iconpack_home_none_sub),
                 () -> applyThemed(null));
         none.mark(cur == null);
+        IconPreview.attach(none, IconPreview.original(this, 5), 2);
         int shown = 0;
         for (String[] p : ThemedIcons.PACKS) {
             if (!ThemedIcons.installed(this, p[0])) continue;
@@ -53,6 +54,7 @@ public class IconPackActivity extends Activity {
             int sub = p[0].endsWith("lawnicons") ? R.string.iconpack_lawnicons_sub : R.string.iconpack_arcticons_sub;
             Ui.Row r = Ui.choice(tg, p[1], getString(sub), () -> applyThemed(p[0]));
             r.mark(p[0].equals(cur));
+            IconPreview.attach(r, IconPreview.themed(this, p[0], 5), 1);
         }
         if (shown == 0) Ui.note(root, getString(R.string.iconpack_home_missing));
         LinearLayout rg = Ui.group(root);
@@ -68,10 +70,12 @@ public class IconPackActivity extends Activity {
         String sel = IconPacks.selected(this);
         Ui.Row def = Ui.choice(pg, getString(R.string.iconpack_pc_default), null, () -> { IconPacks.select(this, null); build(); });
         def.mark(sel == null);
+        IconPreview.attach(def, IconPreview.original(this, 5), 2);
         for (IconPacks.Pack p : IconPacks.list(this)) {
             String sub = p.file != null ? getString(R.string.iconpack_imported) : getString(R.string.iconpack_installed);
             Ui.Row r = Ui.choice(pg, p.label, sub, () -> { IconPacks.select(this, p.pkg); build(); });
             r.mark(p.pkg.equals(sel));
+            IconPreview.attach(r, IconPreview.pack(this, p, 5), 2);
             if (p.file != null) r.view.setOnLongClickListener(v -> { confirmRemove(p); return true; });
         }
         LinearLayout ag = Ui.group(root);

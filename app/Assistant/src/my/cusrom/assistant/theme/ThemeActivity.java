@@ -124,7 +124,9 @@ public class ThemeActivity extends Activity {
             final String st = ICON_STYLES[i];
             if (st != null && !installed(iconPkg(st, "android"))) continue;
             iconShown.add(st);
-            iconRows.add(Ui.choice(ig, getString(ICON_NAMES[i]), null, () -> { pendIcon = st; refresh(); }));
+            Ui.Row ir = Ui.choice(ig, getString(ICON_NAMES[i]), null, () -> { pendIcon = st; refresh(); });
+            IconPreview.attach(ir, IconPreview.system(this, st), 0);
+            iconRows.add(ir);
         }
         Ui.nav(Ui.group(root), R.drawable.ic_m_palette, getString(R.string.iconpack_nav), getString(R.string.iconpack_nav_sub),
                 () -> startActivity(new android.content.Intent(this, IconPackActivity.class)));
