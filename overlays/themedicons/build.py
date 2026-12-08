@@ -62,12 +62,19 @@ def convert_checked(path):
     name = os.path.splitext(os.path.basename(path))[0]
     try:
         x = svg2vd.convert(path)
+        # aapt2 tak boleh simpan rentetan UTF-8 > 32767 bait (diganti pemegang tempat -> pelancar
+        # ranap semasa parse); nan/inf juga merosakkan pathData
+        longest = max((len(m) for m in re.findall(r'pathData="([^"]*)"', x)), default=0)
+        if longest > 30000:
+            return name, None, f"pathData {longest} bait"
+        if re.search(r"nan|inf", x, re.I):
+            return name, None, "nan/inf"
         a = _alpha(open(path, "rb").read())
         b = _alpha(_vd2svg(x).encode())
         diff = abs(a - b).sum() / max(1.0, a.sum())
         if diff >= 0.05:
             return name, None, f"beza {diff:.2f}"
-        return name, x, None
+        return name, x, longest
     except svg2vd.SvgError as e:
         return name, None, str(e)
     except Exception as e:  # jangan biar satu ikon gagalkan build
@@ -93,11 +100,12 @@ def main(pid, label, svgdir, appfilter, out):
     dr_dir = os.path.join(d, "res", "drawable")
     os.makedirs(dr_dir, exist_ok=True)
     os.makedirs(os.path.join(d, "res", "xml"), exist_ok=True)
-    good, bad = {}, []
+    good, bad, maxlen = {}, [], 0
     for name, x, why in res:
         if x is None:
             bad.append(f"{name}: {why}")
             continue
+        maxlen = max(maxlen, why)
         rn = res_name(name)
         with open(os.path.join(dr_dir, rn + ".xml"), "w") as f:
             f.write(x)
@@ -119,7 +127,7 @@ def main(pid, label, svgdir, appfilter, out):
     <application android:label="{label}" android:hasCode="false" />
 </manifest>
 """)
-    print(f"[themed] {label}: {len(good)} ikon, {n} pakej, {len(bad)} dibuang")
+    print(f"[themed] {label}: {len(good)} ikon, {n} pakej, {len(bad)} dibuang, pathData terpanjang {maxlen}")
     for b in bad[:60]:
         print("   -", b)
 

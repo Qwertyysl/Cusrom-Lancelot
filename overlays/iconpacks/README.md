@@ -10,3 +10,6 @@ disalin. Fail yang merujuk sumber persendirian `@*android:` dibuang. Ini mengela
 menggantikan sumber dengan jenis berbeza (boleh menyebabkan SystemUI ranap).
 
 Dibina oleh `overlays/gen.py` -> `my.cusrom.overlay.iconpack.<gaya>.<sasaran>`.
+
+Saiz (width/height) diselaraskan dengan fail Lineage 24 bagi 8 ikon; ic_setting & ic_widget Launcher
+(saiz @dimen) tidak disalin.

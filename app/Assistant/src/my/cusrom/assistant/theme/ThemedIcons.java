@@ -15,7 +15,7 @@ import android.util.Log;
  * res/xml/grayscale_icon_map Trebuchet (Lawnicons / Arcticons, dijana overlays/themedicons).
  *
  * Trebuchet membaca peta itu sekali bagi setiap proses dan cache ikon tidak tahu overlay berubah,
- * jadi selepas tukar overlay: proses pelancar dimatikan, kemudian "Ikon bertema" dimatikan &
+ * jadi selepas tukar overlay: proses pelancar dihentikan (forceStopPackage), kemudian "Ikon bertema" dimatikan &
  * dihidupkan semula melalui provider grid_control (perlu BIND_WALLPAPER) -> semua ikon dilukis semula.
  */
 public final class ThemedIcons {
@@ -95,16 +95,22 @@ public final class ThemedIcons {
             Log.e(TAG, "overlay", t);
             return false;
         }
-        return refresh(c, pkg != null);
+        // "Tiada" = keadaan Ikon bertema dikekalkan (app yang ada ikon bertema sendiri kekal bertema)
+        Boolean on = themedOn(c);
+        return refresh(c, pkg != null || on == null || on);
     }
 
     /** Muat semula ikon pelancar; themed = keadaan akhir "Ikon bertema". */
     public static boolean refresh(Context c, boolean themed) {
         SystemClock.sleep(800); // biar OverlayManager siap kemas kini laluan aset
+        // forceStopPackage (@SystemApi, FORCE_STOP_PACKAGES): killBackgroundProcesses tak mematikan
+        // pelancar kerana SystemUI mengikatnya (oom_adj < SERVICE_ADJ) -> peta ikon lama kekal
         try {
-            c.getSystemService(ActivityManager.class).killBackgroundProcesses(LAUNCHER);
+            ActivityManager am = c.getSystemService(ActivityManager.class);
+            am.getClass().getMethod("forceStopPackage", String.class).invoke(am, LAUNCHER);
         } catch (Throwable t) {
-            Log.w(TAG, "kill", t);
+            Log.w(TAG, "forceStop", t);
+            return false;
         }
         SystemClock.sleep(1500);
         boolean ok = setThemed(c, false);   // keadaan tema berubah -> cache ikon tidak sah
