@@ -195,7 +195,7 @@ jobs:
           fi
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)

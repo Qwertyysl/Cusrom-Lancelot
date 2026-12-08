@@ -1,12 +1,14 @@
 {
   "_note": "Senarai perubahan untuk release seterusnya (EN + MS). CI guna fail ini jika ia diubah sejak release sebelumnya; jika tidak, guna mesej commit.",
   "en": [
+    "New CusRom Camera: photo, video, portrait, panorama, slo-mo and time-lapse, night mode, full resolution, and 12 film-inspired styles with grain and halation. The LineageOS camera stays installed for now",
     "Tablet mode and PC mode are now one switch: tablet layout, taskbar and desktop windows together",
     "Removed the CusRom taskbar (Start menu, tray); the Launcher taskbar remains",
     "Flashlight: the CusRom tile with brightness levels is added to the front of Quick Settings; long-press it to change brightness",
     "Call controls: button labels are centred and fit inside their buttons"
   ],
   "ms": [
+    "Kamera CusRom baharu: foto, video, potret, panorama, slo-mo dan selang masa, mod malam, resolusi penuh, dan 12 gaya filem dengan butiran dan halasi. Kamera LineageOS kekal dipasang buat sementara",
     "Mod Tablet dan Mod PC kini satu suis: susun atur tablet, bar tugas dan tetingkap desktop sekali gus",
     "Bar tugas CusRom (menu Mula, dulang) dibuang; bar tugas pelancar kekal",
     "Lampu suluh: jubin CusRom dengan tahap kecerahan ditambah di depan Tetapan Pantas; tekan lama untuk ubah kecerahan",

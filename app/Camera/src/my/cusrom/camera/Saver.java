@@ -1,0 +1,366 @@
+package my.cusrom.camera;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.location.Location;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
+import android.util.Log;
+import java.io.ByteArrayInputStream;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/** Pemprosesan & simpanan foto: orientasi, potong nisbah, potret, gaya (LUT sama dengan pratonton). */
+final class Saver {
+    private static final String TAG = "CusRomCam";
+
+    interface Done { void saved(Uri uri, Bitmap thumb); void failed(); }
+
+    static final class Job {
+        byte[] jpeg;          // atau
+        Bitmap bitmap;        // (malam: orientasi sensor; panorama: sudah tegak, raw)
+        boolean raw;          // panorama: tiada orientasi/gaya
+        Cam.Shot shot;
+        Looks.Look look; byte[] lut; float mix, grain, hal;
+        boolean square, mirror, portrait;
+        Uri output;           // EXTRA_OUTPUT (app lain), null = galeri
+        Location location;
+    }
+
+    private final Context c;
+    private final Handler main;
+    private final ExecutorService one = Executors.newSingleThreadExecutor();
+    private final ExecutorService pool = Executors.newFixedThreadPool(4);
+    private int busy;
+
+    Saver(Context c, Handler main) { this.c = c.getApplicationContext(); this.main = main; }
+
+    synchronized boolean busy() { return busy > 0; }
+
+    void submit(Job j, Done d) {
+        synchronized (this) { busy++; }
+        one.execute(() -> {
+            Uri u = null; Bitmap thumb = null;
+            long t0 = System.currentTimeMillis();
+            try {
+                Bitmap b = j.raw ? j.bitmap : prepare(j);
+                if (!j.raw) {
+                    if (j.portrait) portrait(b, j.shot == null ? null : facesIn(j), j);
+                    grade(b, j);
+                }
+                u = write(b, j);
+                int tw = 240, th = Math.max(1, b.getHeight() * tw / b.getWidth());
+                thumb = Bitmap.createScaledBitmap(b, tw, th, true);
+                b.recycle();
+                Log.i(TAG, "disimpan " + u + " dalam " + (System.currentTimeMillis() - t0) + " ms");
+            } catch (Throwable e) {
+                Log.e(TAG, "simpan foto", e);
+            }
+            final Uri fu = u; final Bitmap ft = thumb;
+            synchronized (this) { busy--; }
+            main.post(() -> { if (fu != null) d.saved(fu, ft); else d.failed(); });
+        });
+    }
+
+    // ------------------------------------------------------------------ orientasi & potong
+
+    private Matrix orient; private int srcW, srcH;
+
+    private Bitmap prepare(Job j) {
+        Bitmap src;
+        if (j.jpeg != null) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            src = BitmapFactory.decodeByteArray(j.jpeg, 0, j.jpeg.length, o);
+        } else src = j.bitmap;
+        srcW = src.getWidth(); srcH = src.getHeight();
+        Cam.Shot s = j.shot;
+        int d = s.deviceOrient;
+        int rot = s.front ? (s.sensorOrient - d + 360) % 360 : (s.sensorOrient + d) % 360;
+        Rect crop = new Rect(0, 0, srcW, srcH);
+        if (j.square) {
+            int side = Math.min(srcW, srcH);
+            crop.set((srcW - side) / 2, (srcH - side) / 2, (srcW - side) / 2 + side, (srcH - side) / 2 + side);
+        }
+        Matrix m = new Matrix();
+        m.postTranslate(-crop.left, -crop.top);
+        m.postRotate(rot);
+        if (s.front && j.mirror) m.postScale(-1, 1);
+        RectF bounds = new RectF(0, 0, crop.width(), crop.height());
+        Matrix probe = new Matrix(m);
+        probe.preTranslate(crop.left, crop.top);
+        probe.mapRect(bounds);
+        m.postTranslate(-bounds.left, -bounds.top);
+        int ow = Math.round(bounds.width()), oh = Math.round(bounds.height());
+        Bitmap out = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(out);
+        cv.drawBitmap(src, m, new Paint(Paint.FILTER_BITMAP_FLAG));
+        src.recycle();
+        orient = m;
+        return out;
+    }
+
+    /** Muka (koordinat sensor) dipetakan ke foto tegak. */
+    private RectF[] facesIn(Job j) {
+        Cam.Shot s = j.shot;
+        if (s.faces == null || s.faces.length == 0 || s.faceSpace == null || orient == null) return new RectF[0];
+        Rect fs = s.faceSpace;
+        // JPEG meliputi faceSpace pada nisbahnya sendiri (potong tengah)
+        float fa = fs.width() / (float) fs.height(), ia = srcW / (float) srcH;
+        RectF cover = new RectF(fs);
+        if (ia > fa) { float hh = fs.width() / ia; cover.top = fs.centerY() - hh / 2; cover.bottom = fs.centerY() + hh / 2; }
+        else { float ww = fs.height() * ia; cover.left = fs.centerX() - ww / 2; cover.right = fs.centerX() + ww / 2; }
+        Matrix m = new Matrix();
+        m.setRectToRect(cover, new RectF(0, 0, srcW, srcH), Matrix.ScaleToFit.FILL);
+        m.postConcat(orient);
+        List<RectF> out = new ArrayList<>();
+        for (Rect r : s.faces) {
+            RectF f = new RectF(r);
+            m.mapRect(f);
+            if (f.width() > 4) out.add(f);
+        }
+        return out.toArray(new RectF[0]);
+    }
+
+    // ------------------------------------------------------------------ potret
+
+    private static void boxBlur(int[] px, int w, int h, int r) {
+        int[] tmp = new int[px.length];
+        for (int pass = 0; pass < 3; pass++) {
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int rs = 0, gs = 0, bs = 0, n = 0;
+                for (int k = -r; k <= r; k++) {
+                    int xx = Math.min(w - 1, Math.max(0, x + k)); int p = px[y * w + xx];
+                    rs += (p >> 16) & 255; gs += (p >> 8) & 255; bs += p & 255; n++;
+                }
+                tmp[y * w + x] = 0xff000000 | (rs / n << 16) | (gs / n << 8) | bs / n;
+            }
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int rs = 0, gs = 0, bs = 0, n = 0;
+                for (int k = -r; k <= r; k++) {
+                    int yy = Math.min(h - 1, Math.max(0, y + k)); int p = tmp[yy * w + x];
+                    rs += (p >> 16) & 255; gs += (p >> 8) & 255; bs += p & 255; n++;
+                }
+                px[y * w + x] = 0xff000000 | (rs / n << 16) | (gs / n << 8) | bs / n;
+            }
+        }
+    }
+
+    /** Kabur latar: subjek = kepala (muka) + badan di bawahnya; tanpa muka, elips tengah. */
+    private void portrait(Bitmap b, RectF[] faces, Job j) throws Exception {
+        int w = b.getWidth(), h = b.getHeight();
+        int sw = Math.max(1, w / 8), sh = Math.max(1, h / 8);
+        Bitmap small = Bitmap.createScaledBitmap(b, sw, sh, true);
+        int[] px = new int[sw * sh];
+        small.getPixels(px, 0, sw, 0, 0, sw, sh);
+        boxBlur(px, sw, sh, 3);
+        small.setPixels(px, 0, sw, 0, 0, sw, sh);
+        Bitmap blur = Bitmap.createScaledBitmap(small, w, h, true);
+        small.recycle();
+        final RectF[] fs = faces == null ? new RectF[0] : faces;
+        final float feather = w * 0.05f;
+        List<Future<?>> fut = new ArrayList<>();
+        int bands = 8;
+        for (int band = 0; band < bands; band++) {
+            final int y0 = h * band / bands, y1 = h * (band + 1) / bands;
+            fut.add(pool.submit(() -> {
+                int[] a = new int[w], bl = new int[w];
+                for (int y = y0; y < y1; y++) {
+                    b.getPixels(a, 0, w, 0, y, w, 1);
+                    blur.getPixels(bl, 0, w, 0, y, w, 1);
+                    for (int x = 0; x < w; x++) {
+                        float keep = subject(x, y, w, h, fs, feather);
+                        if (keep >= 1) continue;
+                        a[x] = lerp(bl[x], a[x], keep);
+                    }
+                    b.setPixels(a, 0, w, 0, y, w, 1);
+                }
+            }));
+        }
+        for (Future<?> f : fut) f.get();
+        blur.recycle();
+    }
+
+    private static float subject(float x, float y, int w, int h, RectF[] fs, float feather) {
+        float best = 0;
+        if (fs.length == 0) {
+            float dx = (x - w / 2f) / (w * 0.34f), dy = (y - h * 0.52f) / (h * 0.40f);
+            return edge(1 - (float) Math.sqrt(dx * dx + dy * dy), feather / (w * 0.34f));
+        }
+        for (RectF f : fs) {
+            float cx = f.centerX(), cy = f.centerY(), fw = f.width(), fh = f.height();
+            float dx = (x - cx) / (fw * 0.8f), dy = (y - cy) / (fh * 0.95f);
+            float head = edge(1 - (float) Math.sqrt(dx * dx + dy * dy), feather / fw);
+            float body = 0;
+            float top = f.bottom - fh * 0.1f;
+            if (y > top) {
+                float half = fw * (1.0f + Math.min(1.2f, (y - top) / (fh * 1.2f)));
+                body = edge((half - Math.abs(x - cx)) / half, feather / half);
+            }
+            best = Math.max(best, Math.max(head, body));
+        }
+        return best;
+    }
+
+    private static float edge(float v, float soft) {
+        if (soft <= 0) return v > 0 ? 1 : 0;
+        float t = v / soft;
+        return t <= 0 ? 0 : (t >= 1 ? 1 : t * t * (3 - 2 * t));
+    }
+
+    private static int lerp(int a, int b, float t) {
+        int r = (int) (((a >> 16) & 255) + ((((b >> 16) & 255) - ((a >> 16) & 255)) * t));
+        int g = (int) (((a >> 8) & 255) + ((((b >> 8) & 255) - ((a >> 8) & 255)) * t));
+        int bl = (int) ((a & 255) + (((b & 255) - (a & 255)) * t));
+        return 0xff000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    // ------------------------------------------------------------------ gaya (sama dengan shader)
+
+    private void grade(Bitmap b, Job j) throws Exception {
+        boolean anyLook = j.lut != null && j.mix > 0.001f && j.look != null && !"none".equals(j.look.id);
+        if (!anyLook && j.grain <= 0 && j.hal <= 0) return;
+        final int w = b.getWidth(), h = b.getHeight();
+        // halasi: topeng highlight kabur pada 1/8 resolusi
+        final int sw = Math.max(1, w / 8), sh = Math.max(1, h / 8);
+        final float[] halo;
+        if (j.hal > 0) {
+            Bitmap small = Bitmap.createScaledBitmap(b, sw, sh, true);
+            int[] px = new int[sw * sh];
+            small.getPixels(px, 0, sw, 0, 0, sw, sh);
+            small.recycle();
+            for (int i = 0; i < px.length; i++) {
+                int p = px[i];
+                int m = Math.max((p >> 16) & 255, Math.max((p >> 8) & 255, p & 255));
+                float t = Math.max(0, Math.min(1, (m / 255f - 0.78f) / 0.22f));
+                int v = Math.round(t * t * (3 - 2 * t) * 255);
+                px[i] = 0xff000000 | (v << 16) | (v << 8) | v;
+            }
+            boxBlur(px, sw, sh, 3);
+            halo = new float[sw * sh];
+            for (int i = 0; i < px.length; i++) halo[i] = (px[i] & 255) / 255f;
+        } else halo = null;
+        final byte[] lut = anyLook ? j.lut : null;
+        final float mix = j.mix, grain = j.grain, hal = j.hal;
+        List<Future<?>> fut = new ArrayList<>();
+        int bands = 8;
+        for (int band = 0; band < bands; band++) {
+            final int y0 = h * band / bands, y1 = h * (band + 1) / bands;
+            fut.add(pool.submit(() -> {
+                int[] a = new int[w];
+                for (int y = y0; y < y1; y++) {
+                    b.getPixels(a, 0, w, 0, y, w, 1);
+                    float hy = Math.min(sh - 1.001f, y / 8f);
+                    int hy0 = (int) hy; float fy = hy - hy0;
+                    for (int x = 0; x < w; x++) {
+                        int p = a[x];
+                        if (halo != null) {
+                            float hx = Math.min(sw - 1.001f, x / 8f);
+                            int hx0 = (int) hx; float fx = hx - hx0;
+                            int i0 = hy0 * sw + hx0;
+                            float v = (halo[i0] * (1 - fx) + halo[i0 + 1] * fx) * (1 - fy)
+                                    + (halo[i0 + sw] * (1 - fx) + halo[i0 + sw + 1] * fx) * fy;
+                            float k = v * hal * 0.45f * 255;
+                            int r = Math.min(255, ((p >> 16) & 255) + Math.round(k));
+                            int g = Math.min(255, ((p >> 8) & 255) + Math.round(k * 0.28f));
+                            int bb = Math.min(255, (p & 255) + Math.round(k * 0.12f));
+                            p = 0xff000000 | (r << 16) | (g << 8) | bb;
+                        }
+                        if (lut != null) p = Looks.sample(lut, p, mix);
+                        if (grain > 0) {
+                            int hsh = ((x >> 1) * 73856093) ^ ((y >> 1) * 19349663);
+                            hsh ^= hsh >>> 13; hsh *= 0x5bd1e995; hsh ^= hsh >>> 15;
+                            float n = ((hsh & 1023) / 1023f) - 0.5f;
+                            int r = (p >> 16) & 255, g = (p >> 8) & 255, bb = p & 255;
+                            float l = (0.299f * r + 0.587f * g + 0.114f * bb) / 255f;
+                            int d = Math.round(n * grain * 0.16f * 255 * (1 - Math.abs(l - 0.5f) * 1.2f));
+                            r = Math.max(0, Math.min(255, r + d)); g = Math.max(0, Math.min(255, g + d)); bb = Math.max(0, Math.min(255, bb + d));
+                            p = 0xff000000 | (r << 16) | (g << 8) | bb;
+                        }
+                        a[x] = p;
+                    }
+                    b.setPixels(a, 0, w, 0, y, w, 1);
+                }
+            }));
+        }
+        for (Future<?> f : fut) f.get();
+    }
+
+    // ------------------------------------------------------------------ tulis
+
+    private Uri write(Bitmap b, Job j) throws Exception {
+        ContentResolver cr = c.getContentResolver();
+        if (j.output != null) {
+            try (OutputStream os = cr.openOutputStream(j.output, "wt")) {
+                b.compress(Bitmap.CompressFormat.JPEG, 95, os);
+            }
+            return j.output;
+        }
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date(j.shot != null ? j.shot.time : System.currentTimeMillis()));
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Images.Media.DISPLAY_NAME, (j.raw ? "PANO_" : "IMG_") + stamp + ".jpg");
+        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        v.put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera");
+        v.put(MediaStore.Images.Media.DATE_TAKEN, j.shot != null ? j.shot.time : System.currentTimeMillis());
+        v.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri u = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+        if (u == null) throw new IllegalStateException("MediaStore insert");
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw");
+             FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
+            b.compress(Bitmap.CompressFormat.JPEG, 95, os);
+            os.flush();
+        }
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw")) {
+            exif(new ExifInterface(pfd.getFileDescriptor()), j);
+        } catch (Exception e) { Log.w(TAG, "exif", e); }
+        v.clear();
+        v.put(MediaStore.Images.Media.IS_PENDING, 0);
+        cr.update(u, v, null, null);
+        return u;
+    }
+
+    private static final String[] COPY = {
+        ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_ISO_SPEED_RATINGS,
+        ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_FLASH,
+        ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_APERTURE_VALUE, ExifInterface.TAG_EXPOSURE_BIAS_VALUE,
+        ExifInterface.TAG_METERING_MODE, ExifInterface.TAG_SHUTTER_SPEED_VALUE,
+    };
+
+    private void exif(ExifInterface out, Job j) throws Exception {
+        if (j.jpeg != null) {
+            ExifInterface in = new ExifInterface(new ByteArrayInputStream(j.jpeg));
+            for (String t : COPY) { String v = in.getAttribute(t); if (v != null) out.setAttribute(t, v); }
+        }
+        String now = new SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(new Date(j.shot != null ? j.shot.time : System.currentTimeMillis()));
+        out.setAttribute(ExifInterface.TAG_DATETIME, now);
+        out.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, now);
+        out.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER);
+        out.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL);
+        out.setAttribute(ExifInterface.TAG_SOFTWARE, "CusRom Camera");
+        out.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(ExifInterface.ORIENTATION_NORMAL));
+        if (j.location != null) out.setGpsInfo(j.location);
+        out.saveAttributes();
+    }
+
+    void shutdown() { one.shutdown(); pool.shutdown(); }
+}

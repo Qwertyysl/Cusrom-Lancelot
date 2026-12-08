@@ -1,0 +1,39 @@
+package my.cusrom.camera;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Tetapan Kamera CusRom (satu tempat). */
+final class Prefs {
+    static final int FLASH_AUTO = 0, FLASH_ON = 1, FLASH_OFF = 2;
+    static final int NIGHT_OFF = 0, NIGHT_AUTO = 1, NIGHT_ON = 2;
+    static final int RATIO_43 = 0, RATIO_169 = 1, RATIO_11 = 2;
+
+    private final SharedPreferences p;
+    Prefs(Context c) { p = c.getSharedPreferences("cam", Context.MODE_PRIVATE); }
+
+    int i(String k, int d) { return p.getInt(k, d); }
+    void i(String k, int v) { p.edit().putInt(k, v).apply(); }
+    boolean b(String k, boolean d) { return p.getBoolean(k, d); }
+    void b(String k, boolean v) { p.edit().putBoolean(k, v).apply(); }
+    String s(String k, String d) { return p.getString(k, d); }
+    void s(String k, String v) { p.edit().putString(k, v).apply(); }
+
+    int flash() { return i("flash", FLASH_AUTO); }
+    int night() { return i("night", NIGHT_AUTO); }
+    int timer() { return i("timer", 0); }
+    int ratio() { return i("ratio", RATIO_43); }
+    boolean grid() { return b("grid", false); }
+    boolean mirror() { return b("mirror", true); }
+    boolean keep() { return b("keep", true); }
+    boolean location() { return b("location", false); }
+    String look() { return s("look", "none"); }
+    /** Kekuatan gaya 0..100 (setiap gaya). */
+    int strength(String look) { return i("str_" + look, 80); }
+    int grain(Looks.Look k) { return i("grain_" + k.id, Math.round(k.grain * 100)); }
+    int halation(Looks.Look k) { return i("hal_" + k.id, Math.round(k.halation * 100)); }
+    /** Saiz foto pilihan bagi nisbah (WxH), kosong = terbesar. */
+    String photoSize(int ratio) { return s("psize_" + ratio, ""); }
+    /** 0 = 1080p30, 1 = 720p30, 2 = 1080p60 */
+    int videoQ() { return i("videoq", 0); }
+}

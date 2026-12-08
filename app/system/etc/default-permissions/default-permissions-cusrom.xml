@@ -6,4 +6,9 @@
         <permission name="android.permission.CAMERA" fixed="false" />
         <permission name="android.permission.READ_CONTACTS" fixed="false" />
     </exception>
+    <!-- Kamera CusRom: kamera + mikrofon tanpa dialog (dialog tidak boleh muncul atas skrin kunci) -->
+    <exception package="my.cusrom.camera">
+        <permission name="android.permission.CAMERA" fixed="false" />
+        <permission name="android.permission.RECORD_AUDIO" fixed="false" />
+    </exception>
 </exceptions>

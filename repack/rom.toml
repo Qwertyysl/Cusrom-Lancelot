@@ -80,6 +80,11 @@ profile = "laju"
 # CusROM Bateri: notifikasi semasa cas (watt, voltan, arus, suhu, masa penuh),
 # pintasan ke Kawalan Cas, dan animasi 0.75x pada boot pertama.
 cusrom_assistant = true
+# Kamera CusRom (my.cusrom.camera) dalam /product/app/CusCamera.
+cusrom_camera = true
+# true = buang Aperture (kamera Lineage). Biar false sehingga Kamera CusRom disahkan pada peranti,
+# supaya telefon tidak tinggal tanpa kamera jika app baharu bermasalah.
+replace_aperture = false
 # Papan kekunci lalai. Jika gboard_url diisi, Gboard dipasang dalam ROM (/product/app) dan jadi
 # lalai; HeliBoard tidak dipasang. Mesti APK tunggal (bukan .apkm/.xapk), arm64, dimuat naik ke
 # release GitHub repo ini. Kosong = HeliBoard (sumber terbuka, GPL-3.0) seperti sebelum ini.

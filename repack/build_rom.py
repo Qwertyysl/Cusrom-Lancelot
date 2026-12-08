@@ -105,6 +105,7 @@ def main():
     ap.add_argument("--gapps", help="folder 'system' hasil build MindTheGapps")
     ap.add_argument("--kernel", help="Image.gz kernel custom")
     ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
+    ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
@@ -276,7 +277,28 @@ def main():
             except (SystemExit, Exception) as e:
                 print(f"   AMARAN: HeliBoard gagal ({e}) -> papan kekunci AOSP kekal")
                 shutil.rmtree(tree / "app", ignore_errors=True)
-        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
+        # Kamera CusRom: dipasang bersama Aperture. Aperture hanya dibuang bila
+        # apps.replace_aperture = true (selepas Kamera CusRom disahkan pada peranti).
+        cam_cfg = cfg["apps"]
+        if cam_cfg.get("cusrom_camera", False):
+            if not a.camera or not Path(a.camera).is_file():
+                sys.exit("apps.cusrom_camera=true tapi --camera tiada")
+            (tree / "app" / "CusCamera").mkdir(parents=True, exist_ok=True)
+            shutil.copy(a.camera, tree / "app" / "CusCamera" / "CusCamera.apk")
+            apps.append("Kamera")
+        stale = []
+        if cam_cfg.get("cusrom_camera", False) and cam_cfg.get("replace_aperture", False):
+            ls = subprocess.run(["debugfs", "-R", "ls -p /app", imgs["product"]],
+                                capture_output=True, text=True).stdout
+            found = [n for n in ("Aperture", "ApertureLensLauncher") if f"/{n}/" in ls]
+            if "Aperture" not in found:
+                sys.exit("replace_aperture=true tapi /product/app/Aperture tiada dalam imej asas")
+            stale = [f"app/{n}" for n in found]
+            print(f"   Aperture dibuang: {', '.join(stale)}")
+        args = [sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree]
+        if stale:
+            args += ["--remove", *stale]
+        run(*args)
         apps.append("Assistant")
 
     # ---------------------------------------------------------- 3b1. boot animation CusRom

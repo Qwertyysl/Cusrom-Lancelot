@@ -1,0 +1,525 @@
+package my.cusrom.camera;
+
+import android.annotation.SuppressLint;
+import android.graphics.ImageFormat;
+import android.graphics.Rect;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraMetadata;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
+import android.hardware.camera2.params.Face;
+import android.hardware.camera2.params.MeteringRectangle;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+import android.util.Range;
+import android.util.Rational;
+import android.util.Size;
+import android.util.SizeF;
+import android.view.Surface;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/** Pengawal Camera2. Semua kerja kamera pada thread "cam"; panggilan balik ke thread utama. */
+final class Cam {
+    static final String TAG = "CusRomCam";
+
+    /** Jenis sesi. */
+    static final int S_PHOTO = 0, S_NIGHT = 1, S_VIDEO = 2, S_SLOMO = 3, S_PREVIEW = 4;
+
+    interface Listener {
+        void onReady(Info info, Size preview);
+        void onError(String why);
+        void onStats(int iso, long exposureNs);
+        void onJpeg(byte[] jpeg, Shot shot);
+        void onNightFrame(Image yuv, int index, int count, Shot shot);
+        void onShutter();
+    }
+
+    /** Ciri satu kamera (dibaca sekali). */
+    static final class Info {
+        String id; int facing, orient, level;
+        Rect active; float focal = 4; SizeF phys;
+        Size[] jpeg = new Size[0], yuv = new Size[0], priv = new Size[0], hsSizes = new Size[0];
+        boolean flash, hs, manual;
+        Range<Integer>[] fps;
+        Range<Float> zoomRange; float maxDigital = 1;
+        Range<Integer> aeRange; Rational aeStep;
+        int faceMode;
+        double hfov;
+        boolean back() { return facing == CameraCharacteristics.LENS_FACING_BACK; }
+        long pixels() { return active == null ? 0 : (long) active.width() * active.height(); }
+    }
+
+    /** Konteks satu tangkapan (untuk pemprosesan selepas itu). */
+    static final class Shot {
+        int deviceOrient; boolean front; int sensorOrient;
+        Rect faceSpace; Rect[] faces = new Rect[0];
+        long time = System.currentTimeMillis();
+    }
+
+    private final CameraManager mgr;
+    private final Handler main;
+    private final Listener l;
+    private final HandlerThread thread = new HandlerThread("cam");
+    private final HandlerThread imgThread = new HandlerThread("cam-img");
+    private Handler h, ih;
+
+    private CameraDevice dev;
+    private CameraCaptureSession session;
+    private ImageReader jpegReader, yuvReader;
+    private Info info;
+    private Surface preview;
+    private int kind;
+    private CaptureRequest.Builder rep;
+    private Range<Integer> fps;
+
+    // keadaan kawalan
+    private int flash = Prefs.FLASH_AUTO;
+    private boolean torch;
+    private int aeComp;
+    private float zoom = 1;
+    private volatile Rect[] faces = new Rect[0];
+    private volatile int lastIso;
+    private volatile long lastExp;
+    private Shot pending;
+    private int nightLeft, nightCount;
+    private boolean precapture;
+    private long precaptureStart;
+    private int openGen;
+
+    Cam(CameraManager mgr, Handler main, Listener l) {
+        this.mgr = mgr; this.main = main; this.l = l;
+        thread.start(); imgThread.start();
+        h = new Handler(thread.getLooper());
+        ih = new Handler(imgThread.getLooper());
+    }
+
+    // ------------------------------------------------------------------ imbasan ciri
+
+    static List<Info> scanQuiet(CameraManager m) { return scan(m, false); }
+
+    static List<Info> scan(CameraManager m) { return scan(m, true); }
+
+    private static List<Info> scan(CameraManager m, boolean log) {
+        List<Info> out = new ArrayList<>();
+        String[] ids;
+        try { ids = m.getCameraIdList(); } catch (Exception e) { Log.e(TAG, "senarai kamera", e); return out; }
+        if (log) Log.i(TAG, "ID kamera: " + Arrays.toString(ids));
+        for (String id : ids) {
+            try {
+                CameraCharacteristics c = m.getCameraCharacteristics(id);
+                Info i = new Info();
+                i.id = id;
+                Integer f = c.get(CameraCharacteristics.LENS_FACING);
+                i.facing = f == null ? -1 : f;
+                Integer o = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
+                i.orient = o == null ? 90 : o;
+                Integer lv = c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
+                i.level = lv == null ? -1 : lv;
+                i.active = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+                float[] fl = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                if (fl != null && fl.length > 0) i.focal = fl[0];
+                i.phys = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                if (i.phys != null) i.hfov = 2 * Math.atan(i.phys.getWidth() / (2 * i.focal));
+                Boolean fa = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                i.flash = fa != null && fa;
+                int[] caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+                StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                if (caps != null) for (int cap : caps) {
+                    if (cap == CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) i.hs = true;
+                    if (cap == CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) i.manual = true;
+                }
+                if (map != null) {
+                    Size[] s;
+                    s = map.getOutputSizes(ImageFormat.JPEG); if (s != null) i.jpeg = sortDesc(s);
+                    s = map.getOutputSizes(ImageFormat.YUV_420_888); if (s != null) i.yuv = sortDesc(s);
+                    s = map.getOutputSizes(SurfaceTexture.class); if (s != null) i.priv = sortDesc(s);
+                    if (i.hs) { s = map.getHighSpeedVideoSizes(); if (s != null) i.hsSizes = sortDesc(s); }
+                }
+                i.fps = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                i.zoomRange = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                Float md = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+                i.maxDigital = md == null ? 1 : md;
+                i.aeRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+                i.aeStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+                int[] fm = c.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES);
+                if (fm != null) for (int m2 : fm) i.faceMode = Math.max(i.faceMode, m2);
+                out.add(i);
+                StringBuilder b = new StringBuilder();
+                b.append("kamera ").append(id).append(": arah=").append(i.facing).append(" orient=").append(i.orient)
+                        .append(" tahap=").append(i.level).append(" aktif=").append(i.active)
+                        .append(" fokal=").append(i.focal).append(" fizikal=").append(i.phys)
+                        .append(String.format(" hfov=%.1f", Math.toDegrees(i.hfov)))
+                        .append(" kilat=").append(i.flash).append(" manual=").append(i.manual)
+                        .append(" muka=").append(i.faceMode).append(" zum=").append(i.zoomRange).append("/").append(i.maxDigital)
+                        .append(" ae=").append(i.aeRange).append("x").append(i.aeStep)
+                        .append(" fps=").append(Arrays.toString(i.fps))
+                        .append(" jpeg=").append(Arrays.toString(i.jpeg))
+                        .append(" yuv=").append(Arrays.toString(Arrays.copyOf(i.yuv, Math.min(6, i.yuv.length))))
+                        .append(" priv=").append(Arrays.toString(Arrays.copyOf(i.priv, Math.min(10, i.priv.length))))
+                        .append(" hs=").append(i.hs);
+                if (i.hs && map != null) for (Size hs : i.hsSizes)
+                    b.append(" ").append(hs).append("@").append(Arrays.toString(map.getHighSpeedVideoFpsRangesFor(hs)));
+                if (log) Log.i(TAG, b.toString());
+            } catch (Exception e) {
+                Log.w(TAG, "ciri kamera " + id, e);
+            }
+        }
+        return out;
+    }
+
+    private static Size[] sortDesc(Size[] s) {
+        Size[] c = s.clone();
+        Arrays.sort(c, (a, b) -> Long.compare((long) b.getWidth() * b.getHeight(), (long) a.getWidth() * a.getHeight()));
+        return c;
+    }
+
+    /** Saiz terbesar dengan nisbah w/h (landskap) tertentu, had luas pilihan (0 = tiada had). */
+    static Size pick(Size[] sizes, float aspect, long maxArea, int maxW) {
+        for (Size s : sizes) {
+            float a = s.getWidth() / (float) s.getHeight();
+            if (Math.abs(a - aspect) > 0.02f) continue;
+            if (maxArea > 0 && (long) s.getWidth() * s.getHeight() > maxArea) continue;
+            if (maxW > 0 && s.getWidth() > maxW) continue;
+            return s;
+        }
+        return sizes.length > 0 ? sizes[sizes.length - 1] : new Size(1280, 720);
+    }
+
+    // ------------------------------------------------------------------ buka / sesi
+
+    /** Buka kamera dan sesi. still = saiz JPEG/YUV (S_PHOTO/S_NIGHT), fps untuk video. */
+    @SuppressLint("MissingPermission")
+    void open(Info inf, SurfaceTexture st, int sessionKind, Size previewSize, Size still, Range<Integer> fpsRange) {
+        final int gen = ++openGen;
+        h.post(() -> {
+            closeNow();
+            info = inf; kind = sessionKind; fps = fpsRange;
+            st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            preview = new Surface(st);
+            if (sessionKind == S_PHOTO) {
+                jpegReader = ImageReader.newInstance(still.getWidth(), still.getHeight(), ImageFormat.JPEG, 2);
+                jpegReader.setOnImageAvailableListener(this::onJpeg, ih);
+            } else if (sessionKind == S_NIGHT) {
+                yuvReader = ImageReader.newInstance(still.getWidth(), still.getHeight(), ImageFormat.YUV_420_888, 3);
+                yuvReader.setOnImageAvailableListener(this::onYuv, ih);
+            }
+            try {
+                mgr.openCamera(inf.id, new CameraDevice.StateCallback() {
+                    @Override public void onOpened(CameraDevice d) {
+                        if (gen != openGen) { d.close(); return; }
+                        dev = d;
+                        createSession(previewSize);
+                    }
+                    @Override public void onDisconnected(CameraDevice d) { d.close(); if (dev == d) dev = null; }
+                    @Override public void onError(CameraDevice d, int e) {
+                        Log.e(TAG, "ralat peranti kamera " + e);
+                        d.close(); if (dev == d) dev = null;
+                        main.post(() -> l.onError("device " + e));
+                    }
+                }, h);
+            } catch (Exception e) {
+                Log.e(TAG, "buka kamera", e);
+                main.post(() -> l.onError(String.valueOf(e)));
+            }
+        });
+    }
+
+    private void createSession(Size previewSize) {
+        List<OutputConfiguration> outs = new ArrayList<>();
+        outs.add(new OutputConfiguration(preview));
+        if (jpegReader != null) outs.add(new OutputConfiguration(jpegReader.getSurface()));
+        if (yuvReader != null) outs.add(new OutputConfiguration(yuvReader.getSurface()));
+        int type = kind == S_SLOMO ? SessionConfiguration.SESSION_HIGH_SPEED : SessionConfiguration.SESSION_REGULAR;
+        SessionConfiguration sc = new SessionConfiguration(type, outs, h::post, new CameraCaptureSession.StateCallback() {
+            @Override public void onConfigured(CameraCaptureSession s) {
+                session = s;
+                startRepeating();
+                Info i = info;
+                main.post(() -> l.onReady(i, previewSize));
+            }
+            @Override public void onConfigureFailed(CameraCaptureSession s) {
+                Log.e(TAG, "sesi gagal: jenis=" + kind + " pratonton=" + previewSize);
+                main.post(() -> l.onError("session"));
+            }
+        });
+        try { dev.createCaptureSession(sc); } catch (Exception e) {
+            Log.e(TAG, "cipta sesi", e);
+            main.post(() -> l.onError(String.valueOf(e)));
+        }
+    }
+
+    private void startRepeating() {
+        if (session == null || dev == null) return;
+        try {
+            boolean video = kind == S_VIDEO || kind == S_SLOMO;
+            rep = dev.createCaptureRequest(video ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
+            rep.addTarget(preview);
+            rep.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
+            rep.set(CaptureRequest.CONTROL_AF_MODE, video ? CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                    : CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            if (fps != null) rep.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps);
+            if (info.faceMode > 0 && kind != S_SLOMO)
+                rep.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE);
+            applyControls(rep, false);
+            if (session instanceof CameraConstrainedHighSpeedCaptureSession) {
+                CameraConstrainedHighSpeedCaptureSession hs = (CameraConstrainedHighSpeedCaptureSession) session;
+                hs.setRepeatingBurst(hs.createHighSpeedRequestList(rep.build()), stats, h);
+            } else {
+                session.setRepeatingRequest(rep.build(), stats, h);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "permintaan berulang", e);
+        }
+    }
+
+    private void applyControls(CaptureRequest.Builder b, boolean still) {
+        boolean video = kind == S_VIDEO || kind == S_SLOMO;
+        b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON);
+        b.set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_OFF);
+        if (info.flash) {
+            if (video || kind == S_PREVIEW) {
+                if (torch) b.set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH);
+            } else if (kind == S_PHOTO) {
+                if (flash == Prefs.FLASH_AUTO) b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON_AUTO_FLASH);
+                else if (flash == Prefs.FLASH_ON) b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON_ALWAYS_FLASH);
+            }
+        }
+        b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeComp);
+        if (zoomRatioApi()) {
+            b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
+        } else if (info.active != null) {
+            b.set(CaptureRequest.SCALER_CROP_REGION, cropFor(zoom));
+        }
+    }
+
+    private boolean zoomRatioApi() {
+        return info != null && info.zoomRange != null && info.zoomRange.getUpper() > 1.01f;
+    }
+
+    float maxZoom() {
+        Info i = info;
+        if (i == null) return 1;
+        float m = i.zoomRange != null && i.zoomRange.getUpper() > 1.01f ? i.zoomRange.getUpper() : i.maxDigital;
+        return Math.max(1, Math.min(m, 8));
+    }
+
+    private Rect cropFor(float z) {
+        Rect a = info.active;
+        int w = Math.round(a.width() / z), hh = Math.round(a.height() / z);
+        int x = (a.width() - w) / 2, y = (a.height() - hh) / 2;
+        return new Rect(x, y, x + w, y + hh);
+    }
+
+    /** Ruang koordinat yang diliputi output (untuk memetakan muka ke foto). */
+    private Rect coverage() {
+        Rect a = info.active;
+        if (zoomRatioApi() || zoom <= 1.001f) return new Rect(0, 0, a.width(), a.height());
+        return cropFor(zoom);
+    }
+
+    private final CameraCaptureSession.CaptureCallback stats = new CameraCaptureSession.CaptureCallback() {
+        int n;
+        @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult res) {
+            Integer iso = res.get(CaptureResult.SENSOR_SENSITIVITY);
+            Long exp = res.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+            if (iso != null) lastIso = iso;
+            if (exp != null) lastExp = exp;
+            Face[] fs = res.get(CaptureResult.STATISTICS_FACES);
+            if (fs != null) {
+                Rect[] rs = new Rect[fs.length];
+                for (int i = 0; i < fs.length; i++) rs[i] = fs[i].getBounds();
+                faces = rs;
+            }
+            if (precapture) {
+                Integer ae = res.get(CaptureResult.CONTROL_AE_STATE);
+                boolean done = ae == null || ae != CameraMetadata.CONTROL_AE_STATE_PRECAPTURE;
+                if ((done && System.currentTimeMillis() - precaptureStart > 150)
+                        || System.currentTimeMillis() - precaptureStart > 1200) {
+                    precapture = false;
+                    stillNow();
+                }
+            }
+            if (++n % 10 == 0) {
+                int i2 = lastIso; long e2 = lastExp;
+                main.post(() -> l.onStats(i2, e2));
+            }
+        }
+    };
+
+    // ------------------------------------------------------------------ kawalan
+
+    void setFlash(int f) { h.post(() -> { flash = f; startRepeating(); }); }
+    void setTorch(boolean on) { h.post(() -> { torch = on; startRepeating(); }); }
+    void setExposure(int steps) { h.post(() -> { aeComp = steps; startRepeating(); }); }
+    void setZoom(float z) { h.post(() -> { zoom = z; startRepeating(); }); }
+
+    /** Ketik untuk fokus: nx, ny = titik ternormal dalam pemidang potret. */
+    void focus(float nx, float ny, boolean mirrored) {
+        h.post(() -> {
+            if (session == null || dev == null || rep == null || info.active == null || kind == S_SLOMO) return;
+            float x = mirrored ? 1 - nx : nx;
+            float sx, sy;
+            if (info.orient == 270) { sx = 1 - ny; sy = x; } else if (info.orient == 180) { sx = 1 - x; sy = 1 - ny; }
+            else if (info.orient == 0) { sx = x; sy = ny; } else { sx = ny; sy = 1 - x; }
+            Rect base = zoomRatioApi() ? new Rect(0, 0, info.active.width(), info.active.height()) : cropFor(zoom);
+            int cx = base.left + Math.round(sx * base.width()), cy = base.top + Math.round(sy * base.height());
+            int half = Math.max(base.width(), base.height()) / 16;
+            Rect r = new Rect(Math.max(0, cx - half), Math.max(0, cy - half),
+                    Math.min(info.active.width() - 1, cx + half), Math.min(info.active.height() - 1, cy + half));
+            MeteringRectangle[] m = {new MeteringRectangle(r, MeteringRectangle.METERING_WEIGHT_MAX - 1)};
+            try {
+                rep.set(CaptureRequest.CONTROL_AF_REGIONS, m);
+                rep.set(CaptureRequest.CONTROL_AE_REGIONS, m);
+                rep.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO);
+                session.setRepeatingRequest(rep.build(), stats, h);
+                rep.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START);
+                session.capture(rep.build(), stats, h);
+                rep.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE);
+            } catch (Exception e) { Log.w(TAG, "fokus", e); }
+            h.removeCallbacks(resumeAf);
+            h.postDelayed(resumeAf, 4000);
+        });
+    }
+
+    private final Runnable resumeAf = () -> {
+        if (rep == null) return;
+        rep.set(CaptureRequest.CONTROL_AF_REGIONS, null);
+        rep.set(CaptureRequest.CONTROL_AE_REGIONS, null);
+        startRepeating();
+    };
+
+    int iso() { return lastIso; }
+    long exposure() { return lastExp; }
+
+    // ------------------------------------------------------------------ tangkap
+
+    void takePhoto(Shot shot) {
+        h.post(() -> {
+            if (session == null || dev == null) return;
+            shot.sensorOrient = info.orient;
+            shot.front = !info.back();
+            shot.faceSpace = coverage();
+            shot.faces = faces;
+            pending = shot;
+            boolean needPre = kind == S_PHOTO && info.flash && flash != Prefs.FLASH_OFF;
+            if (needPre) {
+                try {
+                    rep.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_START);
+                    session.capture(rep.build(), stats, h);
+                    rep.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_IDLE);
+                    precaptureStart = System.currentTimeMillis();
+                    precapture = true;
+                    return;
+                } catch (Exception e) { Log.w(TAG, "precapture", e); }
+            }
+            stillNow();
+        });
+    }
+
+    private void stillNow() {
+        try {
+            if (kind == S_NIGHT) { nightBurst(); return; }
+            CaptureRequest.Builder b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            b.addTarget(jpegReader.getSurface());
+            b.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            applyControls(b, true);
+            b.set(CaptureRequest.JPEG_QUALITY, (byte) 97);
+            b.set(CaptureRequest.JPEG_ORIENTATION, 0);
+            session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long ts, long fn) {
+                    main.post(l::onShutter);
+                }
+            }, h);
+        } catch (Exception e) {
+            Log.e(TAG, "tangkap", e);
+            main.post(() -> l.onError("capture"));
+        }
+    }
+
+    /** Burst malam: bilangan bingkai ikut ISO pratonton. */
+    private void nightBurst() throws CameraAccessException {
+        int iso = lastIso;
+        int n = iso >= 1600 ? 8 : iso >= 600 ? 6 : 4;
+        nightCount = n; nightLeft = n;
+        List<CaptureRequest> list = new ArrayList<>();
+        int comp = aeComp;
+        if (info.aeStep != null && info.aeRange != null && iso >= 600) {
+            // +2/3 EV: purata bingkai mengurangkan hingar, jadi boleh terima dedahan lebih cerah
+            int steps = Math.round(0.67f / info.aeStep.floatValue());
+            comp = Math.min(info.aeRange.getUpper(), aeComp + steps);
+        }
+        for (int i = 0; i < n; i++) {
+            CaptureRequest.Builder b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            b.addTarget(yuvReader.getSurface());
+            b.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            applyControls(b, true);
+            b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, comp);
+            b.set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY);
+            b.set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY);
+            list.add(b.build());
+        }
+        Log.i(TAG, "malam: " + n + " bingkai, iso=" + iso + " exp=" + lastExp / 1000 + "us comp=" + comp);
+        session.captureBurst(list, new CameraCaptureSession.CaptureCallback() {
+            boolean first = true;
+            @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long ts, long fn) {
+                if (first) { first = false; main.post(l::onShutter); }
+            }
+        }, h);
+    }
+
+    private void onJpeg(ImageReader r) {
+        Image img = r.acquireNextImage();
+        if (img == null) return;
+        try {
+            ByteBuffer b = img.getPlanes()[0].getBuffer();
+            byte[] out = new byte[b.remaining()];
+            b.get(out);
+            Shot s = pending;
+            l.onJpeg(out, s);
+        } finally { img.close(); }
+    }
+
+    private void onYuv(ImageReader r) {
+        Image img = r.acquireNextImage();
+        if (img == null) return;
+        int idx = nightCount - nightLeft;
+        nightLeft--;
+        try { l.onNightFrame(img, idx, nightCount, pending); } finally { img.close(); }
+    }
+
+    // ------------------------------------------------------------------ tutup
+
+    void close() { openGen++; h.post(this::closeNow); }
+
+    private void closeNow() {
+        precapture = false;
+        if (session != null) { try { session.close(); } catch (Exception ignored) { } session = null; }
+        if (dev != null) { dev.close(); dev = null; }
+        if (jpegReader != null) { jpegReader.close(); jpegReader = null; }
+        if (yuvReader != null) { yuvReader.close(); yuvReader = null; }
+        if (preview != null) { preview.release(); preview = null; }
+        rep = null;
+    }
+
+    void quit() { close(); thread.quitSafely(); imgThread.quitSafely(); }
+
+    static List<Integer> list(int... v) { List<Integer> o = new ArrayList<>(); for (int i : v) o.add(i); return o; }
+    static <T> List<T> none() { return Collections.emptyList(); }
+}
