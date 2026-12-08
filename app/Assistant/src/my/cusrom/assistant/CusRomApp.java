@@ -44,6 +44,7 @@ public class CusRomApp extends Application {
         safe("kesihatan", () -> my.cusrom.assistant.health.HealthMeter.start(this));
         safe("papan kekunci", () -> h.postDelayed(() -> safe("kb", () -> my.cusrom.assistant.keyboard.Keyboards.firstRun(this)), 8000));
         safe("pengawal cas", () -> my.cusrom.assistant.charge.ChargeGuard.get(this).start());
+        safe("boost cas", () -> my.cusrom.assistant.charge.ChargeBoost.get(this).start());
         safe("cas", () -> { if (BootReceiver.isCharging(this) && BootReceiver.chargeNotifOn(this)) BootReceiver.startCharge(this); });
     }
 

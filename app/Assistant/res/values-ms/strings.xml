@@ -731,4 +731,8 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="gs_not_found">Sesi ini tiada lagi.</string>
     <string name="gs_chip_dnd">Jangan Ganggu</string>
     <string name="gs_chip_bypass">Bypass cas</string>
+    <string name="boost_sec">Boost cas</string>
+    <string name="boost_title">Boost cas</string>
+    <string name="boost_sub">Semasa dicucuk: tutup app latar, jeda segerak automatik dan imbasan Wi-Fi/Bluetooth supaya telefon kurang panas dan arus cas tidak dihadkan kerana haba. Semua dipulihkan bila dicabut. Kelajuan maksimum tetap ikut pengecas dan kabel (sehingga 18W dengan pengecas Quick Charge).</string>
+    <string name="boost_active">Boost aktif</string>
 </resources>

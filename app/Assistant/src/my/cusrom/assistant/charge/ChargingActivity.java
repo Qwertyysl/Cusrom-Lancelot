@@ -43,6 +43,16 @@ public class ChargingActivity extends Activity {
         state.setPadding(0, Ui.dp(this, 12), 0, 0);
         hero.addView(state);
 
+        // Boost cas: kurangkan beban & haba semasa mengecas (lihat ChargeBoost)
+        Ui.section(root, getString(R.string.boost_sec));
+        LinearLayout bo = Ui.group(root);
+        Ui.toggle(bo, R.drawable.ic_bolt, getString(R.string.boost_title), getString(R.string.boost_sub),
+                ChargeBoost.on(this), on -> {
+                    ChargeBoost.prefs(this).edit().putBoolean(ChargeBoost.KEY_ON, on).apply();
+                    ChargeBoost.get(this).refresh();
+                    h.postDelayed(this::refresh, 300);
+                });
+
         // Bypass charging kini khas mod game: tetapan di Game Space
         Ui.section(root, getString(R.string.charging_sec_play));
         LinearLayout bg = Ui.group(root);
@@ -113,9 +123,12 @@ public class ChargingActivity extends Activity {
         tempV.setText(String.format(Locale.US, "%.1f°C", t));
         watt.setText(plugged ? String.format(Locale.US, "%.1f W", w) : "–");
         int reason = ChargeGuard.get(this).reason();
-        state.setText(getString(!plugged ? R.string.charging_state_unplugged
+        String st = getString(!plugged ? R.string.charging_state_unplugged
                 : reason == 1 ? R.string.charging_state_hot
                 : reason == 2 ? R.string.charging_state_paused
-                : R.string.charging_state_on, lvl));
+                : R.string.charging_state_on, lvl);
+        if (plugged && ua != Integer.MIN_VALUE && ua != 0) st += " · " + Math.abs(ua) / 1000 + " mA";
+        if (plugged && ChargeBoost.get(this).engaged()) st += " · " + getString(R.string.boost_active);
+        state.setText(st);
     }
 }
