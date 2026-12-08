@@ -19,7 +19,7 @@ final class LogShare {
     static void share(Activity a) {
         Toast.makeText(a, R.string.log_collecting, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String text = collect();
+            String text = collect(a.getApplicationContext());
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
                 if (text == null) {
@@ -34,7 +34,7 @@ final class LogShare {
         }, "CusRomLogShare").start();
     }
 
-    private static String collect() {
+    private static String collect(android.content.Context c) {
         ArrayDeque<String> keep = new ArrayDeque<>();
         try {
             Process p = new ProcessBuilder("logcat", "-d", "-b", "main,system,crash", "-v", "time")
@@ -54,8 +54,28 @@ final class LogShare {
         StringBuilder b = new StringBuilder();
         b.append(ContributorsActivity.prop("ro.cusrom.release")).append(" · ").append(Build.DISPLAY)
                 .append(" · kernel ").append(System.getProperty("os.version", "")).append('\n');
+        b.append(torchInfo(c)).append('\n');
         for (String l : keep) b.append(l).append('\n');
         if (b.length() > MAX_CHARS) b.delete(0, b.length() - MAX_CHARS);
+        return b.toString();
+    }
+
+    /** Sokongan kecerahan lampu suluh (HAL kamera & LED kernel) untuk menilai ciri lampu suluh boleh laras. */
+    private static String torchInfo(android.content.Context c) {
+        StringBuilder b = new StringBuilder("torch:");
+        try {
+            android.hardware.camera2.CameraManager cm = c.getSystemService(android.hardware.camera2.CameraManager.class);
+            for (String id : cm.getCameraIdList()) {
+                android.hardware.camera2.CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                if (!Boolean.TRUE.equals(ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE))) continue;
+                b.append(" cam").append(id).append(" max=")
+                        .append(ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL))
+                        .append(" def=")
+                        .append(ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL));
+            }
+        } catch (Throwable t) { b.append(" ralat ").append(t.getClass().getSimpleName()); }
+        String[] leds = new java.io.File("/sys/class/leds").list();
+        b.append(" · leds: ").append(leds == null ? "-" : String.join(",", leds));
         return b.toString();
     }
 }
