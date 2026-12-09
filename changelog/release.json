@@ -33,7 +33,8 @@
     "Game Space starts by itself for more games: besides apps marked as games, it now recognises games built with Unity, Unreal, Cocos and Godot",
     "Control Centre: Wi-Fi, Bluetooth and mobile data tiles show live status: network name, signal and band; connected device and its battery; operator and 4G/5G; DNS shows ads blocked today",
     "Control Centre: new default layout with wide connection tiles at the top (your layout is reset once)",
-    "Control Centre edit mode: hold a tile and drag it anywhere, drag any tile's bottom-right corner to resize; the arrow buttons are gone"
+    "Control Centre edit mode: hold a tile and drag it anywhere, drag any tile's bottom-right corner to resize; the arrow buttons are gone",
+    "System: removed two CusRom settings that SELinux blocked (swap readahead write, swappiness read); the effect stays the same"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -68,6 +69,7 @@
     "Game Space hidup sendiri untuk lebih banyak game: selain app yang ditanda sebagai game, kini ia mengenal pasti game yang dibina dengan Unity, Unreal, Cocos dan Godot",
     "Pusat Kawalan: jubin Wi-Fi, Bluetooth dan data mudah alih papar status langsung: nama rangkaian, isyarat dan jalur; peranti disambung dan baterinya; operator dan 4G/5G; DNS papar iklan disekat hari ini",
     "Pusat Kawalan: susunan lalai baharu dengan jubin sambungan lebar di atas (susunan anda diset semula sekali)",
-    "Mod suai Pusat Kawalan: tahan jubin dan seret ke mana-mana, tarik bucu kanan bawah mana-mana jubin untuk ubah saiz; butang anak panah dibuang"
+    "Mod suai Pusat Kawalan: tahan jubin dan seret ke mana-mana, tarik bucu kanan bawah mana-mana jubin untuk ubah saiz; butang anak panah dibuang",
+    "Sistem: buang dua tetapan CusRom yang ditolak SELinux (tulis readahead swap, baca swappiness); kesannya kekal sama"
   ]
 }

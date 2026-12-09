@@ -55,6 +55,9 @@ final class CcGrid extends ViewGroup {
     private float sx, sy, lx, ly, grabX, grabY;
     private int sw, shh;
     private long swapAt;
+    /** Kedudukan jari pada pertukaran terakhir: tiada pertukaran lagi sehingga jari bergerak ~separuh sel
+     *  (susunan semula boleh meletak jubin ketiga di bawah jari yang diam -> berulang-alik). */
+    private float swapX, swapY;
     private final int slop;
     private final Runnable lift = this::lift;
 
@@ -325,6 +328,7 @@ final class CcGrid extends ViewGroup {
         if (t == null || !edit || downBadge) return;
         dragTile = t;
         lastSwap = null;
+        swapAt = 0;
         lx = sx;
         ly = sy;
         grabX = sx - t.getLeft();
@@ -347,11 +351,14 @@ final class CcGrid extends ViewGroup {
         if (over != lastSwap) lastSwap = null;
         long now = android.os.SystemClock.uptimeMillis();
         if (now - swapAt < 200 || listener == null) return;
+        if (swapAt > 0 && dist(x, y, swapX, swapY) < (cell + gap) / 2f) return;
         int to = -1;
         if (over != null && over != lastSwap) to = tiles.indexOf(over);
         else if (over == null && y > getHeight() - pad) to = tiles.size() - 1;   // bawah sekali: ke hujung
         if (to < 0 || to == tiles.indexOf(dragTile)) return;
         swapAt = now;
+        swapX = x;
+        swapY = y;
         lastSwap = over;
         listener.onMove(dragTile, to);
     }

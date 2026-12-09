@@ -419,6 +419,10 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
         prop("ro.hardware.egl"), prop("ro.hardware.vulkan")));
     p.keep("getprop | grep -E '^\\[(ro\\.(vendor|odm|board|product\\.first|vndk|boottime|lmk|treble|kernel|hardware)|persist\\.(vendor\\.)?(sys\\.)?lmk|init\\.svc\\.)'");
     p.keep("logcat -b events -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done'");
+    // libprocessgroup "Failed to find SCHED_QOS_* task profile": profil itu ada di mana (jika ada)?
+    let (st, tp) = p.keep("for f in /system/etc/task_profiles.json /system/etc/task_profiles/*.json /vendor/etc/task_profiles.json; do [ -e $f ] && echo \"$f $(grep -c SCHED_QOS $f) $(grep -c '\"Name\"' $f)\"; done");
+    lines.push(format!("task_profiles (fail, baris SCHED_QOS, bilangan nama): {}", if st == St::Ok {
+        tp.lines().collect::<Vec<_>>().join(" | ") } else { st.name().into() }));
 
     lines.push(String::new());
     lines.push("Ciri kernel (dilihat dari ruang pengguna):".into());

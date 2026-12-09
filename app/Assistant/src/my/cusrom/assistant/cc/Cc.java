@@ -137,8 +137,11 @@ public final class Cc {
     private String stWifi, stBt, stOp, stNet;
     private int stWlevel = -1, stWmax = 4, stWfreq, stBtBat = -1;
     private int statTick;
+    /** Belum ada jawapan status (contoh berkunci): jubin papar Hidup biasa, bukan "Tidak disambung". */
+    private boolean stGot;
 
     private void onStatus(Intent i) {
+        stGot = true;
         stWifi = i.getStringExtra("wifi");
         stWlevel = i.getIntExtra("wlevel", -1);
         stWmax = Math.max(1, i.getIntExtra("wmax", 4));
@@ -151,6 +154,7 @@ public final class Cc {
     }
 
     private void clearStatus() {
+        stGot = false;
         stWifi = stBt = stOp = stNet = null;
         stWlevel = stBtBat = -1;
         stWfreq = 0;
@@ -186,6 +190,7 @@ public final class Cc {
     }
 
     private String wifiSub() {
+        if (!stGot) return null;
         if (stWifi == null) return ctx.getString(R.string.cc_not_connected);
         StringBuilder b = new StringBuilder(stWifi);
         if (stWlevel >= 0) {
@@ -1370,7 +1375,7 @@ public final class Cc {
             }
             @Override public void longClick() { showList("bt"); }
             @Override public String sub(boolean on) {
-                if (!on) return null;
+                if (!on || !stGot) return null;
                 if (stBt == null) return ctx.getString(R.string.cc_not_connected);
                 return stBtBat >= 0 ? stBt + " · " + stBtBat + "%" : stBt;
             }
