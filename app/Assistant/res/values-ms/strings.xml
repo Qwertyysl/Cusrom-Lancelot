@@ -788,4 +788,5 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dns_w_saved">≈ %1$s dijimat (anggaran)</string>
     <string name="dns_w_week">7 hari · %1$s</string>
     <string name="dns_w_off">DNS mati</string>
+    <string name="nc_alarm">Penggera seterusnya</string>
 </resources>

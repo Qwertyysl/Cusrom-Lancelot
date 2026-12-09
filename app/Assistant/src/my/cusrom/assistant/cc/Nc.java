@@ -15,7 +15,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.provider.MediaStore;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.text.format.DateFormat;
@@ -294,7 +293,7 @@ final class Nc {
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), cc.statusBarH() + dp(20), dp(16), cc.navBarH() + dp(110));
+        content.setPadding(dp(16), cc.statusBarH() + dp(20), dp(16), cc.navBarH() + dp(48));
         content.setClickable(true);
         content.setOnClickListener(v -> hide());
         scroll.addView(content, new FrameLayout.LayoutParams(maxW, -2));
@@ -331,6 +330,9 @@ final class Nc {
         al.gravity = Gravity.CENTER_HORIZONTAL;
         al.topMargin = dp(12);
         content.addView(alarm, al);
+        alarm.setClickable(true);
+        alarm.setContentDescription(ctx.getString(R.string.nc_alarm));
+        alarm.setOnClickListener(v -> cc.safe(this::openAlarm));
 
         // tajuk + kosongkan
         LinearLayout head = new LinearLayout(ctx);
@@ -353,14 +355,8 @@ final class Nc {
         list.setOrientation(LinearLayout.VERTICAL);
         content.addView(list, new LinearLayout.LayoutParams(-1, -2));
 
-        // lampu suluh & kamera (tetap di bawah)
+        // pemegang di bawah (lampu suluh & kamera hanya di skrin kunci)
         FrameLayout bar = new FrameLayout(ctx);
-        bar.setPadding(dp(40), 0, dp(40), cc.navBarH() + dp(20));
-        bar.addView(roundBtn(R.drawable.ic_m_flashlight, R.string.cc_t_torch, this::torch),
-                new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.START | Gravity.BOTTOM));
-        bar.addView(roundBtn(R.drawable.ic_m_camera, R.string.cc_t_camera,
-                () -> { hideNow(); cc.launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); }),
-                new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END | Gravity.BOTTOM));
         // pemegang: tanda leret ke atas untuk tutup
         View grip = new View(ctx);
         GradientDrawable gd = new GradientDrawable();
@@ -438,24 +434,6 @@ final class Nc {
         closing = false;
     }
 
-    private View roundBtn(int icon, int desc, Runnable r) {
-        FrameLayout b = new FrameLayout(ctx);
-        b.addView(Tile.icon(ctx, icon, Cc.FG, dp(24)), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(Cc.OFF);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, null));
-        b.setClickable(true);
-        b.setContentDescription(ctx.getString(desc));
-        b.setOnClickListener(v -> cc.safe(r));
-        return b;
-    }
-
-    private void torch() {
-        my.cusrom.assistant.torch.Torch t = my.cusrom.assistant.torch.Torch.get(ctx);
-        if (t.available()) t.toggle();
-    }
-
     private void clearTap() {
         if (!clearArmed) {
             clearArmed = true;
@@ -491,6 +469,22 @@ final class Nc {
             clearBtn.setMinWidth(dp(40));
         }
         clearBtn.setContentDescription(ctx.getString(R.string.nc_clear));
+    }
+
+    /** Pil penggera: buka penggera yang ditetapkan (intent app jam), atau senarai penggera. */
+    private void openAlarm() {
+        AlarmManager.AlarmClockInfo next = null;
+        try { next = ctx.getSystemService(AlarmManager.class).getNextAlarmClock(); } catch (Throwable ignored) { }
+        hideNow();
+        if (next != null && next.getShowIntent() != null) {
+            try {
+                android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                next.getShowIntent().send(ctx, 0, null, null, null, null, o.toBundle());
+                return;
+            } catch (Exception e) { Log.w(Cc.TAG, "penggera: intent app", e); }
+        }
+        cc.launch(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS));
     }
 
     // ------------------------------------------------------------------ kandungan

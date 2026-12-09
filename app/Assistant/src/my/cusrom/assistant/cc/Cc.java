@@ -1179,11 +1179,53 @@ public final class Cc {
 
     void launch(Intent i) {
         hideNow();
-        try {
-            ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
-            Log.w(TAG, "lancar " + i, e);
+        for (Intent x = i; x != null; x = fallback(x)) {
+            try {
+                ctx.startActivity(x.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (Exception e) {
+                Log.w(TAG, "lancar " + x + ": " + e);
+            }
         }
+        android.widget.Toast.makeText(ctx, R.string.cc_failed, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** Intent ganti bila tiada app yang menerima (ROM tanpa skrin tertentu). */
+    private Intent fallback(Intent i) {
+        String a = i.getAction() == null ? "" : i.getAction();
+        switch (a) {
+            case AlarmClock.ACTION_SHOW_TIMERS: return new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+            case AlarmClock.ACTION_SHOW_ALARMS: return pkgLaunch("deskclock", "clock");
+            case "android.settings.ZEN_MODE_SETTINGS": return new Intent(Settings.ACTION_SOUND_SETTINGS);
+            case Settings.ACTION_DATA_ROAMING_SETTINGS: return new Intent(Settings.ACTION_WIRELESS_SETTINGS);
+            case Settings.ACTION_WIRELESS_SETTINGS:
+            case Settings.ACTION_SOUND_SETTINGS:
+            case Settings.ACTION_DISPLAY_SETTINGS:
+            case Settings.ACTION_BATTERY_SAVER_SETTINGS:
+            case Settings.ACTION_AIRPLANE_MODE_SETTINGS:
+                return new Intent(Settings.ACTION_SETTINGS);
+            case MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA: return pkgLaunch("camera");
+            case Intent.ACTION_MAIN:
+                if (i.getSelector() != null) return pkgLaunch("calculator", "calc");
+                return null;
+            default: return null;
+        }
+    }
+
+    /** Pelancar app pertama yang nama pakejnya mengandungi salah satu kata kunci. */
+    private Intent pkgLaunch(String... keys) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (String k : keys) {
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(q, 0)) {
+                String p = r.activityInfo.packageName;
+                if (p.toLowerCase(Locale.ROOT).contains(k)) {
+                    Intent l = pm.getLaunchIntentForPackage(p);
+                    if (l != null) return l;
+                }
+            }
+        }
+        return null;
     }
 
     private void global(int action, long delay) {
@@ -1505,6 +1547,7 @@ public final class Cc {
                 if (n.artist == null) n.artist = "";
                 n.dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
                 String pkg = c.getPackageName();
+                n.pkg = pkg;
                 String key = pkg + "|" + n.title + "|" + n.artist;
                 Tile.Snap old = lastMedia;
                 if (old != null && old.art != null && key.equals(lastKey)) {
@@ -1559,7 +1602,13 @@ public final class Cc {
             }
             @Override public void open() {
                 MediaController c = mc();
-                if (c == null || c.getSessionActivity() == null) return;
+                if (c == null || c.getSessionActivity() == null) {
+                    Tile.Snap l = lastMedia;
+                    String pkg = c != null ? c.getPackageName() : l != null ? l.pkg : null;
+                    Intent li = pkg == null ? null : ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (li != null) launch(li);
+                    return;
+                }
                 hideNow();
                 try {
                     android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();

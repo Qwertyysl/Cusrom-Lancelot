@@ -387,6 +387,7 @@ abstract class Tile extends FrameLayout {
     /** Keadaan media semasa (satu tinjauan sesi bagi setiap segar semula). */
     static final class Snap {
         CharSequence title = "", artist = "", app = "";
+        String pkg;
         Bitmap art;
         android.graphics.drawable.Drawable appIcon;
         boolean playing, live, canSeek;

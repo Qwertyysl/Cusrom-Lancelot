@@ -804,4 +804,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dns_w_saved">≈ %1$s saved (estimate)</string>
     <string name="dns_w_week">7 days · %1$s</string>
     <string name="dns_w_off">DNS off</string>
+    <string name="nc_alarm">Next alarm</string>
 </resources>
