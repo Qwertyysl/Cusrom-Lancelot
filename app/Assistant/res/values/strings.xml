@@ -801,4 +801,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dexopt_progress">%1$d of %2$d apps · %3$d%%</string>
     <string name="dexopt_done">Apps optimised</string>
     <string name="dexopt_done_sub">%1$d apps ready to run faster</string>
+    <string name="media_pill_desc">%1$s is playing. Tap for controls</string>
 </resources>

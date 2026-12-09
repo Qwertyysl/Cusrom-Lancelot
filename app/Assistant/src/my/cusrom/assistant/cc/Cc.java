@@ -247,6 +247,12 @@ public final class Cc {
         c.start();
     }
 
+    /** Panel sedang dibuka (pil media bar status disorok). */
+    public static boolean isOpen() {
+        Cc c = sInst;
+        return c != null && c.root != null;
+    }
+
     public static void detach() {
         Cc c = sInst;
         sInst = null;
@@ -681,6 +687,7 @@ public final class Cc {
         askStatus();
         refreshAll();
         h.postDelayed(ticker, 1000);
+        my.cusrom.assistant.notif.MediaPill.refresh();
         Log.i(TAG, "dibuka");
     }
 
@@ -712,6 +719,7 @@ public final class Cc {
         grid = null;
         scrim = null;
         closing = false;
+        my.cusrom.assistant.notif.MediaPill.refresh();
     }
 
     boolean panelEditing() { return grid != null && grid.editing(); }

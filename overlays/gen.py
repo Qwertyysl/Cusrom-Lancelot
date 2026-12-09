@@ -163,17 +163,6 @@ def main(out):
     <integer name="device_idle_light_max_idle_to_ms">3600000</integer>
 </resources>
 """)
-    # Pembantu lalai: Google app (Velvet dari MindTheGapps). App Gemini berjalan melalui Google app
-    # (Gemini hanya jadi pembantu bila Google app ialah app bantuan lalai). RoleManager hanya
-    # memberi peranan jika pakej itu wujud; jika gapps.remove membuang Velvet, tiada kesan.
-    d = os.path.join(src, "CusRomAssist")
-    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
-        pkg="my.cusrom.overlay.assist", target="android", prio=33, label="CusRom"))
-    write(os.path.join(d, "res/values/config.xml"), """<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="config_defaultAssistant" translatable="false">com.google.android.googlequicksearchbox</string>
-</resources>
-""")
     # Mod PC: paparan wayarles (Miracast) untuk pancar ke TV; tetingkap desktop dihidupkan oleh
     # Assistant (override_desktop_mode_features) — tidak dipaksa di sini supaya phone kekal biasa
     d = os.path.join(src, "CusRomDesktop")

@@ -21,8 +21,7 @@ mtg_branch = "cinnamonbun"          # MindTheGapps untuk Android 17
 # Dibuang dari GApps -> tinggal Play Store, Play Services, sync Contacts/Calendar,
 # Setup, Restore, TTS (servis asas sahaja)
 remove = [
-  # Velvet (Google app) DIKEKALKAN: app Gemini perlukan Google app untuk jadi pembantu (tekan
-  # lama butang kuasa / leret bucu). Gemini dipasang dari Play Store (Google app tawarkan sendiri).
+  "product/priv-app/Velvet",          # Google app (berat). Gemini: versi Go dirancang (APK dari pengguna)
   "product/priv-app/VelvetTitan",
   "product/priv-app/Wellbeing",
   "product/priv-app/AndroidAutoStub",
