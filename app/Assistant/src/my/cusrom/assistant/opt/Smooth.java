@@ -8,8 +8,8 @@ import java.lang.reflect.Method;
 
 /**
  * Mod Lancar: render UI pada 720p (asal 1080p) supaya GPU Mali-G52 MC2 melukis ~56% kurang piksel.
- * Analisa pada peranti: p90 masa GPU 18 ms (> 16.6 ms bajet 60 fps) pada 1080p. Pengimbas
- * perkakasan paparan menskala semula ke panel penuh (tanpa kos GPU).
+ * Analisa pada peranti: p90 masa GPU 18 ms (> 16.6 ms bajet 60 fps) pada 1080p. Penskalaan ke
+ * panel penuh dibuat semasa komposisi (HWC jika disokong; belum diukur pada peranti).
  *
  * Saiz DAN ketumpatan ditukar bersama dengan nisbah yang sama, jadi susun atur (dp) kekal sama;
  * hanya ketajaman berkurang sedikit. WindowManager menyimpan kedua-duanya merentas reboot.
@@ -67,8 +67,10 @@ public final class Smooth {
             int initDpi = density(w, "getInitialDisplayDensity");
             int baseDpi = density(w, "getBaseDisplayDensity");
             int user = -2;   // USER_CURRENT
-            // ketumpatan dinormalkan ke panel penuh: kekalkan pilihan "Saiz paparan" pengguna
-            int fullDpi = Math.round(baseDpi * iw / (float) bw);
+            // ketumpatan dinormalkan ke panel penuh: kekalkan pilihan "Saiz paparan" pengguna.
+            // base == initial = tiada ketumpatan dipaksa (contoh 'wm size' tanpa 'wm density'):
+            // jangan skala, kalau tidak 'mati' akan memaksa ketumpatan besar (440 -> 660).
+            int fullDpi = baseDpi == initDpi ? initDpi : Math.round(baseDpi * iw / (float) bw);
             if (on) {
                 int tw = Math.min(TARGET_W, iw);
                 int th = Math.round(ih * tw / (float) iw);

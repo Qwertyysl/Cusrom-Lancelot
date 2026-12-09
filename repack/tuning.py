@@ -21,11 +21,11 @@ import json
 import sys
 
 UCLAMP = ["100", "75", "50", "25", "0"]
-# Lantai CPU besar semasa sentuh (profil laju). MESTI <= had LOW_POWER CPU besar: kernel 4.14
-# (cpufreq_set_policy) menolak min > max dengan -EINVAL, jadi had penjimat yang lebih rendah
-# daripada lantai ini akan gagal ditulis semasa skrin disentuh.
+# Lantai CPU besar semasa sentuh (profil laju). Kernel lancelot guna freq_qos
+# (drivers/cpufreq/cpufreq.c): tulisan min/max tidak ditolak, dan bila min > max sasaran
+# governor diklamp ke max (clamp_val) -> had LOW_POWER tetap menang semasa Penjimat bateri.
 BIG_TOUCH_MIN = "1800000"
-BIG_SAVER_MAX = "1800000"
+BIG_SAVER_MAX = "1443000"
 
 
 def seimbang(d):
@@ -79,8 +79,8 @@ def modes(d):
                   Lantai CPU sederhana + uclamp top-app 75 + DRAM OPP tinggi -> frame stabil.
                   Tiada lantai GPU kekal (elak panas berterusan; DVFS GPU urus beban game).
     * LOW_POWER - PowerManager menghidupkannya bila Penjimat bateri aktif.
-                  Had maksimum CPU besar 1.8 GHz (asal 2.0) & kecil 1.5 GHz. Had CPU besar sama
-                  dengan lantai sentuh profil laju (BIG_TOUCH_MIN) supaya min tidak melebihi max.
+                  Had maksimum CPU besar 1.443 GHz & kecil 1.5 GHz (mengatasi boost sentuh:
+                  freq_qos kernel, max menang bila min > max).
     """
     d["Actions"] = [a for a in d["Actions"] if a["PowerHint"] not in ("GAME", "LOW_POWER")]
     nodes = {n["Name"] for n in d["Nodes"]}
@@ -177,7 +177,6 @@ def main():
         d = modes(d)
         d = adpf(d)
     validate(d)
-    assert int(BIG_TOUCH_MIN) <= int(BIG_SAVER_MAX), "lantai sentuh melebihi had penjimat"
     json.dump(d, open(out, "w"), indent=2)
     print(f"[tuning] profil '{prof}' -> {out}")
 

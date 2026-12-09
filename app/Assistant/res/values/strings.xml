@@ -823,7 +823,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     </plurals>
     <string name="smooth_section">Smoothness</string>
     <string name="smooth_title">Smooth mode (720p)</string>
-    <string name="smooth_sub">Renders the screen at 720p so the GPU keeps up at 60 fps. Layout stays the same; text is slightly less sharp.</string>
+    <string name="smooth_sub">Renders the screen at 720p for a lighter GPU load. Layout stays the same; text is slightly less sharp.</string>
     <string name="smooth_tablet">Turn off Tablet mode first</string>
     <string name="dexopt_channel">App optimisation</string>
     <string name="dexopt_title">Optimising apps</string>

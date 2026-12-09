@@ -27,9 +27,9 @@
     "Notification Centre: tapping the alarm pill opens your clock app; torch and camera buttons are now only on the lock screen",
     "Control Centre and Notification Centre: repeated fast swipes no longer open the stock Android shade; swipe up from the bottom closes Notification Centre even with a long list",
     "Call pill, Game Space performance mode, pocket shield and camera highlights now follow your system theme colours (answer, end call and recording stay green/red)",
-    "Smooth mode (720p) in CusRom Optimize: renders the screen at 720p so the GPU keeps up at 60 fps, with the same layout",
+    "Smooth mode (720p) in CusRom Optimize: renders the screen at 720p for a lighter GPU load, with the same layout",
     "Apps are optimised after every restart, including the first boot after installing the ROM, with a progress notification (shown only when there is work to do)",
-    "Faster scrolling: big CPU cores start at 1.8 GHz while touching the screen (Battery saver caps them at 1.8 GHz)",
+    "Faster scrolling: big CPU cores start at 1.8 GHz while touching the screen",
     "Factory display logging turned off; animation speed 0.75x applied again once"
   ],
   "ms": [
@@ -59,9 +59,9 @@
     "Pusat Pemberitahuan: ketik pil penggera untuk buka app jam; butang lampu suluh dan kamera kini hanya di skrin kunci",
     "Pusat Kawalan dan Pusat Pemberitahuan: leretan laju berulang tidak lagi membuka panel Android asal; leret ke atas dari bawah menutup Pusat Pemberitahuan walaupun senarai panjang",
     "Pil panggilan, mod prestasi Game Space, perisai poket dan sorotan kamera kini ikut warna tema sistem (jawab, tamat panggilan dan rakaman kekal hijau/merah)",
-    "Mod Lancar (720p) dalam CusRom Optimize: skrin dilukis pada 720p supaya GPU sempat 60 fps, susun atur kekal",
+    "Mod Lancar (720p) dalam CusRom Optimize: skrin dilukis pada 720p supaya beban GPU lebih ringan, susun atur kekal",
     "App dioptimumkan selepas setiap restart, termasuk boot pertama selepas pasang ROM, dengan pemberitahuan kemajuan (hanya bila ada kerja)",
-    "Skrol lebih laju: teras CPU besar bermula 1.8 GHz semasa skrin disentuh (Penjimat bateri hadkan pada 1.8 GHz)",
+    "Skrol lebih laju: teras CPU besar bermula 1.8 GHz semasa skrin disentuh",
     "Log paparan kilang dimatikan; kelajuan animasi 0.75x digunakan semula sekali"
   ]
 }
