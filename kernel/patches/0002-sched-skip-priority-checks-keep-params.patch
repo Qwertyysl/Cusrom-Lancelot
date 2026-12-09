@@ -1,0 +1,45 @@
+From: CusRom (backport upstream f4dddf90d58d, Quentin Perret, 5.15)
+Subject: [PATCH] sched: Skip priority checks with SCHED_FLAG_KEEP_PARAMS
+
+libperfmgr (ADPF) sends uclamp-only updates with KEEP_POLICY|KEEP_PARAMS and
+priority 0. On 4.19 the RT priority check rejects that for SCHED_FIFO threads
+(SurfaceFlinger) with -EINVAL. Inherit the current params when KEEP_PARAMS is set.
+---
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index 634f23b0c..18c27538a 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -5348,8 +5348,24 @@ SYSCALL_DEFINE2(sched_setparam, pid_t, pid, struct sched_param __user *, param)
+ 	return do_sched_setscheduler(pid, SETPARAM_POLICY, param);
+ }
+ 
++/*
++ * Mirror the current task parameters into attr, so that a call that keeps them
++ * (SCHED_FLAG_KEEP_PARAMS, e.g. a uclamp-only update) passes the priority checks
++ * for RT and DL tasks too.
++ */
++static void get_params(struct task_struct *p, struct sched_attr *attr)
++{
++	if (task_has_dl_policy(p))
++		__getparam_dl(p, attr);
++	else if (task_has_rt_policy(p))
++		attr->sched_priority = p->rt_priority;
++	else
++		attr->sched_nice = task_nice(p);
++}
++
+ /**
+  * sys_sched_setattr - same as above, but with extended sched_attr
++ - same as above, but with extended sched_attr
+  * @pid: the pid in question.
+  * @uattr: structure containing the extended parameters.
+  * @flags: for future extension.
+@@ -5381,6 +5397,8 @@ SYSCALL_DEFINE3(sched_setattr, pid_t, pid, struct sched_attr __user *, uattr,
+ 	rcu_read_unlock();
+ 
+ 	if (likely(p)) {
++		if (attr.sched_flags & SCHED_FLAG_KEEP_PARAMS)
++			get_params(p, &attr);
+ 		retval = sched_setattr(p, &attr);
+ 		put_task_struct(p);
+ 	}

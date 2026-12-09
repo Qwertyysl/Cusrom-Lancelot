@@ -138,11 +138,14 @@ impl<'a> T<'a> {
         self.scene(variant, "pusat-kawalan", &["my.cusrom.assistant", "com.android.systemui"], &|t| t.home(),
             &|t| t.sh_long(&panel(w * 17 / 20)));
         self.home();
+        // Tetapan Pantas dengan sentuhan sebenar (bukan "cmd statusbar": tiada input = tiada
+        // rangsangan sentuh CPU, keputusan 1.6.0 jadi terlalu teruk): leret kiri dua kali
+        let qx = w * 3 / 10;
+        let qs = format!("for i in $(seq 6); do input swipe {qx} 3 {qx} {} 250; sleep 0.5; \
+            input swipe {qx} {} {qx} {} 250; sleep 0.9; cmd statusbar collapse; sleep 0.8; done", h / 2, h / 4, h * 4 / 5);
+        self.scene(variant, "tetapan-pantas", &["com.android.systemui"], &|t| t.home(), &|t| t.sh_long(&qs));
+        self.home();
         if full {
-            self.scene(variant, "tetapan-pantas", &["com.android.systemui"], &|t| t.home(), &|t| {
-                t.sh_long("for i in $(seq 6); do cmd statusbar expand-settings; sleep 0.9; cmd statusbar collapse; sleep 0.8; done");
-            });
-            self.home();
             // Recents: buka, leret kiri/kanan antara app, tutup
             let (y, xa, xb) = (h / 2, w * 4 / 5, w / 5);
             self.scene(variant, "recents", &[l, "com.android.systemui"], &|t| t.home(), &|t| {
