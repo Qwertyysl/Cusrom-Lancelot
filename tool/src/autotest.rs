@@ -5,7 +5,7 @@
 //!   - masa buka app: sejuk (proses baharu) & panas, 3 kali, median
 //!   - perbandingan 1080p lawan 720p untuk skrol utama
 //!   - sepanjang ujian: frekuensi CPU kecil/besar, GPU, suhu (setiap 0.5 s) + logcat penuh
-//!   - selepas: memori, proses, haba, bateri, dropbox (crash/ANR)
+//!   - selepas: memori, proses, haba, bateri, dropbox (crash/ANR) + ujian keserasian kernel/vendor (compat.rs)
 //! Analisa automatik logcat: frame terlangkau (Choreographer), "Davey!" (frame > 700 ms), ANR,
 //! crash, app dibunuh lmkd, Looper lambat, ralat tag CusRom.
 //! Hasil: logs/uji-penuh-<masa>/ (mentah) + RINGKASAN.txt + uji-penuh-<masa>.zip.
@@ -315,7 +315,7 @@ fn window_stats(samples: &[(f64, u64, u64)], t0: f64, t1: f64) -> String {
     format!("{f0}/{f6} MHz besar>=1.8G {hi}%")
 }
 
-fn zip_dir(dir: &Path) -> Result<PathBuf, String> {
+pub fn zip_dir(dir: &Path) -> Result<PathBuf, String> {
     let out = dir.with_extension("zip");
     let f = fs::File::create(&out).map_err(|e| e.to_string())?;
     let mut z = zip::ZipWriter::new(f);
@@ -420,7 +420,8 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         dev.shell("dumpsys cpuinfo | head -40"), dev.shell("dumpsys thermalservice | head -40"),
         dev.shell("dumpsys dropbox | tail -40"));
     save("selepas.txt", &after);
-    save("dmesg.txt", &dev.shell("dmesg 2>&1 | tail -n 1500"));
+    // dmesg ditolak untuk shell; log kernel dibaca melalui logcat -b all dalam ujian keserasian
+    let compat = crate::compat::collect(dev, &dir, false);
 
     // ---- pulihkan
     match osize { Some(s) => { dev.shell(&format!("wm size {s}")); } None => { dev.shell("wm size reset"); } }
@@ -468,6 +469,8 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     if t.rows.iter().any(|r| r.frames < 50) {
         line("! Sesetengah ujian kurang 50 frame (app tiada / skrin disentuh). Baris itu kurang tepat.".into());
     }
+    line(String::new());
+    for s in &compat { line(s.clone()); }
     let _ = fs::write(dir.join("RINGKASAN.txt"), &rep);
     let z = zip_dir(&dir);
     println!();
