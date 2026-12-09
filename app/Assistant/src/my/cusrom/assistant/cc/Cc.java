@@ -1507,7 +1507,7 @@ public final class Cc {
                 String pkg = c.getPackageName();
                 String key = pkg + "|" + n.title + "|" + n.artist;
                 Tile.Snap old = lastMedia;
-                if (old != null && key.equals(lastKey)) {
+                if (old != null && old.art != null && key.equals(lastKey)) {
                     n.art = old.art;
                     n.app = old.app;
                     n.appIcon = old.appIcon;

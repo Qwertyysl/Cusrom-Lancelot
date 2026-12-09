@@ -239,6 +239,7 @@ final class CcList {
     // ------------------------------------------------------------------ jawapan
 
     void onList(Intent i) {
+        if (dns) return;
         if (i.hasExtra("result")) { onResult(i); return; }
         if (i.getBooleanExtra("pairing", false)) {
             // dialog kod pasangan Android: beri laluan supaya dialog tidak tertutup panel
