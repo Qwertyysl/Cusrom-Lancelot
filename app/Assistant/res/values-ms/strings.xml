@@ -776,4 +776,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_searching">Mencari peranti berdekatan…</string>
     <string name="cc_pairing">Memasangkan…</string>
     <string name="cc_connected_battery">Disambung · bateri %1$d%%</string>
+    <string name="cc_dns_settings">Tetapan DNS</string>
+    <string name="cc_dns_today">%1$d disekat hari ini · kira-kira %2$s dijimat</string>
+    <string name="cc_dns_use">Guna</string>
 </resources>

@@ -1394,9 +1394,7 @@ public final class Cc {
                 if (on()) my.cusrom.assistant.dns.Dns.setMode(ctx, "opportunistic");
                 else my.cusrom.assistant.dns.Dns.setHost(ctx, my.cusrom.assistant.dns.Dns.last(ctx));
             }
-            @Override public void longClick() {
-                launch(new Intent(ctx, my.cusrom.assistant.dns.DnsActivity.class));
-            }
+            @Override public void longClick() { showList("dns"); }
             @Override public String sub(boolean on) { return my.cusrom.assistant.dns.Dns.label(ctx); }
         };
     }

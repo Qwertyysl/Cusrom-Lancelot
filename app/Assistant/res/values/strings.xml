@@ -792,4 +792,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_searching">Looking for nearby devices…</string>
     <string name="cc_pairing">Pairing…</string>
     <string name="cc_connected_battery">Connected · %1$d%% battery</string>
+    <string name="cc_dns_settings">DNS settings</string>
+    <string name="cc_dns_today">%1$d blocked today · about %2$s saved</string>
+    <string name="cc_dns_use">Use</string>
 </resources>

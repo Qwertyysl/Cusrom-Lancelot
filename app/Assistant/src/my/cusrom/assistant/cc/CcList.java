@@ -22,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import my.cusrom.assistant.R;
+import my.cusrom.assistant.dns.Dns;
 
 /**
  * Popup tekan lama Wi-Fi / Bluetooth: senarai LANGSUNG (imbasan berjalan selagi popup terbuka),
@@ -36,7 +37,7 @@ final class CcList {
     private static final long POLL_MS = 6000;
 
     final String kind;
-    private final boolean wifi;
+    private final boolean wifi, dns;
     private final Cc cc;
     private final Context ctx;
     private final FrameLayout sheet;
@@ -59,6 +60,7 @@ final class CcList {
         this.sheet = sheet;
         this.kind = kind;
         wifi = "wifi".equals(kind);
+        dns = "dns".equals(kind);
 
         sheet.removeAllViews();
         sheet.setBackgroundColor((Cc.BG & 0x00FFFFFF) | 0x66000000);
@@ -81,7 +83,7 @@ final class CcList {
         head.setPadding(dp(22), dp(16), dp(16), dp(8));
         LinearLayout tcol = new LinearLayout(ctx);
         tcol.setOrientation(LinearLayout.VERTICAL);
-        tcol.addView(Tile.text(ctx, ctx.getString(wifi ? R.string.cc_t_wifi : R.string.cc_t_bt), 17, Cc.FG, true));
+        tcol.addView(Tile.text(ctx, ctx.getString(dns ? R.string.dns_title : wifi ? R.string.cc_t_wifi : R.string.cc_t_bt), 17, Cc.FG, true));
         LinearLayout srow = new LinearLayout(ctx);
         srow.setGravity(Gravity.CENTER_VERTICAL);
         state = Tile.text(ctx, ctx.getString(R.string.cc_list_loading), 13, Cc.DIM, false);
@@ -96,6 +98,7 @@ final class CcList {
         head.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1));
         sw = switchView();
         head.addView(sw, new LinearLayout.LayoutParams(dp(52), dp(30)));
+        if (dns) sw.setVisibility(View.GONE);
         card.addView(head);
 
         list = new LinearLayout(ctx);
@@ -109,7 +112,7 @@ final class CcList {
         View div = new View(ctx);
         div.setBackgroundColor((Cc.FG & 0x00FFFFFF) | 0x1F000000);
         card.addView(div, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
-        TextView settings = Tile.text(ctx, ctx.getString(wifi ? R.string.cc_wifi_settings : R.string.cc_bt_settings), 15, Cc.FG, false);
+        TextView settings = Tile.text(ctx, ctx.getString(dns ? R.string.cc_dns_settings : wifi ? R.string.cc_wifi_settings : R.string.cc_bt_settings), 15, Cc.FG, false);
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setPadding(dp(22), 0, dp(22), 0);
         settings.setClickable(true);
@@ -178,6 +181,7 @@ final class CcList {
     };
 
     private void request() {
+        if (dns) { got = true; renderDns(); return; }
         cc.reqRaw(wifi ? "wlist" : "blist", "1:" + SystemClock.uptimeMillis());
         sheet.removeCallbacks(poll);
         sheet.postDelayed(poll, POLL_MS);
@@ -186,11 +190,13 @@ final class CcList {
     /** Popup ditutup: hentikan imbasan. */
     void stop() {
         sheet.removeCallbacks(poll);
+        if (dns) { hideIme(); return; }
         cc.reqRaw("lstop", "0:" + SystemClock.uptimeMillis());
         hideIme();
     }
 
     private void openSettings() {
+        if (dns) { cc.launch(new Intent(ctx, my.cusrom.assistant.dns.DnsActivity.class)); return; }
         cc.launch(new Intent(wifi ? Settings.ACTION_WIFI_SETTINGS : Settings.ACTION_BLUETOOTH_SETTINGS));
     }
 
@@ -506,6 +512,116 @@ final class CcList {
             case "watch": return R.drawable.ic_m_watch;
             default: return R.drawable.ic_m_bluetooth;
         }
+    }
+
+
+    // ------------------------------------------------------------------ DNS
+
+    private boolean askHost;
+
+    /** Senarai mod: Mati, Automatik, pratetap, hostname tersuai. Ditulis terus ke Private DNS. */
+    private void renderDns() {
+        spin.set(false, Cc.DIM);
+        long[][] d = Dns.days(ctx, 1);
+        long blocked = d[0][1];
+        state.setText(d[0][0] == 0 ? ctx.getString(R.string.dns_stat_nodata)
+                : ctx.getString(R.string.cc_dns_today, blocked, android.text.format.Formatter.formatShortFileSize(ctx, blocked * Dns.KB_PER_BLOCK * 1024L)));
+        if (pass != null && pass.hasFocus() && askHost) return;
+        list.removeAllViews();
+        pass = null;
+        String mode = Dns.mode(ctx), host = Dns.host(ctx), custom = Dns.custom(ctx);
+        boolean hn = "hostname".equals(mode);
+        list.addView(row(R.drawable.ic_m_close, true, ctx.getString(R.string.state_off),
+                ctx.getString(R.string.dns_off_sub), "off".equals(mode), false, v -> dnsSet("off", null)));
+        list.addView(row(R.drawable.ic_m_refresh, true, ctx.getString(R.string.dns_auto),
+                ctx.getString(R.string.dns_auto_sub), !hn && !"off".equals(mode), false, v -> dnsSet("opportunistic", null)));
+        list.addView(section(R.string.dns_servers));
+        for (int k = 0; k < Dns.HOSTS.length; k++) {
+            String h = Dns.HOSTS[k];
+            list.addView(row(R.drawable.ic_m_shield, false, ctx.getString(Dns.NAMES[k]), ctx.getString(Dns.DESCS[k]),
+                    hn && h.equals(host), false, v -> dnsSet("hostname", h)));
+        }
+        list.addView(row(R.drawable.ic_m_edit, false, custom != null ? custom : ctx.getString(R.string.dns_custom),
+                custom != null ? ctx.getString(R.string.dns_custom) : ctx.getString(R.string.dns_custom_sub),
+                custom != null, false, v -> { askHost = !askHost; error = null; renderDns(); }));
+        if (askHost) list.addView(hostRow(custom));
+    }
+
+    private void dnsSet(String mode, String host) {
+        try {
+            if (host != null) Dns.setHost(ctx, host); else Dns.setMode(ctx, mode);
+            Log.i(Cc.TAG, "dns: " + mode + (host != null ? " " + host : ""));
+        } catch (Exception e) {
+            Log.w(Cc.TAG, "dns gagal ditukar", e);
+            error = ctx.getString(R.string.cc_failed);
+        }
+        askHost = false;
+        hideIme();
+        renderDns();
+        cc.refreshSoon();
+    }
+
+    /** Kotak hostname tersuai dalam baris. */
+    private View hostRow(String cur) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), 0, dp(14), dp(10));
+        GradientDrawable fg = new GradientDrawable();
+        fg.setCornerRadius(dp(16));
+        fg.setColor(Cc.OFF);
+        if (error != null) fg.setStroke(dp(1.5f), 0xFFE5484D);
+        EditText e = new EditText(ctx);
+        e.setBackground(fg);
+        e.setPadding(dp(14), 0, dp(14), 0);
+        e.setTextColor(Cc.FG);
+        e.setHintTextColor(Cc.DIM);
+        e.setTextSize(15);
+        e.setHint("dns.example.com");
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        e.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        if (cur != null) { e.setText(cur); e.setSelection(cur.length()); }
+        e.setOnEditorActionListener((v, a, ev) -> {
+            if (a == EditorInfo.IME_ACTION_DONE || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) { saveHost(e); return true; }
+            return false;
+        });
+        box.addView(e, new LinearLayout.LayoutParams(-1, dp(48)));
+        if (error != null) {
+            TextView er = Tile.text(ctx, error, 12, 0xFFE5484D, false);
+            er.setPadding(dp(6), dp(6), 0, 0);
+            box.addView(er);
+        }
+        TextView go = Tile.text(ctx, ctx.getString(R.string.cc_dns_use), 15, Cc.ON_FG, true);
+        go.setGravity(Gravity.CENTER);
+        GradientDrawable gg = new GradientDrawable();
+        gg.setCornerRadius(dp(22));
+        gg.setColor(Cc.ON);
+        go.setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), gg, null));
+        go.setClickable(true);
+        go.setOnClickListener(v -> saveHost(e));
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, dp(44));
+        gl.topMargin = dp(8);
+        box.addView(go, gl);
+        pass = e;
+        e.post(() -> {
+            e.requestFocus();
+            InputMethodManager im = ctx.getSystemService(InputMethodManager.class);
+            if (im != null) im.showSoftInput(e, InputMethodManager.SHOW_IMPLICIT);
+            liftCard();
+        });
+        return box;
+    }
+
+    private void saveHost(EditText e) {
+        String h = e.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!Dns.validHost(h)) {
+            error = ctx.getString(R.string.dns_invalid, h);
+            e.clearFocus();
+            renderDns();
+            return;
+        }
+        error = null;
+        dnsSet("hostname", h);
     }
 
     // ------------------------------------------------------------------ binaan baris
