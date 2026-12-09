@@ -105,6 +105,10 @@ replace_aperture = true
 # Gboard 18.8.3 lite (arm64-v8a, tandatangan Google f0fd6c5b…), release Prereleasekeyboard
 gboard_url = "https://github.com/Qwertyysl/Cusrom-Lancelot/releases/download/Prereleasekeyboard/com.google.android.inputmethod.latin_18.8.3.1022711984-lite_beta-arm64-v8a-176125050_minAPI27.arm64-v8a.nodpi._apkmirror.com.apk"
 gboard_sha256 = "f9b669370e82f7204643115329086ac851188a0c913742ca269db1ccd0bd5ba3"
+# Google Go (com.google.android.apps.searchlite): pembantu ringan, Gemini Go datang melaluinya.
+# APK tunggal arm64 dimuat naik ke release repo ini (seperti Gboard). Kosong = tidak dipasang.
+googlego_url = ""
+googlego_sha256 = ""
 heliboard_url = "https://github.com/Helium314/HeliBoard/releases/download/v4.2/HeliBoard_4.2-release.apk"
 heliboard_sha256 = "69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86"
 

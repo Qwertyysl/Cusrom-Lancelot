@@ -277,6 +277,14 @@ def main():
             except (SystemExit, Exception) as e:
                 print(f"   AMARAN: HeliBoard gagal ({e}) -> papan kekunci AOSP kekal")
                 shutil.rmtree(tree / "app", ignore_errors=True)
+        # Google Go (Gemini Go untuk peranti RAM rendah dihantar melalui Google Go). APK tunggal arm64
+        # dari release repo ini, disahkan SHA-256. Gagal: dilangkau, ROM tetap dibina.
+        if kb_cfg.get("googlego_url"):
+            try:
+                install_kb("GoogleGo", kb_cfg["googlego_url"], kb_cfg["googlego_sha256"], False)
+            except (SystemExit, Exception) as e:
+                print(f"   AMARAN: Google Go gagal ({e}) -> dilangkau")
+                shutil.rmtree(tree / "app" / "GoogleGo", ignore_errors=True)
         # Kamera CusRom: dipasang bersama Aperture. Aperture hanya dibuang bila
         # apps.replace_aperture = true (selepas Kamera CusRom disahkan pada peranti).
         cam_cfg = cfg["apps"]
