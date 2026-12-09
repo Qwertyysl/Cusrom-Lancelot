@@ -36,4 +36,11 @@ final class Prefs {
     String photoSize(int ratio) { return gs("psize_" + ratio, ""); }
     /** 0 = 1080p30, 1 = 720p30, 2 = 1080p60 */
     int videoQ() { return gi("videoq", 0); }
+    /** HDR+ (MFNR + HDR HAL MediaTek), lalai hidup. */
+    boolean hdr() { return gb("hdr", true); }
+
+    /** Kamera yang HAL-nya menolak saiz resolusi tinggi: hadkan senarai kepada saiz biasa. */
+    void fixSizes(java.util.List<Cam.Info> l) {
+        for (Cam.Info i : l) if (gb("hibad_" + i.id, false) && i.jpegStd.length > 0) { i.jpeg = i.jpegStd; i.hiBad = true; }
+    }
 }

@@ -99,4 +99,10 @@
     <string name="s_location_sub">Tag GPS dalam foto dan video</string>
     <string name="s_note">Resolusi dan kadar bingkai dibaca dari kamera. Pilihan yang tidak disokong sensor tidak dipaparkan.</string>
     <string name="res_only_one">Hanya satu resolusi tersedia untuk nisbah ini</string>
+    <string name="ctl_hdr">HDR+</string>
+    <string name="g_gallery">Galeri</string>
+    <string name="s_gallery">App galeri</string>
+    <string name="s_gallery_sub">Dibuka bila ketik foto terakhir</string>
+    <string name="gallery_auto">Automatik</string>
+    <string name="gallery_auto_long">Automatik (galeri telefon)</string>
 </resources>

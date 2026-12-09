@@ -66,7 +66,51 @@ final class Cam {
         double hfov;
         boolean back() { return facing == CameraCharacteristics.LENS_FACING_BACK; }
         long pixels() { return active == null ? 0 : (long) active.width() * active.height(); }
+        /** Ciri MediaTek (tag vendor, dicari ikut nama): MFNR berbilang bingkai dan HDR foto. */
+        CaptureRequest.Key<int[]> kMfb, kHdr, kHdrSession;
+        int mfbVal = -1, hdrVal = -1;
+        boolean sceneHdr;
+        /** HAL menolak saiz resolusi tinggi (sesi gagal): guna saiz biasa sahaja. */
+        volatile boolean hiBad;
+        boolean vendorHdr() { return kMfb != null && mfbVal >= 0 || kHdr != null && hdrVal >= 0 || sceneHdr; }
     }
+
+    // Nama dan nilai dari mtk_metadata_tag.h / app kamera MediaTek (DeviceDescription, HdrRequestConfigure)
+    private static final String MTK_MFB_MODES = "com.mediatek.mfnrfeature.availablemfbmodes";
+    private static final String MTK_MFB = "com.mediatek.mfnrfeature.mfbmode";
+    private static final String MTK_HDR_MODES = "com.mediatek.hdrfeature.availableHdrModesPhoto";
+    private static final String MTK_HDR = "com.mediatek.hdrfeature.hdrMode";
+    private static final String MTK_HDR_SESSION = "com.mediatek.hdrfeature.SessionParamhdrMode";
+    private static final int MFB_MFLL = 1, MFB_AUTO = 0xFF, HDR_ON = 1, HDR_AUTO = 2;
+
+    @SuppressWarnings("unchecked")
+    private static void vendor(CameraCharacteristics c, Info i) {
+        int[] mfb = null, hdr = null;
+        for (CameraCharacteristics.Key<?> k : c.getKeys()) {
+            try {
+                if (MTK_MFB_MODES.equals(k.getName())) mfb = c.get((CameraCharacteristics.Key<int[]>) k);
+                else if (MTK_HDR_MODES.equals(k.getName())) hdr = c.get((CameraCharacteristics.Key<int[]>) k);
+            } catch (Exception e) { Log.w(TAG, "tag " + k.getName(), e); }
+        }
+        List<CaptureRequest.Key<?>> all = new ArrayList<>(c.getAvailableCaptureRequestKeys());
+        List<CaptureRequest.Key<?>> sess = c.getAvailableSessionKeys();
+        if (sess != null) all.addAll(sess);
+        for (CaptureRequest.Key<?> k : all) {
+            String n = k.getName();
+            if (MTK_MFB.equals(n)) i.kMfb = (CaptureRequest.Key<int[]>) k;
+            else if (MTK_HDR.equals(n)) i.kHdr = (CaptureRequest.Key<int[]>) k;
+            else if (MTK_HDR_SESSION.equals(n)) i.kHdrSession = (CaptureRequest.Key<int[]>) k;
+        }
+        if (has(mfb, MFB_AUTO)) i.mfbVal = MFB_AUTO; else if (has(mfb, MFB_MFLL)) i.mfbVal = MFB_MFLL;
+        if (has(hdr, HDR_AUTO)) i.hdrVal = HDR_AUTO; else if (has(hdr, HDR_ON)) i.hdrVal = HDR_ON;
+        int[] sm = c.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES);
+        i.sceneHdr = has(sm, CameraMetadata.CONTROL_SCENE_MODE_HDR);
+        Log.i(TAG, "kamera " + i.id + " vendor: mfb=" + Arrays.toString(mfb) + " kunci=" + (i.kMfb != null)
+                + " hdr=" + Arrays.toString(hdr) + " kunci=" + (i.kHdr != null) + " sesi=" + (i.kHdrSession != null)
+                + " adeganHdr=" + i.sceneHdr + " adegan=" + Arrays.toString(sm));
+    }
+
+    private static boolean has(int[] a, int v) { if (a != null) for (int x : a) if (x == v) return true; return false; }
 
     /** Konteks satu tangkapan (untuk pemprosesan selepas itu). */
     static final class Shot {
@@ -118,6 +162,10 @@ final class Cam {
     private long precaptureStart;
     private int openGen;
     private boolean stdRetry;
+    /** HDR+ (MFNR/HDR HAL) diminta pengguna; vendorOff = HAL gagal dengan tag ini (sesi semasa). */
+    private boolean hdr = true;
+    private boolean vendorOff, sessVendor;
+    private static final java.util.Set<String> vendorBad = Collections.synchronizedSet(new java.util.HashSet<>());
 
     Cam(CameraManager mgr, Handler main, Listener l) {
         this.mgr = mgr; this.main = main; this.l = l;
@@ -184,6 +232,7 @@ final class Cam {
                 i.maxDigital = md == null ? 1 : md;
                 i.aeRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
                 i.aeStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+                try { vendor(c, i); } catch (Exception e) { Log.w(TAG, "vendor " + id, e); }
                 int[] fm = c.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES);
                 if (fm != null) for (int m2 : fm) i.faceMode = Math.max(i.faceMode, m2);
                 out.add(i);
@@ -243,7 +292,7 @@ final class Cam {
         final int gen = ++openGen;
         h.post(() -> {
             closeNow();
-            stdRetry = false;
+            stdRetry = false; vendorOff = vendorBad.contains(inf.id);
             info = inf; kind = sessionKind; fps = fpsRange;
             st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             preview = new Surface(st);
@@ -281,6 +330,7 @@ final class Cam {
         if (jpegReader != null) outs.add(new OutputConfiguration(jpegReader.getSurface()));
         if (yuvReader != null) outs.add(new OutputConfiguration(yuvReader.getSurface()));
         int type = kind == S_SLOMO ? SessionConfiguration.SESSION_HIGH_SPEED : SessionConfiguration.SESSION_REGULAR;
+        sessVendor = false;
         SessionConfiguration sc = new SessionConfiguration(type, outs, h::post, new CameraCaptureSession.StateCallback() {
             @Override public void onConfigured(CameraCaptureSession s) {
                 session = s;
@@ -289,7 +339,14 @@ final class Cam {
                 main.post(() -> l.onReady(i, previewSize));
             }
             @Override public void onConfigureFailed(CameraCaptureSession s) {
-                Log.e(TAG, "sesi gagal: jenis=" + kind + " pratonton=" + previewSize);
+                Log.e(TAG, "sesi gagal: jenis=" + kind + " pratonton=" + previewSize + " vendor=" + sessVendor);
+                if (sessVendor) {
+                    // parameter sesi HDR MediaTek ditolak: cuba sekali tanpa tag vendor
+                    vendorOff = true; vendorBad.add(info.id);
+                    Log.w(TAG, "cuba semula tanpa HDR vendor");
+                    createSession(previewSize);
+                    return;
+                }
                 // saiz dari senarai resolusi tinggi ditolak HAL: cuba sekali dengan saiz biasa terbesar
                 if (kind == S_PHOTO && jpegReader != null && !stdRetry) {
                     Size cur = new Size(jpegReader.getWidth(), jpegReader.getHeight());
@@ -297,6 +354,7 @@ final class Cam {
                         stdRetry = true;
                         Size alt = pick(info.jpegStd, cur.getWidth() / (float) cur.getHeight(), 0, 0);
                         Log.w(TAG, "cuba semula dengan saiz biasa " + alt);
+                        info.hiBad = true;
                         jpegReader.close();
                         jpegReader = ImageReader.newInstance(alt.getWidth(), alt.getHeight(), ImageFormat.JPEG, 2);
                         jpegReader.setOnImageAvailableListener(Cam.this::onJpeg, ih);
@@ -307,6 +365,14 @@ final class Cam {
                 main.post(() -> l.onError("session"));
             }
         });
+        if (useVendor() && info.kHdrSession != null && info.hdrVal >= 0) {
+            try {
+                CaptureRequest.Builder sb = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                sb.set(info.kHdrSession, new int[]{info.hdrVal});
+                sc.setSessionParameters(sb.build());
+                sessVendor = true;
+            } catch (Exception e) { Log.w(TAG, "parameter sesi HDR", e); }
+        }
         try { dev.createCaptureSession(sc); } catch (Exception e) {
             Log.e(TAG, "cipta sesi", e);
             main.post(() -> l.onError(String.valueOf(e)));
@@ -350,12 +416,33 @@ final class Cam {
             }
         }
         b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeComp);
+        if (useVendor()) {
+            // Seperti app kamera MediaTek: adegan HDR + mod HDR vendor pada pratonton dan tangkapan
+            // (pengesan HDR berjalan pada pratonton); MFNR hanya pada tangkapan, bukan dengan kilat.
+            if (info.sceneHdr) {
+                b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE);
+                b.set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR);
+            }
+            if (info.kHdr != null && info.hdrVal >= 0) b.set(info.kHdr, new int[]{info.hdrVal});
+            if (info.kHdrSession != null && info.hdrVal >= 0 && sessVendor) b.set(info.kHdrSession, new int[]{info.hdrVal});
+            if (still && info.kMfb != null && info.mfbVal >= 0 && !flashFires()) b.set(info.kMfb, new int[]{info.mfbVal});
+        }
         if (zoomRatioApi()) {
             b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
         } else if (info.active != null) {
             b.set(CaptureRequest.SCALER_CROP_REGION, cropFor(zoom));
         }
     }
+
+    private boolean useVendor() {
+        return hdr && !vendorOff && kind == S_PHOTO && info != null && info.vendorHdr();
+    }
+
+    private boolean flashFires() {
+        return info.flash && (flash == Prefs.FLASH_ON || flash == Prefs.FLASH_AUTO && lastIso >= 800);
+    }
+
+    void setHdr(boolean on) { h.post(() -> { hdr = on; }); }
 
     private boolean zoomRatioApi() {
         return info != null && info.zoomRange != null && info.zoomRange.getUpper() > 1.01f;
@@ -494,7 +581,20 @@ final class Cam {
             applyControls(b, true);
             b.set(CaptureRequest.JPEG_QUALITY, (byte) 97);
             b.set(CaptureRequest.JPEG_ORIENTATION, 0);
+            b.set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY);
+            b.set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY);
+            final boolean vend = useVendor();
+            if (vend) Log.i(TAG, "tangkap HDR+: mfb=" + info.mfbVal + " hdr=" + info.hdrVal + " adegan=" + info.sceneHdr);
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureFailed(CameraCaptureSession s, CaptureRequest r, android.hardware.camera2.CaptureFailure f) {
+                    Log.e(TAG, "tangkapan gagal sebab=" + f.getReason() + " vendor=" + vend);
+                    if (vend && !vendorOff) {
+                        // HAL tidak terima tag MFNR/HDR: matikan untuk kamera ini dan ambil semula biasa
+                        vendorOff = true; vendorBad.add(info.id);
+                        startRepeating();
+                        stillNow();
+                    } else main.post(() -> l.onError("capture"));
+                }
                 @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long ts, long fn) {
                     main.post(l::onShutter);
                 }

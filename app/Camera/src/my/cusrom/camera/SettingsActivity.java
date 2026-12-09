@@ -30,6 +30,7 @@ public class SettingsActivity extends Activity {
         getWindow().setStatusBarColor(0xFF000000);
         getWindow().setNavigationBarColor(0xFF000000);
         infos.addAll(Cam.scanQuiet(getSystemService(CameraManager.class)));
+        prefs.fixSizes(infos);
         for (Cam.Info i : infos) {
             if (i.back() && (back == null || i.id.equals("0"))) back = i;
             if (i.facing == 0 && frontI == null) frontI = i;
@@ -103,6 +104,29 @@ public class SettingsActivity extends Activity {
         if (back != null && back.hs && back.hsSizes.length > 0)
             row(g, getString(R.string.s_slomo), getString(R.string.s_slomo_sub), back.hsSizes[back.hsSizes.length - 1].getHeight() + "p+", false, null);
         row(g, getString(R.string.s_timelapse), getString(R.string.s_timelapse_sub), "1080p", false, null);
+
+        group(R.string.g_gallery);
+        g = card();
+        List<android.content.pm.ResolveInfo> apps = Gallery.apps(this);
+        String gp = prefs.gs(Gallery.KEY, "");
+        String gname = getString(R.string.gallery_auto);
+        for (android.content.pm.ResolveInfo r : apps)
+            if (r.activityInfo.packageName.equals(gp)) gname = String.valueOf(r.loadLabel(getPackageManager()));
+        row(g, getString(R.string.s_gallery), getString(R.string.s_gallery_sub), gname, true, v -> {
+            String[] items = new String[apps.size() + 1];
+            items[0] = getString(R.string.gallery_auto_long);
+            int sel = 0;
+            for (int i = 0; i < apps.size(); i++) {
+                items[i + 1] = String.valueOf(apps.get(i).loadLabel(getPackageManager()));
+                if (apps.get(i).activityInfo.packageName.equals(gp)) sel = i + 1;
+            }
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(R.string.s_gallery)
+                    .setSingleChoiceItems(items, sel, (d, w) -> {
+                        prefs.s(Gallery.KEY, w == 0 ? "" : apps.get(w - 1).activityInfo.packageName);
+                        d.dismiss(); build();
+                    }).show();
+        });
 
         group(R.string.g_compose);
         g = card();
