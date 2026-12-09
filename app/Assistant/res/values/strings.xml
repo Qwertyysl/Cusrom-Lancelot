@@ -777,4 +777,19 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     </plurals>
     <string name="cc_turning_on">Turning on…</string>
     <string name="cc_turning_off">Turning off…</string>
+    <string name="cc_list_error">Couldn\'t load the list</string>
+    <string name="cc_retry">Try again</string>
+    <string name="cc_scanning">Scanning…</string>
+    <string name="cc_other_networks">Other networks</string>
+    <string name="cc_saved">Saved</string>
+    <string name="cc_password">Password</string>
+    <string name="cc_show_password">Show password</string>
+    <string name="cc_connect">Connect</string>
+    <string name="cc_wrong_password">Wrong password. Try again.</string>
+    <string name="cc_password_short">Password must be 8 to 64 characters</string>
+    <string name="cc_my_devices">My devices</string>
+    <string name="cc_other_devices">Other devices</string>
+    <string name="cc_searching">Looking for nearby devices…</string>
+    <string name="cc_pairing">Pairing…</string>
+    <string name="cc_connected_battery">Connected · %1$d%% battery</string>
 </resources>

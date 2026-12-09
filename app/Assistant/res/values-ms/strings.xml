@@ -761,4 +761,19 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     </plurals>
     <string name="cc_turning_on">Menghidupkan…</string>
     <string name="cc_turning_off">Mematikan…</string>
+    <string name="cc_list_error">Senarai tidak dapat dimuatkan</string>
+    <string name="cc_retry">Cuba lagi</string>
+    <string name="cc_scanning">Mengimbas…</string>
+    <string name="cc_other_networks">Rangkaian lain</string>
+    <string name="cc_saved">Tersimpan</string>
+    <string name="cc_password">Kata laluan</string>
+    <string name="cc_show_password">Tunjuk kata laluan</string>
+    <string name="cc_connect">Sambung</string>
+    <string name="cc_wrong_password">Kata laluan salah. Cuba lagi.</string>
+    <string name="cc_password_short">Kata laluan mesti 8 hingga 64 aksara</string>
+    <string name="cc_my_devices">Peranti saya</string>
+    <string name="cc_other_devices">Peranti lain</string>
+    <string name="cc_searching">Mencari peranti berdekatan…</string>
+    <string name="cc_pairing">Memasangkan…</string>
+    <string name="cc_connected_battery">Disambung · bateri %1$d%%</string>
 </resources>

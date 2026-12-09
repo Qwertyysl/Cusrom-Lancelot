@@ -570,6 +570,8 @@ public final class Cc {
         lp.setFitInsetsTypes(0);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setTitle("CusRomControlCentre");
+        // kotak kata laluan Wi-Fi dalam popup: papan kekunci tidak mengubah susun atur panel
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (animate) {
             // kedudukan mula ditetapkan sebelum tetingkap dilukis: tiada kelipan bingkai pertama
             scroll.setTranslationY(-screenH);
@@ -629,6 +631,7 @@ public final class Cc {
         if (panelEditing()) save();
         try { ctx.unregisterReceiver(closer); } catch (Exception ignored) { }
         try { ctx.unregisterReceiver(lister); } catch (Exception ignored) { }
+        if (list != null) list.stop();
         list = null;
         try { wm.removeViewImmediate(root); } catch (Exception ignored) { }
         root = null;
@@ -850,6 +853,7 @@ public final class Cc {
     }
 
     void closeSheet() {
+        if (list != null) list.stop();
         list = null;
         if (sheet != null) {
             sheet.setVisibility(View.GONE);
@@ -927,6 +931,7 @@ public final class Cc {
     /** Kad senarai Wi-Fi / Bluetooth (tekan lama). */
     private void showList(String kind) {
         if (sheet == null || panelEditing()) return;
+        if (list != null) list.stop();
         list = null;
         list = new CcList(this, sheet, kind, anchor);
     }
@@ -1102,7 +1107,7 @@ public final class Cc {
 
     // ------------------------------------------------------------------ tindakan
     /** Minta servis sistem CusRom buat togol yang perlukan kebenaran sistem. */
-    private void req(String act, boolean on) {
+    void req(String act, boolean on) {
         try {
             Settings.Global.putString(cr, KEY_REQ, act + ":" + (on ? 1 : 0) + ":" + SystemClock.uptimeMillis());
             Log.i(TAG, "minta " + act + "=" + on);
