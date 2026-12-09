@@ -156,6 +156,8 @@ public final class Ls {
         Settings.Global.putInt(c.getContentResolver(), KEY, on ? 1 : 0);
         if (on) Features.prefs(c).edit().putInt(PREF_FAIL, 0).apply();
         syncPrivacy(c);
+        Features.sync(c);
+        if (on) NotifListener.ensureAccess(c);
         Ls l = sInst;
         if (l != null) l.h.post(on ? l::maybeShow : () -> l.remove("dimatikan"));
     }
@@ -198,6 +200,7 @@ public final class Ls {
         Ls l = sInst;
         if (l == null) return;
         l.remove("dibuka");
+        Features.prefs(l.ctx).edit().putInt(PREF_FAIL, 0).apply();
         l.unlocking = false;
         l.occluded = false;
         Runnable r = l.afterUnlock;
@@ -266,11 +269,31 @@ public final class Ls {
         try { return km != null && km.isKeyguardLocked(); } catch (Throwable t) { return false; }
     }
 
+    /** Telefon berdering / panggilan berjalan: skrin panggilan sistem mesti kelihatan. */
+    private boolean inCall() {
+        try {
+            int m = ctx.getSystemService(android.media.AudioManager.class).getMode();
+            return m == android.media.AudioManager.MODE_RINGTONE || m == android.media.AudioManager.MODE_IN_CALL
+                    || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
+        } catch (Throwable t) { return false; }
+    }
+
     private void maybeShow() {
-        if (root != null || !screenOn || occluded || unlocking || powerMenu) return;
+        if (root != null || !screenOn) return;
+        if (occluded || unlocking || powerMenu) {
+            Log.i(TAG, "tidak dipapar: occluded=" + occluded + " unlocking=" + unlocking + " powerMenu=" + powerMenu);
+            return;
+        }
         if (!enabled(ctx) || !locked()) return;
+        if (inCall()) { Log.i(TAG, "tidak dipapar: panggilan"); return; }
         SharedPreferences p = Features.prefs(ctx);
-        if (p.getInt(PREF_FAIL, 0) >= MAX_FAIL) return;
+        int fails = p.getInt(PREF_FAIL, 0);
+        if (fails >= MAX_FAIL) { Log.w(TAG, "tidak dipapar: gagal " + fails + " kali"); return; }
+        // dikira sebelum papar (commit segera): proses yang ranap ketika dipapar tetap dikira,
+        // dan hanya dikosongkan bila lapisan bertahan beberapa saat atau pengguna buka kunci
+        p.edit().putInt(PREF_FAIL, fails + 1).commit();
+        h.removeCallbacks(survived);
+        h.postDelayed(survived, 5000);
         try {
             show();
         } catch (Throwable t) {
@@ -278,12 +301,20 @@ public final class Ls {
         }
     }
 
+    /** Lapisan bertahan: kosongkan kiraan gagal. */
+    private final Runnable survived = new Runnable() {
+        @Override public void run() {
+            if (root != null) Features.prefs(ctx).edit().putInt(PREF_FAIL, 0).apply();
+        }
+    };
+
     private void fail(String where, Throwable t) {
         Log.e(TAG, "ralat " + where + ": lapisan dibuang, skrin kunci sistem kekal", t);
+        h.removeCallbacks(survived);
         remove("ralat");
         SharedPreferences p = Features.prefs(ctx);
-        int n = p.getInt(PREF_FAIL, 0) + 1;
-        p.edit().putInt(PREF_FAIL, n).apply();
+        int n = Math.max(p.getInt(PREF_FAIL, 0), 1) + 1;
+        p.edit().putInt(PREF_FAIL, n).commit();
         if (n >= MAX_FAIL) {
             Log.e(TAG, "gagal " + n + " kali: skrin kunci CusRom dimatikan");
             try { Settings.Global.putInt(ctx.getContentResolver(), KEY, 0); } catch (Exception ignored) { }
@@ -302,6 +333,12 @@ public final class Ls {
         torchBtn = null;
         bgView = null;
         if (r == null) return;
+        // dibuang dengan teratur (bukan ralat): paparan tadi tidak dikira sebagai kegagalan
+        if (!"ralat".equals(why)) {
+            h.removeCallbacks(survived);
+            Features.prefs(ctx).edit().putInt(PREF_FAIL, 0).apply();
+        }
+        try { my.cusrom.assistant.cc.Cc.closeLocked(); } catch (Throwable ignored) { }
         try { ctx.unregisterReceiver(batRx); } catch (Exception ignored) { }
         try { wm.removeViewImmediate(r); } catch (Exception ignored) { }
         Log.i(TAG, "lapisan dibuang: " + why);
@@ -312,6 +349,7 @@ public final class Ls {
         @Override public void run() {
             if (root == null) return;
             if (!locked()) { remove("tidak berkunci"); return; }
+            if (inCall()) { occluded = true; remove("panggilan"); return; }
             h.postDelayed(this, 1000);
         }
     };
@@ -452,7 +490,6 @@ public final class Ls {
         Intent b = ctx.registerReceiver(batRx, new IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_EXPORTED);
         if (b != null) paintBattery(b);
         h.postDelayed(watch, 1000);
-        Features.prefs(ctx).edit().putInt(PREF_FAIL, 0).apply();
         Log.i(TAG, "dipapar");
     }
 
@@ -695,7 +732,14 @@ public final class Ls {
     private void camera() {
         remove("kamera");
         occluded = true;   // kamera selamat dibuka di atas skrin kunci; kembali = papar semula
-        start(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE));
+        try {
+            ctx.startActivity(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            Log.w(TAG, "kamera selamat", e);
+            occluded = false;
+            maybeShow();
+        }
     }
 
     /** Leret dari tepi atas: Pusat Kawalan (jubin sensitif dikunci). */

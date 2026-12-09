@@ -1252,7 +1252,10 @@ public final class Cc {
      * Pulang true jika ditangguh.
      */
     boolean gated(String id, Runnable r, boolean longPress) {
-        if (!lockedMode || (!longPress && !sensitive(id))) return false;
+        if (!lockedMode) return false;
+        android.app.KeyguardManager km = ctx.getSystemService(android.app.KeyguardManager.class);
+        if (km == null || !km.isKeyguardLocked()) { lockedMode = false; return false; }   // sudah dibuka (cap jari)
+        if (!longPress && !sensitive(id)) return false;
         Log.i(TAG, "skrin kunci: " + id + " selepas buka kunci");
         hideNow();
         my.cusrom.assistant.lockscreen.Ls.unlockThen(() -> {
@@ -1260,6 +1263,12 @@ public final class Cc {
             if (c != null) c.safe(r);
         });
         return true;
+    }
+
+    /** Skrin kunci CusRom dibuang: panel yang dibuka darinya ditutup sekali. */
+    public static void closeLocked() {
+        Cc c = sInst;
+        if (c != null && c.lockedMode) c.h.post(() -> { if (c.lockedMode) c.hideNow(); });
     }
 
     /** Leret atas di skrin kunci CusRom. */
