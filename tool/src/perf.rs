@@ -7,27 +7,27 @@ use crate::ui;
 use std::fs;
 
 #[derive(Default, Debug)]
-struct Gfx {
-    pkg: String,
-    total: u64,
-    janky: u64,
-    p50: u32,
-    p90: u32,
-    p99: u32,
-    slow_ui: u64,
-    slow_draw: u64,
-    slow_bitmap: u64,
-    deadline_missed: u64,
-    pipeline: String,
+pub struct Gfx {
+    pub pkg: String,
+    pub total: u64,
+    pub janky: u64,
+    pub p50: u32,
+    pub p90: u32,
+    pub p99: u32,
+    pub slow_ui: u64,
+    pub slow_draw: u64,
+    pub slow_bitmap: u64,
+    pub deadline_missed: u64,
+    pub pipeline: String,
 }
 
-fn num_after(text: &str, key: &str) -> u64 {
+pub fn num_after(text: &str, key: &str) -> u64 {
     text.lines().find_map(|l| l.trim().strip_prefix(key)).and_then(|v| {
         v.trim().split(|c: char| !c.is_ascii_digit()).find(|s| !s.is_empty()).and_then(|n| n.parse().ok())
     }).unwrap_or(0)
 }
 
-fn parse_gfx(pkg: &str, t: &str) -> Gfx {
+pub fn parse_gfx(pkg: &str, t: &str) -> Gfx {
     let pct = |k: &str| num_after(t, k) as u32;
     Gfx {
         pkg: pkg.into(),

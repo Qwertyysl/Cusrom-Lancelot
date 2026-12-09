@@ -3,6 +3,7 @@
 //! Tanpa argumen  -> menu.
 //! Argumen: setup | backup | backup-full | restore | install | update | doctor | logs | smooth | miui | info
 
+mod autotest;
 mod backup;
 mod cmd;
 mod device;
@@ -65,6 +66,7 @@ const MENU: &str = "
    8. Kumpul & analisa log ROM (cari punca masalah)
    9. Pulih ke MIUI rasmi
    11. Analisa kelancaran (lag / tersekat) + pembaikan segera
+   15. Ujian kelancaran AUTOMATIK (1080p lawan 720p, satu jadual)
    12. Daftar Play Protect (Play Store 'uncertified')
    13. Semak & baiki driver USB (phone tak dikesan / banyak ADB dalam Device Manager)
    14. Semak & baiki Assistant (tiada notifikasi cas / tetapan CusRom hilang)
@@ -114,6 +116,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "setup" => setup::ensure_ready(dev, setup::Purpose::Any),
         "logs" => diag::run(dev),
         "smooth" => perf::run(dev),
+        "smoothtest" => autotest::run(dev),
         "play" => play::run(dev),
         "drivers" => drivers::run(dev),
         "services" => services::check_and_repair(dev).map(|_| ()),
@@ -145,7 +148,7 @@ fn main() {
         println!("{MENU}");
         let act = match ui::ask("Pilih:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
-            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers", "14" => "services",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers", "14" => "services", "15" => "smoothtest",
             "0" => return,
             _ => continue,
         };
