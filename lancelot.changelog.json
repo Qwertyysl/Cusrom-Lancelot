@@ -1,7 +1,7 @@
 {
   "version": "20261209",
-  "datetime": 1796779398,
-  "tag": "rom-20261209-37",
+  "datetime": 1796792925,
+  "tag": "rom-20261209-38",
   "changelog": [
     "Game Space records each session: play time, average and 1% low FPS, time in each mode (BOOST, Performance, Standard, Saver), settings used, max temperature and battery",
     "Game Space: 7-day summary, recent sessions list and a detail page with an FPS chart coloured by mode",
@@ -12,7 +12,6 @@
     "Assistant: descriptions and notes are shown in full, and adjacent card groups no longer touch",
     "Control Centre redesigned: solid background, round and capsule tiles with colours taken from your system theme (wallpaper colours, light or dark), separate Wi-Fi, Bluetooth, mobile data and airplane tiles, a large media card and a curtain opening animation. Swipe up anywhere to close it (the panel follows your finger; volume and brightness sliders keep vertical drags), and swipe down from the top left while it is open to go straight to notifications. Your saved layout is reset once to the new default",
     "Control Centre: long-press Wi-Fi or Bluetooth to open a list of saved networks in range or paired devices; tap one to connect (Bluetooth: tap again to disconnect), with a link to settings at the bottom",
-    "New CusRom Notification Centre (iOS style): swipe down from the top left for the date, a large clock, your next alarm and notifications grouped by app. Tap a stack to expand it, swipe a card sideways to dismiss it, tap X twice to clear all. Torch and camera buttons at the bottom. Can be switched back to the Android shade in UI/UX",
     "Updates: the full changelog row and GitHub link were removed; the in-page list remains",
     "Control Centre: long-press the Flashlight tile for a large brightness slider on top of the panel; tap outside it to close just the slider",
     "Camera: new HDR+ switch (on by default). When the camera reports them, photos ask for the phone's own MediaTek multi-frame noise reduction and HDR, and fall back to a normal photo if the camera refuses",
@@ -24,11 +23,14 @@
     "Control Centre: long-press the DNS tile to change the Private DNS server or set a custom hostname, with today's blocked count",
     "Control Centre: Android-style media player with album art background, app name, seek bar and resume of the last played track",
     "DNS widgets for the home screen: 2x2 (blocked today) and 4x2 (with a 7-day chart), in your system theme colours",
-    "New CusRom lock screen: big themed clock in 3 sizes (long-press the clock), private notifications showing only the app and count until you unlock, swipe a card left for Options or Clear, swipe up or down to show or hide notifications, torch and camera buttons (press and hold), swipe up from the bottom handle to unlock. The stock lock screen stays underneath as a fallback and can be chosen in Notifications style settings",
-    "Lock screen: swipe down from the top for Control Centre; network, Bluetooth, DNS and app tiles ask you to unlock first",
-    "Notification Centre: tapping the alarm pill opens your clock app; torch and camera buttons are now only on the lock screen",
-    "Control Centre and Notification Centre: repeated fast swipes no longer open the stock Android shade; swipe up from the bottom closes Notification Centre even with a long list",
-    "Call pill, Game Space performance mode, pocket shield and camera highlights now follow your system theme colours (answer, end call and recording stay green/red)"
+    "Control Centre: repeated fast swipes no longer open the stock Android shade",
+    "Call pill, Game Space performance mode, pocket shield and camera highlights now follow your system theme colours (answer, end call and recording stay green/red)",
+    "Smooth mode (720p) in CusRom Optimize: renders the screen at 720p for a lighter GPU load, with the same layout",
+    "Apps are optimised after every restart, including the first boot after installing the ROM, with a progress notification (shown only when there is work to do)",
+    "Faster scrolling: big CPU cores start at 1.8 GHz while touching the screen",
+    "Factory display logging turned off; animation speed 0.75x applied again once",
+    "Removed the iOS-style lock screen and Notification Centre: the Android lock screen and notification shade are back, and lock screen notification privacy returns to your earlier setting. The iOS-style Control Centre stays",
+    "Kernel: SurfaceFlinger's frame-time boost requests to the power HAL are no longer rejected, so the screen compositor can now get more CPU when a frame is about to be late. Before, every request failed and only filled the log"
   ],
   "changelog_ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -40,7 +42,6 @@
     "Assistant: penerangan dan nota dipapar penuh, dan kumpulan kad bersebelahan tidak lagi bercantum",
     "Pusat Kawalan direka semula: latar legap, jubin bulat dan kapsul dengan warna ikut tema sistem (warna kertas dinding, terang atau gelap), jubin Wi-Fi, Bluetooth, data mudah alih dan mod pesawat berasingan, kad media besar dan animasi buka seperti tirai. Leret ke atas di mana-mana untuk tutup (panel ikut jari; gelangsar kelantangan dan kecerahan kekal untuk seretan menegak), dan leret ke bawah dari kiri atas semasa ia terbuka untuk terus ke pemberitahuan. Susunan yang disimpan ditetapkan semula sekali kepada lalai baharu",
     "Pusat Kawalan: tekan lama Wi-Fi atau Bluetooth untuk senarai rangkaian tersimpan dalam julat atau peranti berpasangan; ketik untuk sambung (Bluetooth: ketik lagi untuk putus), dengan pautan ke tetapan di bawah",
-    "Pusat Pemberitahuan CusRom baharu (gaya iOS): leret ke bawah dari kiri atas untuk tarikh, jam besar, penggera seterusnya dan pemberitahuan dikumpul ikut app. Ketik timbunan untuk kembangkan, leret kad ke tepi untuk ketepikan, ketik X dua kali untuk kosongkan semua. Butang lampu suluh dan kamera di bawah. Boleh ditukar balik ke laci Android di UI/UX",
     "Kemas kini: baris senarai perubahan penuh dan pautan GitHub dibuang; senarai dalam halaman kekal",
     "Pusat Kawalan: tekan lama jubin Lampu suluh untuk gelangsar kecerahan besar di atas panel; ketik di luar untuk tutup gelangsar sahaja",
     "Kamera: suis HDR+ baharu (hidup secara lalai). Jika kamera melaporkannya, foto meminta pengurangan hingar berbilang bingkai dan HDR MediaTek milik telefon, dan kembali ke foto biasa jika kamera menolak",
@@ -52,10 +53,13 @@
     "Pusat Kawalan: tekan lama jubin DNS untuk tukar pelayan DNS peribadi atau tetapkan hostname sendiri, dengan bilangan disekat hari ini",
     "Pusat Kawalan: pemain media gaya Android dengan latar seni album, nama app, bar kedudukan dan sambung lagu terakhir",
     "Widget DNS untuk skrin utama: 2x2 (disekat hari ini) dan 4x2 (dengan carta 7 hari), ikut warna tema sistem",
-    "Skrin kunci CusRom baharu: jam besar ikut tema dalam 3 saiz (tekan lama jam), pemberitahuan peribadi yang hanya tunjuk app dan bilangan sehingga dibuka, leret kad ke kiri untuk Pilihan atau Padam, leret ke atas atau bawah untuk tunjuk atau sorok pemberitahuan, butang lampu suluh dan kamera (tekan dan tahan), leret ke atas dari pemegang bawah untuk buka. Skrin kunci asal kekal di bawah sebagai sandaran dan boleh dipilih dalam tetapan gaya Pemberitahuan",
-    "Skrin kunci: leret dari atas untuk Pusat Kawalan; jubin rangkaian, Bluetooth, DNS dan app minta buka kunci dahulu",
-    "Pusat Pemberitahuan: ketik pil penggera untuk buka app jam; butang lampu suluh dan kamera kini hanya di skrin kunci",
-    "Pusat Kawalan dan Pusat Pemberitahuan: leretan laju berulang tidak lagi membuka panel Android asal; leret ke atas dari bawah menutup Pusat Pemberitahuan walaupun senarai panjang",
-    "Pil panggilan, mod prestasi Game Space, perisai poket dan sorotan kamera kini ikut warna tema sistem (jawab, tamat panggilan dan rakaman kekal hijau/merah)"
+    "Pusat Kawalan: leretan laju berulang tidak lagi membuka panel Android asal",
+    "Pil panggilan, mod prestasi Game Space, perisai poket dan sorotan kamera kini ikut warna tema sistem (jawab, tamat panggilan dan rakaman kekal hijau/merah)",
+    "Mod Lancar (720p) dalam CusRom Optimize: skrin dilukis pada 720p supaya beban GPU lebih ringan, susun atur kekal",
+    "App dioptimumkan selepas setiap restart, termasuk boot pertama selepas pasang ROM, dengan pemberitahuan kemajuan (hanya bila ada kerja)",
+    "Skrol lebih laju: teras CPU besar bermula 1.8 GHz semasa skrin disentuh",
+    "Log paparan kilang dimatikan; kelajuan animasi 0.75x digunakan semula sekali",
+    "Skrin kunci dan Pusat Pemberitahuan gaya iOS dibuang: skrin kunci dan laci pemberitahuan Android kembali, dan privasi pemberitahuan skrin kunci kembali ke tetapan asal anda. Pusat Kawalan gaya iOS kekal",
+    "Kernel: permintaan rangsangan masa frame SurfaceFlinger kepada power HAL tidak lagi ditolak, jadi penggubah skrin kini boleh dapat lebih CPU bila frame hampir terlewat. Sebelum ini setiap permintaan gagal dan hanya memenuhkan log"
   ]
 }
