@@ -67,9 +67,24 @@ public class OptimizeActivity extends Activity {
                     });
         }
 
+        Ui.section(root, getString(R.string.smooth_section));
+        Ui.toggle(Ui.group(root), R.drawable.ic_m_speed, getString(R.string.smooth_title),
+                getString(R.string.smooth_sub), Smooth.on(), this::setSmooth);
+
         run = Ui.button(root, getString(R.string.opt_run), Ui.BTN_FILLED, this::runNow);
         ((LinearLayout.LayoutParams) run.getLayoutParams()).topMargin = Ui.dp(this, 20);
         run.setMinHeight(Ui.dp(this, 56));
+    }
+
+    private void setSmooth(boolean on) {
+        if (my.cusrom.assistant.pc.PcMode.tabletOn(this)) {
+            android.widget.Toast.makeText(this, R.string.smooth_tablet, android.widget.Toast.LENGTH_LONG).show();
+            recreate();
+            return;
+        }
+        if (!Smooth.set(this, on)) {
+            android.widget.Toast.makeText(this, R.string.mem_compact_fail, android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** Baris segmen yang memegang suis (untuk kemas kini subtajuk). */

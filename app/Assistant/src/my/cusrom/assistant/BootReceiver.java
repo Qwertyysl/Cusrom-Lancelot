@@ -16,7 +16,12 @@ import android.util.Log;
 public class BootReceiver extends BroadcastReceiver {
     static final String TAG = "CusRomAssistant";
     /** Disimpan dalam Settings.Global supaya tak berulang walaupun data app dipadam. */
-    static final String KEY_ANIM_DONE = "cusrom_anim_default_applied";
+    /**
+     * Versi 2: analisa pada peranti mendapati skala kekal 1.0 walaupun kunci v1 sudah ditanda
+     * (kemungkinan dipulihkan oleh restore Google selepas boot pertama). Kunci baharu = digunakan
+     * sekali lagi; pilihan pengguna selepas itu dihormati.
+     */
+    static final String KEY_ANIM_DONE = "cusrom_anim_default_applied_v2";
     static final float ANIM_SCALE = 0.75f;
 
     @Override

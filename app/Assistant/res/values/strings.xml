@@ -821,4 +821,13 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
         <item quantity="one">%d more notification</item>
         <item quantity="other">%d more notifications</item>
     </plurals>
+    <string name="smooth_section">Smoothness</string>
+    <string name="smooth_title">Smooth mode (720p)</string>
+    <string name="smooth_sub">Renders the screen at 720p so the GPU keeps up at 60 fps. Layout stays the same; text is slightly less sharp.</string>
+    <string name="smooth_tablet">Turn off Tablet mode first</string>
+    <string name="dexopt_channel">App optimisation</string>
+    <string name="dexopt_title">Optimising apps</string>
+    <string name="dexopt_progress">%1$d of %2$d apps · %3$d%%</string>
+    <string name="dexopt_done">Apps optimised</string>
+    <string name="dexopt_done_sub">%1$d apps ready to run faster</string>
 </resources>

@@ -21,6 +21,11 @@ import json
 import sys
 
 UCLAMP = ["100", "75", "50", "25", "0"]
+# Lantai CPU besar semasa sentuh (profil laju). MESTI <= had LOW_POWER CPU besar: kernel 4.14
+# (cpufreq_set_policy) menolak min > max dengan -EINVAL, jadi had penjimat yang lebih rendah
+# daripada lantai ini akan gagal ditulis semasa skrin disentuh.
+BIG_TOUCH_MIN = "1800000"
+BIG_SAVER_MAX = "1800000"
 
 
 def seimbang(d):
@@ -41,7 +46,8 @@ def seimbang(d):
 
 def laju(d):
     """Profil 'laju' (override prestasi): seimbang + boost penuh semasa sentuh.
-    * INTERACTION: kunci min CPU kecil 1.5 GHz & CPU besar 1.443 GHz (nilai asal vendor),
+    * INTERACTION: kunci min CPU kecil 1.5 GHz & CPU besar 1.8 GHz (asal vendor 1.443 GHz; data
+      analisa: purata CPU besar duduk tepat pada lantai semasa skrol, thread UI launcher lambat),
       PLUS uclamp top-app 50 / foreground 25, PLUS lantai GPU ke OPP tertinggi.
     * Kos: bateri lebih semasa skrin disentuh; tiada kesan semasa skrin mati/idle.
     """
@@ -51,7 +57,7 @@ def laju(d):
                     a.get("Node") in ("CPULittleClusterMinFreq", "CPUBigClusterMinFreq", "GPUMinFreq"))]
     d["Actions"] += [
         {"PowerHint": "INTERACTION", "Node": "CPULittleClusterMinFreq", "Duration": 0, "Value": "1500000"},
-        {"PowerHint": "INTERACTION", "Node": "CPUBigClusterMinFreq", "Duration": 0, "Value": "1443000"},
+        {"PowerHint": "INTERACTION", "Node": "CPUBigClusterMinFreq", "Duration": 0, "Value": BIG_TOUCH_MIN},
     ]
     # GED: 0 = lantai frekuensi GPU tertinggi (drivers/gpu/mediatek/ged/src/ged_dvfs.c)
     # Sentuh/skrol: lantai GPU paras PERTENGAHAN (OPP 6), bukan maksimum — sentuhan selepas phone
@@ -73,7 +79,8 @@ def modes(d):
                   Lantai CPU sederhana + uclamp top-app 75 + DRAM OPP tinggi -> frame stabil.
                   Tiada lantai GPU kekal (elak panas berterusan; DVFS GPU urus beban game).
     * LOW_POWER - PowerManager menghidupkannya bila Penjimat bateri aktif.
-                  Had maksimum CPU besar 1.443 GHz & kecil 1.5 GHz (mengatasi boost sentuh).
+                  Had maksimum CPU besar 1.8 GHz (asal 2.0) & kecil 1.5 GHz. Had CPU besar sama
+                  dengan lantai sentuh profil laju (BIG_TOUCH_MIN) supaya min tidak melebihi max.
     """
     d["Actions"] = [a for a in d["Actions"] if a["PowerHint"] not in ("GAME", "LOW_POWER")]
     nodes = {n["Name"] for n in d["Nodes"]}
@@ -82,7 +89,7 @@ def modes(d):
         ("GAME", "CPUBigClusterMinFreq", "1295000"),
         ("GAME", "TAUclampMin", "75"),
         ("GAME", "DRAMOppMin", "0"),
-        ("LOW_POWER", "CPUBigClusterMaxFreq", "1443000"),
+        ("LOW_POWER", "CPUBigClusterMaxFreq", BIG_SAVER_MAX),
         ("LOW_POWER", "CPULittleClusterMaxFreq", "1500000"),
     ]
     for hint, node, val in want:
@@ -170,6 +177,7 @@ def main():
         d = modes(d)
         d = adpf(d)
     validate(d)
+    assert int(BIG_TOUCH_MIN) <= int(BIG_SAVER_MAX), "lantai sentuh melebihi had penjimat"
     json.dump(d, open(out, "w"), indent=2)
     print(f"[tuning] profil '{prof}' -> {out}")
 

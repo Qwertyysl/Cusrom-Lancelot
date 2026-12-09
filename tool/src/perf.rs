@@ -80,6 +80,9 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         echo \"$i $f0 $f6 $ta $gpu\"; sleep 1; done";
     let samples = dev.adb(&["shell", sampler]).text;
     save("cpu-samples.txt", &samples);
+    // tekanan CPU/memori/IO (PSI) sejurus selepas guna: avg10 tinggi = punca sentakan
+    let psi = dev.shell("for r in cpu memory io; do echo \"$r: $(head -n1 /proc/pressure/$r 2>/dev/null)\"; done");
+    save("pressure.txt", &psi);
     let top = dev.shell("top -b -n 1 -m 12");
     save("top.txt", &top);
 
@@ -96,6 +99,12 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let meminfo = dev.shell("cat /proc/meminfo | grep -E 'MemTotal|MemAvailable|SwapTotal|SwapFree'");
     let dexopt = dev.shell("ps -A -o NAME | grep -cE 'dex2oat'");
     let renderer = dev.prop("debug.hwui.renderer");
+    let use_vk = dev.prop("ro.hwui.use_vulkan");
+    let ged = dev.shell("echo margin=$(cat /sys/kernel/ged/hal/dvfs_margin_value 2>/dev/null) step=$(cat /sys/kernel/ged/hal/loading_base_dvfs_step 2>/dev/null)");
+    let wmsize = dev.shell("wm size; wm density").replace('\n', " | ");
+    // komposisi: lapisan CLIENT = GPU terpaksa gubah (kos tambahan), DEVICE = HWC
+    let comp = dev.shell("dumpsys SurfaceFlinger | grep -oE 'composition type *[:=]? *[A-Z_]+|Composition type *[:=]? *[A-Z_]+' | sort | uniq -c");
+    save("sf-composition.txt", &comp);
     let ph = dev.shell("grep -c 'TAUclampMin' /vendor/etc/powerhint.json; grep -o '\"1275000\"' /vendor/etc/powerhint.json | head -1");
     // bajet frame (VsyncConfiguration) & ADPF power HAL — untuk banding sebelum/selepas tuning ROM
     save("vsync-adpf.txt", &format!("{}\n\n{}\n\nphase_app={}",
@@ -103,7 +112,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         dev.shell("dumpsys android.hardware.power.IPower/default 2>/dev/null | head -n 60"),
         dev.prop("ro.surface_flinger.vsync_event_phase_offset_ns")));
     let refresh = dev.shell("dumpsys display | grep -m3 -oE 'supportedModes [^]]*\\]|renderFrameRate [0-9.]*|refreshRate=[0-9.]*'");
-    save("info.txt", &format!("launcher={launcher}\nuptime={uptime}\nscales={scales:?}\nthermal={thermal}\nmem={meminfo}\ndex2oat={dexopt}\nrenderer={renderer}\npowerhint={ph}\nrefresh={refresh}\n"));
+    save("info.txt", &format!("launcher={launcher}\nuptime={uptime}\nscales={scales:?}\nthermal={thermal}\nmem={meminfo}\ndex2oat={dexopt}\nrenderer={renderer}\nuse_vulkan={use_vk}\nged={ged}\nwm={wmsize}\npsi={psi}\npowerhint={ph}\nrefresh={refresh}\n"));
 
     // CPU sampel
     let mut f0s = vec![]; let mut f6s = vec![]; let mut boosted = 0; let mut n = 0;
@@ -136,6 +145,9 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     line(format!("Memori: {}", meminfo.replace('\n', " | ")));
     if !thermal.is_empty() { line(format!("Haba: {}", thermal.replace('\n', " | "))); }
     if !refresh.is_empty() { line(format!("Paparan: {}", refresh.replace('\n', " | "))); }
+    line(format!("Saiz render: {} | renderer prop='{}' ro.hwui.use_vulkan='{}' | GED {}", wmsize.trim(), renderer.trim(), use_vk.trim(), ged.trim()));
+    if !psi.trim().is_empty() { line(format!("Tekanan (PSI): {}", psi.trim().replace('\n', " | "))); }
+    if !comp.trim().is_empty() { line(format!("Komposisi SF: {}", comp.split_whitespace().collect::<Vec<_>>().join(" "))); }
     let blur_off = dev.shell("settings get global disable_window_blurs").trim() == "1"
         || dev.prop("ro.surface_flinger.supports_background_blur") == "0";
     line(format!("Blur tetingkap: {}", if blur_off { "MATI" } else { "HIDUP (mahal untuk GPU Mali-G52)" }));
@@ -161,7 +173,12 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         fixes.push(("Compile semua app SEKARANG (10-20 min, sambung cas)", "cmd package bg-dexopt-job".into()));
     }
     let gpu90: u32 = gfx.iter().map(|g| num_after(&fs::read_to_string(dir.join(format!("gfxinfo-{}.txt", g.pkg))).unwrap_or_default(), "90th gpu percentile:") as u32).max().unwrap_or(0);
-    if gpu90 > 16 { line(format!("GPU lambat: 90% frame perlukan sehingga {gpu90} ms GPU (had 60fps = 16.6 ms).")); }
+    if gpu90 > 16 {
+        line(format!("GPU lambat: 90% frame perlukan sehingga {gpu90} ms GPU (had 60fps = 16.6 ms)."));
+        if !wmsize.contains("Override size") {
+            line("Cadangan: hidupkan Mod Lancar (720p) dalam CusRom Optimize > Kelancaran.".into());
+        }
+    }
     if !blur_off {
         fixes.push(("Matikan blur tetingkap (beban GPU terbesar; CusROM baru matikan secara lalai)",
             "settings put global disable_window_blurs 1".into()));
@@ -176,7 +193,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     fixes.push(("Compile SystemUI & launcher mod 'speed' (kurang tersekat bila skrol/tarik notifikasi)",
         format!("cmd package compile -m speed -f com.android.systemui; cmd package compile -m speed -f {launcher}")));
     if scales.iter().any(|s| s.trim() != "0.75") {
-        line("Animasi bukan 0.75x — app CusROM Bateri mungkin belum jalan.".into());
+        line("Animasi bukan 0.75x — restart sekali (CusRom set semula 0.75x pada boot seterusnya).".into());
         fixes.push(("Set animasi 0.75x", "settings put global window_animation_scale 0.75; settings put global transition_animation_scale 0.75; settings put global animator_duration_scale 0.75".into()));
     }
     let slow_ui: u64 = gfx.iter().map(|g| g.slow_ui).sum();

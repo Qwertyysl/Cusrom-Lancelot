@@ -93,7 +93,8 @@ public final class PcMode {
                 int prev = 0;
                 try { prev = cur == null || cur.isEmpty() ? 0 : Integer.parseInt(cur.trim()); } catch (NumberFormatException ignored) { }
                 // Mod PC lama mungkin meninggalkan 300/280/260 dpi: itu bukan pilihan pengguna
-                if (prev > 0 && prev < 340) prev = 0;
+                // (ambang diskala bila Mod Lancar 720p aktif: ketumpatannya sah walaupun < 340)
+                if (prev > 0 && prev < Math.round(340 * my.cusrom.assistant.opt.Smooth.scale())) prev = 0;
                 prefs(c).edit().putInt("prev_density", prev).apply();
             }
             dpi = densityFor(c, TABLET_SW[idx]);

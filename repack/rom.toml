@@ -63,6 +63,11 @@ system_ext = [
 # tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py)
 "debug.hwui.use_hint_manager" = "true"
 "debug.sf.enable_adpf_cpu_hint" = "true"
+# Log paparan vendor (system.prop device tree lancelot hidupkan: SVI/ALS/cetak XML SVI). Hanya
+# untuk debug kilang; matikan supaya tiada kerja log tambahan dalam laluan paparan.
+"debug.svi.logs" = "0"
+"debug.als.logs" = "0"
+"config.svi.xml.print" = "0"
 # Mod PC: JANGAN set persist.wm.debug.desktop_mode_enforce_device_restrictions di sini. Jika
 # "false", Android 17 hidupkan mod desktop (garis "app handle" di atas SETIAP app) dan suis Mod PC
 # tidak dapat mematikannya. Servis CusRom dalam system_server set prop itu ikut suis Mod PC.

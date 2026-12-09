@@ -130,6 +130,8 @@ public final class CusRomGestureService extends SystemService {
             // Tetapan GameManager pengguna sudah dimuat pada fasa ini (sebelumnya override senyap gagal)
             GameScaler gs = gameScaler;
             if (gs != null) handler.post(gs::apply);
+            // Optimumkan app (thread sendiri, 90 s selepas boot) dengan pemberitahuan kemajuan
+            try { new BootDexopt(getContext()).start(); } catch (Throwable t) { Slog.e(TAG, "dexopt", t); }
             return;
         }
         if (phase != PHASE_THIRD_PARTY_APPS_CAN_START) return;

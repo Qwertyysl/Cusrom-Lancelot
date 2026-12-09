@@ -805,4 +805,13 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
         <item quantity="one">%d pemberitahuan lagi</item>
         <item quantity="other">%d pemberitahuan lagi</item>
     </plurals>
+    <string name="smooth_section">Kelancaran</string>
+    <string name="smooth_title">Mod Lancar (720p)</string>
+    <string name="smooth_sub">Lukis skrin pada 720p supaya GPU sempat 60 fps. Susun atur kekal; teks kurang tajam sedikit.</string>
+    <string name="smooth_tablet">Matikan Mod Tablet dahulu</string>
+    <string name="dexopt_channel">Pengoptimuman app</string>
+    <string name="dexopt_title">Mengoptimumkan app</string>
+    <string name="dexopt_progress">%1$d daripada %2$d app · %3$d%%</string>
+    <string name="dexopt_done">App sudah dioptimumkan</string>
+    <string name="dexopt_done_sub">%1$d app sedia berjalan lebih laju</string>
 </resources>
