@@ -61,6 +61,9 @@ impl<'a> T<'a> {
         self.sh("cat /proc/uptime").split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0)
     }
     fn pause(&self, ms: u64) { sleep(Duration::from_millis(ms)); }
+    /// Selepas tukar saiz skrin: pelancar memuat semula ikon/susun atur. Skrol tanpa diukur dahulu
+    /// (ujian 1.6.2: pelancar 720p 8.8% jank tanpa pemanasan lawan 1.6% sebelumnya).
+    fn warmup(&self) { self.home(); self.swipes(3); self.home(); }
     fn home(&self) { self.sh("input keyevent KEYCODE_HOME"); self.pause(1500); }
     fn mark(&self, s: &str) { self.sh(&format!("log -t CusRomUji '{s}'")); }
 
@@ -385,6 +388,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     dev.shell("wm size reset");
     dev.shell("wm density reset");
     sleep(Duration::from_secs(4));
+    t.warmup();
     t.scroll_suite("1080p", true);
     t.app_scroll(&apps);
     let mut lpk = vec!["com.android.settings".to_string(), "my.cusrom.assistant".to_string(), "my.cusrom.camera".to_string()];
@@ -397,6 +401,8 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         dev.shell(&format!("wm size {sw}x{sh}"));
         dev.shell(&format!("wm density {sd}"));
         sleep(Duration::from_secs(4));
+        t.refresh_size();
+        t.warmup();
         t.scroll_suite("720p", false);
     }
 
