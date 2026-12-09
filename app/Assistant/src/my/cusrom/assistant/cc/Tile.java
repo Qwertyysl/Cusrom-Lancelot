@@ -102,6 +102,8 @@ abstract class Tile extends FrameLayout {
         void click();
         default void longClick() { }
         default String sub(boolean on) { return null; }
+        /** Peralihan: 1 = sedang hidupkan, -1 = sedang matikan, 0 = stabil. */
+        default int busy() { return 0; }
         /** Bilangan titik tahap (lampu suluh), 0 = tiada. */
         default int dots() { return 0; }
         default int dotsOn() { return 0; }
@@ -111,6 +113,35 @@ abstract class Tile extends FrameLayout {
      * Suis: 1 lajur = bulatan ikon sahaja, 2+ lajur = kapsul (ikon + tajuk + keadaan).
      * Hidup = isi warna utama tema sistem, mati = permukaan tema.
      */
+    /** Gelang berputar nipis di keliling ikon semasa suis dalam peralihan. */
+    static final class Ring extends View {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF r = new android.graphics.RectF();
+        private boolean spin;
+
+        Ring(Context c) {
+            super(c);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            p.setStrokeWidth(c.getResources().getDisplayMetrics().density * 2.2f);
+        }
+
+        void set(boolean on, int color) {
+            p.setColor(color);
+            if (spin != on) { spin = on; setVisibility(on ? VISIBLE : GONE); }
+            invalidate();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            if (!spin) return;
+            float s = p.getStrokeWidth();
+            r.set(s, s, getWidth() - s, getHeight() - s);
+            float a = (android.os.SystemClock.uptimeMillis() % 1000L) * 0.36f;
+            c.drawArc(r, a, 270, false, p);
+            postInvalidateOnAnimation();
+        }
+    }
+
     static final class Toggle extends Tile {
         final int iconRes, labelRes;
         final Spec spec;
@@ -118,6 +149,7 @@ abstract class Tile extends FrameLayout {
         private ImageView ic;
         private TextView t1, t2;
         private LinearLayout dotRow;
+        private Ring ring;
 
         Toggle(Cc cc, String id, int w, int h, int iconRes, int labelRes, Spec spec) {
             super(cc, id, w, h, 1);
@@ -136,10 +168,16 @@ abstract class Tile extends FrameLayout {
             boolean wide = w >= 2;
             box.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             ic = icon(c, iconRes, Cc.FG, dp(26));
+            // ikon dalam bingkai dengan gelang berputar (peralihan hidup/mati)
+            FrameLayout icBox = new FrameLayout(c);
+            ring = new Ring(c);
+            icBox.addView(ring, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+            icBox.addView(ic, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+            icBox.setClipChildren(false);
             if (wide) {
                 box.setGravity(Gravity.CENTER_VERTICAL);
-                box.setPadding(dp(18), 0, dp(14), 0);
-                box.addView(ic, new LinearLayout.LayoutParams(dp(26), dp(26)));
+                box.setPadding(dp(11), 0, dp(14), 0);
+                box.addView(icBox, new LinearLayout.LayoutParams(dp(40), dp(40)));
                 LinearLayout col = new LinearLayout(c);
                 col.setOrientation(LinearLayout.VERTICAL);
                 col.setGravity(Gravity.CENTER_VERTICAL);
@@ -149,11 +187,11 @@ abstract class Tile extends FrameLayout {
                 col.addView(t1);
                 col.addView(t2);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-                lp.leftMargin = dp(12);
+                lp.leftMargin = dp(5);
                 box.addView(col, lp);
             } else {
                 box.setGravity(Gravity.CENTER);
-                box.addView(ic);
+                box.addView(icBox, new LinearLayout.LayoutParams(dp(40), dp(40)));
                 t1 = null;
                 t2 = null;
             }
@@ -184,13 +222,17 @@ abstract class Tile extends FrameLayout {
             if (body == null) return;
             boolean on;
             try { on = spec.on(); } catch (Throwable t) { on = false; }
+            int busy = 0;
+            try { busy = spec.busy(); } catch (Throwable ignored) { }
             int fg = on ? Cc.ON_FG : Cc.FG;
             paint(body, on ? Cc.ON : Cc.OFF, radius());
             ic.setImageTintList(ColorStateList.valueOf(fg));
+            ring.set(busy != 0, fg);
             if (t1 != null) {
                 t1.setTextColor(fg);
                 String s;
-                try { s = spec.sub(on); } catch (Throwable t) { s = null; }
+                if (busy != 0) s = getContext().getString(busy > 0 ? R.string.cc_turning_on : R.string.cc_turning_off);
+                else try { s = spec.sub(on); } catch (Throwable t) { s = null; }
                 t2.setText(s != null ? s : getContext().getString(on ? R.string.state_on : R.string.state_off));
                 t2.setTextColor(on ? (Cc.ON_FG & 0x00FFFFFF) | 0xB3000000 : Cc.DIM);
                 if (t2.length() == 0) t2.setVisibility(View.GONE);

@@ -59,7 +59,8 @@ final class ControlCentre {
         cr = c.getContentResolver();
         float d = c.getResources().getDisplayMetrics().density;
         edge = 40 * d;
-        slop = 12 * d;
+        // di bawah touch slop SystemUI (~8 dp): kita pilfer dahulu sebelum panel Android mula bergerak
+        slop = 6 * d;
     }
 
     void start() {
@@ -155,7 +156,7 @@ final class ControlCentre {
         }
         h.postDelayed(() -> {
             String ack = Settings.Global.getString(cr, KEY_ACK);
-            if (!nonce.equals(ack)) {
+            if (!acked(nonce, ack)) {
                 Slog.w(CusRomGestureService.TAG, "pusat kawalan: Assistant tidak menjawab, zon dimatikan");
                 try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Throwable ignored) { }
                 ready = false;
@@ -328,6 +329,16 @@ final class ControlCentre {
         }
     }
 
+    /**
+     * Leretan berulang: Assistant hanya mengaku nonce TERBARU, jadi semakan nonce lama dahulu
+     * gagal dan zon dimatikan (panel Android terlepas). Ack yang sama atau lebih baharu = OK.
+     */
+    private static boolean acked(String nonce, String ack) {
+        if (ack == null) return false;
+        try { return Long.parseLong(ack) >= Long.parseLong(nonce); }
+        catch (NumberFormatException e) { return nonce.equals(ack); }
+    }
+
     private void openNc() {
         final String nonce = Long.toString(SystemClock.uptimeMillis());
         try {
@@ -338,7 +349,7 @@ final class ControlCentre {
         }
         h.postDelayed(() -> {
             String ack = Settings.Global.getString(cr, KEY_NC_ACK);
-            if (!nonce.equals(ack)) {
+            if (!acked(nonce, ack)) {
                 Slog.w(CusRomGestureService.TAG, "pusat pemberitahuan: Assistant tidak menjawab, zon dimatikan");
                 try { Settings.Global.putInt(cr, KEY_NC_READY, 0); } catch (Throwable ignored) { }
                 ncReady = false;
@@ -377,7 +388,18 @@ final class ControlCentre {
                     break;
                 case "bt": {
                     BluetoothAdapter a = c.getSystemService(BluetoothManager.class).getAdapter();
-                    if (a != null) { if (on) a.enable(); else a.disable(); }
+                    if (a != null) {
+                        boolean r = on ? a.enable() : a.disable();
+                        Slog.i(CusRomGestureService.TAG, "pusat kawalan: bt " + (on ? "enable" : "disable") + " -> " + r
+                                + " keadaan=" + a.getState());
+                        if (!r && on) {
+                            // API awam boleh ditolak (sasaran SDK baharu): cuba API sistem
+                            try {
+                                Object o = a.getClass().getMethod("enableNoAutoConnect").invoke(a);
+                                Slog.i(CusRomGestureService.TAG, "pusat kawalan: bt enableNoAutoConnect -> " + o);
+                            } catch (Throwable t) { Slog.w(CusRomGestureService.TAG, "pusat kawalan: bt", t); }
+                        }
+                    }
                     break;
                 }
                 case "data":

@@ -759,4 +759,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
         <item quantity="one">%d lagi</item>
         <item quantity="other">%d lagi</item>
     </plurals>
+    <string name="cc_turning_on">Menghidupkan…</string>
+    <string name="cc_turning_off">Mematikan…</string>
 </resources>

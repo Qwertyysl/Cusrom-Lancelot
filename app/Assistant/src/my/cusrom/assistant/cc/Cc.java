@@ -1120,24 +1120,56 @@ public final class Cc {
     }
 
     /** Togol melalui sistem; jika keadaan tidak berubah dalam 3 s, buka halaman Tetapan berkaitan. */
+    /** Permintaan suis yang belum disahkan: act -> {mahu (0/1), tamat (uptime ms)}. */
+    private final java.util.Map<String, long[]> wanted = new java.util.HashMap<>();
+
+    /**
+     * Ketik suis: hantar permintaan, tunjuk "sedang hidupkan/matikan" sehingga keadaan sebenar
+     * bertukar. Tetapan TIDAK dibuka sendiri; jika gagal, mesej ringkas sahaja.
+     */
     private void reqChecked(String act, Tile.Spec s, String settingsAction) {
-        final boolean want = !s.on();
+        boolean cur;
+        try { cur = s.on(); } catch (Throwable t) { cur = false; }
+        final boolean want = !cur;
         req(act, want);
+        long limit = "bt".equals(act) || "air".equals(act) ? 12000 : 7000;
+        wanted.put(act, new long[]{want ? 1 : 0, SystemClock.uptimeMillis() + limit});
         Runnable old = pending.remove(act);
         if (old != null) h.removeCallbacks(old);   // ketik berganda: semak keadaan terakhir sahaja
-        Runnable check = () -> {
-            pending.remove(act);
-            if (root == null) return;
-            boolean now;
-            try { now = s.on(); } catch (Throwable t) { now = !want; }
-            if (now != want) {
-                Log.w(TAG, act + " tidak bertukar, buka tetapan");
-                Toast.makeText(ctx, R.string.cc_failed, Toast.LENGTH_SHORT).show();
-                launch(new Intent(settingsAction));
+        Runnable check = new Runnable() {
+            @Override public void run() {
+                pending.remove(act);
+                boolean now;
+                try { now = s.on(); } catch (Throwable t) { now = !want; }
+                int b = 0;
+                try { b = s.busy(); } catch (Throwable ignored) { }
+                if (now != want && b != 0 && wanted.containsKey(act)) {
+                    // sistem masih dalam peralihan (cth. Bluetooth MENGHIDUPKAN): tunggu lagi
+                    wanted.get(act)[1] = SystemClock.uptimeMillis() + 6000;
+                    pending.put(act, this);
+                    h.postDelayed(this, 6000);
+                    return;
+                }
+                wanted.remove(act);
+                if (now != want) {
+                    Log.w(TAG, act + " tidak bertukar (mahu=" + want + ")");
+                    if (root != null) Toast.makeText(ctx, R.string.cc_failed, Toast.LENGTH_SHORT).show();
+                }
+                refreshAll();
             }
         };
         pending.put(act, check);
-        h.postDelayed(check, "bt".equals(act) || "air".equals(act) ? 6000 : 3500);
+        h.postDelayed(check, limit);
+        refreshAll();
+    }
+
+    /** 1 = sedang hidupkan, -1 = sedang matikan, 0 = tiada (dari permintaan yang belum sah). */
+    int pendingBusy(String act, boolean on) {
+        long[] w = wanted.get(act);
+        if (w == null) return 0;
+        boolean want = w[0] == 1;
+        if (on == want || SystemClock.uptimeMillis() > w[1]) return 0;
+        return want ? 1 : -1;
     }
 
     void launch(Intent i) {
@@ -1207,6 +1239,7 @@ public final class Cc {
         return new Tile.Spec() {
             @Override public boolean on() { return Settings.Global.getInt(cr, Settings.Global.AIRPLANE_MODE_ON, 0) == 1; }
             @Override public void click() { reqChecked("air", this, Settings.ACTION_AIRPLANE_MODE_SETTINGS); }
+            @Override public int busy() { return pendingBusy("air", on()); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); }
         };
     }
@@ -1218,6 +1251,7 @@ public final class Cc {
                 catch (Throwable t) { return Settings.Global.getInt(cr, "mobile_data", 1) == 1; }
             }
             @Override public void click() { reqChecked("data", this, Settings.ACTION_DATA_ROAMING_SETTINGS); }
+            @Override public int busy() { return pendingBusy("data", on()); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)); }
         };
     }
@@ -1226,6 +1260,12 @@ public final class Cc {
         return new Tile.Spec() {
             @Override public boolean on() { return ctx.getSystemService(WifiManager.class).isWifiEnabled(); }
             @Override public void click() { reqChecked("wifi", this, Settings.ACTION_WIFI_SETTINGS); }
+            @Override public int busy() {
+                int st = ctx.getSystemService(WifiManager.class).getWifiState();
+                if (st == WifiManager.WIFI_STATE_ENABLING) return 1;
+                if (st == WifiManager.WIFI_STATE_DISABLING) return -1;
+                return pendingBusy("wifi", on());
+            }
             @Override public void longClick() { showList("wifi"); }
         };
     }
@@ -1238,6 +1278,14 @@ public final class Cc {
                 return a != null && a.isEnabled();
             }
             @Override public void click() { reqChecked("bt", this, Settings.ACTION_BLUETOOTH_SETTINGS); }
+            @Override public int busy() {
+                BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
+                BluetoothAdapter a = bm == null ? null : bm.getAdapter();
+                int st = a == null ? BluetoothAdapter.STATE_OFF : a.getState();
+                if (st == BluetoothAdapter.STATE_TURNING_ON) return 1;
+                if (st == BluetoothAdapter.STATE_TURNING_OFF) return -1;
+                return pendingBusy("bt", on());
+            }
             @Override public void longClick() { showList("bt"); }
         };
     }
@@ -1352,6 +1400,7 @@ public final class Cc {
         return new Tile.Spec() {
             @Override public boolean on() { return ctx.getSystemService(PowerManager.class).isPowerSaveMode(); }
             @Override public void click() { reqChecked("saver", this, Settings.ACTION_BATTERY_SAVER_SETTINGS); }
+            @Override public int busy() { return pendingBusy("saver", on()); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)); }
         };
     }
@@ -1367,6 +1416,7 @@ public final class Cc {
                         == Configuration.UI_MODE_NIGHT_YES;
             }
             @Override public void click() { reqChecked("dark", this, Settings.ACTION_DISPLAY_SETTINGS); }
+            @Override public int busy() { return pendingBusy("dark", on()); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
         };
     }

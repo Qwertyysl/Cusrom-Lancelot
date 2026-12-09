@@ -145,7 +145,7 @@ final class Nc {
         private static final int NONE = 0, DRAG = 1, CC = 2;
         private float dx0, dy0, grab;
         private int mode;
-        private boolean topRight;
+        private boolean topRight, fromBottom;
         private VelocityTracker vt;
         private final int slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
 
@@ -181,6 +181,9 @@ final class Nc {
             dy0 = e.getY();
             mode = NONE;
             topRight = e.getY() < cc.statusBarH() + dp(10) && e.getX() > getWidth() * 0.62f;
+            // zon bawah (butang lampu/kamera + pemegang): leret ke atas sentiasa menutup,
+            // walaupun senarai panjang belum sampai ke hujung
+            fromBottom = e.getY() > getHeight() - cc.navBarH() - dp(110);
         }
 
         private boolean decide(MotionEvent e) {
@@ -193,7 +196,7 @@ final class Nc {
                 else svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS);
                 return true;
             }
-            if (!closing && dy < -slop && -dy > dx && !scroll.canScrollVertically(1)) {
+            if (!closing && dy < -slop && -dy > dx && (fromBottom || !scroll.canScrollVertically(1))) {
                 mode = DRAG;
                 grab = e.getY() - scroll.getTranslationY();
                 scroll.animate().cancel();
@@ -358,6 +361,15 @@ final class Nc {
         bar.addView(roundBtn(R.drawable.ic_m_camera, R.string.cc_t_camera,
                 () -> { hideNow(); cc.launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); }),
                 new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END | Gravity.BOTTOM));
+        // pemegang: tanda leret ke atas untuk tutup
+        View grip = new View(ctx);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor((Cc.FG & 0x00FFFFFF) | 0x99000000);
+        gd.setCornerRadius(dp(3));
+        grip.setBackground(gd);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(120), dp(5), Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+        gl.bottomMargin = cc.navBarH() + dp(4);
+        bar.addView(grip, gl);
         root.addView(bar, new FrameLayout.LayoutParams(maxW, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
         fill();

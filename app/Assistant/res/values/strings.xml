@@ -775,4 +775,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
         <item quantity="one">%d more</item>
         <item quantity="other">%d more</item>
     </plurals>
+    <string name="cc_turning_on">Turning on…</string>
+    <string name="cc_turning_off">Turning off…</string>
 </resources>
