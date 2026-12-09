@@ -208,8 +208,24 @@ jobs:
           [ -s out/CHANGELOG.txt ] || echo "$CL_EMPTY" > out/CHANGELOG.txt
           # Changelog dwibahasa yang ditulis tangan (changelog/release.json) jika dikemas kini untuk release ini:
           # Updater/Assistant tunjuk EN atau MS ikut bahasa sistem
+          # Hanya baris BAHARU sejak release sebelumnya (fail itu terkumpul; release lama tidak diulang).
           if [ -n "$(git log --format=%H $RANGE -- changelog/release.json | head -1)" ]; then
-            python3 -c "import json;d=json.load(open('changelog/release.json'));open('out/CHANGELOG.txt','w').write('\n'.join(d['ms'])+'\n');open('out/CHANGELOG_EN.txt','w').write('\n'.join(d['en'])+'\n')"
+            { [ -n "$PREV" ] && git show "$PREV:changelog/release.json" 2>/dev/null; } > prev-release.json || true
+            python3 - <<'EOFCL'
+          import json
+          d = json.load(open('changelog/release.json'))
+          try:
+              p = json.load(open('prev-release.json'))
+          except Exception:
+              p = {"en": [], "ms": []}
+          pen, pms = set(p.get('en', [])), set(p.get('ms', []))
+          new = [(e, m) for e, m in zip(d['en'], d['ms']) if e not in pen and m not in pms]
+          if new:
+              open('out/CHANGELOG.txt', 'w').write('\n'.join(m for _, m in new) + '\n')
+              open('out/CHANGELOG_EN.txt', 'w').write('\n'.join(e for e, _ in new) + '\n')
+          else:
+              import shutil; shutil.copy('out/CHANGELOG.txt', 'out/CHANGELOG_EN.txt')
+          EOFCL
           else
             cp out/CHANGELOG.txt out/CHANGELOG_EN.txt
           fi
