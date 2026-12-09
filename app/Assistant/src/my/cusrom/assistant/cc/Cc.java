@@ -72,7 +72,7 @@ public final class Cc {
     static final String KEY_READY = "cusrom_cc_ready", KEY_OPEN = "cusrom_cc_open",
             KEY_ACK = "cusrom_cc_ack", KEY_REQ = "cusrom_cc_req";
     /** Ditulis servis sistem: 1 = monitor gerak isyarat wujud (leretan boleh dirampas). */
-    static final String KEY_CAPABLE = "cusrom_cc_capable";
+    static final String KEY_CAPABLE = "cusrom_cc_capable", KEY_NC_READY = "cusrom_nc_ready";
     private static final String KEY_GAME = "cusrom_game_active", KEY_PC = "override_desktop_mode_features";
     /** Kunci susunan versi 2 (gaya C): susunan lama ditetapkan semula sekali. */
     static final String PREF_LAYOUT = "cc_layout2", PREF_LAYOUT_OLD = "cc_layout";
@@ -112,7 +112,7 @@ public final class Cc {
     private final WindowManager wm;
     private final ContentResolver cr;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private ContentObserver styleObs, openObs, ncOpenObs;
+    private ContentObserver styleObs, openObs;
     private Object sbm;
     private boolean qsHidden, screenOff, active;
     private int orientation;
@@ -151,33 +151,17 @@ public final class Cc {
         @Override public void onReceive(Context c, Intent i) { hide(); }
     };
 
-    /** Pusat Pemberitahuan (leret kiri atas) berkongsi hayat & keadaan dengan panel ini. */
-    final Nc nc;
-
     private Cc(AccessibilityService s) {
         svc = s;
         ctx = s;
         wm = s.getSystemService(WindowManager.class);
         cr = s.getContentResolver();
-        nc = new Nc(this);
     }
 
     /** Pendengar pemberitahuan bersambung/terputus: kemas kini kesediaan Pusat Pemberitahuan. */
     public static void notifState() {
         Cc c = sInst;
         if (c != null) c.h.post(c::apply);
-    }
-
-    public static void notifChanged() {
-        Cc c = sInst;
-        if (c != null) c.h.post(c.nc::changed);
-    }
-
-    public static boolean ncEnabled(Context c) { return Nc.enabled(c); }
-
-    public static void setNcEnabled(Context c, boolean on) {
-        Nc.setEnabled(c, on);
-        Features.sync(c);
     }
 
     // ------------------------------------------------------------------ kitaran hayat
@@ -197,14 +181,14 @@ public final class Cc {
     /** Skrin mati: panel ditutup (tiada togol hidup di atas skrin kunci). */
     public static void closeAll() {
         Cc c = sInst;
-        if (c != null) { c.hideNow(); c.nc.hideNow(); }
+        if (c != null) { c.hideNow(); }
     }
 
     /** Skrin hidup/mati: panel ditutup bila mati; Tetapan Pantas sistem kembali di skrin kunci. */
     public static void screen(boolean on) {
         Cc c = sInst;
         if (c == null) return;
-        if (!on) { c.hideNow(); c.nc.hideNow(); }
+        if (!on) { c.hideNow(); }
         c.screenOff = !on;
         c.apply();
     }
@@ -260,19 +244,14 @@ public final class Cc {
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_PC), false, styleObs);
         cr.registerContentObserver(Settings.Secure.getUriFor(KEY_GAME), false, styleObs);
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_OPEN), false, openObs);
-        ncOpenObs = new ContentObserver(h) {
-            @Override public void onChange(boolean self) { nc.onOpenRequest(); }
-        };
-        cr.registerContentObserver(Settings.Global.getUriFor(Nc.KEY_STYLE), false, styleObs);
-        cr.registerContentObserver(Settings.Global.getUriFor(Nc.KEY_OPEN), false, ncOpenObs);
+        // Pusat Pemberitahuan gaya iOS dibuang: leret kiri sentiasa membuka laci Android.
+        try { Settings.Global.putInt(cr, KEY_NC_READY, 0); } catch (Exception ignored) { }
         apply();
     }
 
     private void stop() {
         try { cr.unregisterContentObserver(styleObs); } catch (Exception ignored) { }
         try { cr.unregisterContentObserver(openObs); } catch (Exception ignored) { }
-        try { cr.unregisterContentObserver(ncOpenObs); } catch (Exception ignored) { }
-        nc.stop();
         try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Exception ignored) { }
         setQsHidden(false);
         hideNow();
@@ -295,7 +274,6 @@ public final class Cc {
         boolean capable = Settings.Global.getInt(cr, KEY_CAPABLE, 0) == 1;
         boolean base = !locked && !game && !pc && capable;
         boolean now = style && base;
-        nc.apply(base);
         setQsHidden(now);
         try {
             if (Settings.Global.getInt(cr, KEY_READY, -1) != (now ? 1 : 0)) Settings.Global.putInt(cr, KEY_READY, now ? 1 : 0);
@@ -478,10 +456,9 @@ public final class Cc {
         scrim.animate().alpha(1f).setDuration(200).start();
     }
 
-    /** Leret dari kiri atas semasa panel terbuka: tutup terus, buka Pusat Pemberitahuan (atau laci Android). */
+    /** Leret dari kiri atas semasa panel terbuka: tutup terus, buka laci pemberitahuan Android. */
     private void openNotifications() {
         hideNow();
-        if (nc.ready()) { nc.show(true); Log.i(TAG, "leret kiri: pusat pemberitahuan"); return; }
         h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), 60);
         Log.i(TAG, "leret kiri: pemberitahuan");
     }
@@ -508,7 +485,6 @@ public final class Cc {
      */
     void show(boolean animate) {
         if (root != null) return;
-        nc.hideNow();   // satu panel pada satu masa
         closing = false;
         theme(ctx);
         root = new Root(ctx);
@@ -638,7 +614,6 @@ public final class Cc {
         grid = null;
         scrim = null;
         closing = false;
-        lockedMode = false;
     }
 
     boolean panelEditing() { return grid != null && grid.editing(); }
@@ -779,7 +754,6 @@ public final class Cc {
 
     // ------------------------------------------------------------------ mod suai
     void enterEdit() {
-        if (lockedMode) { gated("edit", this::enterEdit, true); return; }
         if (grid == null || grid.editing()) return;
         grid.setEdit(true);
         editBar.setVisibility(View.VISIBLE);
@@ -1235,61 +1209,7 @@ public final class Cc {
         h.postDelayed(() -> svc.performGlobalAction(action), delay);
     }
 
-    /** Dibuka dari skrin kunci CusRom: jubin sensitif perlu buka kunci dahulu. */
-    boolean lockedMode;
-
-    private static boolean sensitive(String id) {
-        switch (id) {
-            case "torch": case "rot": case "focus": case "dark": case "saver": case "bright": case "vol": case "lock":
-                return false;
-            default:
-                return true;
-        }
-    }
-
-    /**
-     * Skrin kunci: tindakan jubin sensitif (dan semua tekan lama) ditangguh sehingga buka kunci.
-     * Pulang true jika ditangguh.
-     */
-    boolean gated(String id, Runnable r, boolean longPress) {
-        if (!lockedMode) return false;
-        android.app.KeyguardManager km = ctx.getSystemService(android.app.KeyguardManager.class);
-        if (km == null || !km.isKeyguardLocked()) { lockedMode = false; return false; }   // sudah dibuka (cap jari)
-        if (!longPress && !sensitive(id)) return false;
-        Log.i(TAG, "skrin kunci: " + id + " selepas buka kunci");
-        hideNow();
-        my.cusrom.assistant.lockscreen.Ls.unlockThen(() -> {
-            Cc c = sInst;
-            if (c != null) c.safe(r);
-        });
-        return true;
-    }
-
-    /** Skrin kunci CusRom dibuang: panel yang dibuka darinya ditutup sekali. */
-    public static void closeLocked() {
-        Cc c = sInst;
-        if (c != null && c.lockedMode) c.h.post(() -> { if (c.lockedMode) c.hideNow(); });
-    }
-
-    /** Leret atas di skrin kunci CusRom. */
-    public static boolean openLocked() {
-        Cc c = sInst;
-        if (c == null || !enabled(c.ctx)) return false;
-        c.h.post(() -> {
-            if (c.root != null) return;
-            c.lockedMode = true;
-            c.show();
-        });
-        return true;
-    }
-
     private Tile create(String id, int w, int hh) {
-        Tile t = create0(id, w, hh);
-        if (t != null && lockedMode && sensitive(id) && !"media".equals(id)) t.setAlpha(0.5f);
-        return t;
-    }
-
-    private Tile create0(String id, int w, int hh) {
         switch (id) {
             case "conn": return connTile(w, hh);
             case "wifi": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_wifi, R.string.cc_t_wifi, wifi());

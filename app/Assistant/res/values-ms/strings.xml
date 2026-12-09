@@ -746,19 +746,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_connecting">Menyambung…</string>
     <string name="cc_connected">Disambungkan</string>
     <string name="cc_not_connected">Tidak disambungkan</string>
-    <string name="nc_title">Pusat Pemberitahuan</string>
-    <string name="nc_clear">Kosongkan</string>
-    <string name="nc_empty">Tiada pemberitahuan</string>
-    <string name="nc_less">Kurangkan</string>
-    <string name="nc_style">Pusat Pemberitahuan</string>
-    <string name="nc_style_cusrom">CusRom (gaya iOS)</string>
-    <string name="nc_style_cusrom_sub">Leret ke bawah dari kiri atas: jam, tarikh, penggera dan pemberitahuan dikumpul ikut app</string>
-    <string name="nc_style_android">Android standard</string>
-    <string name="nc_style_android_sub">Laci pemberitahuan Android biasa</string>
-    <plurals name="nc_more">
-        <item quantity="one">%d lagi</item>
-        <item quantity="other">%d lagi</item>
-    </plurals>
     <string name="cc_turning_on">Menghidupkan…</string>
     <string name="cc_turning_off">Mematikan…</string>
     <string name="cc_list_error">Senarai tidak dapat dimuatkan</string>
@@ -788,23 +775,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dns_w_saved">≈ %1$s dijimat (anggaran)</string>
     <string name="dns_w_week">7 hari · %1$s</string>
     <string name="dns_w_off">DNS mati</string>
-    <string name="nc_alarm">Penggera seterusnya</string>
-    <string name="ls_swipe_unlock">Leret ke atas untuk buka</string>
-    <string name="ls_options">Pilihan</string>
-    <string name="ls_clear">Padam</string>
-    <string name="ls_title">Skrin kunci</string>
-    <string name="ls_cusrom">CusRom</string>
-    <string name="ls_cusrom_sub">Jam besar ikut tema, pemberitahuan peribadi, lampu suluh dan kamera. Tekan lama jam untuk tukar saiz</string>
-    <string name="ls_android">Android</string>
-    <string name="ls_android_sub">Skrin kunci asal</string>
-    <plurals name="ls_count">
-        <item quantity="one">%d pemberitahuan</item>
-        <item quantity="other">%d pemberitahuan</item>
-    </plurals>
-    <plurals name="ls_more">
-        <item quantity="one">%d pemberitahuan lagi</item>
-        <item quantity="other">%d pemberitahuan lagi</item>
-    </plurals>
     <string name="smooth_section">Kelancaran</string>
     <string name="smooth_title">Mod Lancar (720p)</string>
     <string name="smooth_sub">Lukis skrin pada 720p supaya beban GPU lebih ringan. Susun atur kekal; teks kurang tajam sedikit.</string>

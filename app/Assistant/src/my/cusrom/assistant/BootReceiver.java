@@ -36,6 +36,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)) {
             applyAnimationOnce(ctx);
             applyBatteryPercentOnce(ctx);
+            androidPanelsOnce(ctx);
             my.cusrom.assistant.helper.Features.sync(ctx);   // pembantu Game Space/Kunci app/Mod poket
             my.cusrom.assistant.update.OtaEngine.onBoot(ctx);   // sorok Updater selepas OTA pertama berjaya
         }
@@ -78,6 +79,32 @@ public class BootReceiver extends BroadcastReceiver {
     public static boolean isCharging(Context ctx) {
         Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    static final String KEY_PANELS_DONE = "cusrom_ls_nc_removed_v1";
+
+    /**
+     * Sekali: skrin kunci & Pusat Pemberitahuan gaya iOS telah dibuang dari ROM (Pusat Kawalan
+     * kekal). Bendera lama dikosongkan dan privasi pemberitahuan skrin kunci yang disorok oleh
+     * skrin kunci lama dipulihkan ke nilai asal pengguna.
+     */
+    static void androidPanelsOnce(Context ctx) {
+        ContentResolver cr = ctx.getContentResolver();
+        try {
+            if (Settings.Global.getInt(cr, KEY_PANELS_DONE, 0) == 1) return;
+            Settings.Global.putInt(cr, "cusrom_lockscreen", 0);
+            Settings.Global.putInt(cr, "cusrom_nc", 0);
+            Settings.Global.putInt(cr, "cusrom_nc_ready", 0);
+            android.content.SharedPreferences p = my.cusrom.assistant.helper.Features.prefs(ctx);
+            if (p.contains("ls_priv_saved")) {
+                Settings.Secure.putInt(cr, "lock_screen_allow_private_notifications", p.getInt("ls_priv_saved", 1));
+            }
+            p.edit().remove("ls_priv_saved").remove("ls_fail").remove("ls_clock_size").remove("ls_notif_hidden").apply();
+            Settings.Global.putInt(cr, KEY_PANELS_DONE, 1);
+            Log.i(TAG, "Skrin kunci & pusat pemberitahuan lama dibuang: gaya Android");
+        } catch (Exception e) {
+            Log.w(TAG, "Pembersihan skrin kunci lama", e);
+        }
     }
 
     static final String KEY_PCT_DONE = "cusrom_battery_pct_default_applied";

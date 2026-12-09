@@ -762,19 +762,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_connecting">Connecting…</string>
     <string name="cc_connected">Connected</string>
     <string name="cc_not_connected">Not connected</string>
-    <string name="nc_title">Notification Centre</string>
-    <string name="nc_clear">Clear</string>
-    <string name="nc_empty">No notifications</string>
-    <string name="nc_less">Show less</string>
-    <string name="nc_style">Notification Centre</string>
-    <string name="nc_style_cusrom">CusRom (iOS style)</string>
-    <string name="nc_style_cusrom_sub">Swipe down from the top left: clock, date, alarm and notifications grouped by app</string>
-    <string name="nc_style_android">Android standard</string>
-    <string name="nc_style_android_sub">The usual Android notification shade</string>
-    <plurals name="nc_more">
-        <item quantity="one">%d more</item>
-        <item quantity="other">%d more</item>
-    </plurals>
     <string name="cc_turning_on">Turning on…</string>
     <string name="cc_turning_off">Turning off…</string>
     <string name="cc_list_error">Couldn\'t load the list</string>
@@ -804,23 +791,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dns_w_saved">≈ %1$s saved (estimate)</string>
     <string name="dns_w_week">7 days · %1$s</string>
     <string name="dns_w_off">DNS off</string>
-    <string name="nc_alarm">Next alarm</string>
-    <string name="ls_swipe_unlock">Swipe up to unlock</string>
-    <string name="ls_options">Options</string>
-    <string name="ls_clear">Clear</string>
-    <string name="ls_title">Lock screen</string>
-    <string name="ls_cusrom">CusRom</string>
-    <string name="ls_cusrom_sub">Big themed clock, private notifications, torch and camera. Long-press the clock to resize</string>
-    <string name="ls_android">Android</string>
-    <string name="ls_android_sub">Stock lock screen</string>
-    <plurals name="ls_count">
-        <item quantity="one">%d notification</item>
-        <item quantity="other">%d notifications</item>
-    </plurals>
-    <plurals name="ls_more">
-        <item quantity="one">%d more notification</item>
-        <item quantity="other">%d more notifications</item>
-    </plurals>
     <string name="smooth_section">Smoothness</string>
     <string name="smooth_title">Smooth mode (720p)</string>
     <string name="smooth_sub">Renders the screen at 720p for a lighter GPU load. Layout stays the same; text is slightly less sharp.</string>

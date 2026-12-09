@@ -67,7 +67,6 @@
          bar tugas, jubin Wi-Fi. Akses pemberitahuan diberi oleh servis CusRom (system_server). -->
     <uses-permission android:name="android.permission.STATUS_BAR" />
     <!-- Skrin kunci CusRom: baca kertas dinding skrin kunci sebagai latar (signature|privileged) -->
-    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
     <!-- privileged: InCallService tanpa UI (tetingkap & pil panggilan CusRom) -->
     <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
     <!-- foto kenalan pemanggil (diberi lalai melalui default-permissions-cusrom.xml) -->
