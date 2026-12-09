@@ -70,14 +70,15 @@ public final class Cc {
     /** Settings.Global: 1 = Pusat Kawalan CusRom (lalai), 0 = panel Android standard. */
     public static final String KEY_STYLE = "cusrom_cc";
     static final String KEY_READY = "cusrom_cc_ready", KEY_OPEN = "cusrom_cc_open",
-            KEY_ACK = "cusrom_cc_ack", KEY_REQ = "cusrom_cc_req";
+            KEY_ACK = "cusrom_cc_ack", KEY_REQ = "cusrom_cc_req", KEY_STAT = "cusrom_cc_stat";
     /** Ditulis servis sistem: 1 = monitor gerak isyarat wujud (leretan boleh dirampas). */
     static final String KEY_CAPABLE = "cusrom_cc_capable", KEY_NC_READY = "cusrom_nc_ready";
     private static final String KEY_GAME = "cusrom_game_active", KEY_PC = "override_desktop_mode_features";
     /** Kunci susunan versi 2 (gaya C): susunan lama ditetapkan semula sekali. */
-    static final String PREF_LAYOUT = "cc_layout2", PREF_LAYOUT_OLD = "cc_layout";
-    static final String DEFAULT_LAYOUT = "wifi:1:1,air:1:1,bt:2:1,data:1:1,rot:1:1,focus:2:1,dark:1:1,shot:1:1,"
-            + "vol:1:2,bright:1:2,torch:2:1,dns:2:1,calc:2:1,media:4:2,game:2:1,rec:1:1,saver:1:1";
+    static final String PREF_LAYOUT = "cc_layout3", PREF_LAYOUT_OLD = "cc_layout2";   // 3: gaya A (sekali susun semula)
+    /** Gaya A: jubin sambungan 2 lajur dengan status langsung di atas, media + gelangsar di tengah. */
+    static final String DEFAULT_LAYOUT = "wifi:2:1,bt:2:1,data:2:1,air:1:1,rot:1:1,media:2:2,vol:1:2,bright:1:2,"
+            + "focus:2:1,torch:1:1,saver:1:1,dns:2:1,rec:1:1,game:1:1,dark:1:1,shot:1:1,calc:2:1";
     static final String[] ALL = {"wifi", "air", "bt", "data", "conn", "media", "focus", "bright", "vol", "rot", "torch",
             "rec", "game", "dns", "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
     /** StatusBarManager.DISABLE2_QUICK_SETTINGS (tersembunyi). */
@@ -132,8 +133,52 @@ public final class Cc {
     /** Jubin terakhir yang ditekan lama (sauh kad senarai). */
     View anchor;
     private CcList list;
+    /** Status langsung dari servis sistem (hanya bila tidak berkunci); dikosongkan setiap kali panel ditutup. */
+    private String stWifi, stBt, stOp, stNet;
+    private int stWlevel = -1, stWmax = 4, stWfreq, stBtBat = -1;
+    private int statTick;
+
+    private void onStatus(Intent i) {
+        stWifi = i.getStringExtra("wifi");
+        stWlevel = i.getIntExtra("wlevel", -1);
+        stWmax = Math.max(1, i.getIntExtra("wmax", 4));
+        stWfreq = i.getIntExtra("wfreq", 0);
+        stBt = i.getStringExtra("bt");
+        stBtBat = i.getIntExtra("btbat", -1);
+        stOp = i.getStringExtra("op");
+        stNet = i.getStringExtra("net");
+        refreshAll();
+    }
+
+    private void clearStatus() {
+        stWifi = stBt = stOp = stNet = null;
+        stWlevel = stBtBat = -1;
+        stWfreq = 0;
+    }
+
+    private void askStatus() {
+        try { Settings.Global.putString(cr, KEY_STAT, Long.toString(SystemClock.uptimeMillis())); }
+        catch (Exception e) { Log.w(TAG, "status", e); }
+    }
+
+    private String wifiSub() {
+        if (stWifi == null) return ctx.getString(R.string.cc_not_connected);
+        StringBuilder b = new StringBuilder(stWifi);
+        if (stWlevel >= 0) {
+            float q = stWlevel / (float) stWmax;
+            b.append(" · ").append(ctx.getString(q >= 0.75f ? R.string.cc_sig_excellent : q >= 0.5f ? R.string.cc_sig_good
+                    : q >= 0.25f ? R.string.cc_sig_fair : R.string.cc_sig_weak));
+        }
+        if (stWfreq > 0) b.append(" · ").append(stWfreq > 5900 ? "6 GHz" : stWfreq > 4900 ? "5 GHz" : "2.4 GHz");
+        return b.toString();
+    }
+
     private final BroadcastReceiver lister = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
+            if ("status".equals(i.getStringExtra("kind"))) {
+                if (root != null) try { onStatus(i); } catch (Throwable t) { Log.w(TAG, "status", t); }
+                return;
+            }
             CcList l = list;
             if (l != null && l.kind.equals(i.getStringExtra("kind"))) {
                 try { l.onList(i); } catch (Throwable t) { Log.w(TAG, "senarai", t); }
@@ -144,6 +189,7 @@ public final class Cc {
         @Override public void run() {
             if (root == null) return;
             refreshAll();
+            if (++statTick % 30 == 0) askStatus();   // servis ikut perubahan selama 60 s selepas setiap minta
             h.postDelayed(this, 1000);
         }
     };
@@ -534,6 +580,8 @@ public final class Cc {
             @Override public void onSelect(Tile t) { select(t); }
             @Override public void onRemove(Tile t) { removeTile(t); }
             @Override public void onResize(Tile t, int w, int hh) { resize(t, w, hh); }
+            @Override public void onMove(Tile t, int to) { reorder(t, to); }
+            @Override public void onDrop(Tile t) { select(t); save(); Log.i(TAG, "pindah " + t.id); }
         });
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
         gl.topMargin = dp(6);
@@ -593,6 +641,8 @@ public final class Cc {
                 sc.animate().alpha(1f).setDuration(300).start();
             });
         }
+        statTick = 0;
+        askStatus();
         refreshAll();
         h.postDelayed(ticker, 1000);
         Log.i(TAG, "dibuka");
@@ -614,6 +664,7 @@ public final class Cc {
 
     void hideNow() {
         h.removeCallbacks(ticker);
+        clearStatus();
         if (root == null) return;
         if (panelEditing()) save();
         try { ctx.unregisterReceiver(closer); } catch (Exception ignored) { }
@@ -718,29 +769,6 @@ public final class Cc {
         editHint.setMaxLines(3);
         bar.addView(editHint);
 
-        LinearLayout arrows = new LinearLayout(ctx);
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(46));
-        al.topMargin = dp(12);
-        int[][] a = {{R.drawable.ic_m_left, R.string.cc_move_left}, {R.drawable.ic_m_up, R.string.cc_move_up},
-                {R.drawable.ic_m_down, R.string.cc_move_down}, {R.drawable.ic_m_right, R.string.cc_move_right}};
-        String[] dirs = {"left", "up", "down", "right"};
-        for (int i = 0; i < 4; i++) {
-            final String dir = dirs[i];
-            FrameLayout b = new FrameLayout(ctx);
-            b.addView(Tile.icon(ctx, a[i][0], FG, dp(22)), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(ON_SHEET);
-            bg.setCornerRadius(dp(14));
-            b.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(RIPPLE), bg, null));
-            b.setClickable(true);
-            b.setContentDescription(ctx.getString(a[i][1]));
-            b.setOnClickListener(v -> move(dir));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-            if (i > 0) lp.leftMargin = dp(8);
-            arrows.addView(b, lp);
-        }
-        bar.addView(arrows, al);
 
         TextView add = pillBtn(ctx.getString(R.string.cc_add), false, this::openSheet);
         add.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted(R.drawable.ic_m_add), null, null, null);
@@ -814,29 +842,19 @@ public final class Cc {
         Log.i(TAG, "buang " + t.id);
     }
 
-    /** Gerak: tukar tempat dengan jubin jiran pada arah itu (atau sebelum/selepas dalam urutan). */
-    private void move(String dir) {
-        Tile s = grid == null ? null : grid.selected;
-        if (s == null) return;
-        grid.pack();
-        int r = s.r, c = s.c;
-        Tile o;
-        switch (dir) {
-            case "up": o = grid.at(r - 1, c); break;
-            case "down": o = grid.at(r + s.h, c); break;
-            case "left": o = grid.at(r, c - 1); break;
-            default: o = grid.at(r, c + s.w); break;
-        }
+    /** Seret dalam mod suai: pindah jubin ke kedudukan baharu dalam urutan (jubin seretan tidak dianimasi). */
+    private void reorder(Tile t, int to) {
         List<Tile> list = grid.tiles;
-        int i = list.indexOf(s);
-        int j = o != null ? list.indexOf(o) : ("left".equals(dir) ? i - 1 : "right".equals(dir) ? i + 1 : -1);
-        if (j < 0 || j >= list.size() || j == i) return;
-        animateLayout();
-        list.set(i, list.get(j));
-        list.set(j, s);
+        int from = list.indexOf(t);
+        if (from < 0 || to < 0 || to >= list.size() || to == from) return;
+        ChangeBounds cb = new ChangeBounds();
+        cb.setDuration(160);
+        cb.excludeTarget(t, true);
+        TransitionManager.beginDelayedTransition(grid, cb);
+        list.remove(from);
+        list.add(to, t);
         grid.requestLayout();
         grid.invalidate();
-        save();
     }
 
     void closeSheet() {
@@ -1287,6 +1305,11 @@ public final class Cc {
             @Override public void click() { reqChecked("data", this, Settings.ACTION_DATA_ROAMING_SETTINGS); }
             @Override public int busy() { return pendingBusy("data", on()); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)); }
+            @Override public String sub(boolean on) {
+                if (stOp == null) return null;
+                if (!on) return stOp + " · " + ctx.getString(R.string.state_off);
+                return stNet == null || stNet.isEmpty() ? stOp : stOp + " · " + stNet;
+            }
         };
     }
 
@@ -1301,6 +1324,7 @@ public final class Cc {
                 return pendingBusy("wifi", on());
             }
             @Override public void longClick() { showList("wifi"); }
+            @Override public String sub(boolean on) { return on ? wifiSub() : null; }
         };
     }
 
@@ -1321,6 +1345,11 @@ public final class Cc {
                 return pendingBusy("bt", on());
             }
             @Override public void longClick() { showList("bt"); }
+            @Override public String sub(boolean on) {
+                if (!on) return null;
+                if (stBt == null) return ctx.getString(R.string.cc_not_connected);
+                return stBtBat >= 0 ? stBt + " · " + stBtBat + "%" : stBt;
+            }
         };
     }
 

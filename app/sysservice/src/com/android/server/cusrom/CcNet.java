@@ -45,7 +45,7 @@ final class CcNet {
 
     /** kunci -> {ssid, jenis keselamatan} dari imbasan terakhir. */
     private final Map<String, String[]> nets = new HashMap<>();
-    private long wifiLive, btLive;
+    private long wifiLive, btLive, statLive;
     private String wifiNonce = "", btNonce = "";
     private final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
     private final Map<String, Short> rssi = new HashMap<>();
@@ -73,6 +73,7 @@ final class CcNet {
             f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
             f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
             f.addAction(BluetoothDevice.ACTION_PAIRING_REQUEST);
+            f.addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED");
             f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
             f.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
             c.registerReceiver(new BroadcastReceiver() {
@@ -88,6 +89,7 @@ final class CcNet {
     private void event(Intent i) {
         String a = i.getAction();
         if (a == null) return;
+        if (live(statLive)) pushStatus();
         if (a.startsWith("android.net.wifi")) {
             if (live(wifiLive)) push(true);
             return;
@@ -118,6 +120,75 @@ final class CcNet {
             if (live(wifiLive)) sendWifi(wifiNonce);
             if (live(btLive)) sendBt(btNonce);
         }, 600);
+    }
+
+    // ------------------------------------------------------------------ status jubin
+    private boolean statQueued;
+
+    /** Panel dibuka: hantar status sekarang dan ikut perubahan selama 60 s (diperbaharui setiap buka). */
+    void status() {
+        statLive = SystemClock.uptimeMillis() + 60000;
+        sendStatus();
+    }
+
+    private void pushStatus() {
+        if (statQueued) return;
+        statQueued = true;
+        h.postDelayed(() -> { statQueued = false; if (live(statLive)) sendStatus(); }, 500);
+    }
+
+    private void sendStatus() {
+        Intent out = new Intent(ControlCentre.LIST_ACTION).putExtra("kind", "status");
+        try {
+            WifiManager wm = c.getSystemService(WifiManager.class);
+            WifiInfo wi = wm.isWifiEnabled() ? wm.getConnectionInfo() : null;
+            if (wi != null && wi.getNetworkId() != -1) {
+                String sid = unq(wi.getSSID());
+                if (!sid.isEmpty() && !"<unknown ssid>".equals(sid)) {
+                    out.putExtra("wifi", sid)
+                            .putExtra("wlevel", wm.calculateSignalLevel(wi.getRssi()))
+                            .putExtra("wmax", wm.getMaxSignalLevel())
+                            .putExtra("wfreq", wi.getFrequency());
+                }
+            }
+        } catch (Throwable t) { Slog.w(TAG, "pusat kawalan: status wifi", t); }
+        try {
+            BluetoothAdapter a = adapter();
+            if (a != null && a.isEnabled() && a.getBondedDevices() != null) {
+                for (BluetoothDevice d : a.getBondedDevices()) {
+                    if (!connected(d)) continue;
+                    String n = name(d);
+                    out.putExtra("bt", n != null ? n : d.getAddress()).putExtra("btbat", battery(d));
+                    break;
+                }
+            }
+        } catch (Throwable t) { Slog.w(TAG, "pusat kawalan: status bt", t); }
+        try {
+            android.telephony.TelephonyManager tm = c.getSystemService(android.telephony.TelephonyManager.class);
+            String op = tm.getNetworkOperatorName();
+            if (op != null && !op.isEmpty()) out.putExtra("op", op);
+            out.putExtra("net", gen(tm.getDataNetworkType()));
+        } catch (Throwable t) { Slog.w(TAG, "pusat kawalan: status data", t); }
+        reply.accept(out);
+    }
+
+    /** Jenis rangkaian -> label pendek (19 = LTE_CA tersembunyi). */
+    static String gen(int t) {
+        switch (t) {
+            case android.telephony.TelephonyManager.NETWORK_TYPE_NR: return "5G";
+            case 19: return "4G+";
+            case android.telephony.TelephonyManager.NETWORK_TYPE_LTE:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN: return "4G";
+            case android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_HSPA:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_UMTS: return "3G";
+            case android.telephony.TelephonyManager.NETWORK_TYPE_EDGE:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_GPRS:
+            case android.telephony.TelephonyManager.NETWORK_TYPE_GSM: return "2G";
+            default: return "";
+        }
     }
 
     // ------------------------------------------------------------------ Wi-Fi

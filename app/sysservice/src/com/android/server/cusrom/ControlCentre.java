@@ -36,6 +36,9 @@ final class ControlCentre {
     static final String KEY_OPEN = "cusrom_cc_open";
     static final String KEY_ACK = "cusrom_cc_ack";
     static final String KEY_REQ = "cusrom_cc_req";
+    /** Panel dibuka: Assistant minta status langsung (nama Wi-Fi, peranti BT, operator). Kunci berasingan
+     *  supaya tidak bertembung dengan togol dalam {@link #KEY_REQ}. */
+    static final String KEY_STAT = "cusrom_cc_stat";
     /** 1 = monitor gerak isyarat wujud (leretan boleh dirampas); Assistant hanya sorok QS bila 1. */
     static final String KEY_CAPABLE = "cusrom_cc_capable";
     /** Pusat Pemberitahuan gaya iOS telah dibuang; bendera lama dikosongkan semasa mula. */
@@ -77,6 +80,12 @@ final class ControlCentre {
         });
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_REQ), false, new ContentObserver(h) {
             @Override public void onChange(boolean self) { handleRequest(); }
+        });
+        cr.registerContentObserver(Settings.Global.getUriFor(KEY_STAT), false, new ContentObserver(h) {
+            @Override public void onChange(boolean self) {
+                // berkunci: nama rangkaian/peranti tidak didedahkan
+                if (!locked()) net.status();
+            }
         });
         net.start();
         readReady();

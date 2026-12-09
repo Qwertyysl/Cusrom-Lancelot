@@ -16,8 +16,9 @@ import my.cusrom.assistant.R;
 
 /**
  * Grid 4 lajur Pusat Kawalan. Jubin disusun ikut urutan senarai, setiap satu diletak di ruang
- * kosong pertama dari kiri atas (lebar 1-4, tinggi 1-2 sel). Mod suai: lencana tolak (buang),
- * gelang pilihan dan pemegang bucu kanan bawah (tarik untuk ubah saiz) dilukis di sini.
+ * kosong pertama dari kiri atas (lebar 1-4, tinggi 1-2 sel). Mod suai: lencana tolak (buang) dan
+ * pemegang bucu kanan bawah (tarik untuk ubah saiz) pada setiap jubin; tahan jubin lalu seret untuk
+ * pindah. Di luar mod suai grid tidak menyentuh apa-apa (tekan lama jubin kekal milik jubin).
  */
 final class CcGrid extends ViewGroup {
     static final int COLS = 4, MAX_H = 2;
@@ -26,6 +27,8 @@ final class CcGrid extends ViewGroup {
         void onSelect(Tile t);
         void onRemove(Tile t);
         void onResize(Tile t, int w, int h);
+        void onMove(Tile t, int to);
+        void onDrop(Tile t);
     }
 
     final List<Tile> tiles = new ArrayList<>();
@@ -47,17 +50,21 @@ final class CcGrid extends ViewGroup {
     private Listener listener;
 
     // sentuhan mod suai
-    private Tile downTile;
+    private Tile downTile, dragTile, lastSwap, resizeTile;
     private boolean downBadge, resizing;
-    private float sx, sy;
+    private float sx, sy, lx, ly, grabX, grabY;
     private int sw, shh;
+    private long swapAt;
+    private final int slop;
+    private final Runnable lift = this::lift;
 
     CcGrid(Context c) {
         super(c);
         gap = Cc.dp(c, 12);
         pad = Cc.dp(c, 10);
         badgeR = Cc.dp(c, 11);
-        handleR = Cc.dp(c, 15);
+        handleR = Cc.dp(c, 13);
+        slop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
         minCell = Cc.dp(c, 58);
         blockGap = Cc.dp(c, 28);
         line.setStrokeWidth(Cc.dp(c, 2.5f));
@@ -73,6 +80,7 @@ final class CcGrid extends ViewGroup {
     void setListener(Listener l) { listener = l; }
 
     void setEdit(boolean on) {
+        if (!on) drop();
         edit = on;
         if (!on) selected = null;
         invalidate();
@@ -178,8 +186,17 @@ final class CcGrid extends ViewGroup {
             int left = pad + offX + x.c * (cell + gap) + (right ? span(COLS) + blockGap : 0);
             int top = pad + (right ? x.r - splitRow : x.r) * (cell + gap);
             x.layout(left, top, left + x.getMeasuredWidth(), top + x.getMeasuredHeight());
+            if (x == dragTile) {   // jubin seretan kekal di bawah jari walau slotnya berubah
+                x.setTranslationX(lx - grabX - left);
+                x.setTranslationY(ly - grabY - top);
+            }
         }
     }
+
+    private float hx(Tile t) { return t.getRight() + t.getTranslationX() - handleR * 0.3f; }
+    private float hy(Tile t) { return t.getBottom() + t.getTranslationY() - handleR * 0.3f; }
+    private float bx(Tile t) { return t.getLeft() + t.getTranslationX() + badgeR * 0.4f; }
+    private float by(Tile t) { return t.getTop() + t.getTranslationY() + badgeR * 0.4f; }
 
     @Override protected void dispatchDraw(Canvas cv) {
         super.dispatchDraw(cv);
@@ -189,21 +206,22 @@ final class CcGrid extends ViewGroup {
         ring.setColor(Cc.ACCENT);
         handle.setColor(Cc.ACCENT);
         resizeIcon.setTint(Cc.ON_ACCENT);
-        for (Tile t : tiles) {
-            float cx = t.getLeft() + t.getTranslationX() + badgeR * 0.4f, cy = t.getTop() + t.getTranslationY() + badgeR * 0.4f;
-            cv.drawCircle(cx, cy, badgeR, badge);
-            cv.drawLine(cx - badgeR * 0.45f, cy, cx + badgeR * 0.45f, cy, line);
-        }
-        Tile s = selected;
+        int is = Cc.dp(getContext(), 14);
+        Tile s = dragTile != null ? dragTile : resizeTile != null ? resizeTile : selected;
         if (s != null && s.getParent() == this) {
-            float inset = Cc.dp(getContext(), 1);
-            tmp.set(s.getLeft() - inset, s.getTop() - inset, s.getRight() + inset, s.getBottom() + inset);
+            float inset = Cc.dp(getContext(), 1), ox = s.getTranslationX(), oy = s.getTranslationY();
+            tmp.set(s.getLeft() + ox - inset, s.getTop() + oy - inset, s.getRight() + ox + inset, s.getBottom() + oy + inset);
             float rad = s.radius() + inset;
             cv.drawRoundRect(tmp, rad, rad, ring);
-            float hx = s.getRight() - handleR * 0.3f, hy = s.getBottom() - handleR * 0.3f;
-            cv.drawCircle(hx, hy, handleR, handle);
-            int is = Cc.dp(getContext(), 16);
-            resizeIcon.setBounds((int) hx - is / 2, (int) hy - is / 2, (int) hx + is / 2, (int) hy + is / 2);
+        }
+        for (Tile t : tiles) {
+            if (t == dragTile) continue;
+            float cx = bx(t), cy = by(t);
+            cv.drawCircle(cx, cy, badgeR, badge);
+            cv.drawLine(cx - badgeR * 0.45f, cy, cx + badgeR * 0.45f, cy, line);
+            float x = hx(t), y = hy(t);
+            cv.drawCircle(x, y, handleR, handle);
+            resizeIcon.setBounds((int) x - is / 2, (int) y - is / 2, (int) x + is / 2, (int) y + is / 2);
             resizeIcon.draw(cv);
         }
     }
@@ -215,62 +233,142 @@ final class CcGrid extends ViewGroup {
         float x = e.getX(), y = e.getY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
+                removeCallbacks(lift);
                 downTile = null;
                 downBadge = false;
                 resizing = false;
-                Tile s = selected;
-                if (s != null && near(x, y, s.getRight() - handleR * 0.3f, s.getBottom() - handleR * 0.3f, handleR * 1.6f)) {
+                resizeTile = null;
+                sx = x;
+                sy = y;
+                // sasaran terdekat: pemegang saiz atau lencana buang (bulatan jiran boleh bertindih)
+                Tile best = null;
+                boolean bestBadge = false;
+                float bd = Float.MAX_VALUE;
+                for (Tile t : tiles) {
+                    float d = dist(x, y, hx(t), hy(t));
+                    if (d <= handleR * 1.4f && d < bd) { bd = d; best = t; bestBadge = false; }
+                    d = dist(x, y, bx(t), by(t));
+                    if (d <= badgeR * 1.6f && d < bd) { bd = d; best = t; bestBadge = true; }
+                }
+                if (best != null && !bestBadge) {
                     resizing = true;
-                    getParent().requestDisallowInterceptTouchEvent(true);   // hanya ubah saiz; selain itu panel boleh skrol
-                    sx = x;
-                    sy = y;
-                    sw = s.w;
-                    shh = s.h;
+                    resizeTile = best;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    sw = best.w;
+                    shh = best.h;
+                    if (listener != null) listener.onSelect(best);
                     return true;
                 }
-                for (Tile t : tiles) {
-                    if (near(x, y, t.getLeft() + badgeR * 0.4f, t.getTop() + badgeR * 0.4f, badgeR * 1.8f)) {
-                        downTile = t;
-                        downBadge = true;
-                        return true;
-                    }
+                if (best != null) {
+                    downTile = best;
+                    downBadge = true;
+                    return true;
                 }
                 for (Tile t : tiles) {
                     if (x >= t.getLeft() && x < t.getRight() && y >= t.getTop() && y < t.getBottom()) {
                         downTile = t;
+                        postDelayed(lift, 280);   // tahan -> angkat; gerak awal = skrol panel
                         return true;
                     }
                 }
                 return true;
             }
             case MotionEvent.ACTION_MOVE:
-                if (resizing && selected != null) {
+                if (resizing && resizeTile != null) {
                     int step = cell + gap;
                     int w = Math.max(1, Math.min(COLS, Math.round(sw + (x - sx) / step)));
                     int h = Math.max(1, Math.min(MAX_H, Math.round(shh + (y - sy) / step)));
-                    if ((w != selected.w || h != selected.h) && listener != null) listener.onResize(selected, w, h);
+                    if ((w != resizeTile.w || h != resizeTile.h) && listener != null) listener.onResize(resizeTile, w, h);
+                    return true;
+                }
+                if (dragTile != null) {
+                    lx = x;
+                    ly = y;
+                    dragTile.setTranslationX(x - grabX - dragTile.getLeft());
+                    dragTile.setTranslationY(y - grabY - dragTile.getTop());
+                    swapUnder(x, y);
+                    invalidate();
+                    return true;
+                }
+                if (downTile != null && !downBadge && dist(x, y, sx, sy) > slop) {
+                    removeCallbacks(lift);   // bukan tahan: biar panel skrol
+                    downTile = null;
                 }
                 return true;
             case MotionEvent.ACTION_UP:
-                if (!resizing && downTile != null && listener != null) {
+                removeCallbacks(lift);
+                if (dragTile != null) drop();
+                else if (!resizing && downTile != null && listener != null) {
                     if (downBadge) listener.onRemove(downTile);
                     else listener.onSelect(downTile);
                 }
                 resizing = false;
+                resizeTile = null;
                 downTile = null;
+                invalidate();
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(lift);
+                if (dragTile != null) drop();
                 resizing = false;
+                resizeTile = null;
                 downTile = null;
+                invalidate();
                 return true;
             default:
                 return true;
         }
     }
 
-    private static boolean near(float x, float y, float cx, float cy, float r) {
+    private void lift() {
+        Tile t = downTile;
+        if (t == null || !edit || downBadge) return;
+        dragTile = t;
+        lastSwap = null;
+        lx = sx;
+        ly = sy;
+        grabX = sx - t.getLeft();
+        grabY = sy - t.getTop();
+        getParent().requestDisallowInterceptTouchEvent(true);
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        t.setTranslationZ(Cc.dp(getContext(), 8));
+        t.animate().scaleX(1.06f).scaleY(1.06f).alpha(0.92f).setDuration(120).start();
+        if (listener != null) listener.onSelect(t);
+        invalidate();
+    }
+
+    /** Jari di atas jubin lain: ambil tempatnya. Jubin yang baru ditukar diabaikan sehingga jari keluar darinya. */
+    private void swapUnder(float x, float y) {
+        Tile over = null;
+        for (Tile t : tiles) {
+            if (t == dragTile) continue;
+            if (x >= t.getLeft() && x < t.getRight() && y >= t.getTop() && y < t.getBottom()) { over = t; break; }
+        }
+        if (over != lastSwap) lastSwap = null;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - swapAt < 200 || listener == null) return;
+        int to = -1;
+        if (over != null && over != lastSwap) to = tiles.indexOf(over);
+        else if (over == null && y > getHeight() - pad) to = tiles.size() - 1;   // bawah sekali: ke hujung
+        if (to < 0 || to == tiles.indexOf(dragTile)) return;
+        swapAt = now;
+        lastSwap = over;
+        listener.onMove(dragTile, to);
+    }
+
+    private void drop() {
+        Tile t = dragTile;
+        if (t == null) return;
+        dragTile = null;
+        t.animate().translationX(0).translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(180)
+                .withEndAction(() -> { t.setTranslationZ(0); invalidate(); }).start();
+        if (listener != null) listener.onDrop(t);
+        invalidate();
+    }
+
+    private static float dist(float x, float y, float cx, float cy) {
         float dx = x - cx, dy = y - cy;
-        return dx * dx + dy * dy <= r * r;
+        return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
     @Override public boolean hasOverlappingRendering() { return false; }
