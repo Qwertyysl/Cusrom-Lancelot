@@ -57,7 +57,7 @@ impl<'a> Probe<'a> {
     /// Jalankan arahan (stderr digabung, kod keluar diabaikan supaya ralat dapat dibaca).
     fn run(&self, cmd: &str) -> String {
         let o = self.dev.adb(&["shell", &format!("{cmd} 2>&1; echo __rc=$?")]);
-        let t = o.text.replace("\r\n", "\n");
+        let t = o.text.replace('\r', "");
         t.lines().filter(|l| !l.starts_with("__rc=")).collect::<Vec<_>>().join("\n").trim().to_string()
     }
     /// Jalankan & simpan output mentah (hanya untuk sumber yang tiada data peribadi).
@@ -153,11 +153,19 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
             let why = msg.rsplit(": ").next().unwrap_or("");
             bump(&mut prop_set, format!("{p} ({})", why.split_whitespace().next().unwrap_or("")), msg);
         }
+        // versi init (penimbal kernel): Unable to set property 'x' from uid:... SELinux permission check failed (source_context=...)
+        if let Some(r) = msg.strip_prefix("Unable to set property '") {
+            let p = r.split('\'').next().unwrap_or("");
+            let src = ctx_type(msg.split("source_context=").nth(1).and_then(|x| x.split([',', ')']).next()).unwrap_or(""));
+            bump(&mut prop_set, format!("{p} ({})", if src.is_empty() { "ditolak" } else { src }), msg);
+        }
         if let Some(r) = msg.strip_prefix("Access denied finding property \"") {
             bump(&mut prop_find, r.trim_end_matches('"').to_string(), msg);
         }
         if msg.contains("VINTF") || msg.contains("getTransport: Cannot find entry") || msg.contains("Waited one second for") {
-            bump(&mut vintf, norm(msg), msg);
+            // tanpa "Caller(pid=..)" supaya satu HAL = satu baris
+            let m = msg.split(") ").skip(usize::from(msg.starts_with("Caller("))).collect::<Vec<_>>().join(") ");
+            bump(&mut vintf, norm(&m), msg);
         }
         if msg.contains("CANNOT LINK") || msg.contains("dlopen failed") || msg.contains("cannot locate symbol") {
             bump(&mut linker, norm(msg), msg);
@@ -216,6 +224,9 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
     sect("Property: gagal set", &prop_set, 15, false, &mut out);
     sect("Property: akses baca ditolak", &prop_find, 15, false, &mut out);
     sect("HAL/VINTF (tiada dalam manifest / menunggu servis)", &vintf, 15, true, &mut out);
+    if vintf.keys().any(|k| k.contains("graphics.allocator.IAllocator")) {
+        out.push("  (maklumat) IAllocator AIDL tiada: normal, vendor guna gralloc HIDL".into());
+    }
     sect("Linker (pustaka/simbol tiada)", &linker, 15, true, &mut out);
     // init & kernel menulis ke penimbal kernel: tanpanya "tiada" tidak bermakna apa-apa
     if has_kernel || !init_svc.is_empty() { sect("Servis init mati / gagal", &init_svc, 20, true, &mut out); }
@@ -233,7 +244,9 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
 
     if !avc.is_empty() { issues.push(format!("SELinux: {} jenis penolakan avc (bukan shell)", avc.len())); }
     if !prop_set.is_empty() { issues.push(format!("Property: {} property gagal diset", prop_set.len())); }
-    if !vintf.is_empty() { issues.push(format!("HAL/VINTF: {} mesej manifest/servis tiada", vintf.len())); }
+    // AIDL IAllocator tiada = normal pada vendor gralloc HIDL (rangka kerja jatuh balik ke HIDL)
+    let real_vintf = vintf.keys().filter(|k| !k.contains("graphics.allocator.IAllocator")).count();
+    if real_vintf > 0 { issues.push(format!("HAL/VINTF: {real_vintf} mesej manifest/servis tiada")); }
     if !linker.is_empty() { issues.push(format!("Linker: {} ralat pustaka/simbol", linker.len())); }
     let loops: Vec<_> = init_svc.iter().filter(|(_, (c, _))| *c >= 3).map(|(k, (c, _))| format!("{k} {c}x")).collect();
     if !loops.is_empty() { issues.push(format!("Servis init berulang mati: {}", loops.join(", "))); }
@@ -260,7 +273,8 @@ fn kernel_features(p: &mut Probe) -> (Vec<String>, Vec<String>) {
         out.push(format!("  {name:<34} {verdict}"));
     };
     feat(p, "PSI (/proc/pressure)", "ls /proc/pressure", &|o| o.contains("memory"), true);
-    feat(p, "uclamp (cpu.uclamp.min di cpuctl)", "ls /dev/cpuctl", &|o| o.contains("uclamp"), true);
+    // fail uclamp bertanda NOT_ON_ROOT: hanya wujud dalam kumpulan anak (top-app dll), bukan di akar
+    feat(p, "uclamp (cpu.uclamp.min di top-app)", "ls /dev/cpuctl/top-app", &|o| o.contains("uclamp.min"), true);
     feat(p, "cgroup v2 / cgroup.controllers", "cat /sys/fs/cgroup/cgroup.controllers", &|o| !o.is_empty(), false);
     feat(p, "bpf fs (/sys/fs/bpf)", "ls /sys/fs/bpf", &|o| !o.is_empty(), true);
     feat(p, "binderfs", "ls /dev/binderfs", &|o| o.contains("binder"), false);
@@ -338,16 +352,22 @@ fn smoke(p: &mut Probe) -> (Vec<String>, Vec<String>) {
         out.push(format!("  wifi imbasan: {} rangkaian dikesan", n.trim()));
     }
     // Bluetooth
-    let b = p.run("dumpsys bluetooth_manager | grep -m2 -E '^ *(enabled|state):'");
+    let b = p.run("dumpsys bluetooth_manager | grep -m3 -iE '^ *(enabled|state|address):' | grep -iv address");
     out.push(format!("  bluetooth: {}", b.lines().map(|l| l.trim()).collect::<Vec<_>>().join(" | ")));
     // GNSS: hanya baris perkakasan (tiada koordinat)
     let g = p.run("dumpsys location | grep -iE 'hardware model|year of hardware|gnss hal|GnssHAL' | head -5");
     out.push(format!("  gnss: {}", if g.is_empty() { "-".into() } else { g.lines().map(|l| l.trim()).collect::<Vec<_>>().join(" | ") }));
     // radio: keadaan pendaftaran sahaja
-    let r = p.run("dumpsys telephony.registry | grep -m4 -oE 'm(Voice|Data)RegState=[0-9]+\\([A-Z_]+\\)'");
+    let r = p.run("dumpsys telephony.registry | grep -oE 'm(Voice|Data)RegState=[0-9]+\\([A-Z_]+\\)' | sort | uniq -c");
     let ril = p.run("getprop gsm.version.ril-impl");
-    out.push(format!("  radio: {} | ril {}", r.lines().collect::<Vec<_>>().join(" "), ril.trim()));
-    if !r.is_empty() && !r.contains("IN_SERVICE") { issues.push("Radio: tiada perkhidmatan (SIM/IMS/modem?)".into()); }
+    let sim = p.run("getprop gsm.sim.state");
+    let base = p.run("getprop gsm.version.baseband");
+    out.push(format!("  radio: SIM [{}] | modem {} | {} | ril {}", sim.trim(), if base.trim().is_empty() { "TIADA" } else { "ada" },
+        r.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(", "), ril.trim()));
+    let has_sim = sim.split(',').any(|x| { let x = x.trim(); !x.is_empty() && x != "ABSENT" && x != "NOT_READY" && x != "UNKNOWN" });
+    if base.trim().is_empty() { issues.push("Radio: versi modem (baseband) kosong: modem tidak dimuatkan?".into()); }
+    else if has_sim && !r.contains("IN_SERVICE") { issues.push("Radio: SIM ada tetapi tiada perkhidmatan (IMS/modem/rangkaian?)".into()); }
+    else if !has_sim { out.push("  (maklumat) tiada SIM dikesan dalam kedua-dua slot: ujian rangkaian mudah alih dilangkau".into()); }
     p.keep("getprop | grep -iE 'volte|vilte|wfc|ims' | head -30");
     // lain-lain: simpan mentah (tiada data peribadi)
     let (st, v) = p.keep("cmd vibrator_manager list");
@@ -426,8 +446,23 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
     lines.push(String::new());
     lines.push(format!("Dropbox (crash/ANR/tombstone sejak dibersihkan): {}", if st == St::Ok {
         db.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(", ") } else { st.name().into() }));
-    p.keep("dumpsys dropbox --print SYSTEM_TOMBSTONE | grep -E '^(Cmdline|pid:|signal|Abort message)|^>>> ' | head -60");
-    if db.contains("TOMBSTONE") { issues.push("Tombstone (crash native) dalam dropbox: lihat kompat-mentah.txt".into()); }
+    let (_, tb) = p.keep("dumpsys dropbox --print SYSTEM_TOMBSTONE | grep -E '^(Cmdline|pid:|signal|Abort message)|^>>> ' | head -80");
+    // SIGTERM dari init (pid 1) = servis dihentikan dengan sengaja, bukan crash
+    let mut crashes: BTreeMap<String, u32> = BTreeMap::new();
+    let mut cmd = String::new();
+    for l in tb.lines() {
+        if let Some(c) = l.strip_prefix("Cmdline: ") { cmd = c.trim().to_string(); }
+        if l.starts_with("signal ") {
+            let term = l.starts_with("signal 15 ");   // SIGTERM: dihentikan, bukan crash
+            if !term { *crashes.entry(cmd.clone()).or_insert(0) += 1; }
+        }
+    }
+    let tomb = tb.lines().filter(|l| l.starts_with("signal ")).count();
+    if !crashes.is_empty() {
+        issues.push(format!("Crash native (tombstone): {}", crashes.iter().map(|(k, c)| format!("{k} {c}x")).collect::<Vec<_>>().join(", ")));
+    } else if tomb > 0 {
+        lines.push(format!("  (maklumat) {tomb} tombstone hanya SIGTERM dari init (servis dihentikan, bukan crash)"));
+    }
 
     // pid vendor dari ps
     let ps = p.run("ps -A -o PID,ARGS");

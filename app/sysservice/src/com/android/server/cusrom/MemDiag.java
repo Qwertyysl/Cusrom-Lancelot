@@ -135,7 +135,6 @@ final class MemDiag {
             String psi = read("/proc/pressure/memory");
             put(b, "psi_some", psiAvg(psi, "some"));
             put(b, "psi_full", psiAvg(psi, "full"));
-            put(b, "swappiness", read("/proc/sys/vm/swappiness").trim());
             Object cao = optimizer();
             put(b, "freezer", bool(cao, "useFreezer"));
             put(b, "compaction", bool(cao, "useCompaction"));
