@@ -52,16 +52,51 @@ fn which(name: &str) -> Option<PathBuf> {
 
 // ------------------------------------------------------------------ muat turun
 
+/// Klien HTTP: sijil akar dari OS (sama seperti native-certs dahulu: rangkaian/antivirus yang
+/// memasang sijil sendiri pada Windows tetap berfungsi; jika tiada, guna senarai Mozilla).
+/// `timeout`: had masa keseluruhan.
+pub fn http(timeout: Option<std::time::Duration>) -> ureq::Agent {
+    use std::sync::{Arc, OnceLock};
+    use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
+    static ROOTS: OnceLock<RootCerts> = OnceLock::new();
+    let roots = ROOTS.get_or_init(|| {
+        let certs: Vec<Certificate<'static>> = rustls_native_certs::load_native_certs().certs.iter()
+            .map(|c| Certificate::from_der(c.as_ref()).to_owned()).collect();
+        if certs.is_empty() { RootCerts::WebPki } else { RootCerts::Specific(Arc::new(certs)) }
+    }).clone();
+    ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().provider(TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(Arc::new(ring_provider()))
+            .root_certs(roots).build())
+        .user_agent("lancelot-tool")
+        .timeout_global(timeout)
+        .build()
+        .new_agent()
+}
+
+/// ring: Rust + asm tanpa CMake/NASM (aws-lc perlukan itu untuk Windows). Ditanda "deprecated"
+/// hanya kerana tiada pertukaran kunci pasca-kuantum; TLS 1.3/1.2 biasa tetap selamat.
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider { rustls::crypto::ring::default_provider() }
+
+/// GET JSON (had saiz lalai ureq 10 MB memadai untuk API GitHub).
+pub fn get_json(url: &str, timeout: Option<std::time::Duration>) -> Result<serde_json::Value, String> {
+    http(timeout).get(url).header("Accept", "application/vnd.github+json").call()
+        .map_err(|e| e.to_string())?
+        .into_body().read_json().map_err(|e| e.to_string())
+}
+
 pub fn download(url: &str, dest: &Path, label: &str) -> Result<(), String> {
     ui::log(&format!("GET {url}"));
-    let resp = ureq::get(url)
-        .set("User-Agent", "lancelot-tool")
+    let resp = http(None).get(url)
         .call()
         .map_err(|e| format!("muat turun gagal ({url}): {e}"))?;
-    let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let total: u64 = resp.headers().get("Content-Length").and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok()).unwrap_or(0);
     let tmp = dest.with_extension("part");
     let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    let mut rd = resp.into_reader();
+    // tanpa had saiz: had lalai ureq 3 ialah 10 MB, ROM ~1 GB
+    let mut rd = resp.into_body().into_with_config().limit(u64::MAX).reader();
     let mut buf = vec![0u8; 1 << 16];
     let mut done = 0u64;
     let mut last = 0u64;
@@ -239,4 +274,44 @@ fn install_embedded_python(env: &Env) -> Result<(), String> {
         return Err("gagal pasang pip".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sha256_and_zip_roundtrip() {
+        let d = std::env::temp_dir().join(format!("lt-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("in")).unwrap();
+        std::fs::write(d.join("in/a.txt"), b"abc").unwrap();
+        assert_eq!(super::sha256_file(&d.join("in/a.txt")).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        let z = crate::autotest::zip_dir(&d.join("in")).unwrap();
+        super::unzip(&z, &d.join("out")).unwrap();
+        assert_eq!(std::fs::read(d.join("out/a.txt")).unwrap(), b"abc");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod net_tests {
+    /// Rangkaian sebenar: cargo test net_smoke -- --ignored
+    #[test]
+    #[ignore]
+    fn net_smoke() {
+        let v = super::get_json("https://api.github.com/repos/Qwertyysl/Cusrom-Lancelot/releases/tags/rom-20261209-40", None).map(|r| serde_json::Value::Array(vec![r])).unwrap();
+        assert!(v.as_array().map(|a| !a.is_empty()).unwrap_or(false));
+        // fail > 10 MB: had saiz lalai ureq 3 mesti dibuang untuk muat turun
+        let url = v.as_array().unwrap().iter().flat_map(|r| r["assets"].as_array().cloned().unwrap_or_default())
+            .find(|a| a["size"].as_u64().unwrap_or(0) > 12 << 20).and_then(|a| a["browser_download_url"].as_str().map(String::from));
+        let u = url.expect("tiada fail > 12 MB dalam release");
+        {
+            let resp = super::http(None).get(&u).call().unwrap();
+            let mut rd = resp.into_body().into_with_config().limit(u64::MAX).reader();
+            let mut buf = vec![0u8; 1 << 16];
+            let mut n = 0u64;
+            while n <= 11 << 20 { let k = std::io::Read::read(&mut rd, &mut buf).unwrap(); if k == 0 { break; } n += k as u64; }
+            assert!(n > 10 << 20, "baca {n}");
+        }
+    }
 }

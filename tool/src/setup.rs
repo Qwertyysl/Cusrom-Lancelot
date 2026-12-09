@@ -30,10 +30,10 @@ fn row(it: &Item) {
 // ------------------------------------------------------------------ semakan individu
 
 fn internet() -> (bool, String) {
-    match ureq::get("https://api.github.com").set("User-Agent", "lancelot-tool").call() {
+    match env::http(Some(std::time::Duration::from_secs(15))).get("https://api.github.com").call() {
         Ok(_) => (true, "OK".into()),
         // ada balasan HTTP (contoh 403 had kadar) = sambungan internet wujud
-        Err(ureq::Error::Status(code, _)) => (true, format!("OK (GitHub balas {code})")),
+        Err(ureq::Error::StatusCode(code)) => (true, format!("OK (GitHub balas {code})")),
         Err(e) => (false, format!("tiada sambungan ({e})")),
     }
 }
@@ -171,8 +171,7 @@ fn install_usb_driver(dev: &Dev) -> Result<(), String> {
 
 #[cfg(windows)]
 fn install_usbdk(dev: &Dev) -> Result<(), String> {
-    let rel: serde_json::Value = ureq::get("https://api.github.com/repos/daynix/UsbDk/releases/latest")
-        .set("User-Agent", "lancelot-tool").call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?;
+    let rel = env::get_json("https://api.github.com/repos/daynix/UsbDk/releases/latest", None)?;
     let asset = rel["assets"].as_array().and_then(|a| a.iter().find(|x|
         x["name"].as_str().map(|n| n.ends_with("x64.msi")).unwrap_or(false))).ok_or("fail UsbDk x64 tak dijumpai")?;
     let msi = dev.env.dir("bin").join(asset["name"].as_str().unwrap());

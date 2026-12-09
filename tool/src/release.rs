@@ -66,9 +66,7 @@ pub fn needs(rel_zip: bool) -> Vec<String> {
 }
 
 fn get_json(url: &str) -> Result<Value, String> {
-    ureq::get(url).set("User-Agent", "lancelot-tool").set("Accept", "application/vnd.github+json")
-        .call().map_err(|e| format!("tak dapat hubungi GitHub: {e}"))?
-        .into_json().map_err(|e| e.to_string())
+    env::get_json(url, None).map_err(|e| format!("tak dapat hubungi GitHub: {e}"))
 }
 
 /// Release CusROM terkini dari GitHub. Muat turun fail yang `need` sahaja (yang belum ada / rosak).
@@ -175,9 +173,8 @@ pub fn newer(a: &str, b: &str) -> bool {
 /// Semak jika ada versi tool yang lebih baharu (senyap jika tiada internet).
 pub fn check_tool_update() {
     let cur = env!("CARGO_PKG_VERSION");
-    let Ok(rels) = ureq::get(&format!("https://api.github.com/repos/{REPO}/releases?per_page=100"))
-        .set("User-Agent", "lancelot-tool").timeout(std::time::Duration::from_secs(6)).call()
-        .map_err(|_| ()).and_then(|r| r.into_json::<Value>().map_err(|_| ())) else { return };
+    let Ok(rels) = env::get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=100"),
+        Some(std::time::Duration::from_secs(6))) else { return };
     let best = rels.as_array().into_iter().flatten()
         .filter_map(|r| r["tag_name"].as_str()?.strip_prefix("tool-v").map(|s| s.to_string()))
         .fold(cur.to_string(), |acc, v| if newer(&v, &acc) { v } else { acc });

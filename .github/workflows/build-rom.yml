@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Pasang keperluan
         run: sudo apt-get update -qq && sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev cpio lz4
@@ -92,7 +92,7 @@ jobs:
               { echo "::error::$(basename "$p") tidak masuk ke kernel — build dibatalkan"; exit 1; }
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kernel
           path: |
@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Muat turun MindTheGapps (tanpa app yang dibuang)
         run: |
@@ -131,7 +131,7 @@ jobs:
           mkdir -p ../gapps && unzip -q out/MindTheGapps-*.zip -d ../gapps
           ls ../gapps/system/product ../gapps/system/system_ext
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gapps
           path: gapps/system
@@ -141,8 +141,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "17" }
       - name: Bina APK
         env:
@@ -151,7 +151,7 @@ jobs:
         run: bash app/build.sh apk-out
       - name: Bina overlay (fon, bentuk & pek ikon, ikon bertema Lawnicons/Arcticons)
         run: bash overlays/build.sh apk-out/themes
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: app, path: apk-out }
 
   rom:
@@ -161,7 +161,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }   # sejarah + tag untuk changelog
 
       - name: Kosongkan ruang disk runner
@@ -172,13 +172,13 @@ jobs:
       - name: Pasang keperluan
         run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs openssl python3-pil librsvg2-bin
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: gapps, path: gapps }
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: app, path: app-out }
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: ${{ needs.kernel.result == 'success' }}
         with: { name: kernel, path: kernel-out }
 

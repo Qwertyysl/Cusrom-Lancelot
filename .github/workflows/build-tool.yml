@@ -24,7 +24,7 @@ jobs:
             pack: linux
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup target add ${{ matrix.target }}
       - name: Ujian
         working-directory: tool
@@ -46,7 +46,7 @@ jobs:
           mkdir pkg && cp tool/target/${{ matrix.target }}/release/lancelot-tool pkg/ && cp tool/launchers/linux/* pkg/
           chmod +x pkg/*.sh pkg/lancelot-tool
           tar -czf lancelot-tool-linux.tar.gz -C pkg .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.pack }}
           path: lancelot-tool-*
@@ -55,8 +55,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
       - name: Terbitkan
         env: { GH_TOKEN: "${{ github.token }}" }
