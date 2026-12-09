@@ -255,10 +255,10 @@ final class ControlCentre {
                 case "bt": {
                     BluetoothAdapter a = c.getSystemService(BluetoothManager.class).getAdapter();
                     if (a != null) {
-                        boolean r = on ? a.enable() : a.disable();
-                        Slog.i(CusRomGestureService.TAG, "pusat kawalan: bt " + (on ? "enable" : "disable") + " -> " + r
+                        boolean ok = on ? a.enable() : a.disable();
+                        Slog.i(CusRomGestureService.TAG, "pusat kawalan: bt " + (on ? "enable" : "disable") + " -> " + ok
                                 + " keadaan=" + a.getState());
-                        if (!r && on) {
+                        if (!ok && on) {
                             // API awam boleh ditolak (sasaran SDK baharu): cuba API sistem
                             try {
                                 Object o = a.getClass().getMethod("enableNoAutoConnect").invoke(a);
