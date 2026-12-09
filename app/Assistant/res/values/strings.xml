@@ -795,4 +795,5 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_dns_settings">DNS settings</string>
     <string name="cc_dns_today">%1$d blocked today · about %2$s saved</string>
     <string name="cc_dns_use">Use</string>
+    <string name="cc_media_resume">Tap play to resume · %1$s</string>
 </resources>

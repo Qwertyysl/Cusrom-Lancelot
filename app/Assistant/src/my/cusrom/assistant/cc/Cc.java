@@ -1464,6 +1464,10 @@ public final class Cc {
         };
     }
 
+    /** Lagu terakhir dimainkan (dalam memori proses), untuk disambung bila tiada sesi aktif. */
+    private static Tile.Snap lastMedia;
+    private static String lastKey;
+
     private Tile.Media media() {
         return new Tile.Media() {
             MediaController mc() {
@@ -1481,38 +1485,76 @@ public final class Cc {
                     return null;
                 }
             }
-            MediaMetadata md() { MediaController c = mc(); return c == null ? null : c.getMetadata(); }
-            @Override public boolean present() { return md() != null; }
-            @Override public CharSequence title() {
-                MediaMetadata m = md();
-                if (m == null) return "";
-                CharSequence t = m.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
-                return t != null ? t : m.getText(MediaMetadata.METADATA_KEY_TITLE);
-            }
-            @Override public CharSequence artist() {
-                MediaMetadata m = md();
-                if (m == null) return "";
-                CharSequence a = m.getText(MediaMetadata.METADATA_KEY_ARTIST);
-                return a != null ? a : m.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
-            }
-            @Override public Bitmap art() {
-                MediaMetadata m = md();
-                if (m == null) return null;
-                Bitmap b = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
-                if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-                return b;
-            }
-            @Override public boolean playing() {
+            @Override public Tile.Snap snap() {
                 MediaController c = mc();
-                PlaybackState s = c == null ? null : c.getPlaybackState();
-                return s != null && s.getState() == PlaybackState.STATE_PLAYING;
+                MediaMetadata md = c == null ? null : c.getMetadata();
+                if (md == null) {
+                    Tile.Snap l = lastMedia;
+                    if (l == null) return null;
+                    l.live = false;
+                    l.playing = false;
+                    return l;
+                }
+                Tile.Snap n = new Tile.Snap();
+                n.live = true;
+                CharSequence t = md.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+                n.title = t != null ? t : md.getText(MediaMetadata.METADATA_KEY_TITLE);
+                if (n.title == null) n.title = "";
+                CharSequence ar = md.getText(MediaMetadata.METADATA_KEY_ARTIST);
+                n.artist = ar != null ? ar : md.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+                if (n.artist == null) n.artist = "";
+                n.dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+                String pkg = c.getPackageName();
+                String key = pkg + "|" + n.title + "|" + n.artist;
+                Tile.Snap old = lastMedia;
+                if (old != null && key.equals(lastKey)) {
+                    n.art = old.art;
+                    n.app = old.app;
+                    n.appIcon = old.appIcon;
+                } else {
+                    Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                    if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                    n.art = b;
+                    try {
+                        android.content.pm.PackageManager pm = ctx.getPackageManager();
+                        android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                        n.app = pm.getApplicationLabel(ai);
+                        n.appIcon = pm.getApplicationIcon(ai);
+                    } catch (Exception e) { n.app = pkg; }
+                }
+                PlaybackState st = c.getPlaybackState();
+                if (st != null) {
+                    n.playing = st.getState() == PlaybackState.STATE_PLAYING;
+                    long pos = st.getPosition();
+                    if (n.playing && st.getLastPositionUpdateTime() > 0) {
+                        pos += (long) ((android.os.SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime())
+                                * st.getPlaybackSpeed());
+                    }
+                    n.pos = Math.max(0, pos);
+                    n.canSeek = (st.getActions() & PlaybackState.ACTION_SEEK_TO) != 0;
+                }
+                lastMedia = n;
+                lastKey = key;
+                return n;
             }
             @Override public void prev() { MediaController c = mc(); if (c != null) c.getTransportControls().skipToPrevious(); }
             @Override public void next() { MediaController c = mc(); if (c != null) c.getTransportControls().skipToNext(); }
+            @Override public void seek(long ms) { MediaController c = mc(); if (c != null) c.getTransportControls().seekTo(ms); }
             @Override public void toggle() {
                 MediaController c = mc();
-                if (c == null) return;
-                if (playing()) c.getTransportControls().pause();
+                if (c == null) {
+                    // tiada sesi: hantar butang main, sistem menyambung pemain media terakhir
+                    android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
+                    long now = android.os.SystemClock.uptimeMillis();
+                    am.dispatchMediaKeyEvent(new android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN,
+                            android.view.KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+                    am.dispatchMediaKeyEvent(new android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP,
+                            android.view.KeyEvent.KEYCODE_MEDIA_PLAY, 0));
+                    Log.i(TAG, "media: sambung pemain terakhir");
+                    return;
+                }
+                PlaybackState s = c.getPlaybackState();
+                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) c.getTransportControls().pause();
                 else c.getTransportControls().play();
             }
             @Override public void open() {

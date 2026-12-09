@@ -384,23 +384,36 @@ abstract class Tile extends FrameLayout {
     }
 
     // ------------------------------------------------------------------ media
+    /** Keadaan media semasa (satu tinjauan sesi bagi setiap segar semula). */
+    static final class Snap {
+        CharSequence title = "", artist = "", app = "";
+        Bitmap art;
+        android.graphics.drawable.Drawable appIcon;
+        boolean playing, live, canSeek;
+        long pos, dur;
+    }
+
     interface Media {
-        CharSequence title();
-        CharSequence artist();
-        Bitmap art();
-        boolean playing();
-        boolean present();
+        /** Sesi aktif, atau lagu terakhir (live=false) yang boleh disambung, atau null. */
+        Snap snap();
         void prev();
         void toggle();
         void next();
+        void seek(long ms);
         void open();
     }
 
+    /** Pemain media gaya Android: seni album sebagai latar, nama app, bar kedudukan, kawalan. */
     static final class Player extends Tile {
         final Media m;
-        private View body;
-        private ImageView art, play;
-        private TextView t1, t2;
+        private View body, scrim;
+        private ImageView bg, art, play, appIc, prev, next;
+        private TextView t1, t2, app, tPos, tDur;
+        private android.widget.SeekBar bar;
+        private LinearLayout head, seekRow;
+        private boolean dragging;
+        private Bitmap shown;
+        private int fg = Cc.FG;
 
         Player(Cc cc, int w, int h, Media m) {
             super(cc, "media", w, h, 4);
@@ -412,82 +425,130 @@ abstract class Tile extends FrameLayout {
 
         @Override void build() {
             removeAllViews();
+            shown = null;
             Context c = getContext();
             boolean tall = h >= 2;
-            boolean big = tall && w >= 3;   // kad besar: seni album besar di kiri, kawalan di kanan
+            FrameLayout card = new FrameLayout(c);
+            card.setClipToOutline(true);
+            bg = new ImageView(c);
+            bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            card.addView(bg, new FrameLayout.LayoutParams(-1, -1));
+            scrim = new View(c);
+            scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x8C000000, 0x66000000, 0xD9000000}));
+            card.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
             LinearLayout box = new LinearLayout(c);
-            box.setOrientation(tall && !big ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            box.setGravity(tall && !big ? Gravity.NO_GRAVITY : Gravity.CENTER_VERTICAL);
+            box.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            box.setGravity(tall ? Gravity.NO_GRAVITY : Gravity.CENTER_VERTICAL);
             int p = dp(14);
-            box.setPadding(p, p, p, p);
-            art = big ? new ImageView(c) {
-                @Override protected void onMeasure(int ws, int hs) {
-                    int side = MeasureSpec.getSize(hs);   // segi empat: lebar ikut tinggi kad
-                    setMeasuredDimension(side, side);
-                }
-            } : new ImageView(c);
+            box.setPadding(p, dp(tall ? 12 : 8), p, dp(tall ? 8 : 8));
+            card.addView(box, new FrameLayout.LayoutParams(-1, -1));
+
+            art = new ImageView(c);
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setClipToOutline(true);
             GradientDrawable ab = new GradientDrawable();
             ab.setColor((Cc.FG & 0x00FFFFFF) | 0x1A000000);
-            ab.setCornerRadius(dp(big ? 20 : 10));
+            ab.setCornerRadius(dp(10));
             art.setBackground(ab);
-            LinearLayout.LayoutParams al = big ? new LinearLayout.LayoutParams(-2, -1)
-                    : new LinearLayout.LayoutParams(dp(tall ? 44 : 40), dp(tall ? 44 : 40));
-            box.addView(art, al);
-            LinearLayout right = big ? new LinearLayout(c) : box;
-            if (big) {
-                right.setOrientation(LinearLayout.VERTICAL);
-                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, -1, 1);
-                rl.leftMargin = dp(14);
-                box.addView(right, rl);
-            }
-            LinearLayout txt = new LinearLayout(c);
-            txt.setOrientation(LinearLayout.VERTICAL);
-            t1 = text(c, "", big ? 16 : 14, Cc.FG, true);
-            t2 = text(c, "", big ? 13 : 12, Cc.DIM, false);
-            if (big) {
-                t1.setSingleLine(false);
-                t1.setMaxLines(2);
-                t1.setEllipsize(TextUtils.TruncateAt.END);
-            }
-            txt.addView(t1);
-            txt.addView(t2);
-            LinearLayout.LayoutParams tl;
-            if (big) {
-                tl = new LinearLayout.LayoutParams(-1, 0, 1);
-                txt.setGravity(Gravity.TOP);
-            } else if (tall) {
-                tl = new LinearLayout.LayoutParams(-1, 0, 1);
-                txt.setGravity(Gravity.BOTTOM);
-                tl.bottomMargin = dp(4);
+
+            if (tall) {
+                // kepala: ikon + nama app
+                head = new LinearLayout(c);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                appIc = new ImageView(c);
+                head.addView(appIc, new LinearLayout.LayoutParams(dp(16), dp(16)));
+                app = text(c, "", 12, Cc.FG, false);
+                LinearLayout.LayoutParams apl = new LinearLayout.LayoutParams(0, -2, 1);
+                apl.leftMargin = dp(6);
+                head.addView(app, apl);
+                box.addView(head);
+                View gap = new View(c);
+                box.addView(gap, new LinearLayout.LayoutParams(-1, 0, 1));
+                t1 = text(c, "", 15, Cc.FG, true);
+                t2 = text(c, "", 12, Cc.DIM, false);
+                box.addView(t1);
+                box.addView(t2);
+                // bar kedudukan dengan masa
+                seekRow = new LinearLayout(c);
+                seekRow.setGravity(Gravity.CENTER_VERTICAL);
+                tPos = text(c, "", 10, Cc.DIM, false);
+                tDur = text(c, "", 10, Cc.DIM, false);
+                bar = new android.widget.SeekBar(c);
+                bar.setPadding(dp(8), 0, dp(8), 0);
+                bar.setMax(1000);
+                bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                    long dur;
+                    @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean user) {
+                        if (user) tPos.setText(fmt(dur * v / 1000));
+                    }
+                    @Override public void onStartTrackingTouch(android.widget.SeekBar s) {
+                        dragging = true;
+                        Snap n = m.snap();
+                        dur = n == null ? 0 : n.dur;
+                    }
+                    @Override public void onStopTrackingTouch(android.widget.SeekBar s) {
+                        dragging = false;
+                        if (dur > 0 && !cc.panelEditing()) cc.safe(() -> m.seek(dur * s.getProgress() / 1000));
+                        cc.refreshSoon();
+                    }
+                });
+                seekRow.addView(tPos);
+                seekRow.addView(bar, new LinearLayout.LayoutParams(0, dp(28), 1));
+                seekRow.addView(tDur);
+                if (w < 3) { tPos.setVisibility(View.GONE); tDur.setVisibility(View.GONE); bar.setPadding(0, 0, 0, 0); }
+                box.addView(seekRow, new LinearLayout.LayoutParams(-1, -2));
             } else {
-                tl = new LinearLayout.LayoutParams(0, -2, 1);
+                box.addView(art, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                LinearLayout txt = new LinearLayout(c);
+                txt.setOrientation(LinearLayout.VERTICAL);
+                t1 = text(c, "", 14, Cc.FG, true);
+                t2 = text(c, "", 12, Cc.DIM, false);
+                txt.addView(t1);
+                txt.addView(t2);
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1);
                 tl.leftMargin = dp(12);
+                box.addView(txt, tl);
             }
-            right.addView(txt, tl);
+
             LinearLayout ctl = new LinearLayout(c);
-            ctl.setGravity(Gravity.CENTER_VERTICAL);
-            if (tall) ctl.setWeightSum(3);
-            ImageView prev = ctlBtn(R.drawable.ic_m_prev, R.string.cc_prev, m::prev);
+            ctl.setGravity(Gravity.CENTER);
+            prev = ctlBtn(R.drawable.ic_m_prev, R.string.cc_prev, m::prev);
             play = ctlBtn(R.drawable.ic_m_play, R.string.cc_play, m::toggle);
-            ImageView next = ctlBtn(R.drawable.ic_m_next, R.string.cc_next, m::next);
-            for (ImageView b : new ImageView[]{prev, play, next}) {
-                LinearLayout.LayoutParams bl = tall ? new LinearLayout.LayoutParams(0, dp(44), 1) : new LinearLayout.LayoutParams(dp(40), dp(40));
-                ctl.addView(b, bl);
+            next = ctlBtn(R.drawable.ic_m_next, R.string.cc_next, m::next);
+            if (tall) {
+                boolean wide = w >= 3;
+                int bs = dp(wide ? 48 : 40), gm = dp(wide ? 16 : 4);
+                ctl.addView(prev, new LinearLayout.LayoutParams(bs, dp(44)));
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(bs, bs);
+                pl.leftMargin = gm;
+                pl.rightMargin = gm;
+                ctl.addView(play, pl);
+                ctl.addView(next, new LinearLayout.LayoutParams(bs, dp(44)));
+                box.addView(ctl, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                if (w >= 3) ctl.addView(prev, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                ctl.addView(play, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                ctl.addView(next, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                box.addView(ctl, new LinearLayout.LayoutParams(-2, -2));
             }
-            right.addView(ctl, new LinearLayout.LayoutParams(tall ? -1 : -2, -2));
-            box.setClickable(true);
-            box.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
-            body = box;
-            addView(box, new FrameLayout.LayoutParams(-1, -1));
+            card.setClickable(true);
+            card.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
+            body = card;
+            addView(card, new FrameLayout.LayoutParams(-1, -1));
             refresh();
+        }
+
+        static String fmt(long ms) {
+            long s = Math.max(0, ms / 1000);
+            return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                    : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
         }
 
         private ImageView ctlBtn(int res, int desc, Runnable r) {
             ImageView b = new ImageView(getContext());
             b.setImageResource(res);
-            b.setImageTintList(ColorStateList.valueOf(Cc.FG));
             b.setScaleType(ImageView.ScaleType.CENTER);
             b.setContentDescription(getContext().getString(desc));
             b.setClickable(true);
@@ -499,33 +560,84 @@ abstract class Tile extends FrameLayout {
             return b;
         }
 
+        private void tint(int c, int dim) {
+            for (ImageView b : new ImageView[]{prev, next}) b.setImageTintList(ColorStateList.valueOf(c));
+            t1.setTextColor(c);
+            t2.setTextColor(dim);
+            if (app != null) { app.setTextColor(dim); tPos.setTextColor(dim); tDur.setTextColor(dim); }
+            if (bar != null) {
+                bar.setProgressTintList(ColorStateList.valueOf(c));
+                bar.setThumbTintList(ColorStateList.valueOf(c));
+                bar.setProgressBackgroundTintList(ColorStateList.valueOf((c & 0x00FFFFFF) | 0x40000000));
+            }
+            boolean tall = h >= 2;
+            if (tall) {
+                // butang main: bulatan penuh warna tema
+                GradientDrawable pg = new GradientDrawable();
+                pg.setShape(GradientDrawable.OVAL);
+                pg.setColor(Cc.ON);
+                play.setBackground(pg);
+                play.setImageTintList(ColorStateList.valueOf(Cc.ON_FG));
+            } else {
+                play.setBackground(null);
+                play.setImageTintList(ColorStateList.valueOf(c));
+            }
+        }
+
         @Override void refresh() {
             if (body == null) return;
             paint(body, Cc.OFF, radius());
-            boolean has;
-            try { has = m.present(); } catch (Throwable t) { has = false; }
-            if (!has) {
+            Snap n;
+            try { n = m.snap(); } catch (Throwable t) { n = null; }
+            boolean tall = h >= 2;
+            Bitmap b = n == null ? null : n.art;
+            boolean onArt = b != null;
+            if (b != shown) {
+                shown = b;
+                if (tall) {
+                    bg.setImageBitmap(b);
+                } else if (b != null) {
+                    art.setImageTintList(null);
+                    art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    art.setImageBitmap(b);
+                }
+            }
+            if (!tall) {
+                bg.setImageDrawable(null);
+                onArt = false;
+                if (b == null) {
+                    art.setImageResource(R.drawable.ic_m_music);
+                    art.setImageTintList(ColorStateList.valueOf(Cc.DIM));
+                    art.setScaleType(ImageView.ScaleType.CENTER);
+                }
+            }
+            scrim.setVisibility(onArt ? View.VISIBLE : View.GONE);
+            bg.setVisibility(onArt ? View.VISIBLE : View.GONE);
+            tint(onArt ? 0xFFFFFFFF : Cc.FG, onArt ? 0xCCFFFFFF : Cc.DIM);
+            if (n == null) {
                 t1.setText(R.string.cc_no_media);
                 t2.setText("");
-                art.setImageResource(R.drawable.ic_m_music);
-                art.setImageTintList(ColorStateList.valueOf(Cc.DIM));
-                art.setScaleType(ImageView.ScaleType.CENTER);
                 play.setImageResource(R.drawable.ic_m_play);
+                if (head != null) { head.setVisibility(View.INVISIBLE); seekRow.setVisibility(View.INVISIBLE); }
                 return;
             }
-            t1.setText(m.title());
-            t2.setText(m.artist());
-            Bitmap b = m.art();
-            if (b != null) {
-                art.setImageTintList(null);
-                art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                art.setImageBitmap(b);
-            } else {
-                art.setImageResource(R.drawable.ic_m_music);
-                art.setImageTintList(ColorStateList.valueOf(Cc.DIM));
-                art.setScaleType(ImageView.ScaleType.CENTER);
+            t1.setText(n.title);
+            t2.setText(n.live ? n.artist : getContext().getString(R.string.cc_media_resume, n.artist));
+            play.setImageResource(n.playing ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
+            if (head != null) {
+                head.setVisibility(View.VISIBLE);
+                app.setText(n.app);
+                appIc.setImageDrawable(n.appIcon);
+                boolean seek = n.live && n.dur > 0;
+                seekRow.setVisibility(seek ? View.VISIBLE : View.INVISIBLE);
+                bar.setEnabled(n.canSeek);
+                if (seek && !dragging) {
+                    long pos = Math.min(n.pos, n.dur);
+                    bar.setProgress((int) (pos * 1000 / n.dur));
+                    tPos.setText(fmt(pos));
+                    tDur.setText(fmt(n.dur));
+                }
             }
-            play.setImageResource(m.playing() ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
         }
     }
 }
