@@ -1,7 +1,7 @@
 {
-  "version": "20261208",
-  "datetime": 1796772324,
-  "tag": "rom-20261208-36",
+  "version": "20261209",
+  "datetime": 1796779398,
+  "tag": "rom-20261209-37",
   "changelog": [
     "Game Space records each session: play time, average and 1% low FPS, time in each mode (BOOST, Performance, Standard, Saver), settings used, max temperature and battery",
     "Game Space: 7-day summary, recent sessions list and a detail page with an FPS chart coloured by mode",
@@ -14,7 +14,21 @@
     "Control Centre: long-press Wi-Fi or Bluetooth to open a list of saved networks in range or paired devices; tap one to connect (Bluetooth: tap again to disconnect), with a link to settings at the bottom",
     "New CusRom Notification Centre (iOS style): swipe down from the top left for the date, a large clock, your next alarm and notifications grouped by app. Tap a stack to expand it, swipe a card sideways to dismiss it, tap X twice to clear all. Torch and camera buttons at the bottom. Can be switched back to the Android shade in UI/UX",
     "Updates: the full changelog row and GitHub link were removed; the in-page list remains",
-    "Control Centre: long-press the Flashlight tile for a large brightness slider on top of the panel; tap outside it to close just the slider"
+    "Control Centre: long-press the Flashlight tile for a large brightness slider on top of the panel; tap outside it to close just the slider",
+    "Camera: new HDR+ switch (on by default). When the camera reports them, photos ask for the phone's own MediaTek multi-frame noise reduction and HDR, and fall back to a normal photo if the camera refuses",
+    "Camera: tapping the last photo opens your phone's gallery instead of Google Photos. You can pick any gallery app in Camera settings",
+    "Settings search: the Icon pack result now opens",
+    "Control Centre: long-press Wi-Fi shows all networks with a live scan; join a new network by typing the password right in the popup",
+    "Control Centre: long-press Bluetooth shows your devices and nearby devices with a live scan; pair and connect from the popup. The Bluetooth tile now switches on and off directly",
+    "Control Centre: tiles show a spinning ring and 'Turning on\u2026/off' while a switch is in progress",
+    "Control Centre: long-press the DNS tile to change the Private DNS server or set a custom hostname, with today's blocked count",
+    "Control Centre: Android-style media player with album art background, app name, seek bar and resume of the last played track",
+    "DNS widgets for the home screen: 2x2 (blocked today) and 4x2 (with a 7-day chart), in your system theme colours",
+    "New CusRom lock screen: big themed clock in 3 sizes (long-press the clock), private notifications showing only the app and count until you unlock, swipe a card left for Options or Clear, swipe up or down to show or hide notifications, torch and camera buttons (press and hold), swipe up from the bottom handle to unlock. The stock lock screen stays underneath as a fallback and can be chosen in Notifications style settings",
+    "Lock screen: swipe down from the top for Control Centre; network, Bluetooth, DNS and app tiles ask you to unlock first",
+    "Notification Centre: tapping the alarm pill opens your clock app; torch and camera buttons are now only on the lock screen",
+    "Control Centre and Notification Centre: repeated fast swipes no longer open the stock Android shade; swipe up from the bottom closes Notification Centre even with a long list",
+    "Call pill, Game Space performance mode, pocket shield and camera highlights now follow your system theme colours (answer, end call and recording stay green/red)"
   ],
   "changelog_ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -28,6 +42,20 @@
     "Pusat Kawalan: tekan lama Wi-Fi atau Bluetooth untuk senarai rangkaian tersimpan dalam julat atau peranti berpasangan; ketik untuk sambung (Bluetooth: ketik lagi untuk putus), dengan pautan ke tetapan di bawah",
     "Pusat Pemberitahuan CusRom baharu (gaya iOS): leret ke bawah dari kiri atas untuk tarikh, jam besar, penggera seterusnya dan pemberitahuan dikumpul ikut app. Ketik timbunan untuk kembangkan, leret kad ke tepi untuk ketepikan, ketik X dua kali untuk kosongkan semua. Butang lampu suluh dan kamera di bawah. Boleh ditukar balik ke laci Android di UI/UX",
     "Kemas kini: baris senarai perubahan penuh dan pautan GitHub dibuang; senarai dalam halaman kekal",
-    "Pusat Kawalan: tekan lama jubin Lampu suluh untuk gelangsar kecerahan besar di atas panel; ketik di luar untuk tutup gelangsar sahaja"
+    "Pusat Kawalan: tekan lama jubin Lampu suluh untuk gelangsar kecerahan besar di atas panel; ketik di luar untuk tutup gelangsar sahaja",
+    "Kamera: suis HDR+ baharu (hidup secara lalai). Jika kamera melaporkannya, foto meminta pengurangan hingar berbilang bingkai dan HDR MediaTek milik telefon, dan kembali ke foto biasa jika kamera menolak",
+    "Kamera: ketik foto terakhir membuka galeri telefon, bukan Google Photos. Mana-mana app galeri boleh dipilih dalam tetapan Kamera",
+    "Carian Tetapan: hasil Pek ikon kini boleh dibuka",
+    "Pusat Kawalan: tekan lama Wi-Fi tunjuk semua rangkaian dengan imbasan langsung; sertai rangkaian baharu dengan menaip kata laluan terus dalam popup",
+    "Pusat Kawalan: tekan lama Bluetooth tunjuk peranti anda dan peranti berdekatan dengan imbasan langsung; pasang dan sambung dari popup. Jubin Bluetooth kini hidup dan mati terus",
+    "Pusat Kawalan: jubin tunjuk gelang berputar dan 'Sedang dihidupkan/dimatikan' semasa suis bertukar",
+    "Pusat Kawalan: tekan lama jubin DNS untuk tukar pelayan DNS peribadi atau tetapkan hostname sendiri, dengan bilangan disekat hari ini",
+    "Pusat Kawalan: pemain media gaya Android dengan latar seni album, nama app, bar kedudukan dan sambung lagu terakhir",
+    "Widget DNS untuk skrin utama: 2x2 (disekat hari ini) dan 4x2 (dengan carta 7 hari), ikut warna tema sistem",
+    "Skrin kunci CusRom baharu: jam besar ikut tema dalam 3 saiz (tekan lama jam), pemberitahuan peribadi yang hanya tunjuk app dan bilangan sehingga dibuka, leret kad ke kiri untuk Pilihan atau Padam, leret ke atas atau bawah untuk tunjuk atau sorok pemberitahuan, butang lampu suluh dan kamera (tekan dan tahan), leret ke atas dari pemegang bawah untuk buka. Skrin kunci asal kekal di bawah sebagai sandaran dan boleh dipilih dalam tetapan gaya Pemberitahuan",
+    "Skrin kunci: leret dari atas untuk Pusat Kawalan; jubin rangkaian, Bluetooth, DNS dan app minta buka kunci dahulu",
+    "Pusat Pemberitahuan: ketik pil penggera untuk buka app jam; butang lampu suluh dan kamera kini hanya di skrin kunci",
+    "Pusat Kawalan dan Pusat Pemberitahuan: leretan laju berulang tidak lagi membuka panel Android asal; leret ke atas dari bawah menutup Pusat Pemberitahuan walaupun senarai panjang",
+    "Pil panggilan, mod prestasi Game Space, perisai poket dan sorotan kamera kini ikut warna tema sistem (jawab, tamat panggilan dan rakaman kekal hijau/merah)"
   ]
 }
