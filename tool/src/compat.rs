@@ -13,7 +13,8 @@
 //! Setiap probe ada tiga hasil: OK, DITOLAK (SELinux/kebenaran) atau TIADA, supaya "tiada
 //! masalah" hanya dilapor bila sumber benar-benar dibaca.
 //!
-//! Privasi: lokasi, SSID/BSSID, alamat MAC, nombor telefon TIDAK disimpan; hanya fakta terbitan.
+//! Privasi: probe hanya menyimpan fakta terbitan untuk Wi-Fi, lokasi dan radio (tiada SSID, koordinat,
+//! nombor). Log yang disimpan tidak termasuk penimbal radio.
 
 use crate::device::{Dev, Mode};
 use crate::ui;
@@ -24,6 +25,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 const LOG: &str = "/data/local/tmp/cusrom-kompat-log.txt";
+/// Penimbal log (tanpa radio). Penimbal kernel hanya jika build membenarkannya.
+const BUFS: &str = "B=main,system,crash,events; logcat -b kernel -d -t 1 >/dev/null 2>&1 && B=$B,kernel";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum St { Ok, Ditolak, Tiada }
@@ -124,6 +127,7 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
     let mut bpf: BTreeMap<String, (u32, String)> = BTreeMap::new();
     let mut lmkd: BTreeMap<String, (u32, String)> = BTreeMap::new();
     let (mut uffd, mut boot_done) = (0u32, Vec::new());
+    let has_kernel = log.lines().any(|l| l.starts_with("--------- beginning of kernel"));
 
     for l in log.lines() {
         if let Some(i) = l.find("avc:") {
@@ -197,6 +201,7 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
     }
 
     let mut issues = vec![];
+    if log.lines().count() < 50 { issues.push("Log kosong / gagal diambil: analisa log di bawah TIDAK sah".into()); }
     let mut out = vec![];
     let sect = |title: &str, m: &BTreeMap<String, (u32, String)>, n: usize, eg: bool, out: &mut Vec<String>| {
         if m.is_empty() { out.push(format!("{title}: tiada")); return; }
@@ -212,13 +217,16 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
     sect("Property: akses baca ditolak", &prop_find, 15, false, &mut out);
     sect("HAL/VINTF (tiada dalam manifest / menunggu servis)", &vintf, 15, true, &mut out);
     sect("Linker (pustaka/simbol tiada)", &linker, 15, true, &mut out);
-    sect("Servis init mati / gagal", &init_svc, 20, true, &mut out);
+    // init & kernel menulis ke penimbal kernel: tanpanya "tiada" tidak bermakna apa-apa
+    if has_kernel || !init_svc.is_empty() { sect("Servis init mati / gagal", &init_svc, 20, true, &mut out); }
+    else { out.push("Servis init mati / gagal: TIADA SUMBER (penimbal kernel tidak dibenarkan pada build ini)".into()); }
     sect("Crash native (Fatal signal)", &native, 15, false, &mut out);
     sect("servicemanager: servis mati", &died, 10, true, &mut out);
     sect("libprocessgroup (task profile / cgroup)", &procgrp, 10, false, &mut out);
     sect("bpf / netd ralat", &bpf, 10, true, &mut out);
     sect("lmkd", &lmkd, 8, false, &mut out);
-    sect("Kernel (amaran/ralat dalam log kernel)", &kernel, 15, false, &mut out);
+    if has_kernel { sect("Kernel (amaran/ralat dalam log kernel)", &kernel, 15, false, &mut out); }
+    else { out.push("Kernel (amaran/ralat): TIADA SUMBER (penimbal kernel tidak dibenarkan, dmesg ditolak)".into()); }
     sect("Ralat proses vendor (E), proses / tag", &vendor_err, 20, true, &mut out);
     out.push(format!("ART userfaultfd (uffd) mesej: {uffd}"));
     if !boot_done.is_empty() { out.push(format!("boot_progress_enable_screen (ms sejak boot): {}", boot_done.join(", "))); }
@@ -280,16 +288,17 @@ fn hals(p: &mut Probe) -> (Vec<String>, Vec<String>) {
         ("graphics.composer", true), ("graphics.mapper", false), ("thermal", true), ("usb", false), ("gnss", true),
         ("sensors", true), ("camera.provider", true), ("audio", true), ("bluetooth", true), ("wifi", true),
         ("biometrics.fingerprint", true), ("keymaster", false), ("security.keymint", false), ("gatekeeper", true),
-        ("radio", true), ("drm", false), ("memtrack", false), ("boot", true)] {
+        ("radio", true), ("drm", false), ("memtrack", false), ("boot", false)] {
         let key = format!("android.hardware.{name}");
         let a = aidl.lines().filter(|l| l.contains(&key)).count();
         let h = hidl.lines().filter(|l| l.contains(&key)).count();
         let v = match (a, h) { (0, 0) => "TIADA".to_string(), _ => format!("AIDL {a} | HIDL {h}") };
-        if a == 0 && h == 0 && need && lst == St::Ok { issues.push(format!("HAL tiada berdaftar: {name}")); }
+        // HAL malas (lazy) mungkin tidak berdaftar semasa rehat: maklumat sahaja
+        if a == 0 && h == 0 && need && lst == St::Ok { out.push(format!("  (maklumat) {name}: tiada berdaftar sekarang")); }
         out.push(format!("  {name:<24} {v}"));
     }
     if !(hidl.contains("keymaster") || aidl.contains("keymint") || aidl.contains("keymaster")) && lst == St::Ok {
-        issues.push("HAL tiada berdaftar: keymaster/keymint".into());
+        issues.push("HAL keselamatan (keymaster/keymint) tiada berdaftar".into());
     }
     (out, issues)
 }
@@ -365,7 +374,7 @@ fn smoke(p: &mut Probe) -> (Vec<String>, Vec<String>) {
 pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
     ui::info("Keserasian kernel/vendor: ambil log penuh...");
     if !fresh {
-        dev.shell(&format!("logcat -b all -d -v threadtime > {LOG} 2>/dev/null"));
+        dev.shell(&format!("{BUFS}; logcat -b $B -d -v threadtime > {LOG} 2>/dev/null"));
     }
     let local = dir.join("kompat-log.txt");
     let _ = dev.adb(&["pull", LOG, &local.to_string_lossy()]);
@@ -462,11 +471,15 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     if reboot {
         ui::info("Mula semula phone...");
         let _ = dev.adb(&["reboot"]);
-        sleep(Duration::from_secs(8));
+        // tunggu phone benar-benar hilang dahulu, jika tidak boot_completed lama dibaca
+        let t0 = Instant::now();
+        while dev.mode() == Mode::Android && t0.elapsed() < Duration::from_secs(60) { sleep(Duration::from_secs(1)); }
         dev.wait_patient(&[Mode::Android], 240, "Menunggu phone hidup semula...")
             .ok_or("Phone tidak kembali dalam masa 4 minit.")?;
         // rakam serta-merta: penimbal log masih mengandungi awal boot
-        dev.shell(&format!("rm -f {LOG}; nohup setsid logcat -b all -v threadtime > {LOG} 2>/dev/null < /dev/null &"));
+        let up: f64 = dev.shell("cat /proc/uptime").split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        if up > 300.0 { return Err(format!("Phone tidak dimulakan semula (uptime {up:.0} s). Cuba lagi.")); }
+        dev.shell(&format!("rm -f {LOG}; {BUFS}; nohup setsid logcat -b $B -v threadtime > {LOG} 2>/dev/null < /dev/null &"));
         let t0 = Instant::now();
         while dev.prop("sys.boot_completed") != "1" && t0.elapsed() < Duration::from_secs(240) { sleep(Duration::from_secs(3)); }
         ui::ok(&format!("Boot siap selepas ~{} s sejak adb kembali.", t0.elapsed().as_secs()));
@@ -495,6 +508,7 @@ mod tests {
 
     // baris sebenar dari log ujian ROM -38/-39
     const REAL: &str = "\
+--------- beginning of kernel
 12-09 12:26:45.592 11626 11626 I auditd  : type=1400 audit(0.0:875): avc:  denied  { search } for  comm=\"cat\" name=\"thermal\" dev=\"sysfs\" ino=17575 scontext=u:r:shell:s0 tcontext=u:object_r:sysfs_therm:s0 tclass=dir permissive=0
 12-09 14:13:37.080  1056  1794 W libc    : Unable to set property \"vendor.camera.operationmode\" to \"0\": PROP_ERROR_PERMISSION_DENIED (0x18)
 12-09 14:13:37.915 11755 11755 I auditd  : type=1400 audit(0.0:25828): avc:  denied  { getattr } for  comm=\"cam-gl\" name=\"/\" dev=\"dmabuf\" ino=1 scontext=u:r:untrusted_app_34:s0:c202,c256,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0
