@@ -75,9 +75,16 @@ abstract class Tile extends FrameLayout {
 
     /** Tajuk boleh dua baris; sari kata disorok bila tajuk berbalut atau kosong (kapsul kekal kemas). */
     static void wrapTitle(TextView title, TextView sub) {
-        title.setSingleLine(false);
-        title.setMaxLines(2);
-        title.setEllipsize(TextUtils.TruncateAt.END);
+        if (title.getText().toString().trim().indexOf(' ') < 0) {
+            // satu perkataan (Bluetooth, Flashlight): jangan patah di tengah kata, kecilkan saiz
+            title.setSingleLine(true);
+            title.setEllipsize(null);
+            title.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            title.setSingleLine(false);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+        }
         sub.setSingleLine(false);   // sari kata (contoh nama hos DNS) boleh 2 baris bila tajuk sebaris
         sub.setMaxLines(2);
         sub.setEllipsize(TextUtils.TruncateAt.END);

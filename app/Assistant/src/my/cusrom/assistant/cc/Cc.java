@@ -504,11 +504,13 @@ public final class Cc {
         content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
-        int top = statusBarH() + dp(12), bottom = navBarH() + dp(16);
+        int top = statusBarH() + dp(orientation == Configuration.ORIENTATION_LANDSCAPE ? 2 : 12);
+        int bottom = navBarH() + dp(orientation == Configuration.ORIENTATION_LANDSCAPE ? 8 : 16);
         content.setPadding(dp(14), top, dp(14), bottom);
         content.setClickable(true);
         content.setOnClickListener(v -> { if (!panelEditing()) hide(); });
-        int maxW = Math.min(ctx.getResources().getDisplayMetrics().widthPixels, dp(460));
+        boolean land = orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int maxW = Math.min(ctx.getResources().getDisplayMetrics().widthPixels, dp(land ? 820 : 460));
         scroll.addView(content, new FrameLayout.LayoutParams(maxW, -2, Gravity.CENTER_HORIZONTAL));
         root.addView(scroll, new FrameLayout.LayoutParams(maxW, -1, Gravity.CENTER_HORIZONTAL));
 
@@ -518,6 +520,15 @@ public final class Cc {
         content.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
 
         grid = new CcGrid(ctx);
+        grid.split = land;
+        if (land) {
+            final LinearLayout hd = header;
+            grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (grid == null) return;
+                int in = grid.inset();
+                if (hd.getPaddingLeft() != in) hd.post(() -> hd.setPadding(in, 0, in, 0));
+            });
+        }
         grid.availH = screenH - top - bottom - dp(52) - dp(6);
         grid.setListener(new CcGrid.Listener() {
             @Override public void onSelect(Tile t) { select(t); }

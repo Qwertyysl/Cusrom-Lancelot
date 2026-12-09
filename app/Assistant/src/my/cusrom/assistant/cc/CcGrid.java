@@ -39,6 +39,9 @@ final class CcGrid extends ViewGroup {
     int availH;
     private final int minCell;
     private int offX;
+    /** Landskap: susunan 4 lajur dibahagi dua blok sebelah-menyebelah (baris atas kiri, bawah kanan). */
+    boolean split;
+    private int splitRow, blockGap;
     private boolean edit;
     Tile selected;
     private Listener listener;
@@ -56,6 +59,7 @@ final class CcGrid extends ViewGroup {
         badgeR = Cc.dp(c, 11);
         handleR = Cc.dp(c, 15);
         minCell = Cc.dp(c, 58);
+        blockGap = Cc.dp(c, 28);
         line.setStrokeWidth(Cc.dp(c, 2.5f));
         line.setStrokeCap(Paint.Cap.ROUND);
         ring.setStyle(Paint.Style.STROKE);
@@ -129,25 +133,50 @@ final class CcGrid extends ViewGroup {
         pack();
         int rows = 0;
         for (Tile t : tiles) rows = Math.max(rows, t.r + t.h);
-        cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1)) / COLS);
-        if (availH > 0 && rows > 0) {
-            int byH = (availH - pad * 2 - gap * (rows - 1)) / rows;
+        splitRow = split ? splitAt(rows) : rows;
+        int shown = Math.max(splitRow, rows - splitRow);   // baris blok paling tinggi
+        if (split && splitRow < rows) {
+            cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1) * 2 - blockGap) / (COLS * 2));
+        } else {
+            splitRow = rows;
+            shown = rows;
+            cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1)) / COLS);
+        }
+        if (availH > 0 && shown > 0) {
+            int byH = (availH - pad * 2 - gap * (shown - 1)) / shown;
             cell = Math.max(Math.min(cell, minCell), Math.min(cell, byH));
         }
-        offX = (width - pad * 2 - span(COLS)) / 2;
+        int blocks = splitRow < rows ? 2 : 1;
+        offX = (width - pad * 2 - span(COLS) * blocks - (blocks - 1) * blockGap) / 2;
         for (Tile t : tiles) {
             t.measure(MeasureSpec.makeMeasureSpec(span(t.w), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(span(t.h), MeasureSpec.EXACTLY));
         }
-        int height = pad * 2 + (rows == 0 ? 0 : rows * cell + (rows - 1) * gap);
+        int height = pad * 2 + (shown == 0 ? 0 : shown * cell + (shown - 1) * gap);
         setMeasuredDimension(width, height);
+    }
+
+    /** Baris pemisah paling hampir ke tengah yang tidak memotong jubin setinggi 2 sel. */
+    private int splitAt(int rows) {
+        int best = rows;
+        for (int s = 1; s < rows; s++) {
+            boolean ok = true;
+            for (Tile t : tiles) if (t.r < s && t.r + t.h > s) { ok = false; break; }
+            if (ok && (best == rows || Math.abs(rows - 2 * s) < Math.abs(rows - 2 * best))) best = s;
+        }
+        return best;
     }
 
     int span(int n) { return n * cell + (n - 1) * gap; }
 
+    /** Jarak tepi kiri/kanan ke jubin (landskap: pengepala diselaraskan dengan blok). */
+    int inset() { return pad + Math.max(0, offX); }
+
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         for (Tile x : tiles) {
-            int left = pad + offX + x.c * (cell + gap), top = pad + x.r * (cell + gap);
+            boolean right = x.r >= splitRow;
+            int left = pad + offX + x.c * (cell + gap) + (right ? span(COLS) + blockGap : 0);
+            int top = pad + (right ? x.r - splitRow : x.r) * (cell + gap);
             x.layout(left, top, left + x.getMeasuredWidth(), top + x.getMeasuredHeight());
         }
     }
