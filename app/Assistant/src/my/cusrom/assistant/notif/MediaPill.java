@@ -88,7 +88,7 @@ public final class MediaPill {
     };
     private boolean clockOn;
     private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; render(); },
-            graceEnd = this::render, listen = this::listen;
+            graceEnd = this::render, recheck = this::render, listen = this::listen;
 
     private MediaPill(AccessibilityService s) {
         svc = s;
@@ -191,11 +191,26 @@ public final class MediaPill {
         if (!svc.getSystemService(PowerManager.class).isInteractive()) return "skrin mati";
         if (svc.getSystemService(KeyguardManager.class).isKeyguardLocked()) return "skrin kunci";
         try { if (my.cusrom.assistant.cc.Cc.isOpen()) return "Pusat Kawalan dibuka"; } catch (Throwable ignored) { }
-        SystemHelperService hs = SystemHelperService.get();
-        if (hs != null && hs.foreground().equals(c.getPackageName())) return "app media di depan";
+        if (c.getPackageName().equals(topPkg())) {
+            // gerak isyarat ke skrin utama tidak selalu hantar acara tetingkap: semak semula sendiri
+            h.removeCallbacks(recheck);
+            h.postDelayed(recheck, 1500);
+            return "app media di depan";
+        }
         if (svc.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 && !cardOpen) return "landskap";
         return "";
+    }
+
+    /** Pakej aktiviti teratas (REAL_GET_TASKS); jika gagal, acara tetingkap terakhir. */
+    private String topPkg() {
+        try {
+            List<android.app.ActivityManager.RunningTaskInfo> t =
+                    svc.getSystemService(android.app.ActivityManager.class).getRunningTasks(1);
+            if (!t.isEmpty() && t.get(0).topActivity != null) return t.get(0).topActivity.getPackageName();
+        } catch (Throwable e) { Log.w(TAG, "tugas teratas", e); }
+        SystemHelperService hs = SystemHelperService.get();
+        return hs == null ? "" : hs.foreground();
     }
 
     private void render() {
