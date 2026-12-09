@@ -665,7 +665,6 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_failed">Couldn\'t change this here, opening settings</string>
     <string name="cc_level">Level %d</string>
     <string name="cc_dnd_on">Do Not Disturb</string>
-    <string name="cc_not_connected">Not connected</string>
     <string name="cc_sig_excellent">Excellent</string>
     <string name="cc_sig_good">Good</string>
     <string name="cc_sig_fair">Fair</string>

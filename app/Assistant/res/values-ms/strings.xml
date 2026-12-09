@@ -649,7 +649,6 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_failed">Tak dapat ditukar di sini, buka tetapan</string>
     <string name="cc_level">Tahap %d</string>
     <string name="cc_dnd_on">Jangan Ganggu</string>
-    <string name="cc_not_connected">Tidak disambung</string>
     <string name="cc_sig_excellent">Sangat baik</string>
     <string name="cc_sig_good">Baik</string>
     <string name="cc_sig_fair">Sederhana</string>
