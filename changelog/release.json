@@ -31,7 +31,7 @@
     "Power: SurfaceFlinger's frame-time hint to the power HAL is turned off. Every request was being refused by the system's security policy and only filled the log; app frame-time hints keep working",
     "Control Centre in landscape: tiles are shown in two blocks side by side so everything fits without scrolling, and single-word labels such as Bluetooth and Flashlight shrink instead of breaking mid-word",
     "Game Space starts by itself for more games: besides apps marked as games, it now recognises games built with Unity, Unreal, Cocos and Godot",
-    "Control Centre: Wi-Fi, Bluetooth and mobile data tiles show live status: network name, signal and band; connected device and its battery; operator and 4G/5G",
+    "Control Centre: Wi-Fi, Bluetooth and mobile data tiles show live status: network name, signal and band; connected device and its battery; operator and 4G/5G; DNS shows ads blocked today",
     "Control Centre: new default layout with wide connection tiles at the top (your layout is reset once)",
     "Control Centre edit mode: hold a tile and drag it anywhere, drag any tile's bottom-right corner to resize; the arrow buttons are gone"
   ],
@@ -66,7 +66,7 @@
     "Kuasa: petunjuk masa frame SurfaceFlinger kepada power HAL dimatikan. Setiap permintaan ditolak oleh polisi keselamatan sistem dan hanya memenuhkan log; petunjuk masa frame app kekal berfungsi",
     "Pusat Kawalan dalam landskap: jubin dipapar dalam dua blok sebelah-menyebelah supaya semua muat tanpa skrol, dan label satu perkataan seperti Bluetooth dan Flashlight mengecil, tidak lagi patah di tengah kata",
     "Game Space hidup sendiri untuk lebih banyak game: selain app yang ditanda sebagai game, kini ia mengenal pasti game yang dibina dengan Unity, Unreal, Cocos dan Godot",
-    "Pusat Kawalan: jubin Wi-Fi, Bluetooth dan data mudah alih papar status langsung: nama rangkaian, isyarat dan jalur; peranti disambung dan baterinya; operator dan 4G/5G",
+    "Pusat Kawalan: jubin Wi-Fi, Bluetooth dan data mudah alih papar status langsung: nama rangkaian, isyarat dan jalur; peranti disambung dan baterinya; operator dan 4G/5G; DNS papar iklan disekat hari ini",
     "Pusat Kawalan: susunan lalai baharu dengan jubin sambungan lebar di atas (susunan anda diset semula sekali)",
     "Mod suai Pusat Kawalan: tahan jubin dan seret ke mana-mana, tarik bucu kanan bawah mana-mana jubin untuk ubah saiz; butang anak panah dibuang"
   ]

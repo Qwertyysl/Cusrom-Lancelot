@@ -653,6 +653,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_sig_good">Baik</string>
     <string name="cc_sig_fair">Sederhana</string>
     <string name="cc_sig_weak">Lemah</string>
+    <string name="cc_dns_blocked">%1$s · %2$s disekat hari ini</string>
     <string name="cc_t_conn">Sambungan</string>
     <string name="cc_t_media">Media</string>
     <string name="cc_t_focus">Fokus</string>

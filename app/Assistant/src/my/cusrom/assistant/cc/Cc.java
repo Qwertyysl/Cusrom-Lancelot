@@ -156,7 +156,31 @@ public final class Cc {
         stWfreq = 0;
     }
 
+    private String dnsRaw;
+    private long dnsToday = -1;
+
+    /** Permintaan DNS disekat hari ini (statistik servis sistem, tiada nama domain). */
+    private long dnsBlockedToday() {
+        String raw = Settings.Global.getString(cr, my.cusrom.assistant.dns.Dns.STATS);
+        if (raw == null) return -1;
+        if (raw.equals(dnsRaw)) return dnsToday;
+        dnsRaw = raw;
+        dnsToday = -1;
+        try {
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            String day = Integer.toString(k.get(java.util.Calendar.YEAR) * 10000
+                    + (k.get(java.util.Calendar.MONTH) + 1) * 100 + k.get(java.util.Calendar.DAY_OF_MONTH));
+            org.json.JSONObject d = new org.json.JSONObject(raw).optJSONObject("d");
+            org.json.JSONArray v = d == null ? null : d.optJSONArray(day);
+            dnsToday = v == null ? 0 : v.optLong(1);
+        } catch (Exception e) { Log.w(TAG, "statistik DNS", e); }
+        return dnsToday;
+    }
+
     private void askStatus() {
+        // minta servis simpan statistik DNS sekarang (biasanya setiap 10 minit)
+        try { Settings.Global.putString(cr, "cusrom_dns_flush", Long.toString(SystemClock.uptimeMillis())); }
+        catch (Exception ignored) { }
         try { Settings.Global.putString(cr, KEY_STAT, Long.toString(SystemClock.uptimeMillis())); }
         catch (Exception e) { Log.w(TAG, "status", e); }
     }
@@ -1453,7 +1477,11 @@ public final class Cc {
                 else my.cusrom.assistant.dns.Dns.setHost(ctx, my.cusrom.assistant.dns.Dns.last(ctx));
             }
             @Override public void longClick() { showList("dns"); }
-            @Override public String sub(boolean on) { return my.cusrom.assistant.dns.Dns.label(ctx); }
+            @Override public String sub(boolean on) {
+                String l = my.cusrom.assistant.dns.Dns.label(ctx);
+                long n = on ? dnsBlockedToday() : -1;
+                return n > 0 ? ctx.getString(R.string.cc_dns_blocked, l, java.text.NumberFormat.getIntegerInstance().format(n)) : l;
+            }
         };
     }
 
