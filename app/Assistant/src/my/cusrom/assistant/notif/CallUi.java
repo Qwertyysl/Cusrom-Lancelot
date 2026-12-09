@@ -62,7 +62,7 @@ public final class CallUi {
     static final String TAG = "CusRomCall";
     private static final int M_NONE = 0, M_RING = 1, M_PILL = 2, M_CARD = 3, M_ENDED = 4;
     private static final long ENDED_MS = 1800, CARD_MS = 10_000;
-    private static final int GREEN = 0xFF1E7D32, RED = 0xFFB3261E, RED_DARK = 0xFF8C1D18, WAVE = 0xFF7EE08F;
+    private static final int GREEN = 0xFF1E7D32, RED = 0xFFB3261E, RED_DARK = 0xFF8C1D18;
     private static CallUi sInst;
 
     // maklumat daripada pemberitahuan panggilan pendail (tiba melalui pendengar pemberitahuan)
@@ -89,7 +89,7 @@ public final class CallUi {
     private FrameLayout avatarView;
     private int avatarSize;
     private boolean avatarPhoto;
-    private int bg, fg, fgDim;
+    private int bg, fg, fgDim, accent = GREEN, onAccent = 0xFFFFFFFF;
     private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; render(); };
 
     private CallUi(AccessibilityService s) {
@@ -310,6 +310,8 @@ public final class CallUi {
         bg = p.primaryC;
         fg = p.onPrimaryC;
         fgDim = Ui.alpha(p.onPrimaryC, 0.75f);
+        accent = p.primary;
+        onAccent = p.onPrimary;
         stopLoops();
         h.removeCallbacks(cardTimeout);
         win.removeAllViews();
@@ -553,8 +555,8 @@ public final class CallUi {
         pill.setElevation(dp(6));
         pill.setLayoutParams(new FrameLayout.LayoutParams(dp(190), dp(40)));
         FrameLayout ic = new FrameLayout(svc);
-        ic.setBackground(round(ended ? RED : GREEN, dp(16)));
-        ic.addView(Ui.icon(svc, R.drawable.ic_m_call, 0xFFFFFFFF, 16), new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+        ic.setBackground(round(ended ? RED : accent, dp(16)));
+        ic.addView(Ui.icon(svc, R.drawable.ic_m_call, ended ? 0xFFFFFFFF : onAccent, 16), new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
         pill.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
         TextView t = Ui.text(svc, ended ? endedText : (c != null ? status(c) : ""), 14, ended ? 0xFFFFFFFF : fg, true);
         t.setFontFeatureSettings("tnum");
@@ -567,7 +569,7 @@ public final class CallUi {
             waves.setGravity(Gravity.CENTER_VERTICAL);
             for (int i = 0; i < 4; i++) {
                 View w = new View(svc);
-                w.setBackground(round(WAVE, dp(2)));
+                w.setBackground(round(fg, dp(2)));
                 LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(dp(3), dp(16));
                 wl.leftMargin = dp(2);
                 waves.addView(w, wl);
@@ -606,7 +608,7 @@ public final class CallUi {
         t1.setSingleLine(true);
         t1.setEllipsize(TextUtils.TruncateAt.END);
         tt.addView(t1);
-        TextView t2 = Ui.text(svc, status(c), 13, WAVE, false);
+        TextView t2 = Ui.text(svc, status(c), 13, fgDim, false);
         t2.setFontFeatureSettings("tnum");
         t2.setSingleLine(true);
         t2.setEllipsize(TextUtils.TruncateAt.START);

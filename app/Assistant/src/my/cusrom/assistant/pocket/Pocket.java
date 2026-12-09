@@ -75,7 +75,7 @@ public final class Pocket implements SensorEventListener {
         v.setGravity(Gravity.CENTER);
         TextView t = new TextView(svc);
         t.setText(svc.getString(R.string.pocket_shield));
-        t.setTextColor(0xFF888888);
+        t.setTextColor(svc.getColor(android.R.color.system_accent1_200));
         t.setGravity(Gravity.CENTER);
         v.addView(t);
         v.setOnTouchListener((x, ev) -> true);   // telan semua sentuhan

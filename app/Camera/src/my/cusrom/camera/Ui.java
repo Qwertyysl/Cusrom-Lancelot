@@ -8,7 +8,16 @@ import android.view.Gravity;
 import android.widget.TextView;
 
 final class Ui {
-    static final int YELLOW = 0xFFFFD60A, INK = 0xFF1A1400, GREY = 0xFF8E8E93, GLASS = 0xA0282830, TILE = 0x24FFFFFF;
+    /** Aksen ikut tema sistem (nama lama dikekalkan): diisi oleh init() dari warna dinamik. */
+    static int YELLOW = 0xFFFFD60A, INK = 0xFF1A1400;
+    static final int GREY = 0xFF8E8E93, GLASS = 0xA0282830, TILE = 0x24FFFFFF;
+
+    static void init(Context c) {
+        try {
+            YELLOW = c.getColor(android.R.color.system_accent1_200);
+            INK = c.getColor(android.R.color.system_accent1_900);
+        } catch (Exception ignored) { }
+    }
 
     static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));

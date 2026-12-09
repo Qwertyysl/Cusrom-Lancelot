@@ -250,7 +250,7 @@ public final class GameSpace {
 
     // ---------------------------------------------------------------- pil penjuru + kad mini (reka bentuk D + G)
     // Warna ikut tema sistem (Monet), sentiasa tona gelap kerana di atas game. Dimuat setiap kali dipapar.
-    private int TEAL, AMBER, BOOST_BG, BOOST_FG, GLASS, CELL, CELL_ON, TXT, DIM;
+    private int TEAL, AMBER, BOOST_BG, BOOST_FG, GLASS, CELL, CELL_ON, TXT, DIM, PERF_BG, PERF_FG, SAVER_LINE;
 
     private void loadColors() {
         TEAL = svc.getColor(android.R.color.system_accent1_200);
@@ -262,6 +262,9 @@ public final class GameSpace {
         CELL_ON = svc.getColor(android.R.color.system_accent1_700);
         TXT = svc.getColor(android.R.color.system_neutral1_50);
         DIM = svc.getColor(android.R.color.system_neutral2_300);
+        PERF_BG = svc.getColor(android.R.color.system_accent2_700);
+        PERF_FG = svc.getColor(android.R.color.system_accent2_100);
+        SAVER_LINE = svc.getColor(android.R.color.system_neutral2_400);
     }
     private final Handler tick = new Handler(Looper.getMainLooper());
     private LinearLayout hud;
@@ -384,7 +387,7 @@ public final class GameSpace {
     private void updateHud() {
         if (hud == null) return;
         int mk = modeKind();
-        hudDot.setBackground(mk == K_SAVER ? outline(0, SAVER_LINE, 4) : round(mk == K_STD ? TEAL : mk == K_PERF ? 0xFFFFB77C : fg(mk), 4));
+        hudDot.setBackground(mk == K_SAVER ? outline(0, SAVER_LINE, 4) : round(mk == K_STD ? TEAL : mk == K_PERF ? PERF_FG : fg(mk), 4));
         hudFps.setText(fps >= 0 ? String.format(java.util.Locale.US, "%.0f", fps) : "--");
         Intent bi = svc.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         float temp = bi == null ? 0 : bi.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
@@ -399,8 +402,8 @@ public final class GameSpace {
     /** Jenis warna jubin/jalur. */
     private static final int K_OFF = 0, K_ON = 1, K_BOOST = 2, K_PERF = 3, K_STD = 4, K_SAVER = 5, K_REC = 6;
     private static final int CARD_TIMEOUT = 30_000;
-    private static final int PERF_BG = 0xFF7D4A1F, PERF_FG = 0xFFFFDCC1, SAVER_LINE = 0xFF938F99,
-            REC_BG = 0xFF8C1D18, REC_FG = 0xFFFFDAD6;
+    /** Rakaman kekal merah (amaran), selain itu ikut tema sistem. */
+    private static final int REC_BG = 0xFF8C1D18, REC_FG = 0xFFFFDAD6;
     private final Handler bandH = new Handler(Looper.getMainLooper());
     private LinearLayout grid;
     private TextView band, info;

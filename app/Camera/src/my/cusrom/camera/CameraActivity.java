@@ -131,6 +131,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.init(this);
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         w.setStatusBarColor(0xFF000000);
