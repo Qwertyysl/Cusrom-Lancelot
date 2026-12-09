@@ -14,6 +14,10 @@ on:
         description: 'Kernel: MADV_COLD/MADV_PAGEOUT + process_madvise (kernel/optional, ujian)'
         type: boolean
         default: false
+      gpu_r49p1:
+        description: 'UJIAN: driver GPU Mali r49p1 dalam kernel (perlu tampalan CVE dalam kernel/r49p1/cve)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
@@ -50,6 +54,10 @@ jobs:
           echo "$OPTIONAL" > cusrom-optional.txt
           bash kernel/apply-patches.sh kernel-src cusrom-patches.txt $OPTIONAL
 
+      - name: UJIAN driver GPU Mali r49p1 (kernel sahaja)
+        if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
+        run: bash kernel/r49p1/apply.sh kernel-src
+
       - name: Compile ProjectSiKucing
         run: |
           export PATH="$PWD/clang/bin:$PATH" LD_LIBRARY_PATH="$PWD/clang/lib64:$LD_LIBRARY_PATH"
@@ -60,7 +68,7 @@ jobs:
           build() {
             # nama bersih: buang akhiran -cipNNN-stNN (versi CIP direkod dalam kout/cip.txt)
             rm -f kernel-src/localversion-cip kernel-src/localversion-st
-            cp kernel/custom.config kernel-src/arch/arm64/configs/vendor/custom.config
+            cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
             make -C kernel-src $ARGS -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
@@ -83,6 +91,14 @@ jobs:
           cp cusrom-patches.txt kout/
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG|UCLAMP_TASK)=" kout/.config
           ls -l kout/arch/arm64/boot/Image.gz
+
+      - name: Pastikan driver r49p1 benar-benar masuk
+        if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
+        run: |
+          # laluan sandaran CIP (git clean) membuang driver r49p1: jangan terbitkan build yang salah label
+          grep -qx 'CONFIG_MTK_GPU_VERSION="mali bifrost r49p1"' kout/.config ||
+            { echo "::error::kernel tidak mengandungi driver r49p1 — build dibatalkan"; exit 1; }
+          echo "r49p1" > kout/gpu.txt
 
       - name: Pastikan tampalan pilihan benar-benar masuk
         if: ${{ github.event.inputs.kernel_compaction == 'true' }}
