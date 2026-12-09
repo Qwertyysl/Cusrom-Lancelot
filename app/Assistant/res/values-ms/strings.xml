@@ -789,4 +789,20 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dns_w_week">7 hari · %1$s</string>
     <string name="dns_w_off">DNS mati</string>
     <string name="nc_alarm">Penggera seterusnya</string>
+    <string name="ls_swipe_unlock">Leret ke atas untuk buka</string>
+    <string name="ls_options">Pilihan</string>
+    <string name="ls_clear">Padam</string>
+    <string name="ls_title">Skrin kunci</string>
+    <string name="ls_cusrom">CusRom</string>
+    <string name="ls_cusrom_sub">Jam besar ikut tema, pemberitahuan peribadi, lampu suluh dan kamera. Tekan lama jam untuk tukar saiz</string>
+    <string name="ls_android">Android</string>
+    <string name="ls_android_sub">Skrin kunci asal</string>
+    <plurals name="ls_count">
+        <item quantity="one">%d pemberitahuan</item>
+        <item quantity="other">%d pemberitahuan</item>
+    </plurals>
+    <plurals name="ls_more">
+        <item quantity="one">%d pemberitahuan lagi</item>
+        <item quantity="other">%d pemberitahuan lagi</item>
+    </plurals>
 </resources>

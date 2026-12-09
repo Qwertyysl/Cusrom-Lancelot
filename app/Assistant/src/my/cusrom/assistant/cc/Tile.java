@@ -203,12 +203,13 @@ abstract class Tile extends FrameLayout {
             body = box;
             box.setClickable(true);
             box.setOnClickListener(v -> {
-                if (cc.panelEditing()) return;
+                if (cc.panelEditing() || cc.gated(id, spec::click, false)) return;
                 cc.safe(spec::click);
                 cc.refreshSoon();
             });
             box.setOnLongClickListener(v -> {
                 if (cc.panelEditing()) return false;
+                if (cc.gated(id, spec::longClick, true)) return true;
                 cc.anchor = this;
                 cc.safe(spec::longClick);
                 return true;
@@ -293,12 +294,13 @@ abstract class Tile extends FrameLayout {
                 b.setContentDescription(c.getString(labels[i]));
                 final int k = i;
                 b.setOnClickListener(v -> {
-                    if (cc.panelEditing()) return;
+                    if (cc.panelEditing() || cc.gated(id, specs[k]::click, false)) return;
                     cc.safe(specs[k]::click);
                     cc.refreshSoon();
                 });
                 b.setOnLongClickListener(v -> {
                     if (cc.panelEditing()) return false;
+                    if (cc.gated(id, specs[k]::longClick, true)) return true;
                     cc.anchor = this;
                     cc.safe(specs[k]::longClick);
                     return true;
@@ -535,7 +537,7 @@ abstract class Tile extends FrameLayout {
                 box.addView(ctl, new LinearLayout.LayoutParams(-2, -2));
             }
             card.setClickable(true);
-            card.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
+            card.setOnClickListener(v -> { if (!cc.panelEditing() && !cc.gated("media", m::open, true)) cc.safe(m::open); });
             body = card;
             addView(card, new FrameLayout.LayoutParams(-1, -1));
             refresh();

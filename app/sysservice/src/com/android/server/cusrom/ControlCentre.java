@@ -229,6 +229,18 @@ final class ControlCentre {
         String[] p = r.split(":");
         if (p.length < 2) return;
         boolean on = "1".equals(p[1]);
+        // skrin kunci CusRom: rangkaian & sambungan hanya selepas buka kunci (bukan sekadar ikon kunci di jubin)
+        switch (p[0]) {
+            case "wlist": case "wconn": case "blist": case "bconn": case "bdisc": case "bpair":
+            case "wifi": case "bt": case "air": case "data":
+                if (locked()) {
+                    Slog.w(CusRomGestureService.TAG, "pusat kawalan: " + p[0] + " ditolak, skrin berkunci");
+                    return;
+                }
+                break;
+            default:
+                break;
+        }
         try {
             switch (p[0]) {
                 // senarai & sambungan untuk kad tekan lama (jawapan melalui siaran khusus kepada Assistant)

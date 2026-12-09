@@ -41,6 +41,7 @@ public class NotifListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
         my.cusrom.assistant.cc.Cc.notifChanged();
+        my.cusrom.assistant.lockscreen.Ls.notifChanged();
         if (!my.cusrom.assistant.notif.HeadsUpGate.pillOwns(this)) return;
         Ranking pr = new Ranking();
         my.cusrom.assistant.notif.Pill.posted(sbn, map != null && map.getRanking(sbn.getKey(), pr) ? pr : null);
@@ -49,10 +50,18 @@ public class NotifListener extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
         my.cusrom.assistant.notif.Pill.removed(sbn.getKey());
+        my.cusrom.assistant.lockscreen.Ls.notifChanged();
         my.cusrom.assistant.cc.Cc.notifChanged();
     }
 
     public static boolean connected() { return sInst != null; }
+
+    /** Kedudukan semasa (keterlihatan skrin kunci, kepentingan), null jika pendengar tiada. */
+    public static RankingMap ranking() {
+        NotifListener l = sInst;
+        if (l == null) return null;
+        try { return l.getCurrentRanking(); } catch (Exception e) { return null; }
+    }
 
     /** Pemberitahuan aktif (Pusat Pemberitahuan), null jika pendengar tiada. */
     public static StatusBarNotification[] active() {

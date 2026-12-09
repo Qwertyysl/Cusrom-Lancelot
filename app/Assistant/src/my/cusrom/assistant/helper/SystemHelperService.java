@@ -38,15 +38,18 @@ public class SystemHelperService extends AccessibilityService {
                 lock.onScreenOff();
                 pocket.onScreenOff();
                 my.cusrom.assistant.notif.Pill.dropAll();   // tiada pil/kad di atas skrin kunci
+                try { my.cusrom.assistant.lockscreen.Ls.screen(false); } catch (Throwable t) { android.util.Log.w("CusRomLs", "skrin mati", t); }
                 try { my.cusrom.assistant.cc.Cc.screen(false); }   // Pusat Kawalan tidak kekal di atas skrin kunci
                 catch (Throwable t) { android.util.Log.w("CusRomCC", "skrin mati", t); }
                 my.cusrom.assistant.notif.CallUi.refresh();
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                try { my.cusrom.assistant.lockscreen.Ls.screen(true); } catch (Throwable t) { android.util.Log.w("CusRomLs", "skrin hidup", t); }
                 try { my.cusrom.assistant.cc.Cc.screen(true); } catch (Throwable t) { android.util.Log.w("CusRomCC", "skrin hidup", t); }
                 pocket.onScreenOn();
                 my.cusrom.assistant.notif.CallUi.refresh();
             } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
                 my.cusrom.assistant.face.FaceLockUi.hide();
+                try { my.cusrom.assistant.lockscreen.Ls.userPresent(); } catch (Throwable t) { android.util.Log.w("CusRomLs", "buka", t); }
                 try { my.cusrom.assistant.cc.Cc.unlocked(); } catch (Throwable t) { android.util.Log.w("CusRomCC", "buka kunci", t); }
                 my.cusrom.assistant.notif.CallUi.refresh();   // panggilan berjalan: pil kembali
                 // skrin kunci dibuka: app terakhir di depan muncul semula (mungkin tanpa peristiwa baharu)
@@ -74,6 +77,7 @@ public class SystemHelperService extends AccessibilityService {
         try { my.cusrom.assistant.cc.Cc.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomCC", "attach", t); }
         my.cusrom.assistant.torch.Torch.ensureQsTile(this);
         my.cusrom.assistant.dns.DnsWidget.attach(this);
+        try { my.cusrom.assistant.lockscreen.Ls.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomLs", "attach", t); }
         if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -86,6 +90,8 @@ public class SystemHelperService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
+        try { my.cusrom.assistant.lockscreen.Ls.window(pkg, e.getClassName() == null ? null : e.getClassName().toString()); }
+        catch (Throwable t) { android.util.Log.w("CusRomLs", "tetingkap", t); }
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
         if (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
                 || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
@@ -129,6 +135,7 @@ public class SystemHelperService extends AccessibilityService {
         try { my.cusrom.assistant.cc.Cc.detach(); } catch (Throwable t) { android.util.Log.w("CusRomCC", "detach", t); }
         my.cusrom.assistant.notif.CallUi.detach();
         my.cusrom.assistant.dns.DnsWidget.detach(this);
+        try { my.cusrom.assistant.lockscreen.Ls.detach(); } catch (Throwable ignored) { }
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tiada tetingkap pil: heads-up sistem kembali
         super.onDestroy();
     }

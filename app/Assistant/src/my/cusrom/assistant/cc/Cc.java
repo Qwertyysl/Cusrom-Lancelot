@@ -638,6 +638,7 @@ public final class Cc {
         grid = null;
         scrim = null;
         closing = false;
+        lockedMode = false;
     }
 
     boolean panelEditing() { return grid != null && grid.editing(); }
@@ -778,6 +779,7 @@ public final class Cc {
 
     // ------------------------------------------------------------------ mod suai
     void enterEdit() {
+        if (lockedMode) { gated("edit", this::enterEdit, true); return; }
         if (grid == null || grid.editing()) return;
         grid.setEdit(true);
         editBar.setVisibility(View.VISIBLE);
@@ -1233,7 +1235,52 @@ public final class Cc {
         h.postDelayed(() -> svc.performGlobalAction(action), delay);
     }
 
+    /** Dibuka dari skrin kunci CusRom: jubin sensitif perlu buka kunci dahulu. */
+    boolean lockedMode;
+
+    private static boolean sensitive(String id) {
+        switch (id) {
+            case "torch": case "rot": case "focus": case "dark": case "saver": case "bright": case "vol": case "lock":
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    /**
+     * Skrin kunci: tindakan jubin sensitif (dan semua tekan lama) ditangguh sehingga buka kunci.
+     * Pulang true jika ditangguh.
+     */
+    boolean gated(String id, Runnable r, boolean longPress) {
+        if (!lockedMode || (!longPress && !sensitive(id))) return false;
+        Log.i(TAG, "skrin kunci: " + id + " selepas buka kunci");
+        hideNow();
+        my.cusrom.assistant.lockscreen.Ls.unlockThen(() -> {
+            Cc c = sInst;
+            if (c != null) c.safe(r);
+        });
+        return true;
+    }
+
+    /** Leret atas di skrin kunci CusRom. */
+    public static boolean openLocked() {
+        Cc c = sInst;
+        if (c == null || !enabled(c.ctx)) return false;
+        c.h.post(() -> {
+            if (c.root != null) return;
+            c.lockedMode = true;
+            c.show();
+        });
+        return true;
+    }
+
     private Tile create(String id, int w, int hh) {
+        Tile t = create0(id, w, hh);
+        if (t != null && lockedMode && sensitive(id) && !"media".equals(id)) t.setAlpha(0.5f);
+        return t;
+    }
+
+    private Tile create0(String id, int w, int hh) {
         switch (id) {
             case "conn": return connTile(w, hh);
             case "wifi": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_wifi, R.string.cc_t_wifi, wifi());

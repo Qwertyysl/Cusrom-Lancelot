@@ -226,9 +226,17 @@ final class CcNet {
     }
 
     /** Siaran kata laluan dari Assistant. */
+    private boolean locked() {
+        try {
+            android.app.KeyguardManager km = c.getSystemService(android.app.KeyguardManager.class);
+            return km == null || km.isKeyguardLocked();
+        } catch (Throwable t) { return true; }
+    }
+
     private void join(Intent i) {
         String key = i.getStringExtra("key"), pass = i.getStringExtra("pass");
         if (key == null || pass == null) return;
+        if (locked()) { Slog.w(CusRomGestureService.TAG, "pusat kawalan: sertai wifi ditolak, skrin berkunci"); return; }
         String[] n = nets.get(key);
         if (n == null) { result(key, "fail"); return; }
         Slog.i(TAG, "pusat kawalan: sertai rangkaian baharu (" + n[1] + ")");

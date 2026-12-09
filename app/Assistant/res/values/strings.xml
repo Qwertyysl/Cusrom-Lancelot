@@ -805,4 +805,20 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dns_w_week">7 days · %1$s</string>
     <string name="dns_w_off">DNS off</string>
     <string name="nc_alarm">Next alarm</string>
+    <string name="ls_swipe_unlock">Swipe up to unlock</string>
+    <string name="ls_options">Options</string>
+    <string name="ls_clear">Clear</string>
+    <string name="ls_title">Lock screen</string>
+    <string name="ls_cusrom">CusRom</string>
+    <string name="ls_cusrom_sub">Big themed clock, private notifications, torch and camera. Long-press the clock to resize</string>
+    <string name="ls_android">Android</string>
+    <string name="ls_android_sub">Stock lock screen</string>
+    <plurals name="ls_count">
+        <item quantity="one">%d notification</item>
+        <item quantity="other">%d notifications</item>
+    </plurals>
+    <plurals name="ls_more">
+        <item quantity="one">%d more notification</item>
+        <item quantity="other">%d more notifications</item>
+    </plurals>
 </resources>
