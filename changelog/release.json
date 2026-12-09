@@ -13,7 +13,7 @@
     "New CusRom Notification Centre (iOS style): swipe down from the top left for the date, a large clock, your next alarm and notifications grouped by app. Tap a stack to expand it, swipe a card sideways to dismiss it, tap X twice to clear all. Torch and camera buttons at the bottom. Can be switched back to the Android shade in UI/UX",
     "Updates: the full changelog row and GitHub link were removed; the in-page list remains",
     "Control Centre: long-press the Flashlight tile for a large brightness slider on top of the panel; tap outside it to close just the slider",
-    "Camera: new HDR+ switch (on by default). Photos request the phone's own MediaTek multi-frame noise reduction and HDR when the camera reports them, with automatic fallback to a normal photo if the camera refuses",
+    "Camera: new HDR+ switch (on by default). When the camera reports them, photos ask for the phone's own MediaTek multi-frame noise reduction and HDR, and fall back to a normal photo if the camera refuses",
     "Camera: tapping the last photo opens your phone's gallery instead of Google Photos. You can pick any gallery app in Camera settings",
     "Settings search: the Icon pack result now opens"
   ],
@@ -30,7 +30,7 @@
     "Pusat Pemberitahuan CusRom baharu (gaya iOS): leret ke bawah dari kiri atas untuk tarikh, jam besar, penggera seterusnya dan pemberitahuan dikumpul ikut app. Ketik timbunan untuk kembangkan, leret kad ke tepi untuk ketepikan, ketik X dua kali untuk kosongkan semua. Butang lampu suluh dan kamera di bawah. Boleh ditukar balik ke laci Android di UI/UX",
     "Kemas kini: baris senarai perubahan penuh dan pautan GitHub dibuang; senarai dalam halaman kekal",
     "Pusat Kawalan: tekan lama jubin Lampu suluh untuk gelangsar kecerahan besar di atas panel; ketik di luar untuk tutup gelangsar sahaja",
-    "Kamera: suis HDR+ baharu (hidup secara lalai). Foto meminta pengurangan hingar berbilang bingkai dan HDR MediaTek milik telefon jika kamera menyokongnya, dan kembali ke foto biasa secara automatik jika kamera menolak",
+    "Kamera: suis HDR+ baharu (hidup secara lalai). Jika kamera melaporkannya, foto meminta pengurangan hingar berbilang bingkai dan HDR MediaTek milik telefon, dan kembali ke foto biasa jika kamera menolak",
     "Kamera: ketik foto terakhir membuka galeri telefon, bukan Google Photos. Mana-mana app galeri boleh dipilih dalam tetapan Kamera",
     "Carian Tetapan: hasil Pek ikon kini boleh dibuka"
   ]

@@ -39,8 +39,11 @@ final class Prefs {
     /** HDR+ (MFNR + HDR HAL MediaTek), lalai hidup. */
     boolean hdr() { return gb("hdr", true); }
 
+    /** Ikut binaan ROM: saiz tinggi diuji semula selepas kemas kini. */
+    static String hiBadKey(String id) { return "hibad_" + id + "_" + android.os.Build.VERSION.INCREMENTAL; }
+
     /** Kamera yang HAL-nya menolak saiz resolusi tinggi: hadkan senarai kepada saiz biasa. */
     void fixSizes(java.util.List<Cam.Info> l) {
-        for (Cam.Info i : l) if (gb("hibad_" + i.id, false) && i.jpegStd.length > 0) { i.jpeg = i.jpegStd; i.hiBad = true; }
+        for (Cam.Info i : l) if (gb(hiBadKey(i.id), false) && i.jpegStd.length > 0) { i.jpeg = i.jpegStd; i.hiBad = true; }
     }
 }

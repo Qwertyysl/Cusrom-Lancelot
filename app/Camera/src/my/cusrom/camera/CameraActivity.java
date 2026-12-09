@@ -147,6 +147,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         CameraManager cm = getSystemService(CameraManager.class);
         infos = Cam.scan(cm);
         prefs.fixSizes(infos);
+        for (Cam.Info i : infos) if (prefs.gb(vendorKey(i.id), false)) Cam.markVendorBad(i.id);
         classify();
         useFront = prefs.gb("front", false) && front != null && intentKind == I_NONE;
         if (backMain == null && front != null) useFront = true;
@@ -431,10 +432,10 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onReady(Cam.Info info, Size preview) {
         capturing = false;
-        if (info.hiBad && !prefs.gb("hibad_" + info.id, false)) {
+        if (info.hiBad && !prefs.gb(Prefs.hiBadKey(info.id), false)) {
             // HAL tolak saiz resolusi tinggi: ingat, supaya cip/auto malam guna saiz sebenar
             Log.w(TAG, "kamera " + info.id + ": saiz resolusi tinggi ditolak, guna saiz biasa");
-            prefs.b("hibad_" + info.id, true);
+            prefs.b(Prefs.hiBadKey(info.id), true);
             prefs.fixSizes(java.util.Collections.singletonList(info));
         }
         refreshUi();
@@ -483,7 +484,29 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     }
 
     /** Thread imej: JPEG penuh. */
+    /** Tiada JPEG dalam masa: jika HDR vendor digunakan, matikan dan buka semula kamera. */
+    private final Runnable photoTimeout = () -> {
+        if (!capturing) return;
+        Log.e(TAG, "foto tamat masa, vendor=" + cam.lastShotVendor);
+        capturing = false;
+        if (cam.lastShotVendor && cur != null) { onVendorBad(cur.id); return; }
+        Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
+        refreshUi();
+    };
+
+    @Override public void onVendorBad(String id) {
+        Cam.markVendorBad(id);
+        prefs.b(vendorKey(id), true);
+        capturing = false;
+        reopen();
+    }
+
+    /** Ikut binaan ROM: diuji semula selepas kemas kini. */
+    static String buildTag() { return android.os.Build.VERSION.INCREMENTAL; }
+    private static String vendorKey(String id) { return "vendorbad_" + id + "_" + buildTag(); }
+
     @Override public void onJpeg(byte[] jpeg, Cam.Shot shot) {
+        main.removeCallbacks(photoTimeout);
         Saver.Job j = baseJob(shot);
         j.jpeg = jpeg;
         main.post(() -> submit(j));
@@ -615,6 +638,9 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (sessionKind == Cam.S_NIGHT) {
             main.removeCallbacks(nightTimeout);
             main.postDelayed(nightTimeout, 8000);
+        } else if (sessionKind == Cam.S_PHOTO) {
+            main.removeCallbacks(photoTimeout);
+            main.postDelayed(photoTimeout, 8000);
         }
         Cam.Shot s = new Cam.Shot();
         s.deviceOrient = deviceOrient;
@@ -1277,7 +1303,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         tile(R.drawable.ic_moon, R.string.ctl_night, getString(n == Prefs.NIGHT_ON ? R.string.on : n == Prefs.NIGHT_AUTO ? R.string.auto : R.string.off),
                 n != Prefs.NIGHT_OFF, mode == M_PHOTO, () -> { prefs.i("night", (n + 1) % 3); nightActive = false; reopen(); });
         boolean hdrOk = mode == M_PHOTO && cur != null && cur.vendorHdr() && sessionKind == Cam.S_PHOTO;
-        tile(R.drawable.ic_hdr, R.string.ctl_hdr, getString(prefs.hdr() ? R.string.auto : R.string.off), prefs.hdr() && hdrOk, hdrOk,
+        boolean hdrOn = prefs.hdr() && hdrOk && cam.vendorActive();
+        tile(R.drawable.ic_hdr, R.string.ctl_hdr, getString(hdrOn ? R.string.auto : R.string.off), hdrOn, hdrOk,
                 () -> { prefs.b("hdr", !prefs.hdr()); reopen(); });
         int t = prefs.timer();
         tile(R.drawable.ic_timer, R.string.ctl_timer, t == 0 ? getString(R.string.off) : t + " s", t != 0, mode != M_PANO,

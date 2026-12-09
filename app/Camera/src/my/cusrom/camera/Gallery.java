@@ -19,6 +19,8 @@ final class Gallery {
     static final String KEY = "gallery";
     private static final String PHOTOS = "com.google.android.apps.photos";
     private static final String REVIEW = "com.android.camera.action.REVIEW";
+    /** URI content contoh: penapis galeri biasanya mensyaratkan skema content. */
+    private static final Uri SAMPLE = Uri.parse("content://media/external/images/media/1");
 
     private Gallery() { }
 
@@ -27,7 +29,8 @@ final class Gallery {
         PackageManager pm = c.getPackageManager();
         List<ResolveInfo> out = new ArrayList<>();
         List<String> seen = new ArrayList<>();
-        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_VIEW).setType("image/*"), 0)) {
+        Intent probe = new Intent(Intent.ACTION_VIEW).setDataAndType(SAMPLE, "image/jpeg");
+        for (ResolveInfo r : pm.queryIntentActivities(probe, 0)) {
             String p = r.activityInfo.packageName;
             if (p.equals(c.getPackageName()) || seen.contains(p)) continue;
             seen.add(p); out.add(r);
