@@ -1,7 +1,7 @@
 {
   "version": "20261209",
-  "datetime": 1796792925,
-  "tag": "rom-20261209-38",
+  "datetime": 1796798788,
+  "tag": "rom-20261209-39",
   "changelog": [
     "Game Space records each session: play time, average and 1% low FPS, time in each mode (BOOST, Performance, Standard, Saver), settings used, max temperature and battery",
     "Game Space: 7-day summary, recent sessions list and a detail page with an FPS chart coloured by mode",
@@ -30,7 +30,8 @@
     "Faster scrolling: big CPU cores start at 1.8 GHz while touching the screen",
     "Factory display logging turned off; animation speed 0.75x applied again once",
     "Removed the iOS-style lock screen and Notification Centre: the Android lock screen and notification shade are back, and lock screen notification privacy returns to your earlier setting. The iOS-style Control Centre stays",
-    "Kernel: SurfaceFlinger's frame-time boost requests to the power HAL are no longer rejected, so the screen compositor can now get more CPU when a frame is about to be late. Before, every request failed and only filled the log"
+    "Power: SurfaceFlinger's frame-time hint to the power HAL is turned off. Every request was being refused by the system's security policy and only filled the log; app frame-time hints keep working",
+    "Control Centre in landscape: tiles are shown in two blocks side by side so everything fits without scrolling, and single-word labels such as Bluetooth and Flashlight shrink instead of breaking mid-word"
   ],
   "changelog_ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -60,6 +61,7 @@
     "Skrol lebih laju: teras CPU besar bermula 1.8 GHz semasa skrin disentuh",
     "Log paparan kilang dimatikan; kelajuan animasi 0.75x digunakan semula sekali",
     "Skrin kunci dan Pusat Pemberitahuan gaya iOS dibuang: skrin kunci dan laci pemberitahuan Android kembali, dan privasi pemberitahuan skrin kunci kembali ke tetapan asal anda. Pusat Kawalan gaya iOS kekal",
-    "Kernel: permintaan rangsangan masa frame SurfaceFlinger kepada power HAL tidak lagi ditolak, jadi penggubah skrin kini boleh dapat lebih CPU bila frame hampir terlewat. Sebelum ini setiap permintaan gagal dan hanya memenuhkan log"
+    "Kuasa: petunjuk masa frame SurfaceFlinger kepada power HAL dimatikan. Setiap permintaan ditolak oleh polisi keselamatan sistem dan hanya memenuhkan log; petunjuk masa frame app kekal berfungsi",
+    "Pusat Kawalan dalam landskap: jubin dipapar dalam dua blok sebelah-menyebelah supaya semua muat tanpa skrol, dan label satu perkataan seperti Bluetooth dan Flashlight mengecil, tidak lagi patah di tengah kata"
   ]
 }
