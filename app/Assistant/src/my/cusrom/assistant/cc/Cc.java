@@ -668,6 +668,13 @@ public final class Cc {
             s.post(() -> {
                 s.animate().translationY(0).setDuration(420).setInterpolator(CURTAIN).withLayer().start();
                 sc.animate().alpha(1f).setDuration(300).start();
+                // jubin masuk berperingkat; gelangsar volum/kecerahan kekal tanpa animasi
+                CcGrid g = grid;
+                if (g == null) return;
+                for (int i = 0, k = 0; i < g.getChildCount(); i++) {
+                    View v = g.getChildAt(i);
+                    if (v instanceof Tile && !(v instanceof Tile.Slider)) ((Tile) v).enter(80 + 24L * k++);
+                }
             });
         }
         statTick = 0;

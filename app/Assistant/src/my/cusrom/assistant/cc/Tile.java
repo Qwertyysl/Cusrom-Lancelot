@@ -48,11 +48,112 @@ abstract class Tile extends FrameLayout {
         return h == 1 || w == 1 ? cell / 2f : Cc.dp(getContext(), 30);   // bulatan, kapsul, gelangsar: hujung bulat penuh
     }
 
-    void paint(View v, int color, float rad) {
+    GradientDrawable paint(View v, int color, float rad) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(rad);
         v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, null) : g);
+        return g;
+    }
+
+    // ------------------------------------------------------------------ animasi
+    // Gelangsar (volum, kecerahan) tidak memakai mana-mana animasi di bawah.
+    static final android.view.animation.Interpolator EASE =
+            new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f);
+    static final android.view.animation.Interpolator SPRING =
+            new android.view.animation.OvershootInterpolator(2.6f);
+
+    /** Badan jubin mengecil sedikit semasa disentuh dan melantun bila dilepaskan. */
+    void pressable(View v, float to) {
+        v.setOnTouchListener((x, e) -> {
+            if (cc.panelEditing()) return false;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    x.animate().scaleX(to).scaleY(to).setDuration(120).setInterpolator(EASE).start();
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    x.animate().scaleX(1f).scaleY(1f).setDuration(340).setInterpolator(SPRING).start();
+                    break;
+                default:
+            }
+            return false;   // klik / tekan lama tetap diurus oleh paparan itu sendiri
+        });
+    }
+
+    private static android.animation.ObjectAnimator keys(View v, String prop, long ms, float... vals) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofFloat(v, prop, vals);
+        a.setDuration(ms);
+        a.setInterpolator(EASE);
+        a.start();
+        return a;
+    }
+
+    /** Animasi ikon bila jubin ditekan; gaya ikut fungsi jubin. on = keadaan selepas tekan. */
+    static void kick(String id, View ic, boolean on) {
+        ic.animate().cancel();
+        ic.setScaleX(1f);
+        ic.setScaleY(1f);
+        ic.setRotation(0f);
+        ic.setTranslationX(0f);
+        ic.setTranslationY(0f);
+        ic.setAlpha(1f);
+        float d = ic.getResources().getDisplayMetrics().density;
+        switch (id) {
+            case "rot":     // pusing suku bulatan ke arah putaran
+                ic.setRotation(on ? -90f : 90f);
+                ic.animate().rotation(0f).setDuration(460).setInterpolator(SPRING).start();
+                break;
+            case "dark":    // separuh pusingan, gelap/terang bertukar
+                ic.setRotation(-180f);
+                ic.animate().rotation(0f).setDuration(520).setInterpolator(EASE).start();
+                break;
+            case "air":     // kapal terbang meluncur masuk dari kiri bawah
+                ic.setTranslationX(-14 * d);
+                ic.setTranslationY(8 * d);
+                ic.setAlpha(0f);
+                ic.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(420).setInterpolator(EASE).start();
+                break;
+            case "game":    // gegar kiri-kanan
+                keys(ic, "translationX", 420, 0, -5 * d, 5 * d, -3.5f * d, 3.5f * d, -1.5f * d, 0);
+                break;
+            case "focus":   // loceng berayun
+                ic.setPivotY(ic.getHeight() * 0.15f);
+                keys(ic, "rotation", 560, 0, -20, 16, -10, 6, 0);
+                break;
+            case "saver":   // bateri melantun naik
+                keys(ic, "translationY", 460, 0, -6 * d, 0, -2 * d, 0);
+                break;
+            case "rec": case "shot":   // denyut
+                keys(ic, "scaleX", 360, 1f, 1.28f, 0.92f, 1f);
+                keys(ic, "scaleY", 360, 1f, 1.28f, 0.92f, 1f);
+                break;
+            case "torch":   // cahaya menyala dari kecil
+                ic.setScaleX(0.55f);
+                ic.setScaleY(0.55f);
+                ic.setAlpha(0.4f);
+                ic.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(380).setInterpolator(SPRING).start();
+                break;
+            case "wifi": case "data":   // isyarat naik dari bawah
+                ic.setTranslationY(7 * d);
+                ic.setAlpha(0.3f);
+                ic.animate().translationY(0f).alpha(1f).setDuration(380).setInterpolator(SPRING).start();
+                break;
+            default:        // timbul (Bluetooth, DNS, kalkulator, ...)
+                ic.setScaleX(0.7f);
+                ic.setScaleY(0.7f);
+                ic.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(SPRING).start();
+        }
+    }
+
+    /** Jubin masuk berperingkat ketika panel dibuka. */
+    void enter(long delay) {
+        setAlpha(0f);
+        setScaleX(0.9f);
+        setScaleY(0.9f);
+        setTranslationY(-dp(14));
+        animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                .setStartDelay(delay).setDuration(360).setInterpolator(EASE).start();
     }
 
     @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
@@ -157,6 +258,8 @@ abstract class Tile extends FrameLayout {
         private TextView t1, t2;
         private LinearLayout dotRow;
         private Ring ring;
+        private int shownBg, shownFg;
+        private android.animation.ValueAnimator fade;
 
         Toggle(Cc cc, String id, int w, int h, int iconRes, int labelRes, Spec spec) {
             super(cc, id, w, h, 1);
@@ -181,6 +284,7 @@ abstract class Tile extends FrameLayout {
             icBox.addView(ring, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
             icBox.addView(ic, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
             icBox.setClipChildren(false);
+            box.setClipChildren(false);   // animasi ikon boleh melepasi bingkai seketika
             if (wide) {
                 box.setGravity(Gravity.CENTER_VERTICAL);
                 box.setPadding(dp(11), 0, dp(14), 0);
@@ -208,9 +312,14 @@ abstract class Tile extends FrameLayout {
             dl.topMargin = dp(5);
             if (!wide) box.addView(dotRow, dl);
             body = box;
+            shownBg = 0;
             box.setClickable(true);
+            pressable(box, 0.93f);
             box.setOnClickListener(v -> {
                 if (cc.panelEditing()) return;
+                boolean was;
+                try { was = spec.on(); } catch (Throwable t) { was = false; }
+                kick(id, ic, !was);
                 cc.safe(spec::click);
                 cc.refreshSoon();
             });
@@ -232,8 +341,28 @@ abstract class Tile extends FrameLayout {
             int busy = 0;
             try { busy = spec.busy(); } catch (Throwable ignored) { }
             int fg = on ? Cc.ON_FG : Cc.FG;
-            paint(body, on ? Cc.ON : Cc.OFF, radius());
-            ic.setImageTintList(ColorStateList.valueOf(fg));
+            int bgc = on ? Cc.ON : Cc.OFF;
+            if (fade != null) fade.cancel();
+            if (shownBg != 0 && shownBg != bgc && isShown()) {
+                // hidup <-> mati: warna latar dan ikon beralih lembut
+                GradientDrawable g = paint(body, shownBg, radius());
+                final int fromBg = shownBg, fromFg = shownFg, toFg = fg;
+                fade = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                fade.setDuration(260);
+                fade.setInterpolator(EASE);
+                android.animation.ArgbEvaluator ev = new android.animation.ArgbEvaluator();
+                fade.addUpdateListener(a -> {
+                    float f = (float) a.getAnimatedValue();
+                    g.setColor((int) ev.evaluate(f, fromBg, bgc));
+                    ic.setImageTintList(ColorStateList.valueOf((int) ev.evaluate(f, fromFg, toFg)));
+                });
+                fade.start();
+            } else {
+                paint(body, bgc, radius());
+                ic.setImageTintList(ColorStateList.valueOf(fg));
+            }
+            shownBg = bgc;
+            shownFg = fg;
             ring.set(busy != 0, fg);
             if (t1 != null) {
                 t1.setTextColor(fg);
@@ -273,6 +402,9 @@ abstract class Tile extends FrameLayout {
         private final ImageView[] ics = new ImageView[4];
         private View body;
 
+        /** Susunan sama seperti Cc.connTile: kapal terbang, data, Wi-Fi, Bluetooth. */
+        private static final String[] GROUP_IDS = {"air", "data", "wifi", "bt"};
+
         Group(Cc cc, int w, int h, int[] icons, int[] labels, Spec[] specs) {
             super(cc, "conn", w, h, 4);
             this.icons = icons;
@@ -299,8 +431,12 @@ abstract class Tile extends FrameLayout {
                 b.setClickable(true);
                 b.setContentDescription(c.getString(labels[i]));
                 final int k = i;
+                pressable(b, 0.88f);
                 b.setOnClickListener(v -> {
                     if (cc.panelEditing()) return;
+                    boolean was;
+                    try { was = specs[k].on(); } catch (Throwable t) { was = false; }
+                    kick(GROUP_IDS[k], iv, !was);
                     cc.safe(specs[k]::click);
                     cc.refreshSoon();
                 });
@@ -421,6 +557,7 @@ abstract class Tile extends FrameLayout {
         private LinearLayout head, seekRow;
         private boolean dragging;
         private Bitmap shown;
+        private Boolean lastPlaying;
         private int fg = Cc.FG;
 
         Player(Cc cc, int w, int h, Media m) {
@@ -560,8 +697,11 @@ abstract class Tile extends FrameLayout {
             b.setScaleType(ImageView.ScaleType.CENTER);
             b.setContentDescription(getContext().getString(desc));
             b.setClickable(true);
+            pressable(b, 0.82f);
             b.setOnClickListener(v -> {
                 if (cc.panelEditing()) return;
+                if (res == R.drawable.ic_m_prev) keys(b, "translationX", 300, 0, -dp(6), 0);
+                else if (res == R.drawable.ic_m_next) keys(b, "translationX", 300, 0, dp(6), 0);
                 cc.safe(r);
                 cc.refreshSoon();
             });
@@ -601,7 +741,14 @@ abstract class Tile extends FrameLayout {
             Bitmap b = n == null ? null : n.art;
             boolean onArt = b != null;
             if (b != shown) {
+                boolean swap = shown != null && b != null && isShown();
                 shown = b;
+                if (swap) {
+                    // lagu bertukar: seni album pudar masuk
+                    View target = tall ? bg : art;
+                    target.setAlpha(0f);
+                    target.animate().alpha(1f).setDuration(420).setInterpolator(EASE).start();
+                }
                 if (tall) {
                     bg.setImageBitmap(b);
                 } else if (b != null) {
@@ -629,8 +776,23 @@ abstract class Tile extends FrameLayout {
                 if (head != null) { head.setVisibility(View.INVISIBLE); seekRow.setVisibility(View.INVISIBLE); }
                 return;
             }
+            if (isShown() && !android.text.TextUtils.equals(t1.getText(), n.title)) {
+                for (View v : new View[]{t1, t2}) {
+                    v.setAlpha(0f);
+                    v.setTranslationY(dp(6));
+                    v.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(EASE).start();
+                }
+            }
             t1.setText(n.title);
             t2.setText(n.live ? n.artist : getContext().getString(R.string.cc_media_resume, n.artist));
+            if (lastPlaying != null && lastPlaying != n.playing && isShown()) {
+                // main <-> jeda: ikon berpusing kecil dan timbul
+                play.setRotation(n.playing ? -90f : 90f);
+                play.setScaleX(0.6f);
+                play.setScaleY(0.6f);
+                play.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(360).setInterpolator(SPRING).start();
+            }
+            lastPlaying = n.playing;
             play.setImageResource(n.playing ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
             if (head != null) {
                 head.setVisibility(View.VISIBLE);
