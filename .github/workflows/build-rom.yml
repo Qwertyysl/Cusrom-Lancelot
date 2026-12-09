@@ -81,7 +81,7 @@ jobs:
           fi
           [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
           cp cusrom-patches.txt kout/
-          grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG|UCLAMP_TASK|UCLAMP_TASK_GROUP|CGROUP_SCHED)=" kout/.config
+          grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG|UCLAMP_TASK)=" kout/.config
           ls -l kout/arch/arm64/boot/Image.gz
 
       - name: Pastikan tampalan pilihan benar-benar masuk

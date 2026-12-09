@@ -28,7 +28,7 @@
     "Faster scrolling: big CPU cores start at 1.8 GHz while touching the screen",
     "Factory display logging turned off; animation speed 0.75x applied again once",
     "Removed the iOS-style lock screen and Notification Centre: the Android lock screen and notification shade are back, and lock screen notification privacy returns to your earlier setting. The iOS-style Control Centre stays",
-    "Kernel: utilisation clamping (uclamp) turned on, and SurfaceFlinger's boost requests are no longer rejected, so the frame-time boost from the power HAL can now raise CPU speed when a frame is about to be late. Before, every request failed and only filled the log"
+    "Kernel: SurfaceFlinger's frame-time boost requests to the power HAL are no longer rejected, so the screen compositor can now get more CPU when a frame is about to be late. Before, every request failed and only filled the log"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -58,6 +58,6 @@
     "Skrol lebih laju: teras CPU besar bermula 1.8 GHz semasa skrin disentuh",
     "Log paparan kilang dimatikan; kelajuan animasi 0.75x digunakan semula sekali",
     "Skrin kunci dan Pusat Pemberitahuan gaya iOS dibuang: skrin kunci dan laci pemberitahuan Android kembali, dan privasi pemberitahuan skrin kunci kembali ke tetapan asal anda. Pusat Kawalan gaya iOS kekal",
-    "Kernel: uclamp dihidupkan dan permintaan rangsangan SurfaceFlinger tidak lagi ditolak, jadi rangsangan masa frame dari power HAL kini boleh menaikkan kelajuan CPU bila frame hampir terlewat. Sebelum ini setiap permintaan gagal dan hanya memenuhkan log"
+    "Kernel: permintaan rangsangan masa frame SurfaceFlinger kepada power HAL tidak lagi ditolak, jadi penggubah skrin kini boleh dapat lebih CPU bila frame hampir terlewat. Sebelum ini setiap permintaan gagal dan hanya memenuhkan log"
   ]
 }
