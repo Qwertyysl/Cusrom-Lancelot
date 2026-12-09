@@ -1,19 +1,17 @@
 {
   "version": "20261209",
-  "datetime": 1796804339,
-  "tag": "rom-20261209-40",
+  "datetime": 1796856938,
+  "tag": "rom-20261209-41",
   "changelog": [
-    "Game Space starts by itself for more games: besides apps marked as games, it now recognises games built with Unity, Unreal, Cocos and Godot",
-    "Control Centre: Wi-Fi, Bluetooth and mobile data tiles show live status: network name, signal and band; connected device and its battery; operator and 4G/5G; DNS shows ads blocked today",
-    "Control Centre: new default layout with wide connection tiles at the top (your layout is reset once)",
-    "Control Centre edit mode: hold a tile and drag it anywhere, drag any tile's bottom-right corner to resize; the arrow buttons are gone",
-    "System: removed two CusRom settings that SELinux blocked (swap readahead write, swappiness read); the effect stays the same"
+    "Camera: CusRom Camera is now the only camera app and replaces Aperture",
+    "Control Centre: every tile now has its own animation when tapped, and tiles slide in when the panel opens (volume and brightness stay as they were)",
+    "Media pill: when music or video plays from an app in the background, a small pill with the album art appears at the top left of the status bar. Tap it for a small window with track info, a seek bar and controls",
+    "Kernel: CPU idle timer fix for MT6768, faster GPU job wake-up, lighter zram locking and faster zsmalloc page copy"
   ],
   "changelog_ms": [
-    "Game Space hidup sendiri untuk lebih banyak game: selain app yang ditanda sebagai game, kini ia mengenal pasti game yang dibina dengan Unity, Unreal, Cocos dan Godot",
-    "Pusat Kawalan: jubin Wi-Fi, Bluetooth dan data mudah alih papar status langsung: nama rangkaian, isyarat dan jalur; peranti disambung dan baterinya; operator dan 4G/5G; DNS papar iklan disekat hari ini",
-    "Pusat Kawalan: susunan lalai baharu dengan jubin sambungan lebar di atas (susunan anda diset semula sekali)",
-    "Mod suai Pusat Kawalan: tahan jubin dan seret ke mana-mana, tarik bucu kanan bawah mana-mana jubin untuk ubah saiz; butang anak panah dibuang",
-    "Sistem: buang dua tetapan CusRom yang ditolak SELinux (tulis readahead swap, baca swappiness); kesannya kekal sama"
+    "Kamera: Kamera CusRom kini satu-satunya app kamera dan menggantikan Aperture",
+    "Pusat Kawalan: setiap jubin kini ada animasi sendiri bila ditekan, dan jubin muncul berturutan bila panel dibuka (kelantangan dan kecerahan kekal seperti biasa)",
+    "Pil media: bila muzik atau video dimainkan dari app di latar belakang, pil kecil dengan gambar album muncul di kiri atas bar status. Tekan untuk tetingkap kecil dengan maklumat lagu, bar tempoh dan kawalan",
+    "Kernel: pembetulan timer idle CPU untuk MT6768, kejutan kerja GPU lebih pantas, kunci zram lebih ringan dan salinan halaman zsmalloc lebih laju"
   ]
 }
