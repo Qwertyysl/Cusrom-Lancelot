@@ -780,4 +780,12 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_dns_today">%1$d disekat hari ini · kira-kira %2$s dijimat</string>
     <string name="cc_dns_use">Guna</string>
     <string name="cc_media_resume">Ketik main untuk sambung · %1$s</string>
+    <string name="dns_widget_small">DNS hari ini</string>
+    <string name="dns_widget_wide">DNS · 7 hari</string>
+    <string name="dns_widget_small_desc">Permintaan iklan dan penjejak disekat hari ini</string>
+    <string name="dns_widget_wide_desc">Hari ini dan carta 7 hari</string>
+    <string name="dns_w_today">disekat hari ini</string>
+    <string name="dns_w_saved">≈ %1$s dijimat (anggaran)</string>
+    <string name="dns_w_week">7 hari · %1$s</string>
+    <string name="dns_w_off">DNS mati</string>
 </resources>

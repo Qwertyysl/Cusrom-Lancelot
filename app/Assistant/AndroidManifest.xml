@@ -102,6 +102,14 @@
                 <action android:name="my.cusrom.assistant.GSF_ID" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".dns.DnsWidget" android:label="@string/dns_widget_small" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dns_widget_small" />
+        </receiver>
+        <receiver android:name=".dns.DnsWidget$Wide" android:label="@string/dns_widget_wide" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dns_widget_wide" />
+        </receiver>
 
         <service android:name=".update.UpdateCheckService" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

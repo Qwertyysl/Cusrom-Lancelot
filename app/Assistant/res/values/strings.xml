@@ -796,4 +796,12 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_dns_today">%1$d blocked today · about %2$s saved</string>
     <string name="cc_dns_use">Use</string>
     <string name="cc_media_resume">Tap play to resume · %1$s</string>
+    <string name="dns_widget_small">DNS today</string>
+    <string name="dns_widget_wide">DNS · 7 days</string>
+    <string name="dns_widget_small_desc">Ad and tracker requests blocked today</string>
+    <string name="dns_widget_wide_desc">Today plus a 7-day chart</string>
+    <string name="dns_w_today">blocked today</string>
+    <string name="dns_w_saved">≈ %1$s saved (estimate)</string>
+    <string name="dns_w_week">7 days · %1$s</string>
+    <string name="dns_w_off">DNS off</string>
 </resources>

@@ -73,6 +73,7 @@ public class SystemHelperService extends AccessibilityService {
         try { my.cusrom.assistant.update.OtaProgressService.resumeIfActive(this); } catch (Throwable t) { android.util.Log.w("CusRomOta", "sambung", t); }
         try { my.cusrom.assistant.cc.Cc.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomCC", "attach", t); }
         my.cusrom.assistant.torch.Torch.ensureQsTile(this);
+        my.cusrom.assistant.dns.DnsWidget.attach(this);
         if (my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)) my.cusrom.assistant.pc.shell.NotifListener.ensureAccess(this);
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -127,6 +128,7 @@ public class SystemHelperService extends AccessibilityService {
         my.cusrom.assistant.notif.Pill.detach();
         try { my.cusrom.assistant.cc.Cc.detach(); } catch (Throwable t) { android.util.Log.w("CusRomCC", "detach", t); }
         my.cusrom.assistant.notif.CallUi.detach();
+        my.cusrom.assistant.dns.DnsWidget.detach(this);
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tiada tetingkap pil: heads-up sistem kembali
         super.onDestroy();
     }
