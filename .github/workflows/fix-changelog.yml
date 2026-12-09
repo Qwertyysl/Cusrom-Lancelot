@@ -1,0 +1,32 @@
+name: Betulkan changelog release
+
+# Jalankan sekali dari tab Actions: nota setiap release ROM hanya senaraikan perubahan baharunya.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Ambil feed OTA
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git clone -q --depth 1 --branch ota "$REMOTE" ota || true
+      - name: Tulis semula nota release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 changelog/split.py
+      - name: Simpan feed OTA
+        run: |
+          [ -d ota ] || exit 0
+          cd ota
+          git diff --quiet && { echo "feed OTA tidak berubah"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Changelog: hanya perubahan release terkini"
+          git push -q origin ota
