@@ -60,7 +60,8 @@ system_ext = [
 "ro.config.wallpaper" = "/product/media/wallpaper/cusrom_default.png"
 "ro.config.lock_wallpaper" = "/product/media/wallpaper/cusrom_default.png"
 # HWUI/SurfaceFlinger hantar masa kerja setiap frame ke power HAL (ADPF) -> boost thread UI
-# tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py)
+# tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py).
+# Perlu CONFIG_UCLAMP_TASK (kernel/custom.config); kernel asal tiada uclamp = sched_setattr EINVAL.
 "debug.hwui.use_hint_manager" = "true"
 "debug.sf.enable_adpf_cpu_hint" = "true"
 # Renderer UI: OpenGL. Diukur pada peranti (pelancar, ~1800 frame setiap satu): Vulkan p90 GPU

@@ -27,7 +27,8 @@
     "Apps are optimised after every restart, including the first boot after installing the ROM, with a progress notification (shown only when there is work to do)",
     "Faster scrolling: big CPU cores start at 1.8 GHz while touching the screen",
     "Factory display logging turned off; animation speed 0.75x applied again once",
-    "Removed the iOS-style lock screen and Notification Centre: the Android lock screen and notification shade are back, and lock screen notification privacy returns to your earlier setting. The iOS-style Control Centre stays"
+    "Removed the iOS-style lock screen and Notification Centre: the Android lock screen and notification shade are back, and lock screen notification privacy returns to your earlier setting. The iOS-style Control Centre stays",
+    "Kernel: utilisation clamping (uclamp) turned on, so the frame-time boost from the power HAL now actually raises CPU speed for the app's UI threads. Before, every request failed and only filled the log"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -56,6 +57,7 @@
     "App dioptimumkan selepas setiap restart, termasuk boot pertama selepas pasang ROM, dengan pemberitahuan kemajuan (hanya bila ada kerja)",
     "Skrol lebih laju: teras CPU besar bermula 1.8 GHz semasa skrin disentuh",
     "Log paparan kilang dimatikan; kelajuan animasi 0.75x digunakan semula sekali",
-    "Skrin kunci dan Pusat Pemberitahuan gaya iOS dibuang: skrin kunci dan laci pemberitahuan Android kembali, dan privasi pemberitahuan skrin kunci kembali ke tetapan asal anda. Pusat Kawalan gaya iOS kekal"
+    "Skrin kunci dan Pusat Pemberitahuan gaya iOS dibuang: skrin kunci dan laci pemberitahuan Android kembali, dan privasi pemberitahuan skrin kunci kembali ke tetapan asal anda. Pusat Kawalan gaya iOS kekal",
+    "Kernel: uclamp dihidupkan, jadi rangsangan masa frame dari power HAL kini benar-benar menaikkan kelajuan CPU untuk thread UI app. Sebelum ini setiap permintaan gagal dan hanya memenuhkan log"
   ]
 }

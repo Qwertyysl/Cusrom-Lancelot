@@ -29,7 +29,7 @@ const APPS: &[&str] = &["com.android.vending", "com.android.chrome", "org.telegr
     "com.zhiliaoapp.musically", "com.twitter.android"];
 
 struct Row { variant: String, scene: String, pkg: String, frames: u64, jank: f32, p50: u32, p90: u32, p99: u32,
-             gpu90: u32, ui: u64, draw: u64, t0: f64, t1: f64 }
+             gpu90: u32, ui: u64, draw: u64, t0: f64, t1: f64, temp: f32 }
 
 struct Launch { pkg: String, cold: Vec<u32>, warm: Vec<u32> }
 
@@ -77,14 +77,16 @@ impl<'a> T<'a> {
 
     fn collect(&mut self, variant: &str, scene: &str, pkg: &str, t0: f64) -> u64 {
         let t = self.sh(&format!("dumpsys gfxinfo {pkg}"));
-        let _ = fs::write(self.dir.join(format!("gfx-{variant}-{scene}-{pkg}.txt")), &t);
+        let fname = format!("gfx-{variant}-{scene}-{pkg}.txt").replace([':', '/', '\\'], "-");
+        let _ = fs::write(self.dir.join(fname), &t);
         let g = parse_gfx(pkg, &t);
         let t1 = self.uptime();
+        let temp = num_after(&self.sh("dumpsys battery | grep temperature"), "temperature:") as f32 / 10.0;
         self.rows.push(Row {
             variant: variant.into(), scene: scene.into(), pkg: pkg.into(), frames: g.total,
             jank: if g.total > 0 { g.janky as f32 * 100.0 / g.total as f32 } else { 0.0 },
             p50: g.p50, p90: g.p90, p99: g.p99, gpu90: num_after(&t, "90th gpu percentile:") as u32,
-            ui: g.slow_ui, draw: g.slow_draw, t0, t1,
+            ui: g.slow_ui, draw: g.slow_draw, t0, t1, temp,
         });
         g.total
     }
@@ -202,6 +204,15 @@ impl<'a> T<'a> {
 
 /// Analisa logcat: kira petanda lag & ralat. Pulang baris ringkasan.
 fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
+    let mut pids = pids.clone();
+    for l in log.lines() {
+        if let Some(r) = l.split("Start proc ").nth(1) {
+            if let Some((pid, rest)) = r.split_once(':') {
+                if let Some(n) = rest.split('/').next() { pids.insert(pid.trim().to_string(), n.trim().to_string()); }
+            }
+        }
+    }
+    let mut tags: BTreeMap<String, (u32, String)> = BTreeMap::new();
     let name = |l: &str| -> String {
         let pid = l.split_whitespace().nth(2).unwrap_or("");
         pids.get(pid).cloned().unwrap_or_else(|| format!("pid {pid}"))
@@ -227,7 +238,7 @@ fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
             let e = davey.entry(name(l)).or_insert((0, 0));
             e.0 += 1; e.1 = e.1.max(ms);
         }
-        if let Some(i) = l.find("Process: ") {
+        if let Some(i) = l.find(" AndroidRuntime: Process: ").map(|i| i + 17) {
             *crash.entry(l[i + 9..].split(',').next().unwrap_or("").trim().to_string()).or_insert(0u32) += 1;
         }
         if let Some(i) = l.find("ANR in ") {
@@ -243,6 +254,11 @@ fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
         if l.contains("paused") && l.contains("GC freed") { gc_pause += 1; }
         // ralat CusRom: "<tarikh> <masa> pid tid E Tag: mesej"
         let f: Vec<&str> = l.split_whitespace().take(6).collect();
+        if f.len() >= 6 && f[4].len() == 1 {
+            let e = tags.entry(format!("{} {}", f[4], f[5].trim_end_matches(':'))).or_insert((0, String::new()));
+            e.0 += 1;
+            if e.1.is_empty() { e.1 = l.splitn(2, ": ").nth(1).unwrap_or("").chars().take(110).collect(); }
+        }
         if f.len() >= 6 && (f[4] == "E" || f[4] == "W") {
             let tag = f[5].trim_end_matches(':');
             if tag.starts_with("CusRom") && tag != "CusRomUji" {
@@ -269,6 +285,10 @@ fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
     out.push(format!("ANR: {}", if anr.is_empty() { "tiada".into() } else { format!("{anr:?}") }));
     out.push(format!("App dibunuh lmkd (memori): {lmk}{}", if lmk_names.is_empty() { String::new() } else { format!(" {lmk_names:?}") }));
     out.push(format!("Looper lambat: {slow_looper} | GC dengan jeda: {gc_pause}"));
+    let mut noisy: Vec<_> = tags.into_iter().collect();
+    noisy.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+    out.push("Tag log paling banyak:".into());
+    for (k, (c, m)) in noisy.into_iter().take(10) { out.push(format!("  {c:>6} {k}: {m}")); }
     if cusrom_err.is_empty() {
         out.push("Ralat/amaran CusRom: tiada".into());
     } else {
@@ -278,16 +298,15 @@ fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
     out
 }
 
-/// Purata frekuensi CPU kecil/besar, GPU dan suhu maks dalam tetingkap masa (uptime).
-fn window_stats(samples: &[(f64, u64, u64, i64, u64)], t0: f64, t1: f64) -> String {
+/// Purata frekuensi CPU kecil/besar dan peratus masa teras besar >= 1.8 GHz dalam tetingkap masa.
+fn window_stats(samples: &[(f64, u64, u64)], t0: f64, t1: f64) -> String {
     let s: Vec<_> = samples.iter().filter(|x| x.0 >= t0 && x.0 <= t1).collect();
     if s.is_empty() { return "-".into(); }
     let n = s.len() as u64;
     let f0 = s.iter().map(|x| x.1).sum::<u64>() / n / 1000;
     let f6 = s.iter().map(|x| x.2).sum::<u64>() / n / 1000;
-    let g = s.iter().map(|x| x.4).sum::<u64>() / n;
-    let t = s.iter().map(|x| x.3).max().unwrap_or(0);
-    format!("{f0}/{f6} MHz gpu {g} {:.0}°C", t as f64 / 1000.0)
+    let hi = s.iter().filter(|x| x.2 >= 1_800_000).count() as u64 * 100 / n;
+    format!("{f0}/{f6} MHz besar>=1.8G {hi}%")
 }
 
 fn zip_dir(dir: &Path) -> Result<PathBuf, String> {
@@ -351,12 +370,12 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     dev.shell("settings put global stay_on_while_plugged_in 7");
     dev.shell("input keyevent KEYCODE_WAKEUP");
 
-    // ---- perakam latar: sampel CPU/GPU/suhu + logcat
+    // ---- perakam latar: sampel CPU + logcat
     dev.shell(&format!("rm -f {SAMPLE} {LOGCAT}"));
+    // hanya cpufreq: thermal/GED ditolak SELinux untuk shell dan setiap cubaan membanjiri logcat (avc)
     dev.shell(&format!("nohup setsid sh -c ': cusromuji; while true; do \
         echo \"$(cut -d\" \" -f1 /proc/uptime) $(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq) \
-        $(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_cur_freq) $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0) \
-        $(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null | tr -d \"\\n\")\"; sleep 0.5; done' > {SAMPLE} 2>/dev/null < /dev/null &"));
+        $(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_cur_freq)\"; sleep 0.5; done' > {SAMPLE} 2>/dev/null < /dev/null &"));
     dev.shell(&format!("nohup setsid logcat -v threadtime -b main,system,crash,events -T 1 > {LOGCAT} 2>/dev/null < /dev/null &"));
 
     // ---- ujian (1080p dahulu)
@@ -402,11 +421,10 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     dev.shell("input keyevent KEYCODE_HOME");
 
     // ---- analisa
-    let samples: Vec<(f64, u64, u64, i64, u64)> = fs::read_to_string(dir.join("sampel.txt")).unwrap_or_default().lines()
+    let samples: Vec<(f64, u64, u64)> = fs::read_to_string(dir.join("sampel.txt")).unwrap_or_default().lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
-            Some((f.first()?.parse().ok()?, f.get(1)?.parse().ok()?, f.get(2)?.parse().ok()?,
-                  f.get(3).and_then(|v| v.parse().ok()).unwrap_or(0), f.get(4).and_then(|v| v.parse().ok()).unwrap_or(0)))
+            Some((f.first()?.parse().ok()?, f.get(1)?.parse().ok()?, f.get(2)?.parse().ok()?))
         }).collect();
     let log = fs::read_to_string(dir.join("logcat.txt")).unwrap_or_default();
 
@@ -420,11 +438,11 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         t.rows.first().map(|r| r.t0 as u64).unwrap_or(0), samples.len(), log.lines().count()));
     line(String::new());
     line(format!("{:<6} {:<15} {:<22} {:>5} {:>6} {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {}",
-        "skrin", "ujian", "proses", "frame", "jank%", "p50", "p90", "p99", "gpu90", "UI", "draw", "CPU kecil/besar, GPU, suhu"));
+        "skrin", "ujian", "proses", "frame", "jank%", "p50", "p90", "p99", "gpu90", "UI", "draw", "bateri, CPU kecil/besar"));
     for r in &t.rows {
         let pk = if r.pkg.len() > 22 { r.pkg[r.pkg.len() - 22..].to_string() } else { r.pkg.clone() };
-        line(format!("{:<6} {:<15} {:<22} {:>5} {:>5.1}% {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {}",
-            r.variant, r.scene, pk, r.frames, r.jank, r.p50, r.p90, r.p99, r.gpu90, r.ui, r.draw,
+        line(format!("{:<6} {:<15} {:<22} {:>5} {:>5.1}% {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {:.1}°C {}",
+            r.variant, r.scene, pk, r.frames, r.jank, r.p50, r.p90, r.p99, r.gpu90, r.ui, r.draw, r.temp,
             window_stats(&samples, r.t0, r.t1)));
     }
     line(String::new());
@@ -470,11 +488,18 @@ mod tests {
         let log = "12-09 11:00:00.000   123   130 I Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.\n\
                    12-09 11:00:01.000   123   140 I HWUI    : Davey! duration=812ms; Flags=0\n\
                    12-09 11:00:02.000   555   555 E CusRomCc: gagal buka panel\n\
-                   12-09 11:00:03.000   700   700 I lowmemorykiller: Kill 'com.foo' (1234), uid 10100\n";
+                   12-09 11:00:03.000   700   700 I lowmemorykiller: Kill 'com.foo' (1234), uid 10100\n\
+                   12-09 11:00:04.000  1675  1751 W ZygoteProcess: Got error connecting to zygote, retrying.\n\
+                   12-09 11:00:04.500  1675  1700 I ActivityManager: Start proc 4741:com.bar/u0a1 for activity\n\
+                   12-09 11:00:05.000  4741  4741 I Choreographer: Skipped 7 frames!  The application\n\
+                   12-09 11:00:06.000  4741  4741 E AndroidRuntime: Process: com.bar, PID: 4741\n";
         let out = analyse_logcat(log, &pids).join("\n");
         assert!(out.contains("com.android.systemui 1x/42 frame"), "{out}");
         assert!(out.contains("maks 812ms"), "{out}");
         assert!(out.contains("E CusRomCc 1x: gagal buka panel"), "{out}");
         assert!(out.contains("lmkd (memori): 1"), "{out}");
+        assert!(out.contains("Crash: {\"com.bar\": 1}"), "{out}");
+        assert!(out.contains("com.bar 1x/7 frame"), "{out}");
+        assert!(out.contains("W ZygoteProcess: Got error"), "{out}");
     }
 }
