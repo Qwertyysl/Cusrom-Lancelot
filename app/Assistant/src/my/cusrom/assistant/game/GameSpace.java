@@ -93,18 +93,85 @@ public final class GameSpace {
         } catch (Exception e) { Log.w(TAG, "pulih kecerahan", e); }
     }
 
+    /** Pustaka enjin game: banyak game tidak mengisytiharkan kategori GAME dalam manifes. */
+    private static final String[] ENGINE_LIBS = {"libunity.so", "libil2cpp.so", "libUE4.so", "libUnreal.so",
+            "libcocos2dcpp.so", "libcocos2djs.so", "libcocos.so", "libgodot_android.so", "libgdx.so"};
+    private static final String PREF_ENGINE = "game_engine_";
+
+    /** Game: senarai pengguna, kategori GAME, atau enjin game dalam APK (imbasan disimpan per versi). */
     public static boolean isGame(Context c, String pkg) {
+        Boolean q = quick(c, pkg);
+        return q != null ? q : scanEngine(c, pkg);
+    }
+
+    /** Tanpa imbas APK; null = enjin belum diimbas untuk versi ini. */
+    private static Boolean quick(Context c, String pkg) {
         if (Features.set(c, "games").contains(pkg)) return true;
         if (Features.set(c, "not_games").contains(pkg)) return false;
         try {
             ApplicationInfo ai = c.getPackageManager().getApplicationInfo(pkg, 0);
-            return ai.category == ApplicationInfo.CATEGORY_GAME;
+            if (ai.category == ApplicationInfo.CATEGORY_GAME) return true;
+            if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) return false;
+            String v = Features.prefs(c).getString(PREF_ENGINE + pkg, null);
+            String want = version(c, pkg) + ":";
+            if (v != null && v.startsWith(want)) return v.endsWith("1");
+            return null;
         } catch (PackageManager.NameNotFoundException e) { return false; }
     }
 
+    private static long version(Context c, String pkg) {
+        try { return c.getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode(); }
+        catch (PackageManager.NameNotFoundException e) { return -1; }
+    }
+
+    /** Cari pustaka enjin dalam folder lib dan APK (termasuk split). Disimpan supaya sekali sahaja. */
+    static boolean scanEngine(Context c, String pkg) {
+        boolean found = false;
+        try {
+            ApplicationInfo ai = c.getPackageManager().getApplicationInfo(pkg, 0);
+            String[] libs = ai.nativeLibraryDir == null ? null : new java.io.File(ai.nativeLibraryDir).list();
+            if (libs != null) for (String l : libs) if (engineLib(l)) { found = true; break; }
+            java.util.List<String> apks = new java.util.ArrayList<>();
+            apks.add(ai.sourceDir);
+            if (ai.splitSourceDirs != null) apks.addAll(java.util.Arrays.asList(ai.splitSourceDirs));
+            for (int i = 0; i < apks.size() && !found; i++) {
+                try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(apks.get(i))) {
+                    java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                    while (en.hasMoreElements() && !found) {
+                        String n = en.nextElement().getName();
+                        if (n.startsWith("lib/") && engineLib(n.substring(n.lastIndexOf('/') + 1))) found = true;
+                        else if (n.startsWith("assets/bin/Data/")) found = true;   // data Unity
+                    }
+                } catch (Exception ignored) { }
+            }
+            Features.prefs(c).edit().putString(PREF_ENGINE + pkg, version(c, pkg) + ":" + (found ? 1 : 0)).apply();
+            if (found) Log.i(TAG, "enjin game dikesan: " + pkg);
+        } catch (Exception e) { Log.w(TAG, "imbas enjin " + pkg, e); }
+        return found;
+    }
+
+    private static boolean engineLib(String name) {
+        for (String l : ENGINE_LIBS) if (l.equals(name)) return true;
+        return false;
+    }
+
+    private String lastFg;
+    private final Handler scanH = new Handler(Looper.getMainLooper());   // berasingan: sh dikosongkan oleh sound()
+
     public void onForeground(String pkg) {
+        lastFg = pkg;
         if (!Features.on(svc, "game_enabled", true)) { if (game != null) end(); return; }
-        if (isGame(svc, pkg)) {
+        Boolean q = quick(svc, pkg);
+        if (q == null) {
+            // imbasan APK di latar (tiada lengah pada thread utama); mula sesi jika app masih di depan
+            if (game != null) end();
+            new Thread(() -> {
+                boolean g = scanEngine(svc, pkg);
+                if (g) scanH.post(() -> { if (pkg.equals(lastFg)) onForeground(pkg); });
+            }, "game-scan").start();
+            return;
+        }
+        if (q) {
             if (!pkg.equals(game)) { if (game != null) end(); begin(pkg); }
         } else if (game != null) {
             end();

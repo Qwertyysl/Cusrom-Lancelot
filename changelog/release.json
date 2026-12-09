@@ -29,7 +29,8 @@
     "Factory display logging turned off; animation speed 0.75x applied again once",
     "Removed the iOS-style lock screen and Notification Centre: the Android lock screen and notification shade are back, and lock screen notification privacy returns to your earlier setting. The iOS-style Control Centre stays",
     "Power: SurfaceFlinger's frame-time hint to the power HAL is turned off. Every request was being refused by the system's security policy and only filled the log; app frame-time hints keep working",
-    "Control Centre in landscape: tiles are shown in two blocks side by side so everything fits without scrolling, and single-word labels such as Bluetooth and Flashlight shrink instead of breaking mid-word"
+    "Control Centre in landscape: tiles are shown in two blocks side by side so everything fits without scrolling, and single-word labels such as Bluetooth and Flashlight shrink instead of breaking mid-word",
+    "Game Space starts by itself for more games: besides apps marked as games, it now recognises games built with Unity, Unreal, Cocos and Godot"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -60,6 +61,7 @@
     "Log paparan kilang dimatikan; kelajuan animasi 0.75x digunakan semula sekali",
     "Skrin kunci dan Pusat Pemberitahuan gaya iOS dibuang: skrin kunci dan laci pemberitahuan Android kembali, dan privasi pemberitahuan skrin kunci kembali ke tetapan asal anda. Pusat Kawalan gaya iOS kekal",
     "Kuasa: petunjuk masa frame SurfaceFlinger kepada power HAL dimatikan. Setiap permintaan ditolak oleh polisi keselamatan sistem dan hanya memenuhkan log; petunjuk masa frame app kekal berfungsi",
-    "Pusat Kawalan dalam landskap: jubin dipapar dalam dua blok sebelah-menyebelah supaya semua muat tanpa skrol, dan label satu perkataan seperti Bluetooth dan Flashlight mengecil, tidak lagi patah di tengah kata"
+    "Pusat Kawalan dalam landskap: jubin dipapar dalam dua blok sebelah-menyebelah supaya semua muat tanpa skrol, dan label satu perkataan seperti Bluetooth dan Flashlight mengecil, tidak lagi patah di tengah kata",
+    "Game Space hidup sendiri untuk lebih banyak game: selain app yang ditanda sebagai game, kini ia mengenal pasti game yang dibina dengan Unity, Unreal, Cocos dan Godot"
   ]
 }
