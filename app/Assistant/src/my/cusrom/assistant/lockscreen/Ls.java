@@ -618,6 +618,9 @@ public final class Ls {
             acts.addView(del, dl);
         }
         wrap.addView(acts, new FrameLayout.LayoutParams(-1, -1));
+        wrap.acts = acts;
+        acts.setAlpha(0f);   // kad lut sinar: butang tembus nampak jika tidak disorok
+        acts.setVisibility(View.INVISIBLE);
         wrap.actW = dp(78) * (clearable ? 2 : 1) + dp(clearable ? 8 : 0);
 
         LinearLayout c = new LinearLayout(ctx);
@@ -930,7 +933,7 @@ public final class Ls {
 
     /** Kad yang dileret ke kiri untuk dedahkan Pilihan / Padam. */
     private final class SwipeRow extends FrameLayout {
-        View front;
+        View front, acts;
         int actW;
         boolean open;
         Runnable onFull;
@@ -966,12 +969,14 @@ public final class Ls {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_MOVE:
                     front.setTranslationX(Math.min(0, base + e.getRawX() - x0));
+                    reveal();
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     float tx = front.getTranslationX();
                     if (onFull != null && tx < -getWidth() * 0.6f) {
-                        front.animate().translationX(-getWidth()).alpha(0f).setDuration(160).withEndAction(onFull).start();
+                        front.animate().translationX(-getWidth()).alpha(0f).setDuration(160)
+                            .setUpdateListener(a -> reveal()).withEndAction(onFull).start();
                     } else if (tx < -actW / 2f) {
                         snap(-actW);
                     } else {
@@ -985,7 +990,15 @@ public final class Ls {
 
         void snap(float to) {
             open = to != 0;
-            front.animate().translationX(to).setDuration(180).start();
+            front.animate().translationX(to).setDuration(180).setUpdateListener(a -> reveal()).start();
+        }
+
+        /** Butang tindakan hanya kelihatan sekadar kad dileret (legap penuh bila terbuka). */
+        void reveal() {
+            if (acts == null || front == null) return;
+            float f = actW <= 0 ? 0f : Math.min(1f, -front.getTranslationX() / actW);
+            acts.setAlpha(f);
+            acts.setVisibility(f > 0.01f ? View.VISIBLE : View.INVISIBLE);
         }
     }
 }
