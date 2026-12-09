@@ -1,0 +1,20 @@
+From: CusRom (backport Google, Kevin DuBois, bug 169601696; dipetik mt6768-S 5b0823b)
+Subject: [PATCH] mali: sync wakeup on event handoff from job done
+
+When a job done event is processed, use a sync wakeup for the waiting process.
+This avoids latency from switching cores, especially when the event is handled
+on an idle core. Ported to the r32p1 kbase used by the stock vendor userspace.
+---
+diff --git a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_core_linux.c b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
+index 196696069..f2335e9d2 100644
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_core_linux.c
+@@ -2172,7 +2172,7 @@ void kbase_event_wakeup(struct kbase_context *kctx)
+ 	KBASE_DEBUG_ASSERT(kctx);
+ 	dev_dbg(kctx->kbdev->dev, "Waking event queue for context %pK\n",
+ 		(void *)kctx);
+-	wake_up_interruptible(&kctx->event_queue);
++	wake_up_interruptible_sync(&kctx->event_queue);
+ }
+ 
+ KBASE_EXPORT_TEST_API(kbase_event_wakeup);

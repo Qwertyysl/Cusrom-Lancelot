@@ -1,0 +1,18 @@
+From: CusRom (backport upstream 6.7, Mark-PK Tsai, MediaTek; dipetik mt6768-S 3781f04)
+Subject: [PATCH] zsmalloc: use copy_page for full page copy
+
+The arm64 copy_page is faster than memcpy for a whole page (about 10%).
+---
+diff --git a/mm/zsmalloc.c b/mm/zsmalloc.c
+index cdb4f6e12..28b8c28ad 100644
+--- a/mm/zsmalloc.c
++++ b/mm/zsmalloc.c
+@@ -2080,7 +2080,7 @@ static int zs_page_migrate(struct address_space *mapping, struct page *newpage,
+ 	 * Here, any user cannot access all objects in the zspage so let's move.
+ 	 */
+ 	d_addr = kmap_atomic(newpage);
+-	memcpy(d_addr, s_addr, PAGE_SIZE);
++	copy_page(d_addr, s_addr);
+ 	kunmap_atomic(d_addr);
+ 
+ 	for (addr = s_addr + offset; addr < s_addr + pos;

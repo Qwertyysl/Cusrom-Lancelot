@@ -1,0 +1,50 @@
+From: CusRom (dari mt6768-S/android_kernel_xiaomi_mt6768 5469714, MD. Jadly Bin Salam Shovon)
+Subject: [PATCH] cpuidle: mediatek: assign the MCDI callback after timer initialization
+
+hrtimer_init() clears the whole timer structure, so the callback set before it
+was lost. mt6768 defines MCDI_CPC_MODE, so the cluster timer is enabled here.
+Set the callback after initialization.
+---
+diff --git a/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor.c b/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor.c
+index 4644d04be..1f634c183 100644
+--- a/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor.c
++++ b/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor.c
+@@ -751,6 +751,7 @@ void set_mcdi_s_state(int state)
+ 
+ static void mcdi_cluster_init(void)
+ {
++	hrtimer_init(&mcdi_cluster.timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	mcdi_cluster.timer.function = mcdi_hrtimer_func;
+ 	mcdi_cluster.use_max_remain = true;
+ 	mcdi_cluster.owner = -1;
+@@ -760,9 +761,6 @@ static void mcdi_cluster_init(void)
+ 		mcdi_cluster.tmr_en = true;
+ 	else
+ 		mcdi_cluster.tmr_en = false;
+-
+-	hrtimer_init(&mcdi_cluster.timer,
+-			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ }
+ 
+ void mcdi_governor_init(void)
+diff --git a/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor_v2.c b/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor_v2.c
+index be4aaf708..061641d53 100644
+--- a/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor_v2.c
++++ b/drivers/misc/mediatek/base/power/mcdi/mtk_mcdi_governor_v2.c
+@@ -826,15 +826,13 @@ void mcdi_cluster_tmr_en_set(bool en)
+ 
+ static void mcdi_cluster_init(void)
+ {
++	hrtimer_init(&mcdi_cluster.timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	mcdi_cluster.timer.function = mcdi_hrtimer_func;
+ 	mcdi_cluster.use_max_remain = true;
+ 	mcdi_cluster.owner = -1;
+ 
+ 	mcdi_cluster_chk_res_each_core_set(DEFAULT_CHK_RES_EACH_CORE);
+ 	mcdi_cluster_tmr_en_set(DEFAULT_TMR_EN);
+-
+-	hrtimer_init(&mcdi_cluster.timer,
+-			CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ }
+ 
+ void mcdi_governor_init(void)
