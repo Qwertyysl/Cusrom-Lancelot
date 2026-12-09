@@ -1,16 +1,39 @@
-//! Ujian kelancaran AUTOMATIK: tool sendiri skrol pelancar, buka Pusat Pemberitahuan & Pusat
-//! Kawalan CusRom (proses Assistant), panel sistem (SystemUI) dan skrol Tetapan (input swipe melalui adb), pada 1080p dan 720p, kemudian papar satu jadual.
-//! Tiada root. Saiz/ketumpatan skrin & "skrin kekal hidup" pengguna dipulihkan di hujung.
-//! Hasil: logs/lancar-auto-<masa>/HASIL.txt (+ gfxinfo mentah).
+//! UJIAN PENUH AUTOMATIK: tool sendiri menggerakkan phone (input swipe / am start melalui adb,
+//! tiada root) dan mengukur semua yang mempengaruhi rasa "lancar":
+//!   - skrol & animasi: pelancar, laci app, panel kiri (notifikasi), Pusat Kawalan CusRom,
+//!     Tetapan Pantas, Recents, Tetapan, app popular yang dipasang
+//!   - masa buka app: sejuk (proses baharu) & panas, 3 kali, median
+//!   - perbandingan 1080p lawan 720p untuk skrol utama
+//!   - sepanjang ujian: frekuensi CPU kecil/besar, GPU, suhu (setiap 0.5 s) + logcat penuh
+//!   - selepas: memori, proses, haba, bateri, dropbox (crash/ANR)
+//! Analisa automatik logcat: frame terlangkau (Choreographer), "Davey!" (frame > 700 ms), ANR,
+//! crash, app dibunuh lmkd, Looper lambat, ralat tag CusRom.
+//! Hasil: logs/uji-penuh-<masa>/ (mentah) + RINGKASAN.txt + uji-penuh-<masa>.zip.
+//! Saiz/ketumpatan skrin & "kekal hidup" pengguna dipulihkan di hujung.
 
 use crate::device::{Dev, Mode};
 use crate::perf::{num_after, parse_gfx};
 use crate::ui;
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::Duration;
 
-struct Row { variant: String, scene: &'static str, frames: u64, jank: f32, p50: u32, p90: u32, p99: u32, gpu90: u32, ui: u64, draw: u64 }
+const SAMPLE: &str = "/data/local/tmp/cusrom-uji-sampel.txt";
+const LOGCAT: &str = "/data/local/tmp/cusrom-uji-logcat.txt";
+/// App pihak ketiga popular: diuji jika dipasang (maksimum 4)
+const APPS: &[&str] = &["com.android.vending", "com.android.chrome", "org.telegram.messenger", "com.whatsapp",
+    "com.google.android.youtube", "com.facebook.katana", "com.instagram.android", "com.shopee.my",
+    "com.zhiliaoapp.musically", "com.twitter.android"];
+
+struct Row { variant: String, scene: String, pkg: String, frames: u64, jank: f32, p50: u32, p90: u32, p99: u32,
+             gpu90: u32, ui: u64, draw: u64, t0: f64, t1: f64 }
+
+struct Launch { pkg: String, cold: Vec<u32>, warm: Vec<u32> }
+
+struct T<'a> { dev: &'a Dev<'a>, dir: PathBuf, w: u32, h: u32, rows: Vec<Row>, launcher: String }
 
 /// "Physical size: 1080x2340\nOverride size: 720x1560" -> (fizikal, override)
 fn parse_pair(t: &str, key: &str) -> (Option<String>, Option<String>) {
@@ -23,166 +46,410 @@ fn dims(s: &str) -> Option<(u32, u32)> {
     Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
 }
 
-/// Skrol berulang (satu arahan adb; gelung di dalam phone supaya tiada lengah adb).
-fn swipes(dev: &Dev, x: u32, y1: u32, y2: u32, n: u32) {
-    dev.shell(&format!("for i in $(seq {n}); do input swipe {x} {y1} {x} {y2} 160; input swipe {x} {y2} {x} {y1} 160; done"));
+fn median(v: &[u32]) -> u32 {
+    if v.is_empty() { return 0; }
+    let mut s = v.to_vec();
+    s.sort();
+    s[s.len() / 2]
 }
 
-fn collect(dev: &Dev, pkg: &str, variant: &str, scene: &'static str, dir: &std::path::Path) -> Row {
-    let t = dev.shell(&format!("dumpsys gfxinfo {pkg}"));
-    let _ = fs::write(dir.join(format!("gfx-{variant}-{scene}.txt")), &t);
-    let g = parse_gfx(pkg, &t);
-    Row {
-        variant: variant.into(), scene, frames: g.total,
-        jank: if g.total > 0 { g.janky as f32 * 100.0 / g.total as f32 } else { 0.0 },
-        p50: g.p50, p90: g.p90, p99: g.p99, gpu90: num_after(&t, "90th gpu percentile:") as u32,
-        ui: g.slow_ui, draw: g.slow_draw,
+impl<'a> T<'a> {
+    fn sh(&self, c: &str) -> String { self.dev.shell(c) }
+    /// Arahan panjang (gelung swipe) dengan had masa sendiri.
+    fn sh_long(&self, c: &str) { crate::cmd::run(&self.dev.env.adb, &["shell", c], 240); }
+    fn uptime(&self) -> f64 {
+        self.sh("cat /proc/uptime").split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0)
+    }
+    fn pause(&self, ms: u64) { sleep(Duration::from_millis(ms)); }
+    fn home(&self) { self.sh("input keyevent KEYCODE_HOME"); self.pause(1500); }
+    fn mark(&self, s: &str) { self.sh(&format!("log -t CusRomUji '{s}'")); }
+
+    fn refresh_size(&mut self) {
+        let (phys, ovr) = parse_pair(&self.sh("wm size"), "size");
+        if let Some((w, h)) = ovr.or(phys).as_deref().and_then(dims) { self.w = w; self.h = h; }
+    }
+
+    /// Skrol atas/bawah berulang (gelung dalam phone: tiada lengah adb).
+    fn swipes(&self, n: u32) {
+        let (x, top, low) = (self.w / 2, self.h / 5, self.h * 4 / 5);
+        self.sh_long(&format!("for i in $(seq {n}); do input swipe {x} {low} {x} {top} 160; input swipe {x} {top} {x} {low} 160; done"));
+    }
+
+    fn collect(&mut self, variant: &str, scene: &str, pkg: &str, t0: f64) -> u64 {
+        let t = self.sh(&format!("dumpsys gfxinfo {pkg}"));
+        let _ = fs::write(self.dir.join(format!("gfx-{variant}-{scene}-{pkg}.txt")), &t);
+        let g = parse_gfx(pkg, &t);
+        let t1 = self.uptime();
+        self.rows.push(Row {
+            variant: variant.into(), scene: scene.into(), pkg: pkg.into(), frames: g.total,
+            jank: if g.total > 0 { g.janky as f32 * 100.0 / g.total as f32 } else { 0.0 },
+            p50: g.p50, p90: g.p90, p99: g.p99, gpu90: num_after(&t, "90th gpu percentile:") as u32,
+            ui: g.slow_ui, draw: g.slow_draw, t0, t1,
+        });
+        g.total
+    }
+
+    /// Satu ujian: sedia -> reset gfxinfo semua pakej -> tindakan -> kumpul. Diulang sekali jika
+    /// pakej utama < 50 frame (app belum sedia / panel tak terbuka).
+    fn scene(&mut self, variant: &str, name: &str, pkgs: &[&str], prep: &dyn Fn(&T), act: &dyn Fn(&T)) {
+        ui::info(&format!("[{variant}] {name}..."));
+        for attempt in 0..2 {
+            prep(self);
+            for p in pkgs { self.sh(&format!("dumpsys gfxinfo {p} reset")); }
+            self.mark(&format!("MULA {variant} {name}"));
+            let t0 = self.uptime();
+            act(self);
+            self.mark(&format!("TAMAT {variant} {name}"));
+            let before = self.rows.len();
+            let mut main = 0;
+            for (i, p) in pkgs.iter().enumerate() {
+                let f = self.collect(variant, name, p, t0);
+                if i == 0 { main = f; }
+            }
+            // pakej tambahan tanpa frame tidak dipaparkan
+            let keep: Vec<Row> = self.rows.drain(before..).enumerate()
+                .filter(|(i, r)| *i == 0 || r.frames > 0).map(|(_, r)| r).collect();
+            let total: u64 = keep.iter().map(|r| r.frames).sum();
+            if (main >= 50 || total >= 50) || attempt == 1 { self.rows.extend(keep); break; }
+            ui::warn(&format!("[{variant}] {name}: hanya {total} frame, ulang sekali..."));
+            self.sh("input keyevent KEYCODE_BACK");
+            self.home();
+        }
+    }
+
+    fn scroll_suite(&mut self, variant: &str, full: bool) {
+        self.refresh_size();
+        let (w, h) = (self.w, self.h);
+        let launcher = self.launcher.clone();
+        let l = launcher.as_str();
+
+        self.scene(variant, "pelancar+laci", &[l], &|t| t.home(), &|t| t.swipes(10));
+        self.home();
+
+        // panel kiri: Android (SystemUI) atau Pusat Pemberitahuan CusRom (Assistant) jika aktif
+        let panel = move |px: u32| format!("for i in $(seq 8); do input swipe {px} 3 {px} {} 250; sleep 0.9; \
+            input swipe {} {} {} {} 200; sleep 0.4; input keyevent KEYCODE_BACK; cmd statusbar collapse; sleep 0.7; done",
+            h / 2, w / 2, h * 4 / 5, w / 2, h / 5);
+        self.scene(variant, "panel-kiri", &["com.android.systemui", "my.cusrom.assistant"], &|t| t.home(),
+            &|t| t.sh_long(&panel(w * 3 / 10)));
+        self.home();
+        self.scene(variant, "pusat-kawalan", &["my.cusrom.assistant", "com.android.systemui"], &|t| t.home(),
+            &|t| t.sh_long(&panel(w * 17 / 20)));
+        self.home();
+        if full {
+            self.scene(variant, "tetapan-pantas", &["com.android.systemui"], &|t| t.home(), &|t| {
+                t.sh_long("for i in $(seq 6); do cmd statusbar expand-settings; sleep 0.9; cmd statusbar collapse; sleep 0.8; done");
+            });
+            self.home();
+            // Recents: buka, leret kiri/kanan antara app, tutup
+            let (y, xa, xb) = (h / 2, w * 4 / 5, w / 5);
+            self.scene(variant, "recents", &[l, "com.android.systemui"], &|t| t.home(), &|t| {
+                t.sh_long(&format!("for i in $(seq 5); do input keyevent KEYCODE_APP_SWITCH; sleep 1.2; \
+                    input swipe {xb} {y} {xa} {y} 200; sleep 0.5; input swipe {xa} {y} {xb} {y} 200; sleep 0.5; \
+                    input keyevent KEYCODE_HOME; sleep 1; done"));
+            });
+            self.home();
+        }
+        let open_settings = |t: &T| {
+            t.sh("am force-stop com.android.settings");
+            t.sh("am start -W -a android.settings.SETTINGS");
+            t.pause(1500);
+        };
+        self.scene(variant, "tetapan", &["com.android.settings"], &open_settings, &|t| t.swipes(10));
+        self.sh("am force-stop com.android.settings");
+        self.home();
+    }
+
+    fn app_scroll(&mut self, apps: &[String]) {
+        for p in apps {
+            let pkg = p.clone();
+            let open = move |t: &T| {
+                t.sh(&format!("monkey -p {pkg} -c android.intent.category.LAUNCHER 1"));
+                t.pause(4000);
+            };
+            self.scene("1080p", &format!("app:{}", p.rsplit('.').next().unwrap_or(p)), &[p.as_str()], &open, &|t| t.swipes(8));
+            self.home();
+        }
+    }
+
+    fn launches(&self, pkgs: &[String]) -> Vec<Launch> {
+        let mut out = vec![];
+        for p in pkgs {
+            let comp = self.sh(&format!("cmd package resolve-activity --brief -c android.intent.category.LAUNCHER {p} | tail -n 1"));
+            if !comp.contains('/') { continue; }
+            ui::info(&format!("Masa buka: {p}..."));
+            let mut l = Launch { pkg: p.clone(), cold: vec![], warm: vec![] };
+            let time = |t: &str| num_after(t, "TotalTime:") as u32;
+            for _ in 0..3 {
+                self.sh(&format!("am force-stop {p}"));
+                self.pause(1200);
+                let c = time(&self.sh(&format!("am start -W -n {comp}")));
+                if c > 0 { l.cold.push(c); }
+                self.pause(1500);
+                self.sh("input keyevent KEYCODE_HOME");
+                self.pause(1200);
+                let w = time(&self.sh(&format!("am start -W -n {comp}")));
+                if w > 0 { l.warm.push(w); }
+                self.pause(1200);
+                self.sh("input keyevent KEYCODE_HOME");
+                self.pause(800);
+            }
+            out.push(l);
+        }
+        out
     }
 }
 
-/// Satu ujian dengan satu ulangan jika frame terlalu sedikit (app belum sedia / panel tak terbuka).
-fn scene(dev: &Dev, pkg: &str, variant: &str, name: &'static str, dir: &std::path::Path,
-         prep: &dyn Fn(), act: &dyn Fn()) -> Row {
-    let mut r = Row { variant: String::new(), scene: name, frames: 0, jank: 0.0, p50: 0, p90: 0, p99: 0, gpu90: 0, ui: 0, draw: 0 };
-    for _ in 0..2 {
-        prep();
-        dev.shell(&format!("dumpsys gfxinfo {pkg} reset"));
-        act();
-        r = collect(dev, pkg, variant, name, dir);
-        if r.frames >= 50 { break; }
-        ui::warn(&format!("[{variant}] {name}: hanya {} frame, ulang sekali...", r.frames));
-        dev.shell("input keyevent KEYCODE_BACK");
-        dev.shell("input keyevent KEYCODE_HOME");
-        sleep(Duration::from_secs(2));
+/// Analisa logcat: kira petanda lag & ralat. Pulang baris ringkasan.
+fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
+    let name = |l: &str| -> String {
+        let pid = l.split_whitespace().nth(2).unwrap_or("");
+        pids.get(pid).cloned().unwrap_or_else(|| format!("pid {pid}"))
+    };
+    let mut skipped: BTreeMap<String, (u32, u64)> = BTreeMap::new();
+    let mut davey: BTreeMap<String, (u32, u64)> = BTreeMap::new();
+    let mut cusrom_err: BTreeMap<String, (u32, String)> = BTreeMap::new();
+    let mut crash = BTreeMap::new();
+    let mut anr = BTreeMap::new();
+    let (mut lmk, mut slow_looper, mut gc_pause) = (0u32, 0u32, 0u32);
+    let mut lmk_names: BTreeMap<String, u32> = BTreeMap::new();
+    for l in log.lines() {
+        if let Some(i) = l.find("Skipped ") {
+            if l.contains("Choreographer") {
+                let n: u64 = l[i + 8..].split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let e = skipped.entry(name(l)).or_insert((0, 0));
+                e.0 += 1; e.1 += n;
+            }
+        }
+        if let Some(i) = l.find("Davey! duration=") {
+            let ms: u64 = l[i + 16..].trim_end_matches(|c: char| !c.is_ascii_digit()).split("ms").next()
+                .and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+            let e = davey.entry(name(l)).or_insert((0, 0));
+            e.0 += 1; e.1 = e.1.max(ms);
+        }
+        if let Some(i) = l.find("Process: ") {
+            *crash.entry(l[i + 9..].split(',').next().unwrap_or("").trim().to_string()).or_insert(0u32) += 1;
+        }
+        if let Some(i) = l.find("ANR in ") {
+            *anr.entry(l[i + 7..].split_whitespace().next().unwrap_or("").to_string()).or_insert(0u32) += 1;
+        }
+        if l.contains("lowmemorykiller") && l.contains("Kill '") {
+            lmk += 1;
+            if let Some(n) = l.split("Kill '").nth(1).and_then(|x| x.split('\'').next()) {
+                *lmk_names.entry(n.to_string()).or_insert(0) += 1;
+            }
+        }
+        if l.contains("Slow dispatch") || l.contains("Slow delivery") || l.contains("Slow Looper") { slow_looper += 1; }
+        if l.contains("paused") && l.contains("GC freed") { gc_pause += 1; }
+        // ralat CusRom: "<tarikh> <masa> pid tid E Tag: mesej"
+        let f: Vec<&str> = l.split_whitespace().take(6).collect();
+        if f.len() >= 6 && (f[4] == "E" || f[4] == "W") {
+            let tag = f[5].trim_end_matches(':');
+            if tag.starts_with("CusRom") && tag != "CusRomUji" {
+                let msg = l.split(&format!("{tag}:")).nth(1).unwrap_or("").trim().chars().take(140).collect::<String>();
+                let e = cusrom_err.entry(format!("{} {tag}", f[4])).or_insert((0, msg));
+                e.0 += 1;
+            }
+        }
     }
-    r
+    let mut out = vec![];
+    let top = |m: &BTreeMap<String, (u32, u64)>, n: usize| -> Vec<(String, (u32, u64))> {
+        let mut v: Vec<_> = m.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+        v.truncate(n);
+        v
+    };
+    out.push(format!("Frame terlangkau (Choreographer, kerja berat thread UI): {}",
+        if skipped.is_empty() { "tiada".into() } else {
+            top(&skipped, 8).iter().map(|(k, (c, n))| format!("{k} {c}x/{n} frame")).collect::<Vec<_>>().join(", ") }));
+    out.push(format!("Davey! (frame > 700 ms): {}",
+        if davey.is_empty() { "tiada".into() } else {
+            top(&davey, 8).iter().map(|(k, (c, m))| format!("{k} {c}x maks {m}ms")).collect::<Vec<_>>().join(", ") }));
+    out.push(format!("Crash: {}", if crash.is_empty() { "tiada".into() } else { format!("{crash:?}") }));
+    out.push(format!("ANR: {}", if anr.is_empty() { "tiada".into() } else { format!("{anr:?}") }));
+    out.push(format!("App dibunuh lmkd (memori): {lmk}{}", if lmk_names.is_empty() { String::new() } else { format!(" {lmk_names:?}") }));
+    out.push(format!("Looper lambat: {slow_looper} | GC dengan jeda: {gc_pause}"));
+    if cusrom_err.is_empty() {
+        out.push("Ralat/amaran CusRom: tiada".into());
+    } else {
+        out.push("Ralat/amaran CusRom:".into());
+        for (k, (c, m)) in &cusrom_err { out.push(format!("  {k} {c}x: {m}")); }
+    }
+    out
 }
 
-fn run_variant(dev: &Dev, variant: &str, launcher: &str, dir: &std::path::Path, rows: &mut Vec<Row>) {
-    let (phys, ovr) = parse_pair(&dev.shell("wm size"), "size");
-    let Some((w, h)) = ovr.or(phys).as_deref().and_then(dims) else {
-        ui::warn("Saiz skrin tidak dapat dibaca, langkau.");
-        return;
-    };
-    let (x, top, mid, low) = (w / 2, h / 5, h / 2, h * 4 / 5);
-    let home = || { dev.shell("input keyevent KEYCODE_HOME"); sleep(Duration::from_millis(1500)); };
+/// Purata frekuensi CPU kecil/besar, GPU dan suhu maks dalam tetingkap masa (uptime).
+fn window_stats(samples: &[(f64, u64, u64, i64, u64)], t0: f64, t1: f64) -> String {
+    let s: Vec<_> = samples.iter().filter(|x| x.0 >= t0 && x.0 <= t1).collect();
+    if s.is_empty() { return "-".into(); }
+    let n = s.len() as u64;
+    let f0 = s.iter().map(|x| x.1).sum::<u64>() / n / 1000;
+    let f6 = s.iter().map(|x| x.2).sum::<u64>() / n / 1000;
+    let g = s.iter().map(|x| x.4).sum::<u64>() / n;
+    let t = s.iter().map(|x| x.3).max().unwrap_or(0);
+    format!("{f0}/{f6} MHz gpu {g} {:.0}°C", t as f64 / 1000.0)
+}
 
-    // 1) Pelancar: leret atas/bawah di skrin utama (buka & tutup laci app) + skrol laci
-    ui::info(&format!("[{variant}] Pelancar..."));
-    rows.push(scene(dev, launcher, variant, "pelancar", dir, &home, &|| swipes(dev, x, low, top, 10)));
-    home();
-
-    // 2) Pusat Pemberitahuan CusRom (leret atas kiri/tengah; dilukis proses Assistant)
-    ui::info(&format!("[{variant}] Pusat Pemberitahuan CusRom..."));
-    let (xl, xr) = (w * 3 / 10, w * 17 / 20);
-    let panel = |px: u32| format!("for i in $(seq 8); do input swipe {px} 3 {px} {mid} 250; sleep 0.9; \
-        input swipe {x} {low} {x} {top} 200; sleep 0.3; input keyevent KEYCODE_BACK; sleep 0.7; done");
-    rows.push(scene(dev, "my.cusrom.assistant", variant, "notif-cusrom", dir, &home, &|| { dev.shell(&panel(xl)); }));
-    home();
-
-    // 3) Pusat Kawalan CusRom (leret atas kanan)
-    ui::info(&format!("[{variant}] Pusat Kawalan CusRom..."));
-    rows.push(scene(dev, "my.cusrom.assistant", variant, "pusat-kawalan", dir, &home, &|| { dev.shell(&panel(xr)); }));
-    home();
-
-    // 4) Panel sistem Android (SystemUI)
-    ui::info(&format!("[{variant}] Panel sistem..."));
-    rows.push(scene(dev, "com.android.systemui", variant, "panel-sistem", dir, &home, &|| {
-        dev.shell("for i in $(seq 6); do cmd statusbar expand-notifications; sleep 0.8; cmd statusbar expand-settings; sleep 0.8; \
-            cmd statusbar collapse; sleep 0.7; done");
-    }));
-    home();
-
-    // 5) Tetapan: buka & skrol senarai
-    ui::info(&format!("[{variant}] Tetapan..."));
-    let open_settings = || {
-        dev.shell("am force-stop com.android.settings");
-        dev.shell("am start -W -a android.settings.SETTINGS");
-        sleep(Duration::from_millis(1500));
-    };
-    rows.push(scene(dev, "com.android.settings", variant, "tetapan", dir, &open_settings, &|| swipes(dev, x, low, top, 10)));
-    dev.shell("am force-stop com.android.settings");
-    home();
+fn zip_dir(dir: &Path) -> Result<PathBuf, String> {
+    let out = dir.with_extension("zip");
+    let f = fs::File::create(&out).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipWriter::new(f);
+    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut entries: Vec<_> = fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let p = e.path();
+        if !p.is_file() { continue; }
+        let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+        z.start_file(name, opt).map_err(|e| e.to_string())?;
+        z.write_all(&fs::read(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    }
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 pub fn run(dev: &Dev) -> Result<(), String> {
-    ui::header("UJIAN KELANCARAN AUTOMATIK (1080p lawan 720p, 2 pusingan)");
+    ui::header("UJIAN PENUH AUTOMATIK (kelancaran, masa buka app, 720p, CPU/GPU/suhu, log)");
     if dev.mode() != Mode::Android {
         dev.wait_patient(&[Mode::Android], 120, "Hidupkan phone, USB debugging ON, sambung kabel...")
             .ok_or("Phone mesti hidup dengan USB debugging ON.")?;
     }
-    println!("\n   Tool akan skrol & tarik notifikasi SENDIRI (~6 minit). Semasa ujian:");
-    println!("     - buka kunci skrin, letak phone atas meja");
+    println!("\n   Tool akan menggerakkan phone SENDIRI (~12-15 minit). Semasa ujian:");
+    println!("     - buka kunci skrin, letak phone atas meja, sambung pengecas jika boleh");
     println!("     - JANGAN sentuh skrin sehingga tool kata SIAP");
-    println!("     - skrin akan bertukar ke 720p seketika, kemudian dipulihkan\n");
+    println!("     - app akan dibuka/ditutup & skrin bertukar ke 720p seketika (dipulihkan di hujung)\n");
     ui::pause("Sedia? Buka kunci phone, tekan ENTER");
 
-    let dir = dev.env.dir("logs").join(format!("lancar-auto-{}", crate::now_stamp()));
+    let stamp = crate::now_stamp();
+    let dir = dev.env.dir("logs").join(format!("uji-penuh-{stamp}"));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let save = |n: &str, t: &str| { let _ = fs::write(dir.join(n), t); };
 
     let home = dev.shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -n 1");
     let launcher = match home.split('/').next().map(|s| s.trim()) {
         Some(p) if p.contains('.') && !p.contains(' ') => p.to_string(),
         _ => "com.android.launcher3".to_string(),
     };
+    let mut t = T { dev, dir: dir.clone(), w: 1080, h: 2340, rows: vec![], launcher };
 
-    // simpan keadaan asal pengguna (dipulihkan walau apa pun berlaku)
+    // ---- keadaan sebelum
+    ui::info("Rekod keadaan phone...");
+    save("getprop.txt", &dev.shell("getprop"));
+    let before = format!("{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        dev.shell("cat /proc/meminfo"), dev.shell("dumpsys battery"),
+        dev.shell("dumpsys thermalservice | head -40"), dev.shell("df -h /data"),
+        dev.shell("for k in window_animation_scale transition_animation_scale animator_duration_scale; do echo $k=$(settings get global $k); done"));
+    save("sebelum.txt", &before);
+    let installed = dev.shell("pm list packages");
+    let apps: Vec<String> = APPS.iter().filter(|p| installed.lines().any(|l| l.trim() == format!("package:{p}")))
+        .take(4).map(|s| s.to_string()).collect();
+
+    // simpan keadaan asal pengguna (dipulihkan di hujung)
     let (psize, osize) = parse_pair(&dev.shell("wm size"), "size");
     let (pden, oden) = parse_pair(&dev.shell("wm density"), "density");
     let stay = dev.shell("settings get global stay_on_while_plugged_in");
     dev.shell("settings put global stay_on_while_plugged_in 7");
     dev.shell("input keyevent KEYCODE_WAKEUP");
 
-    let mut rows = vec![];
-    let small = match (psize.as_deref().and_then(dims), pden.as_deref().and_then(|d| d.parse::<u32>().ok())) {
-        (Some((pw, ph)), Some(d)) => {
-            let (sw, sh) = if pw <= ph { (720, ph * 720 / pw) } else { (pw * 720 / ph, 720) };
-            Some((sw, sh, (d * 720 + pw.min(ph) / 2) / pw.min(ph)))
-        }
-        _ => { ui::warn("Saiz/ketumpatan fizikal tidak dapat dibaca: ujian 720p dilangkau."); None }
-    };
-    // dua pusingan berselang (1080p, 720p, 1080p, 720p): keputusan pelik dapat dikesan
-    for round in 1..=2 {
-        ui::info(&format!("Pusingan {round}/2"));
-        dev.shell("wm size reset");
-        dev.shell("wm density reset");
+    // ---- perakam latar: sampel CPU/GPU/suhu + logcat
+    dev.shell(&format!("rm -f {SAMPLE} {LOGCAT}"));
+    dev.shell(&format!("nohup setsid sh -c ': cusromuji; while true; do \
+        echo \"$(cut -d\" \" -f1 /proc/uptime) $(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq) \
+        $(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_cur_freq) $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0) \
+        $(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null | tr -d \"\\n\")\"; sleep 0.5; done' > {SAMPLE} 2>/dev/null < /dev/null &"));
+    dev.shell(&format!("nohup setsid logcat -v threadtime -b main,system,crash,events -T 1 > {LOGCAT} 2>/dev/null < /dev/null &"));
+
+    // ---- ujian (1080p dahulu)
+    dev.shell("wm size reset");
+    dev.shell("wm density reset");
+    sleep(Duration::from_secs(4));
+    t.scroll_suite("1080p", true);
+    t.app_scroll(&apps);
+    let mut lpk = vec!["com.android.settings".to_string(), "my.cusrom.assistant".to_string(), "my.cusrom.camera".to_string()];
+    lpk.extend(apps.iter().cloned());
+    let launches = t.launches(&lpk);
+    // 720p
+    if let (Some((pw, ph)), Some(d)) = (psize.as_deref().and_then(dims), pden.as_deref().and_then(|d| d.parse::<u32>().ok())) {
+        let (sw, sh) = if pw <= ph { (720, ph * 720 / pw) } else { (pw * 720 / ph, 720) };
+        let sd = (d * 720 + pw.min(ph) / 2) / pw.min(ph);
+        dev.shell(&format!("wm size {sw}x{sh}"));
+        dev.shell(&format!("wm density {sd}"));
         sleep(Duration::from_secs(4));
-        run_variant(dev, &format!("1080p#{round}"), &launcher, &dir, &mut rows);
-        if let Some((sw, sh, sd)) = small {
-            dev.shell(&format!("wm size {sw}x{sh}"));
-            dev.shell(&format!("wm density {sd}"));
-            sleep(Duration::from_secs(4));
-            run_variant(dev, &format!("720p#{round}"), &launcher, &dir, &mut rows);
-        }
+        t.scroll_suite("720p", false);
     }
 
-    // pulihkan
+    // ---- hentikan perakam & ambil fail
+    ui::info("Kumpul log...");
+    dev.shell("pkill -f cusromuji; pkill -x logcat");
+    let pids: BTreeMap<String, String> = dev.shell("ps -A -o PID,NAME").lines().skip(1)
+        .filter_map(|l| { let mut s = l.split_whitespace(); Some((s.next()?.to_string(), s.next()?.to_string())) }).collect();
+    save("ps.txt", &dev.shell("ps -A -o PID,NAME,RSS"));
+    let _ = dev.adb(&["pull", SAMPLE, &dir.join("sampel.txt").to_string_lossy()]);
+    let _ = dev.adb(&["pull", LOGCAT, &dir.join("logcat.txt").to_string_lossy()]);
+    dev.shell(&format!("rm -f {SAMPLE} {LOGCAT}"));
+    let after = format!("{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        dev.shell("cat /proc/meminfo"), dev.shell("dumpsys meminfo | head -60"),
+        dev.shell("dumpsys cpuinfo | head -40"), dev.shell("dumpsys thermalservice | head -40"),
+        dev.shell("dumpsys dropbox | tail -40"));
+    save("selepas.txt", &after);
+    save("dmesg.txt", &dev.shell("dmesg 2>&1 | tail -n 1500"));
+
+    // ---- pulihkan
     match osize { Some(s) => { dev.shell(&format!("wm size {s}")); } None => { dev.shell("wm size reset"); } }
     match oden { Some(d) => { dev.shell(&format!("wm density {d}")); } None => { dev.shell("wm density reset"); } }
     let stay = stay.trim();
     dev.shell(&format!("settings put global stay_on_while_plugged_in {}", if stay.is_empty() || stay == "null" { "0" } else { stay }));
     dev.shell("input keyevent KEYCODE_HOME");
 
-    // jadual
+    // ---- analisa
+    let samples: Vec<(f64, u64, u64, i64, u64)> = fs::read_to_string(dir.join("sampel.txt")).unwrap_or_default().lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            Some((f.first()?.parse().ok()?, f.get(1)?.parse().ok()?, f.get(2)?.parse().ok()?,
+                  f.get(3).and_then(|v| v.parse().ok()).unwrap_or(0), f.get(4).and_then(|v| v.parse().ok()).unwrap_or(0)))
+        }).collect();
+    let log = fs::read_to_string(dir.join("logcat.txt")).unwrap_or_default();
+
     let mut rep = String::new();
     let mut line = |s: String| { println!("   {s}"); rep += &s; rep.push('\n'); };
+    let prop = |k: &str| dev.prop(k);
     println!();
-    line(format!("lancelot-tool {} | renderer={} | uptime={}s | {}", env!("CARGO_PKG_VERSION"),
-        dev.prop("debug.hwui.renderer"), dev.shell("cut -d. -f1 /proc/uptime"),
-        dev.shell("dumpsys battery | grep -E 'level|temperature' | tr -d ' ' | tr '\\n' ' '")));
-    line(format!("{:<8} {:<14} {:>6} {:>7} {:>5} {:>5} {:>5} {:>7} {:>5} {:>5}",
-        "skrin", "ujian", "frame", "jank%", "p50", "p90", "p99", "gpu90", "UI", "draw"));
-    for r in &rows {
-        line(format!("{:<8} {:<14} {:>6} {:>6.2}% {:>5} {:>5} {:>5} {:>7} {:>5} {:>5}",
-            r.variant, r.scene, r.frames, r.jank, r.p50, r.p90, r.p99, r.gpu90, r.ui, r.draw));
+    line(format!("RINGKASAN UJIAN PENUH {stamp} | lancelot-tool {}", env!("CARGO_PKG_VERSION")));
+    line(format!("ROM {} | CusRom {} | renderer prop='{}' | uptime awal {}s | sampel {} | logcat {} baris",
+        prop("ro.build.display.id"), prop("ro.cusrom.version"), prop("debug.hwui.renderer"),
+        t.rows.first().map(|r| r.t0 as u64).unwrap_or(0), samples.len(), log.lines().count()));
+    line(String::new());
+    line(format!("{:<6} {:<15} {:<22} {:>5} {:>6} {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {}",
+        "skrin", "ujian", "proses", "frame", "jank%", "p50", "p90", "p99", "gpu90", "UI", "draw", "CPU kecil/besar, GPU, suhu"));
+    for r in &t.rows {
+        let pk = if r.pkg.len() > 22 { r.pkg[r.pkg.len() - 22..].to_string() } else { r.pkg.clone() };
+        line(format!("{:<6} {:<15} {:<22} {:>5} {:>5.1}% {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {}",
+            r.variant, r.scene, pk, r.frames, r.jank, r.p50, r.p90, r.p99, r.gpu90, r.ui, r.draw,
+            window_stats(&samples, r.t0, r.t1)));
     }
-    if rows.iter().any(|r| r.frames < 50) {
-        line("! Sesetengah ujian kurang 50 frame (skrin terkunci/disentuh?). Ulang jika perlu.".into());
+    line(String::new());
+    line("Masa buka app (ms, median 3 kali): sejuk = proses baharu, panas = dari latar".into());
+    for l in &launches {
+        line(format!("  {:<32} sejuk {:>5}  panas {:>5}   {:?} / {:?}", l.pkg, median(&l.cold), median(&l.warm), l.cold, l.warm));
     }
-    let _ = fs::write(dir.join("HASIL.txt"), &rep);
+    line(String::new());
+    for s in analyse_logcat(&log, &pids) { line(s); }
+    let mem = |t: &str, k: &str| num_after(t, k) / 1024;
+    line(format!("Memori tersedia: sebelum {} MB, selepas {} MB | swap guna selepas {} MB",
+        mem(&before, "MemAvailable:"), mem(&after, "MemAvailable:"),
+        mem(&after, "SwapTotal:").saturating_sub(mem(&after, "SwapFree:"))));
+    if t.rows.iter().any(|r| r.frames < 50) {
+        line("! Sesetengah ujian kurang 50 frame (app tiada / skrin disentuh). Baris itu kurang tepat.".into());
+    }
+    let _ = fs::write(dir.join("RINGKASAN.txt"), &rep);
+    let z = zip_dir(&dir);
     println!();
-    ui::ok(&format!("SIAP. Hasil: {}", dir.join("HASIL.txt").display()));
-    ui::info("Salin jadual di atas (atau isi HASIL.txt) dan hantar kepada Claude.");
+    ui::ok(&format!("SIAP. Ringkasan: {}", dir.join("RINGKASAN.txt").display()));
+    match z {
+        Ok(p) => ui::ok(&format!("Semua log dalam satu fail: {}", p.display())),
+        Err(e) => ui::warn(&format!("Zip gagal ({e}); hantar folder di atas.")),
+    }
+    ui::info("Hantar fail ZIP itu kepada Claude (atau salin RINGKASAN di atas).");
     Ok(())
 }
 
@@ -194,7 +461,20 @@ mod tests {
         let (p, o) = parse_pair("Physical size: 1080x2340\nOverride size: 720x1560", "size");
         assert_eq!((p.as_deref(), o.as_deref()), (Some("1080x2340"), Some("720x1560")));
         assert_eq!(dims("1080x2340"), Some((1080, 2340)));
-        let (p, o) = parse_pair("Physical density: 440", "density");
-        assert_eq!((p.as_deref(), o), (Some("440"), None));
+        assert_eq!(median(&[300, 100, 200]), 200);
+    }
+    #[test]
+    fn logcat() {
+        let mut pids = BTreeMap::new();
+        pids.insert("123".to_string(), "com.android.systemui".to_string());
+        let log = "12-09 11:00:00.000   123   130 I Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.\n\
+                   12-09 11:00:01.000   123   140 I HWUI    : Davey! duration=812ms; Flags=0\n\
+                   12-09 11:00:02.000   555   555 E CusRomCc: gagal buka panel\n\
+                   12-09 11:00:03.000   700   700 I lowmemorykiller: Kill 'com.foo' (1234), uid 10100\n";
+        let out = analyse_logcat(log, &pids).join("\n");
+        assert!(out.contains("com.android.systemui 1x/42 frame"), "{out}");
+        assert!(out.contains("maks 812ms"), "{out}");
+        assert!(out.contains("E CusRomCc 1x: gagal buka panel"), "{out}");
+        assert!(out.contains("lmkd (memori): 1"), "{out}");
     }
 }

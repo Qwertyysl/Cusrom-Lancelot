@@ -66,7 +66,7 @@ const MENU: &str = "
    8. Kumpul & analisa log ROM (cari punca masalah)
    9. Pulih ke MIUI rasmi
    11. Analisa kelancaran (lag / tersekat) + pembaikan segera
-   15. Ujian kelancaran AUTOMATIK (1080p lawan 720p, satu jadual)
+   15. UJIAN PENUH automatik (lancar, buka app, 720p, CPU/GPU, log) -> zip untuk Claude
    12. Daftar Play Protect (Play Store 'uncertified')
    13. Semak & baiki driver USB (phone tak dikesan / banyak ADB dalam Device Manager)
    14. Semak & baiki Assistant (tiada notifikasi cas / tetapan CusRom hilang)
