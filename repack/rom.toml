@@ -63,6 +63,10 @@ system_ext = [
 # tepat bila frame hampir terlepas (perlu AdpfConfig dalam powerhint.json, lihat tuning.py)
 "debug.hwui.use_hint_manager" = "true"
 "debug.sf.enable_adpf_cpu_hint" = "true"
+# Renderer UI: OpenGL. Diukur pada peranti (pelancar, ~1800 frame setiap satu): Vulkan p90 GPU
+# 18 ms / jank 1.55% lawan OpenGL 15-16 ms / ~1%, dan Vulkan Mali-G52 r32p1 melukis bucu/teks
+# dengan salah. Lalai sudah OpenGL; prop ini mengunci supaya kemas kini base tidak menukarnya.
+"ro.hwui.use_vulkan" = "false"
 # Log paparan vendor (system.prop device tree lancelot hidupkan: SVI/ALS/cetak XML SVI). Hanya
 # untuk debug kilang; matikan supaya tiada kerja log tambahan dalam laluan paparan.
 "debug.svi.logs" = "0"
