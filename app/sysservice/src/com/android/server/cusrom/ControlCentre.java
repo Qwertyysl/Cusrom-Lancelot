@@ -38,14 +38,14 @@ final class ControlCentre {
     static final String KEY_REQ = "cusrom_cc_req";
     /** 1 = monitor gerak isyarat wujud (leretan boleh dirampas); Assistant hanya sorok QS bila 1. */
     static final String KEY_CAPABLE = "cusrom_cc_capable";
-    /** Pusat Pemberitahuan CusRom (zon kiri atas): sedia / buka / ack, sama seperti Pusat Kawalan. */
-    static final String KEY_NC_READY = "cusrom_nc_ready", KEY_NC_OPEN = "cusrom_nc_open", KEY_NC_ACK = "cusrom_nc_ack";
+    /** Pusat Pemberitahuan gaya iOS telah dibuang; bendera lama dikosongkan semasa mula. */
+    static final String KEY_NC_READY = "cusrom_nc_ready";
 
     private final Context c;
     private final Handler h;
     private final ContentResolver cr;
     private final float edge, slop;
-    private volatile boolean ready, ncReady;
+    private volatile boolean ready;
     private boolean leftZone;
 
     // keadaan sentuhan (thread input sahaja)
@@ -72,12 +72,6 @@ final class ControlCentre {
             Settings.Global.putInt(cr, KEY_CAPABLE, 0);
             Settings.Global.putInt(cr, KEY_NC_READY, 0);
         } catch (Throwable ignored) { }
-        cr.registerContentObserver(Settings.Global.getUriFor(KEY_NC_READY), false, new ContentObserver(h) {
-            @Override public void onChange(boolean self) {
-                ncReady = Settings.Global.getInt(cr, KEY_NC_READY, 0) == 1;
-                Slog.i(CusRomGestureService.TAG, "pusat pemberitahuan " + (ncReady ? "sedia" : "tidak aktif"));
-            }
-        });
         cr.registerContentObserver(Settings.Global.getUriFor(KEY_READY), false, new ContentObserver(h) {
             @Override public void onChange(boolean self) { readReady(); }
         });
@@ -101,13 +95,13 @@ final class ControlCentre {
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
             armed = false;
-            if ((!ready && !ncReady) || !canPilfer || blocked || e.getPointerCount() != 1) return false;
+            if (!ready || !canPilfer || blocked || e.getPointerCount() != 1) return false;
             float y = e.getRawY(), x = e.getRawX();
             if (y > edge) return false;
             int w = screenWidth();
             if (w <= 0) return false;
             leftZone = x < w * 0.62f;
-            if (leftZone ? !ncReady : !ready) return false;   // zon tanpa panel CusRom: panel Android biasa
+            if (leftZone) return false;   // kiri: laci pemberitahuan Android biasa
             if (locked()) return false;
             armed = true;
             downX = x;
@@ -120,7 +114,7 @@ final class ControlCentre {
             float dy = e.getRawY() - downY, dx = Math.abs(e.getRawX() - downX);
             if (dy > slop && dy > dx) {
                 armed = false;
-                if (leftZone) h.post(this::openNc); else h.post(this::open);
+                h.post(this::open);
                 return true;
             }
             return false;
@@ -204,24 +198,6 @@ final class ControlCentre {
         catch (NumberFormatException e) { return nonce.equals(ack); }
     }
 
-    private void openNc() {
-        final String nonce = Long.toString(SystemClock.uptimeMillis());
-        try {
-            Settings.Global.putString(cr, KEY_NC_OPEN, nonce);
-        } catch (Throwable t) {
-            Slog.w(CusRomGestureService.TAG, "pusat pemberitahuan: buka", t);
-            return;
-        }
-        h.postDelayed(() -> {
-            String ack = Settings.Global.getString(cr, KEY_NC_ACK);
-            if (!acked(nonce, ack)) {
-                Slog.w(CusRomGestureService.TAG, "pusat pemberitahuan: Assistant tidak menjawab, zon dimatikan");
-                try { Settings.Global.putInt(cr, KEY_NC_READY, 0); } catch (Throwable ignored) { }
-                ncReady = false;
-            }
-        }, 1500);
-    }
-
     private void handleRequest() {
         String r = Settings.Global.getString(cr, KEY_REQ);
         if (r == null || r.equals(lastNonce)) return;
@@ -229,7 +205,7 @@ final class ControlCentre {
         String[] p = r.split(":");
         if (p.length < 2) return;
         boolean on = "1".equals(p[1]);
-        // skrin kunci CusRom: rangkaian & sambungan hanya selepas buka kunci (bukan sekadar ikon kunci di jubin)
+        // berkunci: rangkaian & sambungan hanya selepas buka kunci
         switch (p[0]) {
             case "wlist": case "wconn": case "blist": case "bconn": case "bdisc": case "bpair":
             case "wifi": case "bt": case "air": case "data":
