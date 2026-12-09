@@ -1,4 +1,4 @@
-From: CusRom (backport ACK, Minchan Kim; dipetik mt6768-S 5890b82)
+From: CusRom (Google, Minchan Kim; dipetik dari mt6768-S 5890b82, tidak disahkan dalam ACK)
 Subject: [PATCH] zram: remove additional locking
 
 zram_bvec_rw took the slot lock a second time only to mark the slot accessed.
