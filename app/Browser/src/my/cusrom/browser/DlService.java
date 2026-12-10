@@ -271,8 +271,10 @@ public final class DlService extends Service {
     /** Pekerja ganjil guna data mudah alih bila "Wi-Fi + data" hidup dan rangkaian selular sedia. */
     private HttpURLConnection open(java.net.URL u, int worker) throws java.io.IOException {
         Network n = cell;
-        if (n != null && worker % 2 == 1) return (HttpURLConnection) n.openConnection(u);
-        return (HttpURLConnection) u.openConnection();
+        HttpURLConnection h = n != null && worker % 2 == 1
+                ? (HttpURLConnection) n.openConnection(u) : (HttpURLConnection) u.openConnection();
+        h.setUseCaches(false);   // fail muat turun tidak masuk cache HTTP penjimat data
+        return h;
     }
 
     private void requestCell() {

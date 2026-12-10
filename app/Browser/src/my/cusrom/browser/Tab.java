@@ -153,6 +153,7 @@ final class Tab {
             lastUsed = System.currentTimeMillis();
         } else {
             wv.onPause();
+            lastUsed = System.currentTimeMillis();   // masa tab ditinggalkan
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true);
             wv.getSettings().setOffscreenPreRaster(false);
         }
@@ -226,6 +227,7 @@ final class Tab {
             String s = u.toString();
             if (host == null || !(s.startsWith("http"))) return null;
             host = host.toLowerCase();
+            Shield.awaitReady();
             if (r.isForMainFrame()) {
                 pageHost = host;
                 blocked.set(0);

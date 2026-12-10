@@ -47,7 +47,10 @@ import org.json.JSONArray;
 
 /** CusRom Browser: bar alamat atas (gaya B), perisai di hujung bar, tab, laman utama dail laju. */
 public final class BrowserActivity extends Activity implements HomeView.Host {
-    private static final int MAX_LIVE = 3;        // WebView hidup maksimum (tab lain dibekukan)
+    // Semua WebView berkongsi SATU proses renderer, jadi setiap tab hidup menambah memori pada proses
+    // yang sama. Had ikut RAM peranti; tab lain dibekukan (saveState) dan dimuat semula bila dibuka.
+    private int maxLive = 3;
+    private static final long IDLE_FREEZE_MS = 30 * 60 * 1000L;   // tab latar tidak disentuh 30 minit
     private static final int RQ_FILE = 11, RQ_PERM = 12;
 
     Pal pal;
@@ -78,6 +81,10 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         super.onCreate(b);
         store = new Store(this);
         pal = Pal.of(this);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        getSystemService(android.app.ActivityManager.class).getMemoryInfo(mi);
+        long gb = mi.totalMem >> 30;               // 4 GB fizikal dilapor ~3.6 GB
+        maxLive = gb < 3 ? 2 : gb < 5 ? 3 : 4;
         buildUi();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
@@ -92,11 +99,24 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         Looper.myQueue().addIdleHandler(() -> { warm(); return false; });
     }
 
+    private static final java.util.concurrent.Executor STARTUP =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private void warm() {
         long t0 = System.currentTimeMillis();
         try {
-            WebView.getWebViewClassLoader();
-            Glue.init();
+            Glue.startUp(STARTUP, this::warmed);
+        } catch (Throwable t) {
+            Log.w(Glue.TAG, "panas: " + t);
+        }
+        Log.i(Glue.TAG, "muat pembekal WebView " + (System.currentTimeMillis() - t0) + " ms");
+    }
+
+    /** Enjin sedia: renderer, kuki SafeSearch, sambungan awal. */
+    private void warmed() {
+        if (isDestroyed()) return;
+        long t0 = System.currentTimeMillis();
+        try {
             SafeSearch.youtube(store.on(Store.ADULT));
             Glue.warmUp();
             Glue.preconnect(store.searchUrl("a"));
@@ -161,7 +181,9 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+        // Android 14+ hanya menghantar UI_HIDDEN dan BACKGROUND. BACKGROUND = app dalam senarai cache:
+        // bekukan tab latar supaya proses kecil dan kurang berkemungkinan dibunuh.
+        if (level >= TRIM_MEMORY_BACKGROUND) {
             for (Tab t : tabs) if (t != cur) t.freeze();
         }
     }
@@ -375,7 +397,11 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private void trimLive() {
         int live = 0;
         for (Tab t : tabs) if (t.live()) live++;
-        while (live > MAX_LIVE) {
+        long now = System.currentTimeMillis();
+        for (Tab t : tabs) {
+            if (t != cur && t.live() && now - t.lastUsed > IDLE_FREEZE_MS) { t.freeze(); live--; }
+        }
+        while (live > maxLive) {
             Tab old = null;
             for (Tab t : tabs) if (t != cur && t.live() && (old == null || t.lastUsed < old.lastUsed)) old = t;
             if (old == null) break;

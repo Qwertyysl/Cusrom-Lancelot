@@ -45,6 +45,8 @@ final class Filters {
         final Filters f = new Filters();
         final LongList hosts = new LongList(), hosts3p = new LongList(), allow = new LongList();
         final Set<String> genericEx = new HashSet<>();
+        /** Selektor yang sama untuk banyak laman disimpan sekali sahaja (jimat memori). */
+        private final Map<String, String> pool = new HashMap<>();
 
         void addAll(BufferedReader r) throws IOException {
             String line;
@@ -91,10 +93,12 @@ final class Filters {
             }
             String doms = line.substring(0, ci);
             if (doms.isEmpty()) { f.genericHide.add(sel); return; }
+            String shared = pool.putIfAbsent(sel, sel);
+            if (shared != null) sel = shared;
             for (String d : doms.split(",")) {
                 d = d.trim().toLowerCase();
                 if (d.isEmpty() || d.startsWith("~")) continue;
-                f.specificHide.computeIfAbsent(d, k -> new ArrayList<>()).add(sel);
+                f.specificHide.computeIfAbsent(d, k -> new ArrayList<>(2)).add(sel);
             }
         }
 

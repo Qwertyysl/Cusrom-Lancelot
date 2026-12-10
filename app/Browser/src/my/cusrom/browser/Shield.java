@@ -15,7 +15,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 
 /**
@@ -57,6 +59,18 @@ final class Shield {
     static volatile Filters adult = seed(SEED_ADULT);
     static volatile boolean adultLoaded;
     static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    /** Dibuka selepas muatan pertama (iklan, dan dewasa jika hidup) selesai. */
+    private static final CountDownLatch READY = new CountDownLatch(1);
+
+    /**
+     * Dipanggil dari shouldInterceptRequest (thread rangkaian WebView, bukan UI): tunggu sekejap
+     * supaya laman pertama selepas app dibuka juga ditapis. Had 1.5 s supaya muat turun kali
+     * pertama yang perlahan tidak menahan laman.
+     */
+    static void awaitReady() {
+        if (READY.getCount() == 0) return;
+        try { READY.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+    }
 
     private Shield() { }
 
@@ -76,9 +90,13 @@ final class Shield {
     static void load(Context c, boolean download) {
         Context app = c.getApplicationContext();
         IO.execute(() -> {
-            Store st = new Store(app);
-            ads = build(app, ADS, SEED_ADS, download);
-            if (st.on(Store.ADULT)) loadAdult(app, download);
+            try {
+                Store st = new Store(app);
+                ads = build(app, ADS, SEED_ADS, download);
+                if (st.on(Store.ADULT)) loadAdult(app, download);
+            } finally {
+                READY.countDown();
+            }
         });
     }
 
@@ -128,6 +146,7 @@ final class Shield {
         HttpURLConnection h = null;
         try {
             h = (HttpURLConnection) new URL(url).openConnection();
+            h.setUseCaches(false);   // senarai sentiasa terkini, tidak dari cache HTTP
             h.setConnectTimeout(15000);
             h.setReadTimeout(30000);
             h.setRequestProperty("User-Agent", "CusRomBrowser");

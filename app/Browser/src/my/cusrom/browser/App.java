@@ -12,6 +12,12 @@ public final class App extends Application {
         super.onCreate();
         // Muat turun hanya kali pertama; selepas itu tugas mingguan (Wi-Fi) yang kemas kini.
         Shield.load(this, Shield.updated(this) == 0);
+        // Cache HTTP untuk imej kecil yang diambil sendiri oleh penjimat data (shouldInterceptRequest
+        // memintas cache WebView): lawatan semula tidak memuat turun imej yang sama lagi.
+        java.io.File hc = new java.io.File(getCacheDir(), "saver-http");
+        Shield.IO.execute(() -> {
+            try { android.net.http.HttpResponseCache.install(hc, 16L * 1024 * 1024); } catch (Exception ignored) { }
+        });
         JobScheduler js = getSystemService(JobScheduler.class);
         if (js != null && js.getPendingJob(ListJob.ID) == null) {
             js.schedule(new JobInfo.Builder(ListJob.ID, new ComponentName(this, ListJob.class))

@@ -31,6 +31,7 @@ final class Glue {
     private static final String F_WARMUP = "WARM_UP_RENDERER_PROCESS";
     private static final String F_PRECONNECT = "PRECONNECT";
     private static final String F_MUTE = "MUTE_AUDIO";
+    private static final String F_ASYNC_START = "ASYNC_WEBVIEW_STARTUP_V2";
 
     private static boolean tried;
     private static WebViewProviderFactoryBoundaryInterface factory;
@@ -57,14 +58,9 @@ final class Glue {
             factory = cast(WebViewProviderFactoryBoundaryInterface.class, (InvocationHandler) m.invoke(null));
             features.addAll(Arrays.asList(factory.getSupportedFeatures()));
             converter = cast(WebkitToCompatConverterBoundaryInterface.class, factory.getWebkitToCompatConverter());
-            if (has(F_PROFILE)) {
-                ProfileStoreBoundaryInterface store =
-                        cast(ProfileStoreBoundaryInterface.class, factory.getProfileStore());
-                profile = cast(ProfileBoundaryInterface.class, store.getOrCreateProfile("Default"));
-            }
             Log.i(TAG, "glue: dokumen-awal=" + has(F_DOC_START) + " bfcache=" + has(F_BFCACHE)
                     + " spekulatif=" + has(F_SPECULATIVE) + " panas=" + has(F_WARMUP)
-                    + " preconnect=" + has(F_PRECONNECT) + " profil=" + (profile != null));
+                    + " preconnect=" + has(F_PRECONNECT) + " async=" + has(F_ASYNC_START));
         } catch (Throwable t) {
             factory = null;
             Log.w(TAG, "glue tiada: " + t);
@@ -72,6 +68,58 @@ final class Glue {
     }
 
     static boolean has(String f) { return features.contains(f); }
+
+    /**
+     * Mulakan Chromium. Dengan ASYNC_WEBVIEW_STARTUP_V2 kebanyakan kerja dibuat di thread latar dan
+     * tugas thread UI dipecah kecil, jadi laman utama tidak tersekat. {@code done} dipanggil di
+     * thread UI selepas siap (atau serta-merta jika tidak disokong: permulaan biasa berlaku semasa
+     * WebView pertama dicipta).
+     */
+    static void startUp(java.util.concurrent.Executor bg, Runnable done) {
+        init();
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        if (factory == null || !has(F_ASYNC_START)) { main.post(done); return; }
+        final long t0 = android.os.SystemClock.uptimeMillis();
+        final boolean[] fired = new boolean[1];
+        Runnable once = () -> { if (!fired[0]) { fired[0] = true; done.run(); } };
+        try {
+            factory.startUpWebView(
+                    set -> { set.accept(0, bg); set.accept(1, Boolean.TRUE); },
+                    res -> main.post(() -> {
+                        long[] ui = new long[2];
+                        res.accept((k, v) -> {
+                            if (k == 0 && v instanceof Long) ui[0] = (Long) v;
+                            if (k == 1 && v instanceof Long) ui[1] = (Long) v;
+                        });
+                        Log.i(TAG, "enjin sedia " + (android.os.SystemClock.uptimeMillis() - t0)
+                                + " ms (thread UI " + ui[0] + " ms, tugas terpanjang " + ui[1] + " ms)");
+                        once.run();
+                    }),
+                    err -> main.post(() -> {
+                        Object[] msg = new Object[1];
+                        err.accept((k, v) -> { if (k == 1) msg[0] = v; });
+                        Log.w(TAG, "permulaan async gagal: " + msg[0]);
+                        once.run();
+                    }));
+        } catch (Throwable t) {
+            Log.w(TAG, "permulaan async: " + t);
+            main.post(once);
+        }
+    }
+
+    /** Profil "Default" (untuk panas/preconnect). Hanya selepas enjin bermula. */
+    private static ProfileBoundaryInterface profile() {
+        if (profile == null && factory != null && has(F_PROFILE)) {
+            try {
+                ProfileStoreBoundaryInterface store =
+                        cast(ProfileStoreBoundaryInterface.class, factory.getProfileStore());
+                profile = cast(ProfileBoundaryInterface.class, store.getOrCreateProfile("Default"));
+            } catch (Throwable t) {
+                Log.w(TAG, "glue profil: " + t);
+            }
+        }
+        return profile;
+    }
 
     static boolean docStartSupported() { init(); return factory != null && has(F_DOC_START); }
 
@@ -121,13 +169,13 @@ final class Glue {
     /** Mulakan proses renderer lebih awal supaya laman pertama tidak menunggu. */
     static void warmUp() {
         init();
-        if (profile == null || !has(F_WARMUP)) return;
+        if (!has(F_WARMUP) || profile() == null) return;
         try { profile.warmUpRendererProcess(); } catch (Throwable t) { Log.w(TAG, "glue panas: " + t); }
     }
 
     /** Buka DNS + TCP + TLS ke asal ini lebih awal (cth. semasa menaip). */
     static void preconnect(String url) {
-        if (profile == null || !has(F_PRECONNECT) || url == null) return;
+        if (url == null || !has(F_PRECONNECT) || profile() == null) return;
         try { profile.preconnect(url); } catch (Throwable ignored) { }
     }
 }
