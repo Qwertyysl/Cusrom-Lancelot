@@ -141,6 +141,8 @@ final class CcExtra {
                         run = at > 0 && now - at < LOC_NOTED_MS;
                     }
                     if (!run) continue;
+                    // lokasi: app pengguna sahaja (perkhidmatan lokasi sistem / Play Services sentiasa aktif)
+                    if (k == 'l' && sysApp(c, pkg)) continue;
                     if (show != null && !(Boolean) show.invoke(null, c, pkg)) continue;
                     StringBuilder b = use.get(pkg);
                     if (b == null) use.put(pkg, b = new StringBuilder());
@@ -153,6 +155,14 @@ final class CcExtra {
             for (Map.Entry<String, StringBuilder> e : use.entrySet()) r[i++] = e.getKey() + "|" + e.getValue();
             out.putExtra("priv", r);
         } catch (Throwable t) { Slog.w(TAG, "pusat kawalan: status privasi", t); }
+    }
+
+    private static boolean sysApp(Context c, String pkg) {
+        try {
+            int f = c.getPackageManager().getApplicationInfo(pkg, 0).flags;
+            return (f & (android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                    | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+        } catch (Throwable t) { return true; }
     }
 
     private static boolean has(String[] a, String s) {

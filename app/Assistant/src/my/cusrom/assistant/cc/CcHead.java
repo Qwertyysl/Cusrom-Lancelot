@@ -44,6 +44,8 @@ final class CcHead {
     private final Battery bat;
     private final ImageView icLoc, icAlarm, icRot, icDnd;
     private String pillPkg, lastLog = "";
+    private String[] shownPriv;
+    private final boolean land;
     private boolean toasting;
     private final Runnable untoast = this::endToast;
 
@@ -54,6 +56,7 @@ final class CcHead {
 
     CcHead(Cc cc, boolean land) {
         this.cc = cc;
+        this.land = land;
         ctx = cc.ctx;
 
         pill = new LinearLayout(ctx);
@@ -74,7 +77,8 @@ final class CcHead {
         pill.addView(pillTxt, ptl);
         pill.setClickable(true);
         pill.setOnClickListener(v -> openPill());
-        pill.setVisibility(View.GONE);
+        // potret: slot pil sentiasa dikhaskan (INVISIBLE) supaya grid tidak melompat bila status tiba
+        pill.setVisibility(land ? View.GONE : View.INVISIBLE);
 
         status = new FrameLayout(ctx);
         row = new LinearLayout(ctx);
@@ -146,6 +150,7 @@ final class CcHead {
     }
 
     void clear() {
+        shownPriv = new String[0];   // paksa bina semula selepas jawapan seterusnya
         simName = simNet = priv = null;
         simLvl = null;
         simSvc = null;
@@ -256,9 +261,11 @@ final class CcHead {
     }
 
     private void updatePill() {
+        if (java.util.Arrays.equals(priv, shownPriv)) return;   // label & titik hanya dibina bila berubah
+        shownPriv = priv == null ? null : priv.clone();
         if (priv == null || priv.length == 0) {
-            if (pill.getVisibility() != View.GONE) Log.i(Cc.TAG, "privasi: tiada");
-            pill.setVisibility(View.GONE);
+            if (pillPkg != null) Log.i(Cc.TAG, "privasi: tiada");
+            pill.setVisibility(land ? View.GONE : View.INVISIBLE);
             pillPkg = null;
             return;
         }

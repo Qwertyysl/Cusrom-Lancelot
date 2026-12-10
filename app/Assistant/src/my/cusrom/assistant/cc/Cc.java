@@ -474,6 +474,7 @@ public final class Cc {
                 grab = e.getY() - scroll.getTranslationY();   // ditangkap semasa animasi buka: tiada lompatan
                 scroll.animate().cancel();
                 scrim.animate().cancel();
+                scroll.setAlpha(1f);   // animasi buka (pudar masuk) dibatalkan separuh jalan
                 return true;
             }
             return false;
@@ -597,7 +598,7 @@ public final class Cc {
     /** Leretan tidak cukup jauh: panel kembali ke tempat. */
     private void settle() {
         if (scroll == null || scrim == null) return;
-        scroll.animate().translationY(0).setDuration(260).setInterpolator(CURTAIN).start();
+        scroll.animate().translationY(0).alpha(1f).setDuration(260).setInterpolator(CURTAIN).start();
         scrim.animate().alpha(1f).setDuration(200).start();
     }
 
@@ -1253,7 +1254,9 @@ public final class Cc {
                     }).start();
         };
         sheet.setOnClickListener(v -> { if (expanded != null) expanded.run(); });
-        Log.i(TAG, "gelangsar dikembang: " + t.id);
+        Log.i(TAG, "gelangsar dikembang: " + t.id + " butang=" + opts.getChildCount()
+                + ("bright".equals(t.id) ? " cahaya_malam=" + sysBool("config_nightDisplayAvailable")
+                + " malap_ekstra=" + sysBool("config_reduceBrightColorsAvailable") : ""));
     }
 
     private boolean sysBool(String name) {
