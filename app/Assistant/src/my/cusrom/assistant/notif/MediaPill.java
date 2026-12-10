@@ -61,18 +61,17 @@ import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
 
 /**
- * Kapsul bar status CusRom (gaya D), di kanan notch: seni album berputar + palang bunyi bila app lain
- * memainkan media di latar, dan ikon app terkini + bilangan pemberitahuan. Ikon pemberitahuan SystemUI
- * disorok (StatusBarManager.disable, token mati bersama proses = ikon sistem kembali) hanya semasa
- * kapsul memaparkan kiraan. Tekan media: tetingkap kecil kawalan. Tekan kiraan: senarai ringkas.
- * Disorok: skrin mati/kunci, Pusat Kawalan atau panel pemberitahuan sistem dibuka, landskap,
- * bar status tersorok. Sumber: sesi media aktif + pendengar pemberitahuan CusRom.
+ * Bar status CusRom.
+ * Pulau media: notch dipanjangkan ke kiri dan kanan bila app lain memainkan media di latar; seni album
+ * berputar di kiri notch, palang bunyi di kanan. Tekan: tetingkap kecil kawalan.
+ * Lencana kiraan: ikon pemberitahuan kekal ikon sistem; nombor kecil diletak di bucu kanan atas ikon
+ * terakhir yang kelihatan (kedudukan dibaca dari pokok kebolehcapaian SystemUI), tidak boleh ditekan.
+ * Disorok: skrin mati/kunci, Pusat Kawalan atau panel pemberitahuan sistem dibuka, bar status tersorok;
+ * pulau juga disorok dalam landskap. Sumber: sesi media aktif + pendengar pemberitahuan CusRom.
  */
 public final class MediaPill {
     static final String TAG = "CusRomMediaPill";
-    private static final int M_NONE = 0, M_PILL = 1, M_CARD = 2, M_LIST = 3, LIST_MAX = 5;
-    /** StatusBarManager.DISABLE_NOTIFICATION_ICONS (tersembunyi). */
-    private static final int DISABLE_NOTIFICATION_ICONS = 0x00020000;
+    private static final int M_NONE = 0, M_PILL = 1, M_CARD = 2;
     private static final long GRACE_MS = 10_000, CARD_MS = 8_000;
     private static final PathInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
     private static MediaPill sInst;
@@ -87,10 +86,12 @@ public final class MediaPill {
     private FrameLayout win;
     private WindowManager.LayoutParams lp;
     private int mode = M_NONE;
-    private boolean cardOpen, listOpen, iconsHeld, notesValid, barsVisible = true, dragging;
+    private boolean cardOpen, notesValid, barsVisible = true, dragging;
     private boolean notesDirty = true;
     private List<StatusBarNotification> notes = new ArrayList<>();
-    private Object sbm;
+    private FrameLayout badge;
+    private WindowManager.LayoutParams badgeLp;
+    private String badgeKey = "";
     private final Runnable renderR = this::render;
     private String lastGate = "", shownKey = "";
     private long pausedAt;
@@ -102,7 +103,7 @@ public final class MediaPill {
         @Override public void onReceive(Context c, android.content.Intent i) { render(); }
     };
     private boolean clockOn;
-    private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = listOpen = false; render(); },
+    private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; render(); },
             graceEnd = this::render, recheck = this::render, listen = this::listen;
 
     private MediaPill(AccessibilityService s) {
@@ -191,7 +192,7 @@ public final class MediaPill {
         msm = null;
         track(null);
         removeWindow();
-        holdIcons(false);
+        removeBadge();
     }
 
     private static boolean playing(MediaController c) {
@@ -214,15 +215,13 @@ public final class MediaPill {
 
     // ---------------------------------------------------------------- keputusan
 
-    /** Syarat umum kapsul; "" = boleh dipapar. */
+    /** Syarat umum pulau dan lencana; "" = boleh dipapar (landskap disemak berasingan). */
     private String gate() {
         if (!svc.getSystemService(PowerManager.class).isInteractive()) return "skrin mati";
         if (svc.getSystemService(KeyguardManager.class).isKeyguardLocked()) return "skrin kunci";
         try { if (my.cusrom.assistant.cc.Cc.isOpen()) return "Pusat Kawalan dibuka"; } catch (Throwable ignored) { }
         String sh = shade();
         if (sh != null) return "panel sistem dibuka (" + sh + ")";
-        if (svc.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                && !cardOpen && !listOpen) return "landskap";
         return "";
     }
 
@@ -315,24 +314,6 @@ public final class MediaPill {
         } catch (Throwable t) { return true; }
     }
 
-    /** Kapsul (atau tetingkapnya) benar-benar kelihatan dengan kiraan. */
-    private boolean shouldHold() {
-        return win != null && mode != M_NONE && !notes.isEmpty() && (mode != M_PILL || barsVisible);
-    }
-
-    /** Sorok ikon pemberitahuan SystemUI hanya selagi kapsul memaparkan kiraan. */
-    private void holdIcons(boolean on) {
-        if (on == iconsHeld) return;
-        try {
-            if (sbm == null) sbm = svc.getSystemService("statusbar");
-            sbm.getClass().getMethod("disable", int.class).invoke(sbm, on ? DISABLE_NOTIFICATION_ICONS : 0);
-            iconsHeld = on;
-            Log.i(TAG, "ikon pemberitahuan sistem " + (on ? "disorok" : "dipulihkan"));
-        } catch (Throwable t) {
-            Log.w(TAG, "disable", t);
-        }
-    }
-
     /** Pakej aktiviti teratas (REAL_GET_TASKS); jika gagal, acara tetingkap terakhir. */
     private String topPkg() {
         try {
@@ -355,17 +336,15 @@ public final class MediaPill {
             else { h.removeCallbacks(graceEnd); h.postDelayed(graceEnd, Math.max(50, left + 20)); }
         } else pausedAt = 0;
         String g = gate();
-        boolean mediaOn = g.isEmpty() && c != null && !mediaInFront(c);
+        boolean land = svc.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        String gm = !g.isEmpty() ? g : land && !cardOpen ? "landskap" : "";
+        boolean mediaOn = gm.isEmpty() && c != null && !mediaInFront(c);
         if (!g.isEmpty()) { notes = new ArrayList<>(); notesValid = false; }
         else if (notesDirty || !notesValid) { notes = notifs(); notesDirty = false; notesValid = true; }
-        int want = M_NONE;
-        if (g.isEmpty()) {
-            if (cardOpen && mediaOn) want = M_CARD;
-            else if (listOpen && !notes.isEmpty()) want = M_LIST;
-            else if (mediaOn || !notes.isEmpty()) want = M_PILL;
-        }
-        String why = !g.isEmpty() ? g : want == M_NONE ? (c != null ? "app media di depan" : "tiada media/pemberitahuan")
-                : "dipapar: media=" + (mediaOn ? c.getPackageName() : "-") + " pemberitahuan=" + notes.size();
+        int want = !mediaOn ? M_NONE : cardOpen ? M_CARD : M_PILL;
+        String why = (!gm.isEmpty() ? gm : want == M_NONE ? (c != null ? "app media di depan" : "tiada media")
+                : "dipapar: media=" + c.getPackageName()) + " pemberitahuan=" + notes.size();
         boolean bv = g.isEmpty() ? statusBarShown() : barsVisible;
         if (!why.equals(lastGate) || bv != barsVisible) {
             Log.i(TAG, why + " | bar=" + (bv ? "kelihatan" : "tersorok") + " sisipan=" + (insetsVis ? "kelihatan" : "tersorok"));
@@ -373,11 +352,10 @@ public final class MediaPill {
         }
         barsVisible = bv;
         if (want != M_CARD) cardOpen = false;
-        if (want != M_LIST) listOpen = false;
         cur = c;
         apply(want, c, mediaOn);
         applyBarsVis();
-        holdIcons(shouldHold());
+        updateBadge(g.isEmpty() && bv && want != M_CARD ? notes.size() : 0, true);
         h.removeCallbacks(stateLog);
         if (win != null && want != M_NONE) h.postDelayed(stateLog, 700);   // selepas animasi masuk
     }
@@ -386,9 +364,8 @@ public final class MediaPill {
     private final Runnable stateLog = () -> {
         if (win == null || win.getChildCount() == 0) return;
         View v0 = win.getChildAt(0);
-        String st = "kapsul: " + v0.getWidth() + "x" + v0.getHeight() + " "
-                + (v0.getVisibility() == View.VISIBLE ? "kelihatan" : "tersorok")
-                + " alpha=" + v0.getAlpha() + " ikon sistem " + (iconsHeld ? "disorok" : "biasa");
+        String st = "pulau: " + v0.getWidth() + "x" + v0.getHeight() + " x=" + lp.x + " "
+                + (v0.getVisibility() == View.VISIBLE ? "kelihatan" : "tersorok") + " alpha=" + v0.getAlpha();
         if (!st.equals(lastState)) { Log.i(TAG, st); lastState = st; }
     };
 
@@ -410,20 +387,26 @@ public final class MediaPill {
         return def;
     }
 
-    /** Kedudukan x kapsul: rapat di kanan notch (cutout sebenar); tiada notch: kanan tengah. */
-    private int capsuleX() {
+    /** Lebar sisi pulau di kiri dan kanan notch (seni album / palang bunyi). */
+    private int wing() { return dp(28); }
+
+    /** Notch sebenar (cutout atas); tiada notch: ruang 24 dp di tengah atas supaya pulau tetap seimbang. */
+    private Rect notch() {
+        int cx = svc.getResources().getDisplayMetrics().widthPixels / 2;
         try {
             android.view.WindowMetrics m = wm.getCurrentWindowMetrics();
             android.view.DisplayCutout dc = m.getWindowInsets().getDisplayCutout();
             if (dc != null) {
                 Rect r = dc.getBoundingRectTop();
-                if (r != null && !r.isEmpty()) return r.right + dp(6);
+                if (r != null && !r.isEmpty()) return new Rect(r);
             }
-            return m.getBounds().width() / 2 + dp(16);
-        } catch (Throwable t) {
-            return svc.getResources().getDisplayMetrics().widthPixels / 2 + dp(16);
-        }
+            cx = m.getBounds().width() / 2;
+        } catch (Throwable ignored) { }
+        return new Rect(cx - dp(12), 0, cx + dp(12), dp(20));
     }
+
+    /** Kedudukan x pulau: sisi kiri bermula satu sayap sebelum notch. */
+    private int capsuleX() { return notch().left - wing(); }
 
     private static GradientDrawable round(int color, float r) {
         GradientDrawable g = new GradientDrawable();
@@ -437,10 +420,10 @@ public final class MediaPill {
         win = new FrameLayout(svc) {
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
                 if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
-                    if (mode == M_CARD || mode == M_LIST) { cardOpen = listOpen = false; render(); }
+                    if (mode == M_CARD) { cardOpen = false; render(); }
                     return true;
                 }
-                if ((mode == M_CARD || mode == M_LIST) && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if (mode == M_CARD && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     h.removeCallbacks(cardTimeout);
                     h.postDelayed(cardTimeout, CARD_MS);
                 }
@@ -469,14 +452,14 @@ public final class MediaPill {
     }
 
     private void place(int m) {
-        if (m == M_CARD || m == M_LIST) {
+        if (m == M_CARD) {
             lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             lp.x = 0;
             lp.y = dp(8);
         } else {
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.x = capsuleX();
-            lp.y = Math.max(0, (statusBarH() - dp(20)) / 2);
+            lp.y = 0;
         }
     }
 
@@ -523,9 +506,6 @@ public final class MediaPill {
     private String keyFor(int want, MediaController c, boolean mediaOn) {
         StringBuilder k = new StringBuilder().append(want).append('|');
         if (c != null && (mediaOn || want == M_CARD)) k.append(key(c));
-        k.append('|').append(notes.size());
-        if (!notes.isEmpty()) k.append('|').append(notes.get(0).getKey());
-        if (want == M_LIST) for (StatusBarNotification n : notes) k.append('|').append(n.getKey()).append(n.getPostTime());
         return k.toString();
     }
 
@@ -551,15 +531,15 @@ public final class MediaPill {
         tPos = tDur = null;
         place(want);
         try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
-        View v = want == M_CARD ? buildCard(c, p) : want == M_LIST ? buildList(p) : buildCapsule(mediaOn ? c : null, p);
+        View v = want == M_CARD ? buildCard(c, p) : buildIsland(c, p);
         win.addView(v);
         mode = want;
         applyBarsVis();
         shownKey = k;
-        boolean big = want == M_CARD || want == M_LIST;
+        boolean big = want == M_CARD;
         if (big && from != want) {
-            // kapsul mengembang menjadi tetingkap (gaya pulau), dari arah kanan atas
-            v.setPivotX(v.getLayoutParams().width > 0 ? v.getLayoutParams().width * 0.62f : dp(240));
+            // pulau mengembang menjadi tetingkap dari notch (tengah atas)
+            v.setPivotX(v.getLayoutParams().width > 0 ? v.getLayoutParams().width * 0.5f : dp(190));
             v.setPivotY(0);
             v.setScaleX(0.25f);
             v.setScaleY(0.12f);
@@ -567,13 +547,15 @@ public final class MediaPill {
             v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420)
                     .setInterpolator(new OvershootInterpolator(0.8f)).start();
         } else if (want == M_PILL && from == M_NONE) {
-            v.setPivotX(0);
-            v.setScaleX(0.4f);
-            v.setScaleY(0.4f);
+            // pulau keluar dari notch: melebar dari tengah
+            v.setPivotX(v.getLayoutParams().width / 2f);
+            v.setPivotY(0);
+            v.setScaleX(0.45f);
             v.setAlpha(0f);
-            v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420).setInterpolator(EASE).start();
-        } else if (want == M_PILL && (from == M_CARD || from == M_LIST)) {
-            v.setPivotX(0);
+            v.animate().scaleX(1f).alpha(1f).setDuration(420).setInterpolator(EASE).start();
+        } else if (want == M_PILL && from == M_CARD) {
+            v.setPivotX(v.getLayoutParams().width / 2f);
+            v.setPivotY(0);
             v.setScaleX(1.6f);
             v.setScaleY(1.6f);
             v.setAlpha(0f);
@@ -631,176 +613,173 @@ public final class MediaPill {
     }
 
     /**
-     * Kapsul gaya D: [seni album + palang] | [ikon app terkini + bilangan]. Ruang kanan notch sempit
-     * (~70 dp sebelum Wi-Fi): bila kedua-dua ada, palang bunyi digugurkan.
+     * Pulau hitam yang menutup notch: [seni album] notch [palang bunyi]. Tinggi = notch + 2 dp supaya
+     * lengkung notch tidak terkeluar di bawah; bucu bawah bulat penuh.
      */
-    private View buildCapsule(MediaController c, Ui.Pal p) {
-        LinearLayout cap = new LinearLayout(svc);
-        cap.setGravity(Gravity.CENTER_VERTICAL);
-        cap.setPadding(dp(2), 0, dp(6), 0);
-        cap.setBackground(round(p.primary, dp(10)));
-        cap.setLayoutParams(new FrameLayout.LayoutParams(-2, dp(20)));
-        boolean both = c != null && !notes.isEmpty();
-        if (c != null) {
-            boolean play = playing(c);
-            LinearLayout m = new LinearLayout(svc);
-            m.setGravity(Gravity.CENTER_VERTICAL);
-            View a = artView(c, p, 16, true);
-            m.addView(a);
-            if (play) {
-                ObjectAnimator spin = ObjectAnimator.ofFloat(a, View.ROTATION, 0f, 360f);
-                spin.setDuration(6000);
-                spin.setRepeatCount(ValueAnimator.INFINITE);
-                spin.setInterpolator(new LinearInterpolator());
-                spin.start();
-                loops.add(spin);
-            }
-            if (!both) {
-                LinearLayout bars = new LinearLayout(svc);
-                bars.setGravity(Gravity.CENTER_VERTICAL);
-                bars.setPadding(dp(4), 0, 0, 0);
-                for (int i = 0; i < 3; i++) {
-                    View w = new View(svc);
-                    w.setBackground(round(p.onPrimary, dp(1.5f)));
-                    LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(dp(2.5f), dp(10));
-                    if (i > 0) wl.leftMargin = dp(1.5f);
-                    bars.addView(w, wl);
-                    w.setScaleY(0.3f);
-                    if (!play) continue;   // dijeda: palang rata
-                    ObjectAnimator an = ObjectAnimator.ofFloat(w, View.SCALE_Y, 0.3f, 1f);
-                    an.setDuration(450);
-                    an.setRepeatCount(ValueAnimator.INFINITE);
-                    an.setRepeatMode(ValueAnimator.REVERSE);
-                    an.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-                    an.setStartDelay(new int[]{0, 300, 150}[i]);
-                    an.start();
-                    loops.add(an);
-                }
-                m.addView(bars, new LinearLayout.LayoutParams(-2, dp(11)));
-            }
-            m.setContentDescription(svc.getString(R.string.media_pill_desc, appLabel(c)));
-            m.setOnClickListener(v -> { cardOpen = true; listOpen = false; render(); });
-            cap.addView(m, new LinearLayout.LayoutParams(-2, -1));
+    private View buildIsland(MediaController c, Ui.Pal p) {
+        Rect n = notch();
+        int wg = wing(), hgt = Math.max(n.bottom, dp(20)) + dp(2);
+        FrameLayout isl = new FrameLayout(svc);
+        GradientDrawable bgd = new GradientDrawable();
+        bgd.setColor(0xFF000000);
+        float r = hgt / 2f;
+        bgd.setCornerRadii(new float[]{0, 0, 0, 0, r, r, r, r});
+        isl.setBackground(bgd);
+        isl.setLayoutParams(new FrameLayout.LayoutParams(n.width() + wg * 2, hgt));
+        boolean play = playing(c);
+        int box = hgt - dp(2);   // kawasan kandungan di atas lengkung bawah
+
+        View a = artView(c, p, 15, true);
+        FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(dp(15), dp(15), Gravity.START | Gravity.TOP);
+        al.leftMargin = dp(8);
+        al.topMargin = (box - dp(15)) / 2;
+        isl.addView(a, al);
+        if (play) {
+            ObjectAnimator spin = ObjectAnimator.ofFloat(a, View.ROTATION, 0f, 360f);
+            spin.setDuration(6000);
+            spin.setRepeatCount(ValueAnimator.INFINITE);
+            spin.setInterpolator(new LinearInterpolator());
+            spin.start();
+            loops.add(spin);
         }
-        if (both) {
-            View sep = new View(svc);
-            sep.setBackgroundColor(Ui.alpha(p.onPrimary, 0.4f));
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(1), dp(10));
-            sl.leftMargin = sl.rightMargin = dp(3);
-            cap.addView(sep, sl);
+
+        LinearLayout bars = new LinearLayout(svc);
+        bars.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 4; i++) {
+            View w = new View(svc);
+            w.setBackground(round(0xFFFFFFFF, dp(1.5f)));
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(dp(2.5f), dp(11));
+            if (i > 0) wl.leftMargin = dp(1.5f);
+            bars.addView(w, wl);
+            w.setScaleY(0.25f);
+            if (!play) continue;   // dijeda: palang rata
+            ObjectAnimator an = ObjectAnimator.ofFloat(w, View.SCALE_Y, 0.25f, 1f);
+            an.setDuration(new int[]{450, 380, 520, 420}[i]);
+            an.setRepeatCount(ValueAnimator.INFINITE);
+            an.setRepeatMode(ValueAnimator.REVERSE);
+            an.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            an.setStartDelay(new int[]{0, 300, 150, 450}[i]);
+            an.start();
+            loops.add(an);
         }
-        if (!notes.isEmpty()) {
-            LinearLayout n = new LinearLayout(svc);
-            n.setGravity(Gravity.CENTER_VERTICAL);
-            if (c == null) n.setPadding(dp(4), 0, 0, 0);
-            // ruang kanan notch ~50 dp: bila berkongsi dengan media, nombor sahaja (tanpa ikon app)
-            Drawable d = both ? null : smallIcon(notes.get(0));
-            if (d != null) {
-                ImageView ic = new ImageView(svc);
-                ic.setImageDrawable(d);
-                ic.setImageTintList(ColorStateList.valueOf(p.onPrimary));
-                ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                n.addView(ic, new LinearLayout.LayoutParams(dp(13), dp(13)));
-            }
-            if (notes.size() > 1 || d == null) {
-                TextView t = Ui.text(svc, notes.size() > 99 ? "99+" : String.valueOf(notes.size()), 11, p.onPrimary, true);
-                t.setFontFeatureSettings("tnum");
-                t.setPadding(d == null ? 0 : dp(3), 0, 0, 0);
-                t.setIncludeFontPadding(false);
-                n.addView(t);
-            }
-            n.setContentDescription(svc.getResources().getQuantityString(R.plurals.status_notif_desc,
-                    notes.size(), notes.size()));
-            n.setOnClickListener(v -> { listOpen = true; cardOpen = false; render(); });
-            cap.addView(n, new LinearLayout.LayoutParams(-2, -1));
-        }
-        return cap;
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, dp(11), Gravity.END | Gravity.TOP);
+        bl.rightMargin = dp(8);
+        bl.topMargin = (box - dp(11)) / 2;
+        isl.addView(bars, bl);
+
+        isl.setContentDescription(svc.getString(R.string.media_pill_desc, appLabel(c)));
+        isl.setOnClickListener(v -> { cardOpen = true; render(); });
+        return isl;
     }
 
-    private Drawable smallIcon(StatusBarNotification n) {
+    // ---------------------------------------------------------------- lencana kiraan
+
+    private int badgeCount;
+    private final Runnable badgeRecheck = () -> updateBadge(badgeCount, false);
+
+    /**
+     * Ikon pemberitahuan pertama (paling kiri) dalam bar status SystemUI, koordinat skrin.
+     * null = tidak dijumpai (bar tersorok, SystemUI tidak dedahkan pokok, tiada ikon).
+     */
+    private Rect firstNotifIcon() {
         try {
-            android.graphics.drawable.Icon i = n.getNotification().getSmallIcon();
-            if (i != null) return i.loadDrawable(svc.createPackageContext(n.getPackageName(), 0));
-        } catch (Exception ignored) { }
+            List<AccessibilityWindowInfo> ws = svc.getWindows();
+            if (ws == null) return null;
+            int sb = statusBarH(), sw = svc.getResources().getDisplayMetrics().widthPixels;
+            Rect b = new Rect();
+            for (AccessibilityWindowInfo w : ws) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                w.getBoundsInScreen(b);
+                if (b.top > 0 || b.height() > sb * 2 || b.width() < sw / 2) continue;
+                android.view.accessibility.AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                List<android.view.accessibility.AccessibilityNodeInfo> cs =
+                        root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notificationIcons");
+                Rect best = null;
+                for (android.view.accessibility.AccessibilityNodeInfo box : cs) {
+                    if (!box.isVisibleToUser()) continue;
+                    for (int i = 0; i < box.getChildCount(); i++) {
+                        android.view.accessibility.AccessibilityNodeInfo ch = box.getChild(i);
+                        if (ch == null || !ch.isVisibleToUser()) continue;
+                        Rect r = new Rect();
+                        ch.getBoundsInScreen(r);
+                        if (r.isEmpty() || r.height() > sb || r.bottom > sb) continue;
+                        if (best == null || r.left < best.left) best = r;
+                    }
+                }
+                if (best != null) return best;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "ikon pemberitahuan", t);
+        }
         return null;
     }
 
-    /** Senarai ringkas: 5 pemberitahuan terbaru; tekan = buka; bawah: panel penuh sistem. */
-    private View buildList(Ui.Pal p) {
-        int fg = p.onSurface, dim = p.onSurfaceVar;
-        LinearLayout box = new LinearLayout(svc);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12), dp(12), dp(12), dp(6));
-        box.setBackground(round(p.surfaceHi, dp(30)));
-        box.setElevation(dp(10));
-        int w = Math.min(svc.getResources().getDisplayMetrics().widthPixels - dp(20), dp(380));
-        box.setLayoutParams(new FrameLayout.LayoutParams(w, -2));
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < Math.min(LIST_MAX, notes.size()); i++) {
-            StatusBarNotification n = notes.get(i);
-            LinearLayout row = new LinearLayout(svc);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(4), dp(7), dp(4), dp(7));
-            row.setBackground(rip(dp(16)));
-            ImageView ai = new ImageView(svc);
-            Drawable d = my.cusrom.assistant.pc.shell.NotifPanel.appIcon(svc, n.getPackageName());
-            if (d != null) ai.setImageDrawable(d);
-            row.addView(ai, new LinearLayout.LayoutParams(dp(36), dp(36)));
-            LinearLayout tt = new LinearLayout(svc);
-            tt.setOrientation(LinearLayout.VERTICAL);
-            tt.setPadding(dp(12), 0, dp(8), 0);
-            CharSequence title = my.cusrom.assistant.pc.shell.NotifPanel.title(n);
-            if (title.length() == 0) title = label(n.getPackageName());
-            TextView t1 = Ui.text(svc, title.toString(), 14, fg, true);
-            t1.setSingleLine(true);
-            t1.setEllipsize(TextUtils.TruncateAt.END);
-            tt.addView(t1);
-            CharSequence body = my.cusrom.assistant.pc.shell.NotifPanel.body(n);
-            if (body.length() > 0) {
-                TextView t2 = Ui.text(svc, body.toString(), 12, dim, false);
-                t2.setSingleLine(true);
-                t2.setEllipsize(TextUtils.TruncateAt.END);
-                tt.addView(t2);
+    /**
+     * Nombor kecil di bucu kanan atas ikon pemberitahuan pertama; 0 = buang. Paparan sahaja.
+     * again: semak kedudukan sekali lagi selepas 1.5 s (SystemUI mungkin belum susun ikon/jam).
+     */
+    private void updateBadge(int count, boolean again) {
+        badgeCount = count;
+        h.removeCallbacks(badgeRecheck);
+        Rect ic = count > 0 ? firstNotifIcon() : null;
+        if (ic == null) {
+            if (badge != null) {
+                removeBadge();
+                Log.i(TAG, count > 0 ? "lencana: ikon sistem tidak dijumpai" : "lencana: dibuang");
             }
-            row.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView tm = Ui.text(svc, DateUtils.getRelativeTimeSpanString(n.getPostTime(), now,
-                    DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(), 11, dim, false);
-            row.addView(tm);
-            row.setOnClickListener(v -> {
-                Notification no = n.getNotification();
-                my.cusrom.assistant.pc.shell.NotifPanel.send(svc, no.contentIntent);
-                if ((no.flags & Notification.FLAG_AUTO_CANCEL) != 0) NotifListener.dismiss(n);
-                listOpen = false;
-                render();
-            });
-            box.addView(row);
+            if (count > 0 && again) h.postDelayed(badgeRecheck, 1500);
+            return;
         }
-        TextView all = Ui.text(svc, notes.size() > LIST_MAX
-                ? svc.getString(R.string.status_notif_all_more, notes.size() - LIST_MAX)
-                : svc.getString(R.string.status_notif_all), 14, p.primary, true);
-        all.setGravity(Gravity.CENTER);
-        all.setMinHeight(dp(44));
-        all.setBackground(rip(dp(22)));
-        all.setOnClickListener(v -> {
-            listOpen = false;
-            render();
-            h.postDelayed(() -> svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS), 60);
-        });
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
-        al.topMargin = dp(2);
-        box.addView(all, al);
-        return box;
+        String txt = count > 9 ? "9+" : String.valueOf(count);
+        Ui.Pal p = Ui.pal(svc);
+        int size = dp(13);
+        if (badge == null) {
+            badge = new FrameLayout(svc);
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            badgeLp = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+            badgeLp.setFitInsetsTypes(0);
+            badgeLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            badgeLp.gravity = Gravity.TOP | Gravity.START;
+            badgeLp.setTitle("CusRomNotifBadge");
+            badgeKey = "";
+        }
+        int w = txt.length() > 1 ? dp(17) : size;
+        int x = ic.right - w / 2 - dp(1), y = Math.max(0, ic.top - dp(5));
+        String k = txt + "|" + x + "|" + y + "|" + p.primary;
+        if (!k.equals(badgeKey)) {
+            boolean fresh = badge.getChildCount() == 0;
+            badge.removeAllViews();
+            TextView t = Ui.text(svc, txt, 8.5f, p.onPrimary, true);
+            t.setGravity(Gravity.CENTER);
+            t.setIncludeFontPadding(false);
+            t.setFontFeatureSettings("tnum");
+            t.setBackground(round(p.primary, size / 2f));
+            badge.addView(t, new FrameLayout.LayoutParams(w, size));
+            badgeLp.x = x;
+            badgeLp.y = y;
+            try {
+                if (badge.getParent() == null) wm.addView(badge, badgeLp);
+                else wm.updateViewLayout(badge, badgeLp);
+            } catch (Exception e) { Log.w(TAG, "lencana", e); badge = null; return; }
+            if (fresh) {
+                t.setScaleX(0f);
+                t.setScaleY(0f);
+                t.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new OvershootInterpolator(2f)).start();
+            }
+            if (!txt.equals(badgeKey.split("\\|", 2)[0])) Log.i(TAG, "lencana: " + txt + " di (" + x + "," + y + ")");
+            badgeKey = k;
+        }
+        if (again) h.postDelayed(badgeRecheck, 1500);
     }
 
-    private Drawable rip(int r) {
-        return new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33888888), null, round(0xffffffff, r));
-    }
-
-    private CharSequence label(String pkg) {
-        try {
-            android.content.pm.PackageManager pm = svc.getPackageManager();
-            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
-        } catch (Exception e) { return pkg; }
+    private void removeBadge() {
+        h.removeCallbacks(badgeRecheck);
+        if (badge != null && badge.getParent() != null) try { wm.removeViewImmediate(badge); } catch (Exception ignored) { }
+        badge = null;
+        badgeKey = "";
     }
 
     /** Tetingkap kecil: seni album, tajuk, artis, app, bar kedudukan, kawalan. */
