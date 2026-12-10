@@ -8,7 +8,7 @@
 //!   - selepas: memori, proses, haba, bateri, dropbox (crash/ANR) + ujian keserasian kernel/vendor (compat.rs)
 //! Analisa automatik logcat: frame terlangkau (Choreographer), "Davey!" (frame > 700 ms), ANR,
 //! crash, app dibunuh lmkd, Looper lambat, ralat tag CusRom.
-//! Hasil: logs/uji-penuh-<masa>/ (mentah) + RINGKASAN.txt + uji-penuh-<masa>.zip.
+//! Hasil: logs/full-test-<masa>/ (mentah) + SUMMARY.txt + full-test-<masa>.zip.
 //! Saiz/ketumpatan skrin & "kekal hidup" pengguna dipulihkan di hujung.
 
 use crate::device::{Dev, Mode};
@@ -343,7 +343,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     println!("     - unlock the screen, put the phone on a table, plug in the charger if possible");
     println!("     - DO NOT touch the screen until the tool says DONE");
     println!("     - apps will open/close & the screen switches to 720p for a while (restored at the end)\n");
-    ui::pause("Ready? Unlock the phone, press ENTER");
+    ui::pause("Ready? Unlock the phone");
 
     let stamp = crate::now_stamp();
     let dir = dev.env.dir("logs").join(format!("full-test-{stamp}"));

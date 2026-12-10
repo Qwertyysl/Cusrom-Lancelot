@@ -147,6 +147,6 @@ pub fn run(_dev: &Dev) -> Result<(), String> {
     let hits: Vec<&str> = o.text.lines().filter(|l| ["18d1", "2717", "0e8d"].iter().any(|v| l.contains(v))).collect();
     if hits.is_empty() { ui::warn("Phone not visible in lsusb. Change the cable/port."); }
     for h in hits { println!("   {h}"); }
-    ui::info("Linux needs no drivers. If you get 'no permissions': install android-udev-rules or add a udev rule (see README > Linux).");
+    ui::info("Linux needs no drivers. If you get 'no permissions': install android-udev-rules or run ./linux-usb-setup.sh once.");
     Ok(())
 }

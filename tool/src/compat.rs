@@ -522,7 +522,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         let t0 = Instant::now();
         while dev.prop("sys.boot_completed") != "1" && t0.elapsed() < Duration::from_secs(240) { sleep(Duration::from_secs(3)); }
         ui::ok(&format!("Boot finished ~{} s after adb came back.", t0.elapsed().as_secs()));
-        ui::pause("Unlock the phone (PIN/fingerprint), then press ENTER");
+        ui::pause("Unlock the phone (PIN/fingerprint)");
         ui::info("Waiting 30 s so post-unlock services can start...");
         sleep(Duration::from_secs(30));
         dev.shell("pkill -x logcat");

@@ -68,7 +68,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     println!("     - scroll the home screen & app drawer up/down");
     println!("     - pull the notification shade down/up a few times");
     println!("     - open & close 2-3 apps (Settings, Play Store)\n");
-    ui::pause("Ready? Press ENTER then start using the phone");
+    ui::pause("Ready? Then start using the phone right after");
 
     // sampel CPU / boost / suhu setiap saat semasa pengguna guna phone (~40s)
     ui::info("Recording... (use the phone now, don't wait for the tool)");

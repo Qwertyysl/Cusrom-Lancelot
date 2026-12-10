@@ -90,7 +90,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         ui::info("Second method: read the ID directly (needs Developer options > 'Rooted debugging' ON).");
         id = gsf_via_root(dev);
         if id.is_none() && ui::yes("Turn on 'Rooted debugging' in Developer options now, then try again?", true) {
-            ui::pause("Turned it on? Press ENTER");
+            ui::pause("Turned it on?");
             id = gsf_via_root(dev);
         }
     }

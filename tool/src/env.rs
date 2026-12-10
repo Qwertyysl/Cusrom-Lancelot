@@ -236,7 +236,7 @@ pub fn mtkclient(env: &Env) -> Result<(PathBuf, Vec<String>), String> {
         ui::warn("Windows: BROM mode needs the UsbDk driver (one time only):");
         ui::warn("  https://github.com/daynix/UsbDk/releases  -> install the x64 .msi, then restart the PC.");
     } else {
-        ui::warn("Linux: if USB says 'permission denied', run: sudo usermod -aG plugdev,dialout $USER (then log out and in).");
+        ui::warn("Linux: if USB says 'permission denied', run ./linux-usb-setup.sh once (then log out and in).");
     }
     let mut args = pre;
     args.extend(prefix);
