@@ -200,6 +200,26 @@ def main():
     # Pemacu Vulkan pilihan (PanVK): didaftar sebagai pemacu "production" Android. Hanya app yang
     # dipilih dalam Game Space (updatable_driver_production_opt_in_apps) memakainya; lalai = Mali.
     gpu_ok = bool(a.gpudriver) and Path(a.gpudriver).is_file() and cfg.get("apps", {}).get("cusrom_assistant", False)
+    if gpu_ok and "vendor" not in imgs:
+        print("   AMARAN: imej vendor tidak dibuka (profil asal) -> nama pemacu tak dapat disemak, PanVK dilangkau")
+        gpu_ok = False
+    if gpu_ok:
+        # Pemuat Vulkan cari vulkan.<ro.hardware.vulkan | ro.board.platform>.so dalam pakej pemacu dan
+        # FATAL jika tiada. APK hanya ada vulkan.mt6768.so -> semak prop vendor, langkau jika lain.
+        vp = {}
+        for f in ("/build.prop", "/default.prop", "/etc/build.prop"):
+            for ln in subprocess.run(["debugfs", "-R", f"cat {f}", imgs["vendor"]],
+                                     capture_output=True, text=True).stdout.splitlines():
+                if "=" in ln and not ln.lstrip().startswith("#"):
+                    k, v = ln.split("=", 1)
+                    vp.setdefault(k.strip(), v.strip())
+        vk = vp.get("ro.hardware.vulkan") or vp.get("ro.board.platform", "")
+        log(f"Pemacu PanVK: ro.hardware.vulkan={vp.get('ro.hardware.vulkan', '-')} "
+            f"ro.board.platform={vp.get('ro.board.platform', '-')}")
+        if vk != "mt6768":
+            print(f"   AMARAN: pemuat Vulkan akan cari vulkan.{vk or '?'}.so, APK hanya ada vulkan.mt6768.so"
+                  " -> pemacu PanVK dilangkau")
+            gpu_ok = False
     if gpu_ok:
         extra["ro.gfx.driver.0"] = "my.cusrom.gpudriver"
     # Cap jari partition product unik setiap build -> PackageManager anggap ini 'upgrade':

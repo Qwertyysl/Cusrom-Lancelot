@@ -86,6 +86,18 @@ fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/CusRomGpuDriver.apk" "$P/aligned.apk"
 "$BT/apksigner" verify "$OUT/CusRomGpuDriver.apk"
 "$BT/zipalign" -c -p 4 "$OUT/CusRomGpuDriver.apk"
+# 7. print what the ROM will ship, and fail on anything the loader would reject
+A="$OUT/CusRomGpuDriver.apk"
+"$NDK_BIN/llvm-nm" -D --defined-only "$SO" | grep -w HMI
+"$BT/aapt2" dump badging "$A" | grep -E "^package:|sdkVersion|native-code"
+"$BT/aapt2" dump xmltree --file AndroidManifest.xml "$A" | grep -E "forceQueryable|build_time|hasCode|extractNativeLibs" -A1
+BTIME="$("$BT/aapt2" dump resources "$A" | grep -A2 "string/build_time" | grep -oE 'L[0-9]{10}' | head -1)"
+echo "build_time: ${BTIME:-missing}"
+[ -n "$BTIME" ] || { echo "FAIL: build_time not L<epoch>"; exit 1; }
+unzip -v "$A" | grep -E "lib/|assets/"
+unzip -v "$A" "lib/arm64-v8a/$LIBNAME" | grep -q " Stored " || { echo "FAIL: $LIBNAME is compressed"; exit 1; }
+unzip -p "$A" assets/sphal_libraries.txt
+"$BT/apksigner" verify --print-certs "$A" | grep -E "DN|SHA-256"
 {
   echo "panvk-kbase-android $ZB_COMMIT"
   echo "mesa $MESA_COMMIT + $(git -C "$W/mesa" rev-list --count "$MESA_COMMIT"..HEAD) patches"
