@@ -43,7 +43,8 @@
     "Game Space: optional Vulkan driver per game. Every game keeps the ROM's Mali driver by default; pick PanVK (experimental, Mesa built from source) for a single game to test it. Only Vulkan changes, OpenGL games are not affected, and you can switch back any time",
     "Game Space: turns on more reliably. Dialogs opened inside a game (sign-in, permissions) no longer end the session, and if another app's pop-up interrupts it, it comes back by itself when the pop-up closes. The floating panel can be dragged anywhere, sticks to the left or right edge, and can be tucked away into a thin tab by pushing it past the screen edge (tap the tab to bring it back). Its position is remembered",
     "Status bar: the capsule with notification count and background media no longer stays invisible in normal apps; whether the status bar is shown is now read from the real system window instead of the capsule's own insets",
-    "Control Centre: the mobile data toggle follows the phone like the system tile: with no SIM or in airplane mode it is greyed out, shows why (No SIM / Airplane mode) and can't be turned on"
+    "Control Centre: the mobile data toggle follows the phone like the system tile: with no SIM or in airplane mode it is greyed out, shows why (No SIM / Airplane mode) and can't be turned on",
+    "Control Centre: the media player tile fits in landscape. When the tile is short it drops the app name row first, then tightens the controls, so prev / play / next always stay fully visible"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -88,6 +89,7 @@
     "Ruang Game: pemacu Vulkan pilihan per game. Semua game kekal guna pemacu Mali ROM secara lalai; pilih PanVK (eksperimen, Mesa dibina dari sumber) untuk satu game bagi mengujinya. Hanya Vulkan berubah, game OpenGL tidak terjejas, dan boleh ditukar semula bila-bila masa",
     "Ruang Game: lebih konsisten aktif. Dialog yang dibuka dalam game (log masuk, kebenaran) tidak lagi menamatkan sesi, dan jika popup app lain mengganggu, ia aktif semula sendiri bila popup ditutup. Panel terapung boleh diseret ke mana-mana, melekat ke tepi kiri atau kanan, dan boleh disorok jadi tab nipis dengan menolaknya melepasi tepi skrin (tekan tab untuk papar semula). Kedudukannya diingat",
     "Bar status: kapsul kiraan pemberitahuan dan media latar tidak lagi tersorok dalam app biasa; sama ada bar status dipapar kini dibaca dari tetingkap sistem sebenar, bukan sisipan kapsul itu sendiri",
-    "Pusat Kawalan: suis data mudah alih ikut keadaan telefon seperti jubin sistem: tanpa SIM atau dalam mod pesawat ia dikelabukan, tunjuk sebabnya (Tiada SIM / Mod pesawat) dan tidak boleh dihidupkan"
+    "Pusat Kawalan: suis data mudah alih ikut keadaan telefon seperti jubin sistem: tanpa SIM atau dalam mod pesawat ia dikelabukan, tunjuk sebabnya (Tiada SIM / Mod pesawat) dan tidak boleh dihidupkan",
+    "Pusat Kawalan: jubin pemain media muat dalam landskap. Bila jubin rendah, baris nama app dibuang dulu, kemudian kawalan dirapatkan, jadi butang sebelum / main / seterusnya sentiasa kelihatan penuh"
   ]
 }

@@ -566,8 +566,10 @@ abstract class Tile extends FrameLayout {
         private ImageView bg, art, play, appIc, prev, next;
         private TextView t1, t2, app, tPos, tDur;
         private android.widget.SeekBar bar;
-        private LinearLayout head, seekRow;
+        private LinearLayout head, seekRow, box, ctl;
         private boolean dragging;
+        /** 0 = penuh; 1 = tanpa kepala; 2 = rapat; 3 = tajuk dan kawalan sahaja (jubin rendah, cth landskap). */
+        private int tight;
         private Bitmap shown;
         private Boolean lastPlaying;
         private int fg = Cc.FG;
@@ -595,7 +597,7 @@ abstract class Tile extends FrameLayout {
                     new int[]{0x8C000000, 0x66000000, 0xD9000000}));
             card.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
-            LinearLayout box = new LinearLayout(c);
+            box = new LinearLayout(c);
             box.setOrientation(tall ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             box.setGravity(tall ? Gravity.NO_GRAVITY : Gravity.CENTER_VERTICAL);
             int p = dp(14);
@@ -669,7 +671,7 @@ abstract class Tile extends FrameLayout {
                 box.addView(txt, tl);
             }
 
-            LinearLayout ctl = new LinearLayout(c);
+            ctl = new LinearLayout(c);
             ctl.setGravity(Gravity.CENTER);
             prev = ctlBtn(R.drawable.ic_m_prev, R.string.cc_prev, m::prev);
             play = ctlBtn(R.drawable.ic_m_play, R.string.cc_play, m::toggle);
@@ -694,7 +696,53 @@ abstract class Tile extends FrameLayout {
             card.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
             body = card;
             addView(card, new FrameLayout.LayoutParams(-1, -1));
+            if (getHeight() > 0) tight = tightFor(getHeight());
+            applyTight();
             refresh();
+        }
+
+        @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+            super.onSizeChanged(nw, nh, ow, oh);
+            int t = tightFor(nh);
+            if (t != tight) {
+                tight = t;
+                post(() -> { applyTight(); refresh(); });
+            }
+        }
+
+        /** Tahap padat ikut tinggi sebenar jubin; susunan penuh perlu kira-kira 150dp. */
+        private int tightFor(int px) {
+            if (h < 2 || px <= 0) return 0;
+            float d = px / getResources().getDisplayMetrics().density;
+            return d >= 150 ? 0 : d >= 128 ? 1 : d >= 106 ? 2 : 3;
+        }
+
+        private void applyTight() {
+            if (h < 2 || box == null || ctl == null) return;
+            int p = dp(14);
+            box.setPadding(p, dp(tight >= 2 ? 6 : 12), p, dp(tight >= 2 ? 4 : 8));
+            boolean wide = w >= 3;
+            int bs = dp(tight >= 2 ? 36 : wide ? 48 : 40), side = dp(tight >= 2 ? 36 : 44);
+            int gm = dp(wide ? 16 : 4);
+            prev.setLayoutParams(new LinearLayout.LayoutParams(bs, side));
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(bs, bs);
+            pl.leftMargin = gm;
+            pl.rightMargin = gm;
+            play.setLayoutParams(pl);
+            next.setLayoutParams(new LinearLayout.LayoutParams(bs, side));
+            if (bar != null) {
+                LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) bar.getLayoutParams();
+                bl.height = dp(tight >= 2 ? 20 : 28);
+                bar.setLayoutParams(bl);
+            }
+        }
+
+        /** Keterlihatan kepala dan bar ikut tahap padat; yang disembunyi tidak ambil ruang. */
+        private void showRows(boolean info, boolean seek) {
+            if (head == null) return;
+            head.setVisibility(tight >= 1 ? View.GONE : info ? View.VISIBLE : View.INVISIBLE);
+            seekRow.setVisibility(seek && tight < 3 ? View.VISIBLE : tight >= 2 ? View.GONE : View.INVISIBLE);
+            t2.setVisibility(tight >= 3 ? View.GONE : View.VISIBLE);
         }
 
         static String fmt(long ms) {
@@ -785,7 +833,7 @@ abstract class Tile extends FrameLayout {
                 t1.setText(R.string.cc_no_media);
                 t2.setText("");
                 play.setImageResource(R.drawable.ic_m_play);
-                if (head != null) { head.setVisibility(View.INVISIBLE); seekRow.setVisibility(View.INVISIBLE); }
+                showRows(false, false);
                 return;
             }
             if (isShown() && !android.text.TextUtils.equals(t1.getText(), n.title)) {
@@ -807,11 +855,10 @@ abstract class Tile extends FrameLayout {
             lastPlaying = n.playing;
             play.setImageResource(n.playing ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
             if (head != null) {
-                head.setVisibility(View.VISIBLE);
                 app.setText(n.app);
                 appIc.setImageDrawable(n.appIcon);
                 boolean seek = n.live && n.dur > 0;
-                seekRow.setVisibility(seek ? View.VISIBLE : View.INVISIBLE);
+                showRows(true, seek);
                 bar.setEnabled(n.canSeek);
                 if (seek && !dragging) {
                     long pos = Math.min(n.pos, n.dur);
