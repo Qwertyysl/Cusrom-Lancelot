@@ -1,0 +1,2 @@
+libGLES_mali.so
+libGLES_meow.so

@@ -1,0 +1,33 @@
+# Test build of the optional PanVK driver package (gpu/panvk) on work branches, without building
+# the whole ROM. The ROM workflow builds the same thing in its own job.
+name: Build PanVK driver (test)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["gpu/**", ".github/workflows/build-panvk.yml"]
+
+jobs:
+  panvk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "17" }
+      - name: Host packages
+        run: bash gpu/panvk/deps.sh
+      - name: Build
+        env:
+          CUSROM_APP_KEYSTORE: ${{ secrets.CUSROM_APP_KEYSTORE }}
+          CUSROM_APP_KEYPASS: ${{ secrets.CUSROM_APP_KEYPASS }}
+        run: bash gpu/panvk/build.sh gpu-out
+      - name: Build logs
+        if: failure()
+        run: |
+          for f in gpu/panvk/work/zb/build/*.log gpu/panvk/work/zb/build/*/meson-logs/meson-log.txt; do
+            [ -f "$f" ] && { echo "== $f"; tail -n 80 "$f"; }
+          done; true
+      - uses: actions/upload-artifact@v7
+        with: { name: gpudriver, path: gpu-out }
