@@ -175,6 +175,13 @@ public final class SettingsActivity extends Activity {
         CookieManager.getInstance().removeAllCookies(ok -> SafeSearch.youtube(st.on(Store.ADULT)));
         WebStorage.getInstance().deleteAllData();
         new WebView(this).clearCache(true);
+        Shield.IO.execute(() -> {
+            try {
+                android.net.http.HttpResponseCache hc = android.net.http.HttpResponseCache.getInstalled();
+                if (hc != null) hc.delete();
+                android.net.http.HttpResponseCache.install(new java.io.File(getCacheDir(), "saver-http"), 16L * 1024 * 1024);
+            } catch (Exception ignored) { }
+        });
         st.p.edit().remove("session").apply();
         Toast.makeText(this, R.string.cleared, Toast.LENGTH_SHORT).show();
     }

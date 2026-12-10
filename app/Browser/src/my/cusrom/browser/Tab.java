@@ -227,16 +227,19 @@ final class Tab {
             String s = u.toString();
             if (host == null || !(s.startsWith("http"))) return null;
             host = host.toLowerCase();
-            Shield.awaitReady();
+            boolean adultOn = st.on(Store.ADULT);
             if (r.isForMainFrame()) {
+                // HTML laman tidak disemak penapis iklan: tunggu hanya jika sekatan dewasa hidup.
+                if (adultOn) Shield.awaitReady();
                 pageHost = host;
                 blocked.set(0);
                 trackers.set(0);
                 reportedBlocked = 0;
-                if (st.on(Store.ADULT) && Shield.adult.hostListed(host)) return blockPage(host);
+                if (adultOn && Shield.adult.hostListed(host)) return blockPage(host);
                 return null;
             }
-            if (st.on(Store.ADULT) && Shield.adult.hostListed(host)) return Saver.empty();
+            Shield.awaitReady();
+            if (adultOn && Shield.adult.hostListed(host)) return Saver.empty();
             String page = pageHost;
             if (st.on(Store.SHIELD) && !Shield.siteOff(st, page)) {
                 if (Shield.ads.blocks(s, host, page)) {

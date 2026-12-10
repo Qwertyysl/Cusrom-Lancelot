@@ -69,7 +69,9 @@ final class Shield {
      */
     static void awaitReady() {
         if (READY.getCount() == 0) return;
-        try { READY.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+        try {
+            if (!READY.await(1500, TimeUnit.MILLISECONDS)) READY.countDown();   // tamat masa: jangan tunggu lagi
+        } catch (InterruptedException ignored) { }
     }
 
     private Shield() { }
@@ -90,12 +92,17 @@ final class Shield {
     static void load(Context c, boolean download) {
         Context app = c.getApplicationContext();
         IO.execute(() -> {
+            Store st = new Store(app);
             try {
-                Store st = new Store(app);
-                ads = build(app, ADS, SEED_ADS, download);
-                if (st.on(Store.ADULT)) loadAdult(app, download);
+                // Dari storan dahulu supaya laman tidak menunggu muat turun.
+                ads = build(app, ADS, SEED_ADS, false);
+                if (st.on(Store.ADULT)) loadAdult(app, false);
             } finally {
                 READY.countDown();
+            }
+            if (download && stale(app, st)) {
+                ads = build(app, ADS, SEED_ADS, true);
+                if (st.on(Store.ADULT)) loadAdult(app, true);
             }
         });
     }
@@ -111,6 +118,17 @@ final class Shield {
                 loadAdult(app, false);
             }
         });
+    }
+
+    private static boolean stale(Context c, Store st) {
+        long now = System.currentTimeMillis();
+        for (String[][] lists : new String[][][]{ADS, st.on(Store.ADULT) ? ADULT : new String[0][]}) {
+            for (String[] l : lists) {
+                File f = new File(dir(c), l[0] + ".txt");
+                if (!f.isFile() || now - f.lastModified() > WEEK) return true;
+            }
+        }
+        return false;
     }
 
     static void loadAdult(Context c, boolean download) {

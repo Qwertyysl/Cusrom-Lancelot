@@ -34,6 +34,8 @@ final class Glue {
     private static final String F_ASYNC_START = "ASYNC_WEBVIEW_STARTUP_V2";
 
     private static boolean tried;
+    /** Enjin Chromium sudah bermula (panggil profil sebelum ini akan memaksa permulaan segerak). */
+    private static volatile boolean started;
     private static WebViewProviderFactoryBoundaryInterface factory;
     private static WebkitToCompatConverterBoundaryInterface converter;
     private static ProfileBoundaryInterface profile;
@@ -78,10 +80,10 @@ final class Glue {
     static void startUp(java.util.concurrent.Executor bg, Runnable done) {
         init();
         android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-        if (factory == null || !has(F_ASYNC_START)) { main.post(done); return; }
+        if (factory == null || !has(F_ASYNC_START)) { started = true; main.post(done); return; }
         final long t0 = android.os.SystemClock.uptimeMillis();
         final boolean[] fired = new boolean[1];
-        Runnable once = () -> { if (!fired[0]) { fired[0] = true; done.run(); } };
+        Runnable once = () -> { if (!fired[0]) { fired[0] = true; started = true; done.run(); } };
         try {
             factory.startUpWebView(
                     set -> { set.accept(0, bg); set.accept(1, Boolean.TRUE); },
@@ -109,6 +111,7 @@ final class Glue {
 
     /** Profil "Default" (untuk panas/preconnect). Hanya selepas enjin bermula. */
     private static ProfileBoundaryInterface profile() {
+        if (!started) return null;
         if (profile == null && factory != null && has(F_PROFILE)) {
             try {
                 ProfileStoreBoundaryInterface store =
@@ -126,6 +129,7 @@ final class Glue {
     /** Tetapan laju untuk WebView baharu: cache undur-maju, pramuat spekulatif, PaymentRequest mati. */
     static void tune(WebView w) {
         init();
+        started = true;   // WebView pertama sudah memulakan enjin
         if (converter == null) return;
         try {
             WebSettingsBoundaryInterface s = cast(WebSettingsBoundaryInterface.class,
