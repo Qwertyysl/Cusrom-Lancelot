@@ -344,17 +344,20 @@ jobs:
           else
             mkdir ota && git -C ota init -q -b ota
           fi
-          # Build tanpa commit baharu (jadual): kekalkan senarai perubahan sebelumnya
-          if [ "$(cat out/CHANGELOG.txt)" = "$CL_EMPTY" ] && [ -f ota/lancelot.changelog.json ]; then
-            python3 - <<'EOF3'
-          import json
-          new = json.load(open('out/lancelot.changelog.json'))
-          old = json.load(open('ota/lancelot.changelog.json'))
-          new['changelog'] = old.get('changelog') or new['changelog']
-          new['changelog_ms'] = old.get('changelog_ms') or new['changelog_ms']
-          open('out/lancelot.changelog.json', 'w').write(json.dumps(new, indent=2))
-          EOF3
+          # Sejarah changelog (Assistant tunjuk semua perubahan sejak build yang dipasang).
+          # Kali pertama (tiada "history"): isi dari versi lama fail dalam branch ota (append-only).
+          REVS=""
+          if [ -f ota/lancelot.changelog.json ] && ! grep -q '"history"' ota/lancelot.changelog.json; then
+            git -C ota fetch -q --unshallow "$REMOTE" ota || true
+            REVS=ota-revs; mkdir -p $REVS; i=0
+            for h in $(git -C ota log --format=%H -- lancelot.changelog.json); do
+              git -C ota show "$h:lancelot.changelog.json" > $REVS/$i.json; i=$((i+1))
+            done
           fi
+          # Build tanpa commit baharu (jadual): medan atas kekal senarai sebelumnya, entri sejarah kosong
+          EMPTY=""
+          [ "$(cat out/CHANGELOG.txt)" = "$CL_EMPTY" ] && EMPTY="--empty"
+          python3 .github/scripts/ota_history.py out/lancelot.changelog.json ota/lancelot.changelog.json $REVS $EMPTY
           cp out/lancelot.json out/lancelot.changelog.json ota/ && cd ota
           git add lancelot.json lancelot.changelog.json
           git -c user.name="cusrom-ci" -c user.email="ci@cusrom" commit -q --allow-empty -m "OTA $TAG"

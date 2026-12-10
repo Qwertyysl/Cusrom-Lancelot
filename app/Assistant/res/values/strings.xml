@@ -450,6 +450,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="update_whats_new">What\'s new</string>
     <string name="update_log_none">No change list for this build.</string>
     <string name="update_log_more">Show all (%1$d more)</string>
+    <string name="update_log_since">%1$d updates since your version</string>
     <string name="face_lock_icon">Face ID icon on lock screen</string>
     <string name="face_lock_icon_sub">A face in a circle while scanning, the padlock opens when recognized. Needs CusRom Accessibility on.</string>
     <string name="bypass_title" translatable="false">Bypass charging</string>

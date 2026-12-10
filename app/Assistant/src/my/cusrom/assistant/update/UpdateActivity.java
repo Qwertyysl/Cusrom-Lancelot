@@ -30,7 +30,8 @@ public class UpdateActivity extends Activity {
     private TextView action, install;
     private volatile boolean installing;
     private LinearLayout logBox;
-    private String[] log = new String[0];
+    private String[] log = new String[0];   // baris rata (header versi + item), untuk dialog
+    private int logItems;                    // bilangan item sebenar (tanpa header)
     private String logVer = "";
     private boolean wantLog;   // dibuka dari menu Changelog Updater
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -124,7 +125,7 @@ public class UpdateActivity extends Activity {
     private void show(JSONObject best, Exception err, JSONObject cl) {
         if (isFinishing() || isDestroyed()) return;
         fillLog(cl);
-        if (wantLog) { wantLog = false; if (log.length > 0) showChangelog(); }
+        if (wantLog) { wantLog = false; if (logItems > 0) showChangelog(); }
         if (err != null) {
             status.setText(R.string.update_check_failed);
             detail.setText(R.string.update_check_failed_detail);
@@ -321,28 +322,84 @@ public class UpdateActivity extends Activity {
         }, "update-install").start();
     }
 
-    private void fillLog(JSONObject best) {
+    /**
+     * Semua release lebih baharu daripada build yang dipasang (A -> C termasuk B), dari
+     * "history" fail sampingan. Tiada history (fail lama) -> entri atas sahaja. Sudah terkini
+     * -> changelog build yang dipasang. Baris header bermula dengan HDR.
+     */
+    private static final String HDR = "\u0000";
+
+    private void fillLog(JSONObject cl) {
         // EN/MS ikut bahasa sistem (changelog_ms ditulis CI dari changelog/release.json)
         boolean ms = "ms".equals(java.util.Locale.getDefault().getLanguage());
-        JSONArray a = best == null ? null : ms && best.optJSONArray("changelog_ms") != null
-                ? best.optJSONArray("changelog_ms") : best.optJSONArray("changelog");
-        log = new String[a == null ? 0 : a.length()];
-        for (int i = 0; i < log.length; i++) log[i] = a.optString(i, "");
-        logVer = best == null ? "" : best.optString("version", "");
+        java.util.List<JSONObject> rel = new java.util.ArrayList<>();
+        JSONArray hist = cl == null ? null : cl.optJSONArray("history");
+        if (hist != null) for (int i = 0; i < hist.length(); i++) {
+            JSONObject o = hist.optJSONObject(i);
+            if (o != null) rel.add(o);
+        }
+        if (rel.isEmpty() && cl != null) rel.add(cl);
+        java.util.Collections.sort(rel, (x, y) -> Long.compare(y.optLong("datetime"), x.optLong("datetime")));
+        long local = UpdateCheckService.localDate();
+        java.util.List<JSONObject> pick = new java.util.ArrayList<>();
+        for (JSONObject o : rel) if (local > 0 && o.optLong("datetime") > local && lines(o, ms).length > 0) pick.add(o);
+        if (pick.isEmpty()) {   // terkini: senarai build yang dipasang (atau terbaharu yang ada isi)
+            for (JSONObject o : rel) if (o.optLong("datetime") == local && lines(o, ms).length > 0) { pick.add(o); break; }
+            if (pick.isEmpty()) for (JSONObject o : rel) if (lines(o, ms).length > 0) { pick.add(o); break; }
+        }
+        boolean multi = pick.size() > 1;
+        java.util.List<String> flat = new java.util.ArrayList<>();
+        logItems = 0;
+        for (JSONObject o : pick) {
+            if (multi) flat.add(HDR + header(o));
+            for (String l : lines(o, ms)) { flat.add(l); logItems++; }
+        }
+        log = flat.toArray(new String[0]);
+        logVer = pick.isEmpty() ? "" : multi
+                ? getString(R.string.update_log_since, pick.size()) : pick.get(0).optString("version", "");
         logBox.removeAllViews();
         Ui.Pal p = Ui.pal(this);
-        if (log.length == 0) {
+        if (logItems == 0) {
             logBox.addView(Ui.text(this, getString(R.string.update_log_none), 14, p.onSurfaceVar, false));
             return;
         }
-        int n = Math.min(log.length, 6);
-        for (int i = 0; i < n; i++) logBox.addView(bullet(log[i], p));
-        if (log.length > n) {
-            TextView more = Ui.text(this, getString(R.string.update_log_more, log.length - n), 14, p.primary, true);
+        if (multi) logBox.addView(Ui.text(this, getString(R.string.update_log_since, pick.size()), 13, p.onSurfaceVar, false));
+        int shown = 0, i = 0;
+        for (; i < log.length && shown < 6; i++) {
+            if (log[i].startsWith(HDR)) logBox.addView(head(log[i].substring(1), p));
+            else { logBox.addView(bullet(log[i], p)); shown++; }
+        }
+        if (logItems > shown) {
+            TextView more = Ui.text(this, getString(R.string.update_log_more, logItems - shown), 14, p.primary, true);
             more.setPadding(0, Ui.dp(this, 8), 0, 0);
             more.setOnClickListener(v -> showChangelog());
             logBox.addView(more);
         }
+    }
+
+    private static String[] lines(JSONObject o, boolean ms) {
+        JSONArray a = ms && o.optJSONArray("changelog_ms") != null && o.optJSONArray("changelog_ms").length() > 0
+                ? o.optJSONArray("changelog_ms") : o.optJSONArray("changelog");
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            String s = a.optString(i, "").trim();
+            if (!s.isEmpty()) l.add(s);
+        }
+        return l.toArray(new String[0]);
+    }
+
+    private String header(JSONObject o) {
+        String v = o.optString("version", "");
+        String tag = o.optString("tag", "");
+        String n = tag.lastIndexOf('-') > 0 ? tag.substring(tag.lastIndexOf('-') + 1) : "";
+        String when = DateFormat.format("d MMM yyyy", o.optLong("datetime") * 1000).toString();
+        return (v.isEmpty() ? "" : v + (n.isEmpty() ? "" : " #" + n) + " · ") + when;
+    }
+
+    private TextView head(String s, Ui.Pal p) {
+        TextView t = Ui.text(this, s, 13, p.primary, true);
+        t.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 2));
+        return t;
     }
 
     private TextView bullet(String line, Ui.Pal p) {
@@ -352,9 +409,12 @@ public class UpdateActivity extends Activity {
     }
 
     private void showChangelog() {
-        if (log.length == 0) return;
+        if (logItems == 0) return;
         StringBuilder sb = new StringBuilder();
-        for (String l : log) sb.append("\u2022  ").append(l).append("\n\n");
+        for (String l : log) {
+            if (l.startsWith(HDR)) sb.append(sb.length() > 0 ? "\n" : "").append(l.substring(1)).append("\n\n");
+            else sb.append("\u2022  ").append(l).append("\n\n");
+        }
         new AlertDialog.Builder(this)
                 .setTitle(logVer.isEmpty() ? getString(R.string.update_whats_new)
                         : getString(R.string.update_whats_new) + " · " + logVer)

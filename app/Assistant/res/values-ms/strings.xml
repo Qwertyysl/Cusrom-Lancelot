@@ -434,6 +434,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="update_whats_new">Apa yang baharu</string>
     <string name="update_log_none">Tiada senarai perubahan untuk build ini.</string>
     <string name="update_log_more">Tunjuk semua (%1$d lagi)</string>
+    <string name="update_log_since">%1$d kemas kini sejak versi anda</string>
     
     <string name="face_lock_icon">Ikon Face ID di skrin kunci</string>
     <string name="face_lock_icon_sub">Muka dalam bulatan semasa imbas, mangga terbuka bila dikenali. Perlukan Aksesibiliti CusRom dihidupkan.</string>
