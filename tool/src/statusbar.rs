@@ -1,5 +1,5 @@
-//! Status bar report: collects what is needed to fix missing notification icons and the
-//! CusRom media pill / status capsule (Assistant MediaPill, NotifListener, SystemHelperService).
+//! Status bar report: collects what is needed to fix missing notification icons, the count badge
+//! and the CusRom media island around the notch (Assistant MediaPill, NotifListener, SystemHelperService).
 //! Output: logs/statusbar-<time>/ + statusbar-<time>.zip, plus a short summary on screen.
 use crate::device::{Dev, Mode};
 use crate::ui;
@@ -17,9 +17,15 @@ fn summary(listeners: &str, a11y: &str, appops: &str, pill_log: &str, icons_hidd
     let overlay = appops.lines().find(|l| l.contains("SYSTEM_ALERT_WINDOW")).map(|l| l.trim().to_string());
     v.push(format!("Overlay permission: {}", overlay.unwrap_or_else(|| "unknown".into())));
     let lines: Vec<&str> = pill_log.lines().filter(|l| l.contains(" CusRomMediaPill:")).collect();
-    v.push(format!("Media pill log lines: {}", lines.len()));
+    v.push(format!("Media island log lines: {}", lines.len()));
     if let Some(l) = lines.last() { v.push(format!("  last: {}", l.trim().chars().take(160).collect::<String>())); }
-    v.push(format!("System notification icons currently hidden by Assistant: {}", if icons_hidden { "yes" } else { "no" }));
+    for (tag, name) in [(": pulau:", "island"), (": lencana:", "count badge")] {
+        if let Some(l) = lines.iter().rev().find(|l| l.contains(tag)) {
+            v.push(format!("  last {name}: {}", l.trim().chars().take(160).collect::<String>()));
+        }
+    }
+    // the island build never hides the system icons; "yes" means an older Assistant is still running
+    v.push(format!("System notification icons currently hidden by Assistant: {}", if icons_hidden { "YES (unexpected)" } else { "no" }));
     v
 }
 
@@ -31,7 +37,7 @@ fn disables_icons(l: &str) -> bool {
 }
 
 pub fn run(dev: &Dev) -> Result<(), String> {
-    ui::header("STATUS BAR REPORT (notification icons + media pill)");
+    ui::header("STATUS BAR REPORT (notification icons + count badge + media island)");
     if dev.mode() != Mode::Android {
         dev.wait_patient(&[Mode::Android], 120, "Power on the phone, USB debugging ON, connect the cable...")
             .ok_or("The phone must be on with USB debugging ON.")?;
@@ -43,9 +49,9 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     println!("\n   Reproduce the problem now, then come back here:");
     println!("     1. Unlock the phone and stay on the home screen or an app (portrait).");
     println!("     2. Play music (YouTube Music, Spotify...), then press Home so the music app is");
-    println!("        in the background (the pill only shows media from apps that are not in front).");
+    println!("        in the background (the island only shows media from apps that are not in front).");
     println!("     3. Make sure there is at least one notification (e.g. Telegram/WhatsApp message).");
-    println!("     4. Look at the status bar: are the icons / the pill missing?\n");
+    println!("     4. Look at the status bar: are the icons, the count badge or the island missing?\n");
     dev.shell("log -t CusRomTool 'statusbar report: start'");
     ui::pause("Done? Leave the phone as it is");
     dev.shell("log -t CusRomTool 'statusbar report: collect'");

@@ -40,6 +40,7 @@ import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -65,7 +66,7 @@ import my.cusrom.assistant.ui.Ui;
  * Pulau media: notch dipanjangkan ke kiri dan kanan bila app lain memainkan media di latar; seni album
  * berputar di kiri notch, palang bunyi di kanan. Tekan: tetingkap kecil kawalan.
  * Lencana kiraan: ikon pemberitahuan kekal ikon sistem; nombor kecil diletak di bucu kanan atas ikon
- * terakhir yang kelihatan (kedudukan dibaca dari pokok kebolehcapaian SystemUI), tidak boleh ditekan.
+ * pertama (paling kiri) (kedudukan dibaca dari pokok kebolehcapaian SystemUI), tidak boleh ditekan.
  * Disorok: skrin mati/kunci, Pusat Kawalan atau panel pemberitahuan sistem dibuka, bar status tersorok;
  * pulau juga disorok dalam landskap. Sumber: sesi media aktif + pendengar pemberitahuan CusRom.
  */
@@ -91,7 +92,8 @@ public final class MediaPill {
     private List<StatusBarNotification> notes = new ArrayList<>();
     private FrameLayout badge;
     private WindowManager.LayoutParams badgeLp;
-    private String badgeKey = "";
+    private String badgeKey = "", lastBadge = "";
+    private static final String SYSUI = "com.android.systemui:id/";
     private final Runnable renderR = this::render;
     private String lastGate = "", shownKey = "";
     private long pausedAt;
@@ -677,60 +679,89 @@ public final class MediaPill {
     private int badgeCount;
     private final Runnable badgeRecheck = () -> updateBadge(badgeCount, false);
 
+    /** Sumber kedudukan terakhir (diagnosis): "id", "pokok" atau "tiada (n calon)". */
+    private String iconSrc = "";
+    private int badgeTry;
+
     /**
      * Ikon pemberitahuan pertama (paling kiri) dalam bar status SystemUI, koordinat skrin.
-     * null = tidak dijumpai (bar tersorok, SystemUI tidak dedahkan pokok, tiada ikon).
+     * Cuba id bekas ikon (LineageOS: notificationIcons) dahulu; jika tiada, jelajah pokok tetingkap bar
+     * status: nod daun bukan teks, sebesar ikon, di kanan jam dan di kiri notch. null = tidak dijumpai.
      */
     private Rect firstNotifIcon() {
+        int cand = 0;
         try {
             List<AccessibilityWindowInfo> ws = svc.getWindows();
-            if (ws == null) return null;
+            if (ws == null) { iconSrc = "tiada tetingkap"; return null; }
             int sb = statusBarH(), sw = svc.getResources().getDisplayMetrics().widthPixels;
             Rect b = new Rect();
             for (AccessibilityWindowInfo w : ws) {
                 if (w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
                 w.getBoundsInScreen(b);
                 if (b.top > 0 || b.height() > sb * 2 || b.width() < sw / 2) continue;
-                android.view.accessibility.AccessibilityNodeInfo root = w.getRoot();
+                AccessibilityNodeInfo root = w.getRoot();
                 if (root == null) continue;
-                List<android.view.accessibility.AccessibilityNodeInfo> cs =
-                        root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notificationIcons");
                 Rect best = null;
-                for (android.view.accessibility.AccessibilityNodeInfo box : cs) {
+                for (AccessibilityNodeInfo box : root.findAccessibilityNodeInfosByViewId(SYSUI + "notificationIcons")) {
                     if (!box.isVisibleToUser()) continue;
                     for (int i = 0; i < box.getChildCount(); i++) {
-                        android.view.accessibility.AccessibilityNodeInfo ch = box.getChild(i);
-                        if (ch == null || !ch.isVisibleToUser()) continue;
-                        Rect r = new Rect();
-                        ch.getBoundsInScreen(r);
-                        if (r.isEmpty() || r.height() > sb || r.bottom > sb) continue;
-                        if (best == null || r.left < best.left) best = r;
+                        Rect r = iconRect(box.getChild(i), sb);
+                        if (r != null) { cand++; if (best == null || r.left < best.left) best = r; }
                     }
                 }
-                if (best != null) return best;
+                if (best != null) { iconSrc = "id"; return best; }
+                int minX = 0;
+                for (AccessibilityNodeInfo ck : root.findAccessibilityNodeInfosByViewId(SYSUI + "clock")) {
+                    if (!ck.isVisibleToUser()) continue;
+                    Rect r = new Rect();
+                    ck.getBoundsInScreen(r);
+                    if (r.right < sw / 2) minX = Math.max(minX, r.right);
+                }
+                int maxX = notch().left;
+                List<AccessibilityNodeInfo> q = new ArrayList<>();
+                q.add(root);
+                for (int n = 0; n < q.size() && n < 300; n++) {
+                    AccessibilityNodeInfo x = q.get(n);
+                    int cc = x.getChildCount();
+                    for (int i = 0; i < cc; i++) { AccessibilityNodeInfo ch = x.getChild(i); if (ch != null) q.add(ch); }
+                    if (cc > 0 || (x.getText() != null && x.getText().length() > 0)) continue;
+                    Rect r = iconRect(x, sb);
+                    if (r == null || r.left < minX || r.right > maxX) continue;
+                    cand++;
+                    if (best == null || r.left < best.left) best = r;
+                }
+                if (best != null) { iconSrc = "pokok"; return best; }
             }
         } catch (Throwable t) {
             Log.w(TAG, "ikon pemberitahuan", t);
         }
+        iconSrc = "tiada (" + cand + " calon)";
         return null;
+    }
+
+    /** Sempadan nod jika ia berupa ikon bar status yang kelihatan (segi empat kecil dalam jalur bar). */
+    private Rect iconRect(AccessibilityNodeInfo n, int sb) {
+        if (n == null || !n.isVisibleToUser()) return null;
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.isEmpty() || r.bottom > sb || r.height() > sb || r.width() > sb) return null;
+        return r;
     }
 
     /**
      * Nombor kecil di bucu kanan atas ikon pemberitahuan pertama; 0 = buang. Paparan sahaja.
-     * again: semak kedudukan sekali lagi selepas 1.5 s (SystemUI mungkin belum susun ikon/jam).
+     * fresh: dipanggil dari render (bukan semakan ulang); semakan ulang bertangguh 1.5 s, 4 s, 8 s
+     * kerana ikon disorok semasa notifikasi timbul (heads-up) atau jam/ikon sedang bergerak.
      */
-    private void updateBadge(int count, boolean again) {
+    private void updateBadge(int count, boolean fresh) {
         badgeCount = count;
         h.removeCallbacks(badgeRecheck);
+        if (fresh) badgeTry = 0;
         Rect ic = count > 0 ? firstNotifIcon() : null;
-        if (ic == null) {
-            if (badge != null) {
-                removeBadge();
-                Log.i(TAG, count > 0 ? "lencana: ikon sistem tidak dijumpai" : "lencana: dibuang");
-            }
-            if (count > 0 && again) h.postDelayed(badgeRecheck, 1500);
-            return;
-        }
+        String st = count == 0 ? "tiada" : ic == null ? "ikon sistem tidak dijumpai: " + iconSrc : "sumber=" + iconSrc;
+        if (!st.equals(lastBadge)) { Log.i(TAG, "lencana: " + st); lastBadge = st; }
+        if (count > 0 && badgeTry < 3) h.postDelayed(badgeRecheck, new int[]{1500, 4000, 8000}[badgeTry++]);
+        if (ic == null) { removeBadge(); return; }
         String txt = count > 9 ? "9+" : String.valueOf(count);
         Ui.Pal p = Ui.pal(svc);
         int size = dp(13);
@@ -749,34 +780,31 @@ public final class MediaPill {
         int w = txt.length() > 1 ? dp(17) : size;
         int x = ic.right - w / 2 - dp(1), y = Math.max(0, ic.top - dp(5));
         String k = txt + "|" + x + "|" + y + "|" + p.primary;
-        if (!k.equals(badgeKey)) {
-            boolean fresh = badge.getChildCount() == 0;
-            badge.removeAllViews();
-            TextView t = Ui.text(svc, txt, 8.5f, p.onPrimary, true);
-            t.setGravity(Gravity.CENTER);
-            t.setIncludeFontPadding(false);
-            t.setFontFeatureSettings("tnum");
-            t.setBackground(round(p.primary, size / 2f));
-            badge.addView(t, new FrameLayout.LayoutParams(w, size));
-            badgeLp.x = x;
-            badgeLp.y = y;
-            try {
-                if (badge.getParent() == null) wm.addView(badge, badgeLp);
-                else wm.updateViewLayout(badge, badgeLp);
-            } catch (Exception e) { Log.w(TAG, "lencana", e); badge = null; return; }
-            if (fresh) {
-                t.setScaleX(0f);
-                t.setScaleY(0f);
-                t.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new OvershootInterpolator(2f)).start();
-            }
-            if (!txt.equals(badgeKey.split("\\|", 2)[0])) Log.i(TAG, "lencana: " + txt + " di (" + x + "," + y + ")");
-            badgeKey = k;
+        if (k.equals(badgeKey)) return;
+        boolean first = badge.getChildCount() == 0;
+        badge.removeAllViews();
+        TextView t = Ui.text(svc, txt, 8.5f, p.onPrimary, true);
+        t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
+        t.setFontFeatureSettings("tnum");
+        t.setBackground(round(p.primary, size / 2f));
+        badge.addView(t, new FrameLayout.LayoutParams(w, size));
+        badgeLp.x = x;
+        badgeLp.y = y;
+        try {
+            if (badge.getParent() == null) wm.addView(badge, badgeLp);
+            else wm.updateViewLayout(badge, badgeLp);
+        } catch (Exception e) { Log.w(TAG, "lencana", e); badge = null; return; }
+        if (first) {
+            t.setScaleX(0f);
+            t.setScaleY(0f);
+            t.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new OvershootInterpolator(2f)).start();
         }
-        if (again) h.postDelayed(badgeRecheck, 1500);
+        Log.i(TAG, "lencana: " + txt + " di (" + x + "," + y + ") ikon=" + ic.toShortString());
+        badgeKey = k;
     }
 
     private void removeBadge() {
-        h.removeCallbacks(badgeRecheck);
         if (badge != null && badge.getParent() != null) try { wm.removeViewImmediate(badge); } catch (Exception ignored) { }
         badge = null;
         badgeKey = "";
