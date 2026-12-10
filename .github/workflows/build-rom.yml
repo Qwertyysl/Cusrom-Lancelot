@@ -237,7 +237,7 @@ jobs:
           [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
           G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"
           [ -z "$G" ] && echo "::warning::Pemacu PanVK gagal dibina — ROM tanpa pilihan PanVK"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K $G
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K $G
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)

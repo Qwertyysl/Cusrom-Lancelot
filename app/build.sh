@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bina Assistant.apk dan Camera.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
+# Bina Assistant.apk, Camera.apk dan Browser.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
 # Guna:  app/build.sh <folder-output>
 # Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+.
 set -euo pipefail
@@ -48,6 +48,7 @@ build_apk() {
 
 build_apk "$HERE/Assistant" Assistant "$HERE/stubs"
 build_apk "$HERE/Camera" Camera
+build_apk "$HERE/Browser" Browser
 
 # Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
 mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"

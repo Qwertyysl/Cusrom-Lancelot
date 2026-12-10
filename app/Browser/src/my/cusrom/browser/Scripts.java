@@ -1,0 +1,79 @@
+package my.cusrom.browser;
+
+import org.json.JSONObject;
+
+/**
+ * Skrip yang disuntik ke laman. Ditulis sendiri untuk CusRom. Dijalankan sebelum skrip laman jika
+ * WebView menyokong DOCUMENT_START_SCRIPT, jika tidak secepat mungkin selepas navigasi bermula.
+ */
+final class Scripts {
+    private Scripts() { }
+
+    /** Skrip gabungan untuk tetapan semasa (dibina semula bila tetapan berubah). */
+    static String start(boolean yt, int img, int vid, boolean gpc) {
+        JSONObject cfg = new JSONObject();
+        try {
+            cfg.put("yt", yt).put("img", img).put("vid", vid).put("gpc", gpc);
+        } catch (Exception ignored) { }
+        return "(function(C){if(window.__cusrom)return;window.__cusrom=1;\n" + BODY + "\n})(" + cfg + ");";
+    }
+
+    private static final String BODY = String.join("\n",
+        "var H=location.hostname;",
+        // --- Global Privacy Control
+        "if(C.gpc){try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});}catch(e){}}",
+        // --- YouTube: buang data iklan dari respons pemain
+        "var isYT=/(^|\\.)youtube\\.com$/.test(H)||/(^|\\.)youtube-nocookie\\.com$/.test(H);",
+        "if(C.yt&&isYT){",
+        " var K=['adPlacements','playerAds','adSlots','adBreakHeartbeatParams'];",
+        " var strip=function(o,d){try{if(!o||typeof o!=='object'||d>4)return o;",
+        "  for(var i=0;i<K.length;i++){if(K[i] in o){try{delete o[K[i]];}catch(e){o[K[i]]=undefined;}}}",
+        "  if(o.playerResponse)strip(o.playerResponse,d+1);",
+        "  if(Array.isArray(o)){for(var j=0;j<o.length&&j<8;j++)strip(o[j],d+1);}",
+        "  if(o.response)strip(o.response,d+1);",
+        " }catch(e){}return o;};",
+        " var jp=JSON.parse;JSON.parse=function(){var r=jp.apply(this,arguments);return strip(r,0);};",
+        " try{var v;Object.defineProperty(window,'ytInitialPlayerResponse',{configurable:true,",
+        "  get:function(){return v},set:function(x){v=strip(x,0)}});}catch(e){}",
+        " var of=window.fetch;if(of){window.fetch=function(a,b){var u=(a&&a.url)||String(a);",
+        "  var p=of.apply(this,arguments);if(!/\\/youtubei\\/v1\\/(player|next|reel)/.test(u))return p;",
+        "  return p.then(function(r){return r.clone().text().then(function(t){try{var j=strip(jp(t),0);",
+        "   return new Response(JSON.stringify(j),{status:r.status,statusText:r.statusText,headers:r.headers});",
+        "  }catch(e){return r;}}).catch(function(){return r;});});};}",
+        " var css='ytd-ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-ad-renderer,'+",
+        "  'ytd-promoted-sparkles-web-renderer,ytd-in-feed-ad-layout-renderer,ytm-promoted-video-renderer,'+",
+        "  '.ytp-ad-overlay-container,ytd-banner-promo-renderer,ytm-statement-banner-renderer,'+",
+        "  'ad-slot-renderer,ytd-player-legacy-desktop-watch-ads-renderer{display:none!important}';",
+        " var addCss=function(){var s=document.createElement('style');s.textContent=css;(document.head||document.documentElement).appendChild(s);};",
+        " if(document.documentElement)addCss();else document.addEventListener('DOMContentLoaded',addCss);",
+        // jaring keselamatan: iklan yang terlepas dilangkau terus
+        " setInterval(function(){var a=document.querySelector('.ad-showing video,.ad-interrupting video');",
+        "  if(a&&isFinite(a.duration)&&a.duration>0){a.muted=true;a.currentTime=a.duration;}",
+        "  var s=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');if(s)s.click();",
+        " },400);",
+        "}",
+        // --- Imej: Rendah/Sederhana = pilih calon srcset terkecil, tunda imej luar skrin
+        "if(C.img===1||C.img===2){var SZ=C.img===1?'160px':'480px';",
+        " var fix=function(n){if(n.tagName==='IMG'){if(n.srcset||n.getAttribute('srcset'))n.sizes=SZ;if(!n.getAttribute('loading'))n.loading='lazy';}",
+        "  else if(n.tagName==='SOURCE'&&n.srcset){n.sizes=SZ;}};",
+        " new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var a=ms[i].addedNodes;",
+        "  for(var j=0;j<a.length;j++){var n=a[j];if(n.nodeType!==1)continue;fix(n);",
+        "   if(n.querySelectorAll){var l=n.querySelectorAll('img,source');for(var k=0;k<l.length;k++)fix(l[k]);}}}})",
+        " .observe(document.documentElement||document,{childList:true,subtree:true});}",
+        // --- Video: Tiada = jangan pramuat/main automatik; Rendah/Sederhana = hadkan kualiti YouTube
+        "if(C.vid===0){var stop=function(v){try{v.preload='none';v.autoplay=false;v.removeAttribute('autoplay');",
+        "  if(!v.__cusok){v.pause();v.addEventListener('play',function(){v.__cusok=1;},{once:true});}}catch(e){}};",
+        " new MutationObserver(function(){var l=document.querySelectorAll('video');for(var i=0;i<l.length;i++)if(!l[i].__cusok)stop(l[i]);})",
+        " .observe(document.documentElement||document,{childList:true,subtree:true});}",
+        "if((C.vid===1||C.vid===2)&&isYT){var Q=C.vid===1?'large':'hd720';",
+        " setInterval(function(){var p=document.getElementById('movie_player');",
+        "  if(p&&p.setPlaybackQualityRange&&p.__cusq!==Q){try{p.setPlaybackQualityRange(Q,Q);p.__cusq=Q;}catch(e){}}},1000);}"
+    );
+
+    /** Masukkan CSS sembunyi iklan (kosmetik) ke laman. */
+    static String hideCss(String css) {
+        return "(function(c){var s=document.getElementById('__cus_hide');if(!s){s=document.createElement('style');"
+                + "s.id='__cus_hide';(document.head||document.documentElement).appendChild(s);}s.textContent=c;})("
+                + JSONObject.quote(css) + ");";
+    }
+}

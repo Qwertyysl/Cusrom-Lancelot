@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about">Tentang</string>
+    <string name="add">Tambah</string>
+    <string name="add_shortcut">Tambah pintasan</string>
+    <string name="edit_shortcut">Edit pintasan</string>
+    <string name="add_to_dial">Tambah ke dail laju</string>
+    <string name="address">Alamat</string>
+    <string name="name">Nama</string>
+    <string name="adult_blocked_title">Laman disekat</string>
+    <string name="adult_blocked_sub">Sekatan kandungan dewasa aktif. Boleh dimatikan dari menu perisai.</string>
+    <string name="allow">Benarkan</string>
+    <string name="deny">Tolak</string>
+    <string name="back">Kembali</string>
+    <string name="forward">Ke depan</string>
+    <string name="reload">Muat semula</string>
+    <string name="home">Laman utama</string>
+    <string name="menu">Menu</string>
+    <string name="tabs">Tab</string>
+    <string name="tabs_count">%1$d tab</string>
+    <string name="new_tab">Tab baharu</string>
+    <string name="close_tab">Tutup tab</string>
+    <string name="open_new_tab">Buka dalam tab baharu</string>
+    <string name="copy_link">Salin pautan</string>
+    <string name="save_image">Simpan imej</string>
+    <string name="share">Kongsi</string>
+    <string name="find_in_page">Cari dalam halaman</string>
+    <string name="desktop_site">Laman desktop</string>
+    <string name="mobile_site">Laman mudah alih</string>
+    <string name="load_images">Muat imej halaman ini</string>
+    <string name="load_video">Muat video halaman ini</string>
+    <string name="url_hint">Cari atau taip alamat</string>
+    <string name="no_app">Tiada app boleh membuka ini</string>
+    <string name="cancel">Batal</string>
+    <string name="save">Simpan</string>
+    <string name="remove">Buang</string>
+    <string name="done">Siap</string>
+    <string name="edit">Edit</string>
+    <string name="open">Buka</string>
+    <string name="change">Tukar</string>
+    <string name="clear">Padam</string>
+    <string name="speed_dial">Dail laju</string>
+    <string name="dial_drag">Seret untuk susun</string>
+    <string name="dial_full">Dail laju sudah penuh</string>
+    <string name="stat_blocked">disekat minggu ini</string>
+    <string name="stat_saved">dijimat bulan ini (anggaran)</string>
+    <string name="shield_title">Perisai</string>
+    <string name="shield_blocked_here">disekat di laman ini</string>
+    <string name="shield_split">iklan %1$d · penjejak %2$d</string>
+    <string name="shield_ads">Iklan dan penjejak</string>
+    <string name="shield_lists">EasyList + EasyPrivacy</string>
+    <string name="shield_yt">Iklan YouTube</string>
+    <string name="shield_yt_sub">Buang iklan sebelum video dimainkan</string>
+    <string name="shield_adult">Sekat kandungan dewasa</string>
+    <string name="shield_adult_sub">Laman dewasa dan SafeSearch</string>
+    <string name="private_dns">DNS Peribadi</string>
+    <string name="whole_phone">seluruh telefon</string>
+    <string name="dns_off">Mati</string>
+    <string name="dns_auto">Automatik</string>
+    <string name="saver_title">Penjimat data</string>
+    <string name="saver_sub">Kualiti rendah lebih laju dan jimat data</string>
+    <string name="saver_summary">Imej %1$s · Video %2$s</string>
+    <string name="saver_saved">Angka ialah anggaran</string>
+    <string name="saver_mobile">Data mudah alih sahaja</string>
+    <string name="saver_mobile_sub">Kualiti penuh di Wi-Fi</string>
+    <string name="images">Imej</string>
+    <string name="images_hint">Tiada menyekat semua imej</string>
+    <string name="video">Video</string>
+    <string name="video_hint">Tiada menghentikan video dan autoplay</string>
+    <string name="downloads">Muat turun</string>
+    <string name="dl_empty">Belum ada muat turun</string>
+    <string name="dl_finished">Selesai</string>
+    <string name="dl_started">Memuat turun %1$s</string>
+    <string name="dl_running_one">Sedang memuat turun</string>
+    <string name="dl_running_many">Memuat turun %1$d fail</string>
+    <string name="dl_done_all">Semua muat turun selesai</string>
+    <string name="dl_conns">%1$d sambungan</string>
+    <string name="dl_no_boost">tanpa boost</string>
+    <string name="dl_sec_left">%1$d s lagi</string>
+    <string name="dl_min_left">%1$d min lagi</string>
+    <string name="dl_avg">purata %1$s</string>
+    <string name="dl_cancelled">Dibatalkan</string>
+    <string name="dl_failed">Gagal</string>
+    <string name="dl_unsupported">Muat turun ini tidak boleh disimpan</string>
+    <string name="booster">Penggalak muat turun</string>
+    <string name="booster_sub">Beberapa sambungan untuk satu fail</string>
+    <string name="boost_multi">Berbilang sambungan</string>
+    <string name="boost_multi_sub">Pecah fail kepada hingga %1$d bahagian</string>
+    <string name="boost_conns">Sambungan</string>
+    <string name="boost_cell">Wi-Fi + data mudah alih</string>
+    <string name="boost_cell_sub">Guna kedua-dua rangkaian serentak. Guna data mudah alih.</string>
+    <string name="boost_note">Hanya berfungsi jika pelayan menyokong muat turun berjulat. Kelajuan biasa diukur pada satu sambungan; bahagian oren ialah tambahan dari penggalak.</string>
+    <string name="perm_ask">Benarkan laman ini guna %1$s?</string>
+    <string name="perm_cam">kamera</string>
+    <string name="perm_mic">mikrofon</string>
+    <string name="perm_cam_mic">kamera dan mikrofon</string>
+    <string name="perm_loc">lokasi anda</string>
+    <string name="settings">Tetapan</string>
+    <string name="search">Carian</string>
+    <string name="search_engine">Enjin carian</string>
+    <string name="privacy">Privasi</string>
+    <string name="set_shield_sub">Sekat iklan dan penjejak</string>
+    <string name="set_cosmetic">Sorok ruang iklan</string>
+    <string name="set_cosmetic_sub">Buang kotak kosong tinggalan iklan</string>
+    <string name="set_adult_sub">Laman dewasa, SafeSearch, mod terhad YouTube</string>
+    <string name="set_3p">Sekat kuki pihak ketiga</string>
+    <string name="set_3p_sub">Sesetengah log masuk perlukan ini dimatikan</string>
+    <string name="set_gpc">Global Privacy Control</string>
+    <string name="set_gpc_sub">Minta laman tidak menjual data anda</string>
+    <string name="set_js">JavaScript</string>
+    <string name="set_js_sub">Kebanyakan laman memerlukannya</string>
+    <string name="filter_lists">Senarai penapis</string>
+    <string name="update_now">Kemas kini</string>
+    <string name="updating">Mengemas kini senarai</string>
+    <string name="updated_on">Dikemas kini %1$s</string>
+    <string name="rules_count">%1$d peraturan</string>
+    <string name="never">belum</string>
+    <string name="data">Data dan muat turun</string>
+    <string name="clear_data">Padam data pelayaran</string>
+    <string name="clear_data_sub">Kuki, storan laman, cache</string>
+    <string name="cleared">Dipadam</string>
+    <string name="default_browser">Pelayar lalai</string>
+    <string name="default_browser_sub">Buka pautan dengan CusRom Browser</string>
+    <string name="set_default">Tetapkan</string>
+    <string-array name="img_q">
+        <item>Tiada</item>
+        <item>Rendah</item>
+        <item>Sederhana</item>
+        <item>Tinggi</item>
+    </string-array>
+    <string-array name="vid_q">
+        <item>Tiada</item>
+        <item>480p</item>
+        <item>720p</item>
+        <item>Tinggi</item>
+    </string-array>
+</resources>

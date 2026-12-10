@@ -1,0 +1,348 @@
+package my.cusrom.browser;
+
+import android.annotation.SuppressLint;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Message;
+import android.util.Log;
+import android.view.View;
+import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** Satu tab: WebView (dicipta bila perlu, dibuang bila RAM rendah) + penapis permintaan. */
+final class Tab {
+    private static final long KB_PER_AD = 25 * 1024;        // anggaran data setiap iklan/penjejak disekat
+    private static final long KB_PER_VIDEO = 512 * 1024;    // anggaran setiap segmen video disekat
+
+    final BrowserActivity act;
+    final Store st;
+    WebView wv;
+    String url, title;
+    Tab parent;
+    boolean home = true;
+    volatile String pageHost;
+    volatile boolean allowImages, allowVideo, desktop;
+    final AtomicInteger blocked = new AtomicInteger();
+    final AtomicInteger trackers = new AtomicInteger();
+    final AtomicLong saved = new AtomicLong();
+    private int reportedBlocked;
+    private long reportedSaved;
+    private Object startScript;
+    private Bundle frozen;
+    long lastUsed = System.currentTimeMillis();
+
+    Tab(BrowserActivity a, String url) {
+        act = a;
+        st = a.store;
+        this.url = url;
+        home = url == null;
+    }
+
+    boolean live() { return wv != null; }
+
+    WebView view() {
+        if (wv == null) create();
+        return wv;
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void create() {
+        wv = new WebView(act);
+        wv.setBackgroundColor(act.pal.bg);
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(st.on(Store.JS));
+        s.setDomStorageEnabled(true);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(true);
+        s.setSafeBrowsingEnabled(true);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);   // pop timbul tanpa ketikan disekat
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setAlgorithmicDarkeningAllowed(true);              // laman gelap ikut tema sistem
+        if (desktop) s.setUserAgentString(desktopUa(s.getUserAgentString()));
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !st.on(Store.COOKIES3P));
+        Glue.tune(wv);
+        applySettings();
+        wv.setWebViewClient(new Client());
+        wv.setWebChromeClient(new Chrome());
+        wv.setDownloadListener((u, ua, cd, mime, len) -> act.download(this, u, ua, cd, mime));
+        wv.setOnLongClickListener(v -> act.onLongPress(this, wv.getHitTestResult()));
+        if (frozen != null) {
+            wv.restoreState(frozen);
+            frozen = null;
+        } else if (url != null && !home) {
+            wv.loadUrl(url);
+        }
+    }
+
+    /** Guna semula tetapan semasa (skrip, imej) — dipanggil bila tetapan berubah. */
+    void applySettings() {
+        if (wv == null) return;
+        int img = st.quality(Store.IMG);
+        wv.getSettings().setBlockNetworkImage(img == Store.Q_NONE && !allowImages);
+        wv.getSettings().setJavaScriptEnabled(st.on(Store.JS));
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !st.on(Store.COOKIES3P));
+        if (startScript != null) { Glue.removeStartScript(startScript); startScript = null; }
+        startScript = Glue.addStartScript(wv, script());
+    }
+
+    private String script() {
+        boolean shieldOn = st.on(Store.SHIELD);
+        return Scripts.start(shieldOn && st.on(Store.YT), allowImages ? Store.Q_HIGH : st.quality(Store.IMG),
+                allowVideo ? Store.Q_HIGH : st.quality(Store.VID), st.on(Store.GPC));
+    }
+
+    void load(String u) {
+        home = false;
+        url = u;
+        allowImages = false;
+        allowVideo = false;
+        view();
+        applySettings();
+        wv.loadUrl(u);
+    }
+
+    /** Bekukan: simpan keadaan, musnahkan WebView (jimat RAM untuk tab latar). */
+    void freeze() {
+        if (wv == null) return;
+        Bundle b = new Bundle();
+        wv.saveState(b);
+        frozen = b;
+        destroy();
+    }
+
+    void destroy() {
+        if (wv == null) return;
+        if (startScript != null) { Glue.removeStartScript(startScript); startScript = null; }
+        wv.stopLoading();
+        if (wv.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) wv.getParent()).removeView(wv);
+        wv.destroy();
+        wv = null;
+    }
+
+    void foreground(boolean fg) {
+        if (wv == null) return;
+        if (fg) {
+            wv.onResume();
+            wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            wv.getSettings().setOffscreenPreRaster(true);
+            lastUsed = System.currentTimeMillis();
+        } else {
+            wv.onPause();
+            wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true);
+            wv.getSettings().setOffscreenPreRaster(false);
+        }
+    }
+
+    /** Statistik ke storan (berkelompok). */
+    void flushStats() {
+        int b = blocked.get();
+        long s = saved.get();
+        int db = Math.max(0, b - reportedBlocked);
+        long ds = Math.max(0, s - reportedSaved);
+        reportedBlocked = b;
+        reportedSaved = s;
+        st.addStats(db, ds);
+    }
+
+    static String desktopUa(String ua) {
+        return ua.replaceFirst("\\(Linux; Android [^)]*\\)", "(X11; Linux x86_64)").replace(" Mobile", "")
+                .replaceAll(" wv\\)", ")").replaceAll("Version/[\\d.]+ ", "");
+    }
+
+    // ------------------------------------------------------------------ klien
+    private final class Client extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            String sch = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+            if (sch.equals("http") || sch.equals("https")) {
+                if (st.on(Store.ADULT) && r.isForMainFrame()) {
+                    String safe = SafeSearch.apply(u.toString());
+                    if (!safe.equals(u.toString())) { v.loadUrl(safe); return true; }
+                }
+                return false;
+            }
+            if (sch.equals("about") || sch.equals("data") || sch.equals("blob") || sch.equals("javascript")) return false;
+            return act.openExternal(u.toString(), r.hasGesture());
+        }
+
+        @Override
+        public void onPageStarted(WebView v, String u, Bitmap favicon) {
+            home = false;
+            url = u;
+            Uri uri = Uri.parse(u);
+            pageHost = uri.getHost();
+            if (!Glue.docStartSupported()) v.evaluateJavascript(script(), null);
+            act.onTabChanged(Tab.this);
+        }
+
+        @Override
+        public void onPageCommitVisible(WebView v, String u) { cosmetic(v); }
+
+        @Override
+        public void onPageFinished(WebView v, String u) {
+            url = u;
+            cosmetic(v);
+            flushStats();
+            act.onTabChanged(Tab.this);
+        }
+
+        private void cosmetic(WebView v) {
+            String h = pageHost;
+            if (h == null || !st.on(Store.SHIELD) || !st.on(Store.COSMETIC) || Shield.siteOff(st, h)) return;
+            String css = Shield.ads.hideCss(h, true);
+            if (!css.isEmpty()) v.evaluateJavascript(Scripts.hideCss(css), null);
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            String host = u.getHost();
+            String s = u.toString();
+            if (host == null || !(s.startsWith("http"))) return null;
+            host = host.toLowerCase();
+            if (r.isForMainFrame()) {
+                pageHost = host;
+                blocked.set(0);
+                trackers.set(0);
+                reportedBlocked = 0;
+                if (st.on(Store.ADULT) && Shield.adult.hostListed(host)) return blockPage(host);
+                return null;
+            }
+            if (st.on(Store.ADULT) && Shield.adult.hostListed(host)) return Saver.empty();
+            String page = pageHost;
+            if (st.on(Store.SHIELD) && !Shield.siteOff(st, page)) {
+                if (Shield.ads.blocks(s, host, page)) {
+                    int n = blocked.incrementAndGet();
+                    if (s.contains("track") || s.contains("analytic") || s.contains("pixel") || s.contains("collect")
+                            || s.contains("stats") || s.contains("log_event")) trackers.incrementAndGet();
+                    saved.addAndGet(KB_PER_AD);
+                    act.onBlocked(Tab.this, n);
+                    return Saver.empty();
+                }
+            }
+            int vq = allowVideo ? Store.Q_HIGH : st.quality(Store.VID);
+            if (vq == Store.Q_NONE && Saver.isVideo(s, r)) {
+                saved.addAndGet(KB_PER_VIDEO);
+                return Saver.empty();
+            }
+            int iq = allowImages ? Store.Q_HIGH : st.quality(Store.IMG);
+            if (iq == Store.Q_LOW || iq == Store.Q_MID) {
+                String small = Saver.smaller(s, iq);
+                if (small != null) {
+                    long[] got = new long[1];
+                    WebResourceResponse resp = Saver.fetch(small, r, got);
+                    if (resp != null) {
+                        saved.addAndGet(got[0] * (iq == Store.Q_LOW ? 2 : 1));
+                        return resp;
+                    }
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            // renderer mati (RAM rendah): jangan biar seluruh app tumbang; cipta semula bila dibuka
+            Log.w(Glue.TAG, "renderer tamat, ranap=" + d.didCrash());
+            if (wv == v) {
+                if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
+                v.destroy();
+                wv = null;
+                frozen = null;
+            }
+            act.onRendererGone(Tab.this);
+            return true;
+        }
+    }
+
+    private WebResourceResponse blockPage(String host) {
+        String html = "<!doctype html><meta name=viewport content='width=device-width'><style>"
+                + "body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;"
+                + "margin:0;background:#" + String.format("%06x", act.pal.bg & 0xFFFFFF) + ";color:#"
+                + String.format("%06x", act.pal.on & 0xFFFFFF) + "}div{text-align:center;padding:24px}"
+                + "h1{font-size:20px;font-weight:500}p{opacity:.7;font-size:14px}</style><div><h1>"
+                + act.getString(R.string.adult_blocked_title) + "</h1><p>" + android.text.Html.escapeHtml(host)
+                + "</p><p>" + act.getString(R.string.adult_blocked_sub) + "</p></div>";
+        return new WebResourceResponse("text/html", "utf-8",
+                new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private final class Chrome extends WebChromeClient {
+        @Override public void onProgressChanged(WebView v, int p) { act.onProgress(Tab.this, p); }
+
+        @Override public void onReceivedTitle(WebView v, String t) { title = t; act.onTabChanged(Tab.this); }
+
+        @Override public void onReceivedIcon(WebView v, Bitmap icon) { Icons.save(act, v.getUrl(), icon); }
+
+        @Override public void onShowCustomView(View view, CustomViewCallback cb) { act.showFullscreen(view, cb); }
+
+        @Override public void onHideCustomView() { act.hideFullscreen(); }
+
+        @Override
+        public boolean onCreateWindow(WebView v, boolean dialog, boolean gesture, Message msg) {
+            if (!gesture) return false;                         // pop timbul automatik disekat
+            Tab t = act.newTab(null, Tab.this);
+            WebView.WebViewTransport tr = (WebView.WebViewTransport) msg.obj;
+            t.home = false;
+            tr.setWebView(t.view());
+            msg.sendToTarget();
+            return true;
+        }
+
+        @Override public void onCloseWindow(WebView v) { act.closeTab(Tab.this); }
+
+        @Override public void onPermissionRequest(PermissionRequest r) { act.askWebPermission(r); }
+
+        @Override
+        public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+            act.askGeolocation(origin, cb);
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+            return act.chooseFile(cb, p);
+        }
+
+        @Override public boolean onConsoleMessage(ConsoleMessage m) { return true; }   // senyap
+    }
+
+    String displayUrl() {
+        if (home || url == null) return "";
+        return url;
+    }
+
+    String guessName(String u, String cd, String mime) {
+        return URLUtil.guessFileName(u, cd, mime);
+    }
+
+    Intent shareIntent() {
+        return Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, url).putExtra(Intent.EXTRA_SUBJECT, title), null);
+    }
+}
