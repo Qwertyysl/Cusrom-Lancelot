@@ -85,13 +85,16 @@ public class SystemHelperService extends AccessibilityService {
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
+        // proses dimulakan semula semasa app/game sudah di depan: tiada peristiwa baharu akan datang
+        wh.postDelayed(topCheck, 400);
     }
 
     private final android.os.Handler wh = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable topCheck = this::checkTop;
 
     /**
-     * Pakej aktiviti paling atas (task terkini). Tetingkap sementara app lain (popup GMS/Play Games,
+     * Pakej asas task paling atas (task terkini): dialog app lain di dalam task game (log masuk
+     * GMS, kebenaran) tetap dikira sebagai game. Tetingkap sementara app lain (popup GMS/Play Games,
      * gelembung, tindanan) menghantar peristiwa dengan pakej mereka sendiri walaupun game masih di depan,
      * dan bila ia tutup Android selalunya tidak menghantar peristiwa baharu untuk game.
      */
@@ -99,7 +102,9 @@ public class SystemHelperService extends AccessibilityService {
         try {
             java.util.List<android.app.ActivityManager.RunningTaskInfo> t =
                     getSystemService(android.app.ActivityManager.class).getRunningTasks(1);
-            if (!t.isEmpty() && t.get(0).topActivity != null) return t.get(0).topActivity.getPackageName();
+            if (t.isEmpty()) return null;
+            android.content.ComponentName c = t.get(0).baseActivity != null ? t.get(0).baseActivity : t.get(0).topActivity;
+            if (c != null) return c.getPackageName();
         } catch (Throwable ignored) { }
         return null;
     }

@@ -453,6 +453,10 @@ public final class GameSpace {
         root.setPadding(dp(4), dp(4), dp(4), dp(4));   // ruang bayang
         root.addView(pill, new android.widget.FrameLayout.LayoutParams(-2, -2));
         root.addView(tab, new android.widget.FrameLayout.LayoutParams(dp(22), dp(60)));
+        // navigasi gerak isyarat: tarik tab dari tepi tidak dikira sebagai gerak isyarat Kembali
+        tab.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                v.setSystemGestureExclusionRects(java.util.Collections.singletonList(
+                        new android.graphics.Rect(0, 0, r - l, b - t))));
         pill.setOnTouchListener(drag);
         tab.setOnTouchListener(drag);
         hudHidden = Features.prefs(svc).getBoolean(P_HIDDEN, false);
@@ -503,10 +507,18 @@ public final class GameSpace {
         int m = hudHidden ? 0 : dp(6);
         float fy = Features.prefs(svc).getFloat(P_Y, -1f);
         int x = hudRight() ? b.width() - sz[0] - m : m;
-        int y = fy < 0 ? dp(4) : Math.round(fy * b.height());
+        int y = fy < 0 ? topInset() + dp(4) : Math.round(fy * b.height());
         y = Math.max(0, Math.min(y, b.height() - sz[1]));
         y = avoidCutout(x, y, sz[0], sz[1], b.height());
         moveHud(x, y, true);
+    }
+
+    /** Kedudukan asal (belum pernah diseret): di bawah bar status / takuk atas. */
+    private int topInset() {
+        try {
+            return wm.getCurrentWindowMetrics().getWindowInsets().getInsetsIgnoringVisibility(
+                    android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.displayCutout()).top;
+        } catch (Throwable t) { return dp(24); }
     }
 
     private android.animation.ValueAnimator snapAnim;
@@ -562,7 +574,7 @@ public final class GameSpace {
     /** Seret pil/tab. Sentuh tanpa gerak = kad mini (pil) atau papar semula (tab). */
     private final View.OnTouchListener drag = new View.OnTouchListener() {
         private float rx, ry;
-        private int sx, sy;
+        private int sx, sy, ux;
         private boolean moved;
 
         @Override public boolean onTouch(View v, android.view.MotionEvent e) {
@@ -571,7 +583,7 @@ public final class GameSpace {
                 case android.view.MotionEvent.ACTION_DOWN:
                     if (snapAnim != null) snapAnim.cancel();
                     rx = e.getRawX(); ry = e.getRawY();
-                    sx = hudLp.x; sy = hudLp.y;
+                    sx = hudLp.x; sy = hudLp.y; ux = sx;
                     moved = false;
                     return true;
                 case android.view.MotionEvent.ACTION_MOVE: {
@@ -580,6 +592,7 @@ public final class GameSpace {
                     if (!moved) { moved = true; hideCard(); }
                     android.graphics.Rect b = screenBounds();
                     int[] sz = {hud.getWidth(), hud.getHeight()};
+                    ux = Math.round(sx + dx);   // tanpa had: untuk kesan "tolak melepasi tepi"
                     moveHud(Math.max(0, Math.min(Math.round(sx + dx), b.width() - sz[0])),
                             Math.max(0, Math.min(Math.round(sy + dy), b.height() - sz[1])), false);
                     return true;
@@ -591,11 +604,12 @@ public final class GameSpace {
                         return true;
                     }
                     android.graphics.Rect b = screenBounds();
-                    float fx = e.getRawX();
-                    boolean right = hudLp.x + hud.getWidth() / 2f > b.width() / 2f;
-                    int edge = dp(24);
-                    boolean atEdge = fx <= edge || fx >= b.width() - edge;
-                    boolean hide = hudHidden ? (fx <= dp(56) || fx >= b.width() - dp(56)) : atEdge;
+                    int w = hud.getWidth();
+                    boolean right = hudLp.x + w / 2f > b.width() / 2f;
+                    // sorok: panel ditolak melepasi tepi skrin; papar: tab ditarik keluar jauh dari tepi
+                    boolean pastEdge = ux < -dp(16) || ux > b.width() - w + dp(16);
+                    boolean awayFromEdge = ux > dp(40) && ux < b.width() - w - dp(40);
+                    boolean hide = hudHidden ? !awayFromEdge : pastEdge;
                     Features.prefs(svc).edit()
                             .putBoolean(P_RIGHT, right)
                             .putFloat(P_Y, b.height() > 0 ? hudLp.y / (float) b.height() : 0f)
