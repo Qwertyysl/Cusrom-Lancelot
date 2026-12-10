@@ -268,8 +268,8 @@
     <string name="health_v_good">good</string>
     <string name="health_v_fair">fair</string>
     <string name="health_v_replace">consider replacing</string>
-    <string name="health_desc_fmt">Real capacity ≈ %1$d mAh of %2$d mAh (median of %3$d charge sessions).</string>
-    <string name="health_desc_learn" formatted="false">Charge once from below 70% to 90% or more (e.g. 30% → 90%) without unplugging. Assistant will count the charge that actually goes into the battery.</string>
+    <string name="health_desc_fmt">Real capacity ≈ %1$d mAh of %2$d mAh (±%3$d mAh), from %4$d%% of charging over %5$d charges.</string>
+    <string name="health_desc_learn">Collected %1$d%% of %2$d%% charging. Short charges count too (e.g. 40%% → 55%%); charging between 10%% and 90%% is used.</string>
     <string name="health_sec_sources">Measurement sources</string>
     <string name="health_assistant_meas">Assistant measurement (coulomb counting)</string>
     <string name="health_none_yet">None yet</string>
@@ -292,7 +292,7 @@
     <string name="health_sec_history">Measurement history</string>
     <string name="health_hist_sub">%1$s · %2$d%% → %3$d%% · %4$d mAh in</string>
     <string name="health_reset">Reset measurements</string>
-    <string name="health_method_note" formatted="false">How it\'s calculated: while charging between 15% and 90%, the net current going into the battery is summed every time the battery status changes. Capacity = charge in ÷ percent gained. The system\'s \"Charge stored\" value isn\'t used because the MediaTek kernel calculates it as level × 5020 mAh (it doesn\'t show wear). The gauge Qmax is an estimate from the MediaTek gauge daemon; if it equals 5020 mAh, the daemon hasn\'t learned it yet.</string>
+    <string name="health_method_note" formatted="false">How it\'s calculated: every charge between 10% and 90% is counted, however short, from the moment the percent first ticks up to the last tick, so half-percents at the ends don\'t skew it. The net current into the battery is summed with its direction, so heavy use while plugged in is subtracted. Capacity = all charge in ÷ all percent gained over the latest charges (up to 300%), so longer charges weigh more. Charges stopped by the charge limit or bypass end there. The ± is how much the charges disagree. The system\'s \"Charge stored\" value isn\'t used because the MediaTek kernel calculates it as level × 5020 mAh. The gauge Qmax is the MediaTek gauge daemon\'s own estimate; if it equals 5020 mAh, the daemon hasn\'t learned it yet.</string>
     <string name="health_no_data">No data</string>
     <string name="health_live">Measuring: %1$d%% → %2$d%% · %3$d mAh in</string>
     <string name="hs_good">Good</string>

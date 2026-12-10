@@ -32,26 +32,37 @@ public class BatteryHealthActivity extends Activity {
         LinearLayout root = Ui.page(this, getString(R.string.health_title), null);
         Ui.Pal p = Ui.pal(this);
 
+        HealthMeter.Estimate est = HealthMeter.estimate(this);
         int measured = HealthMeter.measuredMah(this);
         int pct = HealthMeter.healthPct(this);
+        int errPct = Math.max(1, Math.round(est.errMah * 100f / HealthMeter.DESIGN_MAH));
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
         TextView big = Ui.text(this, pct > 0 ? pct + "%" : getString(R.string.health_learning), pct > 0 ? 56 : 32, p.onPrimaryC, false);
-        hero.addView(big);
+        if (pct > 0) {
+            // julat ralat kecil di sebelah nombor besar
+            LinearLayout br = new LinearLayout(this);
+            br.setGravity(android.view.Gravity.BOTTOM);
+            br.addView(big);
+            TextView pm = Ui.text(this, "±" + errPct, 20, Ui.alpha(p.onPrimaryC, 0.75f), false);
+            pm.setPadding(Ui.dp(this, 6), 0, 0, Ui.dp(this, 12));
+            br.addView(pm);
+            hero.addView(br);
+        } else hero.addView(big);
         hero.addView(Ui.text(this, pct > 0 ? getString(R.string.health_verdict_fmt, getString(verdict(pct)))
                 : getString(R.string.health_title), 16, p.onPrimaryC, true));
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        bar.setProgress(Math.max(pct, 0));
+        bar.setProgress(pct > 0 ? pct : Math.min(100, est.span * 100 / HealthMeter.READY_SPAN));
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(p.primary));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.alpha(p.onPrimaryC, 0.15f)));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 10));
         blp.topMargin = Ui.dp(this, 16);
         hero.addView(bar, blp);
-        int n = HealthMeter.sessions(this).size();
         TextView desc = Ui.text(this, pct > 0
                 ? String.format(Locale.US, getString(R.string.health_desc_fmt),
-                    measured, HealthMeter.DESIGN_MAH, Math.min(n, 5))
-                : getString(R.string.health_desc_learn),
+                    measured, HealthMeter.DESIGN_MAH, est.errMah, est.span, est.count)
+                : String.format(Locale.US, getString(R.string.health_desc_learn),
+                    Math.min(est.span, HealthMeter.READY_SPAN), HealthMeter.READY_SPAN),
                 14, Ui.alpha(p.onPrimaryC, 0.8f), false);
         desc.setPadding(0, Ui.dp(this, 12), 0, 0);
         hero.addView(desc);
@@ -130,7 +141,7 @@ public class BatteryHealthActivity extends Activity {
         if (!ss.isEmpty()) {
             Ui.section(root, getString(R.string.health_sec_history));
             LinearLayout hist = Ui.group(root);
-            for (int i = ss.size() - 1; i >= 0; i--) {
+            for (int i = ss.size() - 1; i >= Math.max(0, ss.size() - 20); i--) {
                 HealthMeter.Session s = ss.get(i);
                 Ui.row(hist, 0, s.cap + " mAh  ·  " + Math.min(100, Math.round(s.cap * 100f / HealthMeter.DESIGN_MAH)) + "%",
                         String.format(Locale.US, getString(R.string.health_hist_sub),

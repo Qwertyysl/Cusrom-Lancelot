@@ -252,8 +252,8 @@
     <string name="health_v_good">baik</string>
     <string name="health_v_fair">sederhana</string>
     <string name="health_v_replace">pertimbang ganti</string>
-    <string name="health_desc_fmt">Kapasiti sebenar ≈ %1$d mAh daripada %2$d mAh (median %3$d sesi cas).</string>
-    <string name="health_desc_learn" formatted="false">Cas sekali dari bawah 70% hingga 90% atau lebih (contoh 30% → 90%) tanpa cabut. Assistant akan mengira cas yang benar-benar masuk ke bateri.</string>
+    <string name="health_desc_fmt">Kapasiti sebenar ≈ %1$d mAh daripada %2$d mAh (±%3$d mAh), daripada %4$d%% cas dalam %5$d kali cas.</string>
+    <string name="health_desc_learn">Terkumpul %1$d%% daripada %2$d%% cas. Cas pendek pun dikira (contoh 40%% → 55%%); cas antara 10%% dan 90%% digunakan.</string>
     <string name="health_sec_sources">Sumber ukuran</string>
     <string name="health_assistant_meas">Ukuran Assistant (kiraan coulomb)</string>
     <string name="health_none_yet">Belum ada</string>
@@ -276,7 +276,7 @@
     <string name="health_sec_history">Sejarah ukuran</string>
     <string name="health_hist_sub">%1$s · %2$d%% → %3$d%% · %4$d mAh masuk</string>
     <string name="health_reset">Set semula ukuran</string>
-    <string name="health_method_note" formatted="false">Cara kiraan: semasa mengecas antara 15% dan 90%, arus bersih yang masuk ke bateri dijumlahkan setiap kali status bateri berubah. Kapasiti = cas masuk ÷ peratus naik. Nilai \"Cas tersimpan\" sistem tidak digunakan kerana kernel MediaTek mengiranya sebagai paras × 5020 mAh (tidak menunjukkan kehausan). Qmax pengawal ialah anggaran daemon gauge MediaTek; jika ia sama dengan 5020 mAh, daemon belum mempelajarinya.</string>
+    <string name="health_method_note" formatted="false">Cara kiraan: setiap cas antara 10% dan 90% dikira, sependek mana pun, dari detik peratus pertama naik hingga detik terakhir, jadi separuh peratus di hujung tidak memesongkannya. Arus bersih ke bateri dijumlahkan beserta arahnya, jadi penggunaan berat semasa dipalam ditolak. Kapasiti = semua cas masuk ÷ semua peratus naik dalam cas terkini (hingga 300%), jadi cas yang lebih panjang diberi berat lebih. Cas yang dihentikan oleh had cas atau bypass tamat di situ. Nilai ± menunjukkan sejauh mana cas-cas itu berbeza. Nilai \"Cas tersimpan\" sistem tidak digunakan kerana kernel MediaTek mengiranya sebagai paras × 5020 mAh. Qmax pengawal ialah anggaran daemon gauge MediaTek sendiri; jika ia sama dengan 5020 mAh, daemon belum mempelajarinya.</string>
     <string name="health_no_data">Tiada data</string>
     <string name="health_live">Sedang mengukur: %1$d%% → %2$d%% · %3$d mAh masuk</string>
     <string name="hs_good">Baik</string>
