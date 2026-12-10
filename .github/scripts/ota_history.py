@@ -9,7 +9,8 @@ Guna: ota_history.py NEW OLD [OLD_REVS_DIR] [--empty]
 """
 import json, os, sys
 
-CAP = 30
+CAP = 200          # entri; juga dihadkan saiz (get() Assistant potong pada 1 MiB)
+MAX_BYTES = 500_000
 KEYS = ("version", "datetime", "tag", "changelog", "changelog_ms")
 
 
@@ -70,7 +71,10 @@ def main():
     hist = [e for e in hist if e.get("tag") != me["tag"]]
     hist.insert(0, me)
     hist.sort(key=lambda e: e.get("datetime", 0), reverse=True)
-    new["history"] = hist[:CAP]
+    hist = hist[:CAP]
+    while len(hist) > 1 and len(json.dumps(hist, ensure_ascii=False).encode()) > MAX_BYTES:
+        hist.pop()
+    new["history"] = hist
     open(new_p, "w").write(json.dumps(new, indent=2, ensure_ascii=False))
 
 

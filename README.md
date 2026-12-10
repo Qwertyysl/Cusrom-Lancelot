@@ -21,7 +21,7 @@ Apa yang membezakan CusRom:
 | Bar status | Pulau media di sekeliling notch, nombor pada ikon notifikasi, kelajuan rangkaian pada ikon isyarat (boleh dimatikan) |
 | Game Space | Mod prestasi per game, FPS sebenar, rakaman skrin, rekod sesi dan ringkasan 7 hari |
 | CusRom Camera | Foto, video, potret, panorama, mod malam, HDR+ dan gaya filem |
-| Bateri | Notifikasi cas (watt, suhu, anggaran penuh), Boost cas, kesihatan bateri yang tepat walaupun cas sekejap-sekejap |
+| Bateri | Notifikasi cas (watt, suhu, anggaran penuh), Boost cas, anggaran kesihatan bateri yang tetap berfungsi walaupun cas sekejap-sekejap |
 | DNS peribadi | Pelayan pratetap (AdGuard dan lain-lain), kiraan iklan disekat, widget skrin utama |
 | Optimize | Skor kesihatan peranti, kosongkan cache, tutup app latar, guna RAM per app |
 | Lain-lain | Face unlock, kunci app, mod poket, fon sistem, gaya dan pek ikon, mod Tablet/PC |
@@ -105,9 +105,9 @@ Nota semasa pasang:
 
 ## Kemas kini
 
-**Dari phone (disyorkan selepas pemasangan pertama):** buka **CusRom Assistant, Kemas kini**. Assistant memuat turun, mengesahkan dan memasang ROM baharu. Data kekal. Jika anda terlepas beberapa versi, bahagian Apa yang baharu menyenaraikan semua perubahan sejak versi yang anda pasang.
+**Dari phone:** buka **CusRom Assistant, Kemas kini**. Assistant memuat turun dan mengesahkan ROM baharu, kemudian restart ke recovery. Pada "Signature verification failed, Install anyway?" pilih **Yes** (butang volume untuk alih, power untuk pilih), kemudian **Reboot system now**. Data kekal. Jika anda terlepas beberapa versi, bahagian Apa yang baharu menyenaraikan semua perubahan sejak versi yang anda pasang.
 
-**Dari PC:** jalankan **`3-UPDATE-ROM`**. Data kekal. Jika kemas kini gagal boot, tool memulihkan versi sebelumnya secara automatik.
+**Dari PC (cara paling selamat):** jalankan **`3-UPDATE-ROM`**. Data kekal. Jika kemas kini gagal boot, tool memulihkan versi sebelumnya secara automatik.
 
 ---
 

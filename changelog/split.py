@@ -68,6 +68,9 @@ def main():
         if cl.get("tag") == last:
             cl["changelog"] = [e for e, _ in out[last]]
             cl["changelog_ms"] = [m for _, m in out[last]]
+            for h in cl.get("history", []):   # Assistant baharu baca history (ota_history.py)
+                if h.get("tag") == last:
+                    h["changelog"], h["changelog_ms"] = cl["changelog"], cl["changelog_ms"]
             json.dump(cl, open("ota/lancelot.changelog.json", "w"), indent=2)
             print(f"feed OTA {last}: {len(out[last])} baris")
 
