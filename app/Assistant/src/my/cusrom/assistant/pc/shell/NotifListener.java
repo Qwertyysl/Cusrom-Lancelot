@@ -20,7 +20,7 @@ public class NotifListener extends NotificationListenerService {
         sInst = this;
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);
         my.cusrom.assistant.cc.Cc.notifState();
-        my.cusrom.assistant.notif.MediaPill.refresh();
+        my.cusrom.assistant.notif.MediaPill.notifsChanged();
     }
 
     @Override
@@ -29,7 +29,7 @@ public class NotifListener extends NotificationListenerService {
         my.cusrom.assistant.notif.HeadsUpGate.sync(this);   // tanpa pendengar: heads-up sistem kembali
         my.cusrom.assistant.notif.Pill.dropAll();
         my.cusrom.assistant.cc.Cc.notifState();
-        my.cusrom.assistant.notif.MediaPill.refresh();   // tanpa pendengar: kiraan hilang, ikon sistem kembali
+        my.cusrom.assistant.notif.MediaPill.notifsChanged();   // tanpa pendengar: kiraan hilang, ikon sistem kembali
     }
 
     @Override
@@ -42,7 +42,7 @@ public class NotifListener extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
-        my.cusrom.assistant.notif.MediaPill.refresh();   // kiraan kapsul bar status
+        my.cusrom.assistant.notif.MediaPill.notifsChanged();   // kiraan kapsul bar status
         if (!my.cusrom.assistant.notif.HeadsUpGate.pillOwns(this)) return;
         Ranking pr = new Ranking();
         my.cusrom.assistant.notif.Pill.posted(sbn, map != null && map.getRanking(sbn.getKey(), pr) ? pr : null);
@@ -50,18 +50,18 @@ public class NotifListener extends NotificationListenerService {
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
-        my.cusrom.assistant.notif.MediaPill.refresh();
+        my.cusrom.assistant.notif.MediaPill.notifsChanged();
         my.cusrom.assistant.notif.Pill.removed(sbn.getKey());
     }
 
     @Override
     public void onNotificationRankingUpdate(RankingMap map) {
-        my.cusrom.assistant.notif.MediaPill.refresh();   // senyap/DND berubah
+        my.cusrom.assistant.notif.MediaPill.notifsChanged();   // senyap/DND berubah
     }
 
     @Override
     public void onSilentStatusBarIconsVisibilityChanged(boolean hide) {
-        my.cusrom.assistant.notif.MediaPill.refresh();
+        my.cusrom.assistant.notif.MediaPill.notifsChanged();
     }
 
     public static boolean connected() { return sInst != null; }

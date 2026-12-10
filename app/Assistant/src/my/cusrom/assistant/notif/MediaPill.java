@@ -87,7 +87,8 @@ public final class MediaPill {
     private FrameLayout win;
     private WindowManager.LayoutParams lp;
     private int mode = M_NONE;
-    private boolean cardOpen, listOpen, iconsHeld, barsVisible = true, dragging;
+    private boolean cardOpen, listOpen, iconsHeld, notesValid, barsVisible = true, dragging;
+    private boolean notesDirty = true;
     private List<StatusBarNotification> notes = new ArrayList<>();
     private Object sbm;
     private final Runnable renderR = this::render;
@@ -128,6 +129,15 @@ public final class MediaPill {
         if (p == null) return;
         p.h.removeCallbacks(p.renderR);   // acara tetingkap datang bertubi: satu render
         p.h.postDelayed(p.renderR, 60);
+    }
+
+    /** Pemberitahuan berubah (dari pendengar): senarai ditapis semula, dikumpul 250 ms. */
+    public static void notifsChanged() {
+        MediaPill p = sInst;
+        if (p == null) return;
+        p.notesDirty = true;
+        p.h.removeCallbacks(p.renderR);
+        p.h.postDelayed(p.renderR, 250);
     }
 
     // ---------------------------------------------------------------- sesi media
@@ -221,7 +231,7 @@ public final class MediaPill {
         if (!c.getPackageName().equals(topPkg())) return false;
         // gerak isyarat ke skrin utama tidak selalu hantar acara tetingkap
         h.removeCallbacks(recheck);
-        h.postDelayed(recheck, 1500);
+        h.postDelayed(recheck, 3000);
         return true;
     }
 
@@ -281,6 +291,11 @@ public final class MediaPill {
         return out;
     }
 
+    /** Kapsul (atau tetingkapnya) benar-benar kelihatan dengan kiraan. */
+    private boolean shouldHold() {
+        return win != null && mode != M_NONE && !notes.isEmpty() && (mode != M_PILL || barsVisible);
+    }
+
     /** Sorok ikon pemberitahuan SystemUI hanya selagi kapsul memaparkan kiraan. */
     private void holdIcons(boolean on) {
         if (on == iconsHeld) return;
@@ -317,7 +332,8 @@ public final class MediaPill {
         } else pausedAt = 0;
         String g = gate();
         boolean mediaOn = g.isEmpty() && c != null && !mediaInFront(c);
-        notes = g.isEmpty() ? notifs() : new ArrayList<>();
+        if (!g.isEmpty()) { notes = new ArrayList<>(); notesValid = false; }
+        else if (notesDirty || !notesValid) { notes = notifs(); notesDirty = false; notesValid = true; }
         int want = M_NONE;
         if (g.isEmpty()) {
             if (cardOpen && mediaOn) want = M_CARD;
@@ -331,7 +347,7 @@ public final class MediaPill {
         if (want != M_LIST) listOpen = false;
         cur = c;
         apply(want, c, mediaOn);
-        holdIcons(win != null && mode != M_NONE && !notes.isEmpty());
+        holdIcons(shouldHold());
     }
 
     // ---------------------------------------------------------------- tetingkap
@@ -396,7 +412,8 @@ public final class MediaPill {
             if (vis != barsVisible) {
                 barsVisible = vis;
                 Log.i(TAG, vis ? "bar status kelihatan" : "bar status tersorok");
-                if (mode == M_PILL) v.setVisibility(vis ? View.VISIBLE : View.INVISIBLE);
+                applyBarsVis();
+                holdIcons(shouldHold());
             }
             return in;
         });
@@ -421,6 +438,22 @@ public final class MediaPill {
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.x = capsuleX();
             lp.y = Math.max(0, (statusBarH() - dp(20)) / 2);
+        }
+    }
+
+    /**
+     * Bar status tersorok (app skrin penuh): kapsul tidak dipapar. Akar tetingkap kekal VISIBLE supaya
+     * sisipan terus diterima; anak disorok dan tetingkap tidak menerima sentuhan.
+     */
+    private void applyBarsVis() {
+        if (win == null || lp == null) return;
+        boolean show = mode != M_PILL || barsVisible;
+        if (win.getChildCount() > 0) win.getChildAt(0).setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+        int fl = show ? lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                : lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (fl != lp.flags) {
+            lp.flags = fl;
+            try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
         }
     }
 
@@ -481,9 +514,8 @@ public final class MediaPill {
         try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
         View v = want == M_CARD ? buildCard(c, p) : want == M_LIST ? buildList(p) : buildCapsule(mediaOn ? c : null, p);
         win.addView(v);
-        if (want == M_PILL) win.setVisibility(barsVisible ? View.VISIBLE : View.INVISIBLE);
-        else win.setVisibility(View.VISIBLE);
         mode = want;
+        applyBarsVis();
         shownKey = k;
         boolean big = want == M_CARD || want == M_LIST;
         if (big && from != want) {
@@ -566,7 +598,7 @@ public final class MediaPill {
     private View buildCapsule(MediaController c, Ui.Pal p) {
         LinearLayout cap = new LinearLayout(svc);
         cap.setGravity(Gravity.CENTER_VERTICAL);
-        cap.setPadding(dp(2), 0, dp(7), 0);
+        cap.setPadding(dp(2), 0, dp(6), 0);
         cap.setBackground(round(p.primary, dp(10)));
         cap.setLayoutParams(new FrameLayout.LayoutParams(-2, dp(20)));
         boolean both = c != null && !notes.isEmpty();
@@ -615,24 +647,26 @@ public final class MediaPill {
             View sep = new View(svc);
             sep.setBackgroundColor(Ui.alpha(p.onPrimary, 0.4f));
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(1), dp(10));
-            sl.leftMargin = sl.rightMargin = dp(5);
+            sl.leftMargin = sl.rightMargin = dp(3);
             cap.addView(sep, sl);
         }
         if (!notes.isEmpty()) {
             LinearLayout n = new LinearLayout(svc);
             n.setGravity(Gravity.CENTER_VERTICAL);
             if (c == null) n.setPadding(dp(4), 0, 0, 0);
-            ImageView ic = new ImageView(svc);
-            Drawable d = smallIcon(notes.get(0));
-            if (d != null) ic.setImageDrawable(d);
-            else ic.setImageResource(R.drawable.ic_m_music);
-            ic.setImageTintList(ColorStateList.valueOf(p.onPrimary));
-            ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            n.addView(ic, new LinearLayout.LayoutParams(dp(13), dp(13)));
-            if (notes.size() > 1) {
+            // ruang kanan notch ~50 dp: bila berkongsi dengan media, nombor sahaja (tanpa ikon app)
+            Drawable d = both ? null : smallIcon(notes.get(0));
+            if (d != null) {
+                ImageView ic = new ImageView(svc);
+                ic.setImageDrawable(d);
+                ic.setImageTintList(ColorStateList.valueOf(p.onPrimary));
+                ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                n.addView(ic, new LinearLayout.LayoutParams(dp(13), dp(13)));
+            }
+            if (notes.size() > 1 || d == null) {
                 TextView t = Ui.text(svc, notes.size() > 99 ? "99+" : String.valueOf(notes.size()), 11, p.onPrimary, true);
                 t.setFontFeatureSettings("tnum");
-                t.setPadding(dp(3), 0, 0, 0);
+                t.setPadding(d == null ? 0 : dp(3), 0, 0, 0);
                 t.setIncludeFontPadding(false);
                 n.addView(t);
             }
