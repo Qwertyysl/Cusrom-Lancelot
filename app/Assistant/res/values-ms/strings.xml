@@ -683,6 +683,9 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_t_wifi">Wi-Fi</string>
     <string name="cc_t_bt">Bluetooth</string>
     <string name="cc_t_data">Data mudah alih</string>
+    <string name="cc_no_sim">Tiada SIM</string>
+    <string name="cc_airplane_on">Mod pesawat</string>
+    <string name="cc_unavailable">Tidak tersedia</string>
     <string name="cc_t_air">Mod pesawat</string>
     <!-- Pemberitahuan muat turun OTA -->
     <string name="update_n_channel">Muat turun kemas kini</string>

@@ -1340,6 +1340,16 @@ public final class Cc {
         };
     }
 
+    /** Ada sekurang-kurangnya satu slot SIM yang sedia (tanpa kebenaran telefon). */
+    private boolean simReady() {
+        try {
+            TelephonyManager tm = ctx.getSystemService(TelephonyManager.class);
+            int n = Math.max(1, tm.getActiveModemCount());
+            for (int i = 0; i < n; i++) if (tm.getSimState(i) == TelephonyManager.SIM_STATE_READY) return true;
+            return false;
+        } catch (Throwable t) { return true; }
+    }
+
     private Tile.Spec mobileData() {
         return new Tile.Spec() {
             @Override public boolean on() {
@@ -1349,7 +1359,13 @@ public final class Cc {
             @Override public void click() { reqChecked("data", this, Settings.ACTION_DATA_ROAMING_SETTINGS); }
             @Override public int busy() { return pendingBusy("data", on()); }
             @Override public void longClick() { launch(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)); }
+            // seperti jubin data sistem: tiada SIM sedia atau mod pesawat = tidak tersedia
+            @Override public boolean usable() {
+                return Settings.Global.getInt(cr, Settings.Global.AIRPLANE_MODE_ON, 0) == 0 && simReady();
+            }
             @Override public String sub(boolean on) {
+                if (Settings.Global.getInt(cr, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) return ctx.getString(R.string.cc_airplane_on);
+                if (!simReady()) return ctx.getString(R.string.cc_no_sim);
                 if (stOp == null) return null;
                 if (!on) return stOp + " · " + ctx.getString(R.string.state_off);
                 return stNet == null || stNet.isEmpty() ? stOp : stOp + " · " + stNet;

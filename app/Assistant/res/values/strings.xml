@@ -699,6 +699,9 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_t_wifi">Wi-Fi</string>
     <string name="cc_t_bt">Bluetooth</string>
     <string name="cc_t_data">Mobile data</string>
+    <string name="cc_no_sim">No SIM</string>
+    <string name="cc_airplane_on">Airplane mode</string>
+    <string name="cc_unavailable">Unavailable</string>
     <string name="cc_t_air">Airplane mode</string>
     <!-- Pemberitahuan muat turun OTA -->
     <string name="update_n_channel">Update download</string>

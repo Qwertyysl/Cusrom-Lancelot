@@ -215,6 +215,12 @@ abstract class Tile extends FrameLayout {
         /** Bilangan titik tahap (lampu suluh), 0 = tiada. */
         default int dots() { return 0; }
         default int dotsOn() { return 0; }
+        /** Boleh digunakan sekarang (cth. data mudah alih: ada SIM & bukan mod pesawat). Tidak = kelabu, tekan diabaikan. */
+        default boolean usable() { return true; }
+    }
+
+    static boolean usable(Spec s) {
+        try { return s.usable(); } catch (Throwable t) { return true; }
     }
 
     /**
@@ -317,6 +323,7 @@ abstract class Tile extends FrameLayout {
             pressable(box, 0.93f);
             box.setOnClickListener(v -> {
                 if (cc.panelEditing()) return;
+                if (!usable(spec)) { refresh(); return; }   // sama seperti jubin sistem: tidak tersedia
                 boolean was;
                 try { was = spec.on(); } catch (Throwable t) { was = false; }
                 kick(id, ic, !was);
@@ -336,10 +343,12 @@ abstract class Tile extends FrameLayout {
 
         @Override void refresh() {
             if (body == null) return;
+            boolean ok = usable(spec);
             boolean on;
-            try { on = spec.on(); } catch (Throwable t) { on = false; }
+            try { on = ok && spec.on(); } catch (Throwable t) { on = false; }
             int busy = 0;
-            try { busy = spec.busy(); } catch (Throwable ignored) { }
+            if (ok) try { busy = spec.busy(); } catch (Throwable ignored) { }
+            body.setAlpha(ok ? 1f : 0.4f);
             int fg = on ? Cc.ON_FG : Cc.FG;
             int bgc = on ? Cc.ON : Cc.OFF;
             if (fade != null) fade.cancel();
@@ -390,7 +399,7 @@ abstract class Tile extends FrameLayout {
                 p.leftMargin = p.rightMargin = dp(2);
                 dotRow.addView(d, p);
             }
-            body.setStateDescription(getContext().getString(on ? R.string.state_on : R.string.state_off));
+            body.setStateDescription(getContext().getString(!ok ? R.string.cc_unavailable : on ? R.string.state_on : R.string.state_off));
         }
     }
 
@@ -434,6 +443,7 @@ abstract class Tile extends FrameLayout {
                 pressable(b, 0.88f);
                 b.setOnClickListener(v -> {
                     if (cc.panelEditing()) return;
+                    if (!usable(specs[k])) { refresh(); return; }
                     boolean was;
                     try { was = specs[k].on(); } catch (Throwable t) { was = false; }
                     kick(GROUP_IDS[k], iv, !was);
@@ -469,14 +479,16 @@ abstract class Tile extends FrameLayout {
             if (body == null) return;
             paint(body, Cc.OFF, radius());
             for (int i = 0; i < 4; i++) {
+                boolean ok = usable(specs[i]);
                 boolean on;
-                try { on = specs[i].on(); } catch (Throwable t) { on = false; }
+                try { on = ok && specs[i].on(); } catch (Throwable t) { on = false; }
+                btn[i].setAlpha(ok ? 1f : 0.4f);
                 GradientDrawable d = new GradientDrawable();
                 d.setShape(GradientDrawable.OVAL);
                 d.setColor(on ? Cc.ON : (Cc.FG & 0x00FFFFFF) | 0x1F000000);
                 btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, null));
                 ics[i].setImageTintList(ColorStateList.valueOf(on ? Cc.ON_FG : Cc.FG));
-                btn[i].setStateDescription(getContext().getString(on ? R.string.state_on : R.string.state_off));
+                btn[i].setStateDescription(getContext().getString(!ok ? R.string.cc_unavailable : on ? R.string.state_on : R.string.state_off));
             }
         }
     }
