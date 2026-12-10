@@ -20,7 +20,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ["repack/**", "kernel/**", "app/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -170,9 +170,29 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: app, path: apk-out }
 
+  gpudriver:
+    # Pemacu Vulkan PanVK pilihan (dibina dari sumber, gpu/panvk). Gagal = ROM tetap siap tanpanya.
+    name: Pemacu PanVK (pilihan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "17" }
+      - name: Pasang keperluan
+        run: bash gpu/panvk/deps.sh
+      - name: Bina pemacu
+        env:
+          CUSROM_APP_KEYSTORE: ${{ secrets.CUSROM_APP_KEYSTORE }}
+          CUSROM_APP_KEYPASS: ${{ secrets.CUSROM_APP_KEYPASS }}
+        run: bash gpu/panvk/build.sh gpu-out
+      - uses: actions/upload-artifact@v7
+        with: { name: gpudriver, path: gpu-out }
+
   rom:
     name: Repack ROM
-    needs: [kernel, gapps, app]
+    needs: [kernel, gapps, app, gpudriver]
     if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' && (github.event.inputs.kernel_compaction != 'true' || needs.kernel.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -198,6 +218,10 @@ jobs:
         if: ${{ needs.kernel.result == 'success' }}
         with: { name: kernel, path: kernel-out }
 
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: { name: gpudriver, path: gpu-out }
+
       - name: Repack
         env:
           CUSROM_OTA_KEY: ${{ secrets.CUSROM_OTA_KEY }}
@@ -211,7 +235,9 @@ jobs:
           fi
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K
+          G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"
+          [ -z "$G" ] && echo "::warning::Pemacu PanVK gagal dibina — ROM tanpa pilihan PanVK"
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K $G
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)

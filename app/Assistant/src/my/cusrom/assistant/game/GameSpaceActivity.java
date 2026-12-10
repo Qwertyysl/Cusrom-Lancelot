@@ -93,6 +93,13 @@ public class GameSpaceActivity extends Activity {
         Ui.nav(res, R.drawable.ic_m_game, getString(R.string.game_res_title),
                 getString(R.string.game_res_sub), this::pickScaleGame);
 
+        // Pemacu Vulkan pilihan (PanVK) per game; lalai kekal pemacu ROM
+        if (GpuDriver.available(this)) {
+            Ui.section(root, getString(R.string.game_sec_gpu));
+            LinearLayout gpu = Ui.group(root);
+            Ui.nav(gpu, R.drawable.ic_m_speed, getString(R.string.game_gpu_title),
+                    getString(R.string.game_gpu_sub, GpuDriver.version(this)), this::pickGpuGame);
+        }
         // Bunyi semasa bermain (SoundEngine): tapak kaki / imersif / tanpa kesan
         Ui.section(root, getString(R.string.game_sec_sound));
         LinearLayout snd = Ui.group(root);
@@ -297,6 +304,40 @@ public class GameSpaceActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.game_res_title)
                 .setItems(names, (d, w) -> pickScale((String) games.get(w)[0], (String) games.get(w)[1]))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void pickGpuGame() {
+        if (games.isEmpty()) {
+            new AlertDialog.Builder(this).setMessage(R.string.game_none)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        String[] names = new String[games.size()];
+        for (int i = 0; i < names.length; i++) {
+            String pkg = (String) games.get(i)[1];
+            names[i] = games.get(i)[0] + "  ·  " + getString(GpuDriver.uses(this, pkg)
+                    ? R.string.game_gpu_panvk_short : R.string.game_gpu_rom_short);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.game_gpu_title)
+                .setItems(names, (d, w) -> pickGpu((String) games.get(w)[0], (String) games.get(w)[1]))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void pickGpu(String name, String pkg) {
+        String[] labels = {getString(R.string.game_gpu_rom), getString(R.string.game_gpu_panvk)};
+        TextView note = Ui.text(this, getString(R.string.game_gpu_hint), 14, Ui.pal(this).onSurfaceVar, false);
+        note.setPadding(Ui.dp(this, 24), Ui.dp(this, 8), Ui.dp(this, 24), 0);
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setSingleChoiceItems(labels, GpuDriver.uses(this, pkg) ? 1 : 0, (d, w) -> {
+                    GpuDriver.set(this, pkg, w == 1);
+                    d.dismiss();
+                })
+                .setView(note)
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }

@@ -32,6 +32,7 @@ if [ ! -d "$W/zb/.git" ]; then
 fi
 git -C "$W/zb" fetch -q --depth 1 origin "$ZB_COMMIT"
 git -C "$W/zb" checkout -q --detach "$ZB_COMMIT"
+chmod +x "$W/zb"/scripts/*.sh   # committed without the executable bit
 grep -q "$MESA_COMMIT" "$W/zb/sources.lock" || { echo "sources.lock does not pin $MESA_COMMIT"; exit 1; }
 rm -rf "$W/mesa"
 git init -q "$W/mesa" && git -C "$W/mesa" remote add origin "$MESA_REPO"

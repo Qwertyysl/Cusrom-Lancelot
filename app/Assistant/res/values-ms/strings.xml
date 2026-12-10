@@ -529,6 +529,14 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_res_sub">Lukis kurang piksel untuk setiap game supaya fps lebih stabil pada GPU ini</string>
     <string name="game_res_full">Penuh (100%)</string>
     <string name="game_res_hint">Resolusi lebih rendah meringankan GPU supaya frame kekal stabil. Berkesan bila game dibuka semula.</string>
+    <string name="game_sec_gpu">Pemacu grafik</string>
+    <string name="game_gpu_title">Pemacu Vulkan per game</string>
+    <string name="game_gpu_sub">Pemacu ROM secara lalai. Eksperimen: %1$s</string>
+    <string name="game_gpu_rom">Pemacu ROM (lalai)</string>
+    <string name="game_gpu_panvk">PanVK (eksperimen)</string>
+    <string name="game_gpu_rom_short">ROM</string>
+    <string name="game_gpu_panvk_short">PanVK</string>
+    <string name="game_gpu_hint">PanVK hanya menukar Vulkan; game OpenGL tidak terjejas. Berkesan bila game dibuka semula. Jika game papar skrin kosong atau tertutup, tukar semula ke pemacu ROM.</string>
     <string name="game_res_rejected">Android tidak menerimanya untuk game ini: ia tidak ditanda sebagai game, atau ia urus mod prestasi sendiri.</string>
     <string name="game_res_pending">Disimpan. Berkesan bila game dibuka semula.</string>
     <string name="game_res_applied">Dikenakan. Tutup game sepenuhnya dan buka semula.</string>

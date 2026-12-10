@@ -545,6 +545,14 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_res_sub">Draw fewer pixels per game for steadier fps on this GPU</string>
     <string name="game_res_full">Full (100%)</string>
     <string name="game_res_hint">Lower resolution eases the GPU so frames stay steady. Applies the next time the game starts.</string>
+    <string name="game_sec_gpu">Graphics driver</string>
+    <string name="game_gpu_title">Vulkan driver per game</string>
+    <string name="game_gpu_sub">ROM driver by default. Experimental: %1$s</string>
+    <string name="game_gpu_rom">ROM driver (default)</string>
+    <string name="game_gpu_panvk">PanVK (experimental)</string>
+    <string name="game_gpu_rom_short">ROM</string>
+    <string name="game_gpu_panvk_short">PanVK</string>
+    <string name="game_gpu_hint">PanVK only changes Vulkan; OpenGL games are not affected. Applies the next time the game starts. If the game shows a blank screen or closes, switch it back to the ROM driver.</string>
     <string name="game_res_rejected">Android did not accept this for the game: it is not marked as a game, or it manages its own performance modes.</string>
     <string name="game_res_pending">Saved. Applies the next time the game starts.</string>
     <string name="game_res_applied">Applied. Close the game fully and open it again.</string>

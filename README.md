@@ -68,6 +68,7 @@ Kalau kernel custom gagal compile, ROM tetap siap dengan kernel asal. Workflow a
 | `6-SMOOTH-ANALYSIS.bat` | `6-smooth-analysis.sh` | ukur lag/jank semasa kau guna phone (frame lambat, CPU, boost, suhu) + pembaikan segera |
 | `7-PLAY-REGISTER.bat` | `7-play-register.sh` | baca ID GSF, salin, buka halaman pendaftaran Google (Play Store 'uncertified') |
 | `8-FIX-DRIVERS.bat` | `8-fix-drivers.sh` | semak & baiki driver USB |
+| `9-STATUSBAR-REPORT.bat` | `9-statusbar-report.sh` | kumpul log & keadaan status bar (ikon notifikasi, media pill) -> zip untuk dibaiki |
 | | `linux-usb-setup.sh` | Linux sahaja, sekali: peraturan udev supaya adb/fastboot/mtkclient jalan tanpa sudo |
 
 **Linux:**

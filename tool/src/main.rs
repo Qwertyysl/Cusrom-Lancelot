@@ -18,6 +18,7 @@ mod release;
 mod rescue;
 mod services;
 mod setup;
+mod statusbar;
 mod ui;
 
 use device::{Dev, Mode};
@@ -73,6 +74,7 @@ const MENU: &str = "
    12. Register for Play Protect (Play Store 'uncertified')
    13. Check & fix USB drivers (phone not detected / many ADB in Device Manager)
    14. Check & fix Assistant (no charging notification / CusRom settings missing)
+   17. Status bar report (notification icons / media pill missing) -> zip
    \x1b[1mOTHER\x1b[0m
    10. Phone info
    0. Exit
@@ -123,6 +125,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "smooth" => perf::run(dev),
         "smoothtest" => autotest::run(dev),
         "compat" => compat::run(dev),
+        "statusbar" => statusbar::run(dev),
         "play" => play::run(dev),
         "drivers" => drivers::run(dev),
         "services" => services::check_and_repair(dev).map(|_| ()),
@@ -143,7 +146,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--version") | Some("-V") => { println!("lancelot-tool {}\n{COPYRIGHT}", env!("CARGO_PKG_VERSION")); return; }
         Some("--help") | Some("-h") => {
-            println!("lancelot-tool {}  {COPYRIGHT}\nUsage: lancelot-tool [ACTION]\nWithout an action, the menu is shown.\nActions: setup backup backup-full restore install update doctor logs miui info smooth smoothtest compat play drivers services",
+            println!("lancelot-tool {}  {COPYRIGHT}\nUsage: lancelot-tool [ACTION]\nWithout an action, the menu is shown.\nActions: setup backup backup-full restore install update doctor logs miui info smooth smoothtest compat play drivers services statusbar",
                 env!("CARGO_PKG_VERSION"));
             return;
         }
@@ -163,7 +166,7 @@ fn main() {
         println!("{MENU}");
         let act = match ui::ask("Choose:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
-            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers", "14" => "services", "15" => "smoothtest", "16" => "compat",
+            "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers", "14" => "services", "15" => "smoothtest", "16" => "compat", "17" => "statusbar",
             "0" => return,
             _ => continue,
         };

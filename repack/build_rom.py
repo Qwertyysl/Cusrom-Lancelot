@@ -106,6 +106,7 @@ def main():
     ap.add_argument("--kernel", help="Image.gz kernel custom")
     ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
     ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
+    ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
@@ -196,6 +197,11 @@ def main():
              "ro.cusrom.release": release_tag(stamp),
              # masa binaan CusRom (bukan masa binaan asas) -> Updater kenal build lebih baharu
              "ro.build.date.utc": str(build_ts)}
+    # Pemacu Vulkan pilihan (PanVK): didaftar sebagai pemacu "production" Android. Hanya app yang
+    # dipilih dalam Game Space (updatable_driver_production_opt_in_apps) memakainya; lalai = Mali.
+    gpu_ok = bool(a.gpudriver) and Path(a.gpudriver).is_file() and cfg.get("apps", {}).get("cusrom_assistant", False)
+    if gpu_ok:
+        extra["ro.gfx.driver.0"] = "my.cusrom.gpudriver"
     # Cap jari partition product unik setiap build -> PackageManager anggap ini 'upgrade':
     # cache parse pakej dibuang, kebenaran lalai (notifikasi/kamera app CusRom) diberi semula,
     # app dioptimumkan semula. Tanpa ini, update kotor dari build CusRom lain tarikh/asas sama
@@ -303,6 +309,12 @@ def main():
                 sys.exit("replace_aperture=true tapi /product/app/Aperture tiada dalam imej asas")
             stale = [f"app/{n}" for n in found]
             print(f"   Aperture dibuang: {', '.join(stale)}")
+        if gpu_ok:
+            (tree / "app" / "CusRomGpuDriver").mkdir(parents=True, exist_ok=True)
+            shutil.copy(a.gpudriver, tree / "app" / "CusRomGpuDriver" / "CusRomGpuDriver.apk")
+            apps.append("PemacuPanVK")
+        elif a.gpudriver:
+            print("   AMARAN: --gpudriver tiada fail -> pemacu PanVK dilangkau")
         args = [sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree]
         if stale:
             args += ["--remove", *stale]
