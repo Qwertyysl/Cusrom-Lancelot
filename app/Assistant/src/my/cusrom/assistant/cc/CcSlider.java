@@ -26,6 +26,15 @@ final class CcSlider extends View {
     private boolean dragging;
     private Listener listener;
     private long lastSend;
+    private Runnable longPress;
+    private boolean held;
+    private final Runnable fireLong = () -> {
+        if (dragging || longPress == null) return;
+        held = true;   // nilai tidak berubah; lepas jari selepas ini tidak menghantar apa-apa
+        animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        longPress.run();
+    };
 
     CcSlider(Context c) {
         super(c);
@@ -35,6 +44,9 @@ final class CcSlider extends View {
 
     void setIcon(Drawable d) { icon = d; invalidate(); }
     void setListener(Listener l) { listener = l; }
+
+    /** Tekan lama tanpa melepasi touch slop (bukan seretan). */
+    void setLongPress(Runnable r) { longPress = r; }
 
     void setValue(float v) {
         if (dragging) return;
@@ -93,13 +105,17 @@ final class CcSlider extends View {
                 downY = e.getY();
                 startValue = value;
                 dragging = false;
+                held = false;
+                if (longPress != null) postDelayed(fireLong, ViewConfiguration.getLongPressTimeout());
                 animate().scaleX(1.04f).scaleY(1.04f).setDuration(120).start();
                 return true;
             case MotionEvent.ACTION_MOVE: {
+                if (held) return true;
                 float d = vertical() ? (downY - e.getY()) / getHeight() : (e.getX() - downX) / getWidth();
                 if (!dragging && Math.abs(vertical() ? e.getY() - downY : e.getX() - downX) > touchSlop) {
                     if (!vertical() && Math.abs(e.getX() - downX) <= Math.abs(e.getY() - downY)) return true;
                     dragging = true;
+                    removeCallbacks(fireLong);
                     getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 if (dragging) {
@@ -115,9 +131,11 @@ final class CcSlider extends View {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(fireLong);
                 animate().scaleX(1f).scaleY(1f).setDuration(160).start();
-                if (dragging && listener != null) listener.onValue(value, true);
+                if (dragging && !held && listener != null) listener.onValue(value, true);
                 dragging = false;
+                held = false;
                 return true;
             default:
                 return true;

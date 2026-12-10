@@ -75,12 +75,17 @@ public final class Cc {
     static final String KEY_CAPABLE = "cusrom_cc_capable", KEY_NC_READY = "cusrom_nc_ready";
     private static final String KEY_GAME = "cusrom_game_active", KEY_PC = "override_desktop_mode_features";
     /** Kunci susunan versi 2 (gaya C): susunan lama ditetapkan semula sekali. */
-    static final String PREF_LAYOUT = "cc_layout3", PREF_LAYOUT_OLD = "cc_layout2";   // 3: gaya A (sekali susun semula)
-    /** Gaya A: jubin sambungan 2 lajur dengan status langsung di atas, media + gelangsar di tengah. */
-    static final String DEFAULT_LAYOUT = "wifi:2:1,bt:2:1,data:2:1,air:1:1,rot:1:1,media:2:2,vol:1:2,bright:1:2,"
-            + "focus:2:1,torch:1:1,saver:1:1,dns:2:1,rec:1:1,game:1:1,dark:1:1,shot:1:1,calc:2:1";
+    static final String PREF_LAYOUT = "cc_layout4";   // 4: gaya iOS (susunan lama ditetapkan semula sekali)
+    static final String[] PREF_LAYOUT_OLD = {"cc_layout2", "cc_layout3"};
+    /**
+     * Gaya iOS: sambungan bulat + Bluetooth / Jangan Ganggu lebar, hotspot & cast di sebelah gelangsar
+     * tinggi, kemudian lampu suluh, DNS, kalkulator, media 4x2. Landskap: dipecah pada baris 4
+     * (tiada jubin 2 tinggi merentas), dua blok 4 baris sama tinggi.
+     */
+    static final String DEFAULT_LAYOUT = "wifi:1:1,air:1:1,bt:2:1,data:1:1,rot:1:1,focus:2:1,hot:1:1,cast:1:1,"
+            + "vol:1:2,bright:1:2,torch:2:1,dns:2:1,calc:2:1,media:4:2,game:2:1,rec:1:1,saver:1:1";
     static final String[] ALL = {"wifi", "air", "bt", "data", "conn", "media", "focus", "bright", "vol", "rot", "torch",
-            "rec", "game", "dns", "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
+            "hot", "cast", "rec", "game", "dns", "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
     /** StatusBarManager.DISABLE2_QUICK_SETTINGS (tersembunyi). */
     private static final int DISABLE2_QS = 1;
 
@@ -93,7 +98,7 @@ public final class Cc {
     static void theme(Context c) {
         my.cusrom.assistant.ui.Ui.Pal p = my.cusrom.assistant.ui.Ui.pal(c);
         BG = p.bg;
-        SCRIM = (p.bg & 0x00FFFFFF) | 0xF0000000;
+        SCRIM = p.bg | 0xFF000000;   // legap penuh: tiada apa-apa kelihatan di belakang panel
         OFF = p.surfaceHi;
         ON = p.primary;
         ON_FG = p.onPrimary;
@@ -112,7 +117,7 @@ public final class Cc {
     final Context ctx;
     private final WindowManager wm;
     private final ContentResolver cr;
-    private final Handler h = new Handler(Looper.getMainLooper());
+    final Handler h = new Handler(Looper.getMainLooper());
     private ContentObserver styleObs, openObs;
     private Object sbm;
     private boolean qsHidden, screenOff, active;
@@ -122,7 +127,11 @@ public final class Cc {
 
     // tetingkap
     private Root root;
-    private LinearLayout content, editBar, header;
+    private LinearLayout content, editBar, header, info;
+    private CcHead head;
+    private boolean stHot;
+    /** Gelangsar besar sedang dikembang: tindakan untuk mengecutkannya balik (Back / ketik luar). */
+    private Runnable expanded;
     private ScrollView scroll;
     private CcGrid grid;
     private FrameLayout sheet;
@@ -150,6 +159,16 @@ public final class Cc {
         stBtBat = i.getIntExtra("btbat", -1);
         stOp = i.getStringExtra("op");
         stNet = i.getStringExtra("net");
+        stHot = i.getBooleanExtra("hot", false);
+        CcHead hd = head;
+        if (hd != null) {
+            String[] n = i.getStringArrayExtra("simName");
+            hd.simName = n == null ? new String[0] : n;
+            hd.simNet = i.getStringArrayExtra("simNet");
+            hd.simLvl = i.getIntArrayExtra("simLvl");
+            hd.simSvc = i.getBooleanArrayExtra("simSvc");
+            hd.priv = i.getStringArrayExtra("priv");
+        }
         refreshAll();
     }
 
@@ -158,6 +177,8 @@ public final class Cc {
         stWifi = stBt = stOp = stNet = null;
         stWlevel = stBtBat = -1;
         stWfreq = 0;
+        stHot = false;
+        if (head != null) head.clear();
     }
 
     private String dnsRaw;
@@ -309,7 +330,9 @@ public final class Cc {
     }
 
     public static void resetLayout(Context c) {
-        Features.prefs(c).edit().remove(PREF_LAYOUT).remove(PREF_LAYOUT_OLD).apply();
+        android.content.SharedPreferences.Editor e = Features.prefs(c).edit().remove(PREF_LAYOUT);
+        for (String k : PREF_LAYOUT_OLD) e.remove(k);
+        e.apply();
     }
 
     private void start() {
@@ -408,7 +431,7 @@ public final class Cc {
      * putar skrin menutup; tukar tema membina semula panel.
      */
     private final class Root extends FrameLayout {
-        private static final int NONE = 0, DRAG = 1, NOTIF = 2;
+        private static final int NONE = 0, DRAG = 1, NOTIF = 2, PULL = 3;
         private float dx0, dy0, grab;
         private int mode;
         private boolean topLeft;
@@ -438,6 +461,12 @@ public final class Cc {
             if (topLeft && dy > dp(32) && dy > dx) {
                 mode = NOTIF;
                 openNotifications();
+                return true;
+            }
+            // tarik ke bawah lagi: panel meregang seperti getah dan melantun balik (gaya iOS)
+            if (free() && !topLeft && expanded == null && dy > slop && dy > dx && !scroll.canScrollVertically(-1)) {
+                mode = PULL;
+                pullStart();
                 return true;
             }
             if (free() && dy < -slop && -dy > dx && !scroll.canScrollVertically(1)) {
@@ -478,6 +507,7 @@ public final class Cc {
                 case MotionEvent.ACTION_MOVE:
                     if (mode == NONE) decide(e);
                     if (mode == DRAG) follow(Math.min(0f, e.getY() - grab));
+                    if (mode == PULL) pull(Math.max(0f, e.getY() - dy0));
                     return true;
                 case MotionEvent.ACTION_UP: {
                     if (mode == DRAG) {
@@ -486,6 +516,8 @@ public final class Cc {
                         float t = -scroll.getTranslationY();
                         if (t > scroll.getHeight() * 0.25f || v < -dp(900)) hide();
                         else settle();
+                    } else if (mode == PULL) {
+                        pullRelease();
                     } else if (mode == NONE && Math.abs(e.getY() - dy0) < slop && Math.abs(e.getX() - dx0) < slop) {
                         back();
                     }
@@ -494,6 +526,7 @@ public final class Cc {
                 }
                 case MotionEvent.ACTION_CANCEL:
                     if (mode == DRAG) settle();
+                    if (mode == PULL) pullRelease();
                     release();
                     return true;
                 default:
@@ -530,6 +563,37 @@ public final class Cc {
         scrim.setAlpha(Math.max(0f, 1f + ty / hgt));
     }
 
+    private static final android.view.animation.Interpolator BOUNCE =
+            new android.view.animation.OvershootInterpolator(1.8f);
+
+    private void pullStart() {
+        if (grid == null) return;
+        content.animate().cancel();
+        for (Tile t : grid.tiles) {
+            t.animate().cancel();   // animasi buka belum habis: terus ke keadaan akhir
+            t.setAlpha(1f);
+            t.setScaleX(1f);
+            t.setScaleY(1f);
+        }
+    }
+
+    /** Regangan getah: makin jauh ditarik makin perlahan; baris bawah bergerak lebih jauh (jarak meregang). */
+    private void pull(float d) {
+        if (grid == null) return;
+        float p = dp(110) * (1f - 1f / (1f + d / dp(300)));
+        content.setTranslationY(p * 0.45f);
+        for (Tile t : grid.tiles) {
+            float f = (grid.rowInBlock(t) + 1f) / grid.blockRows(t);
+            t.setTranslationY(p * 0.55f * f);
+        }
+    }
+
+    private void pullRelease() {
+        if (grid == null) return;
+        content.animate().translationY(0f).setDuration(480).setInterpolator(BOUNCE).start();
+        for (Tile t : grid.tiles) t.animate().translationY(0f).setDuration(480).setInterpolator(BOUNCE).start();
+    }
+
     /** Leretan tidak cukup jauh: panel kembali ke tempat. */
     private void settle() {
         if (scroll == null || scrim == null) return;
@@ -553,7 +617,8 @@ public final class Cc {
         long now = SystemClock.uptimeMillis();
         if (now - lastBack < 250) return;   // kekunci Back dan panggilan balik ramalan: sekali sahaja
         lastBack = now;
-        if (sheet != null && sheet.getVisibility() == View.VISIBLE) { closeSheet(); return; }
+        if (expanded != null) { expanded.run(); return; }
+        if (sheet != null && sheet.getVisibility() == View.VISIBLE) { closeSheetAnimated(); return; }
         if (panelEditing()) { exitEdit(); return; }
         hide();
     }
@@ -595,22 +660,40 @@ public final class Cc {
         scroll.addView(content, new FrameLayout.LayoutParams(maxW, -2, Gravity.CENTER_HORIZONTAL));
         root.addView(scroll, new FrameLayout.LayoutParams(maxW, -1, Gravity.CENTER_HORIZONTAL));
 
+        // kepala: potret = baris butang, pil privasi, baris status; landskap = satu baris semuanya
+        head = new CcHead(this, land);
         header = new LinearLayout(ctx);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(10), 0, dp(10), 0);
-        content.addView(header, new LinearLayout.LayoutParams(-1, dp(52)));
+        content.addView(header, new LinearLayout.LayoutParams(-1, dp(land ? 48 : 44)));
+        info = new LinearLayout(ctx);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setGravity(Gravity.CENTER_HORIZONTAL);
+        info.setPadding(dp(10), 0, dp(10), 0);
+        if (!land) {
+            info.addView(head.pill, new LinearLayout.LayoutParams(-2, dp(26)));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(36));
+            sl.topMargin = dp(4);
+            info.addView(head.status, sl);
+            content.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        }
+        int headH = land ? dp(48) : dp(44) + dp(26) + dp(40);
 
         grid = new CcGrid(ctx);
         grid.split = land;
-        if (land) {
-            final LinearLayout hd = header;
+        {
+            // kepala (dan baris status) sebaris dengan tepi jubin, potret dan landskap
+            final LinearLayout hd = header, inf = info;
             grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 if (grid == null) return;
                 int in = grid.inset();
-                if (hd.getPaddingLeft() != in) hd.post(() -> hd.setPadding(in, 0, in, 0));
+                if (hd.getPaddingLeft() != in) hd.post(() -> {
+                    hd.setPadding(in, 0, in, 0);
+                    inf.setPadding(in, 0, in, 0);
+                });
             });
         }
-        grid.availH = screenH - top - bottom - dp(52) - dp(6);
+        grid.availH = screenH - top - bottom - headH - dp(6);
         grid.setListener(new CcGrid.Listener() {
             @Override public void onSelect(Tile t) { select(t); }
             @Override public void onRemove(Tile t) { removeTile(t); }
@@ -644,7 +727,8 @@ public final class Cc {
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (animate) {
             // kedudukan mula ditetapkan sebelum tetingkap dilukis: tiada kelipan bingkai pertama
-            scroll.setTranslationY(-screenH);
+            scroll.setTranslationY(-dp(36));
+            scroll.setAlpha(0f);
             scrim.setAlpha(0f);
         }
         try {
@@ -672,14 +756,15 @@ public final class Cc {
         if (animate) {
             final View s = scroll, sc = scrim;
             s.post(() -> {
-                s.animate().translationY(0).setDuration(420).setInterpolator(CURTAIN).withLayer().start();
-                sc.animate().alpha(1f).setDuration(300).start();
-                // jubin masuk berperingkat; gelangsar volum/kecerahan kekal tanpa animasi
+                // gaya iOS: kepala turun & pudar masuk, jubin timbul baris demi baris dengan lantunan;
+                // gelangsar volum/kecerahan kekal tanpa animasi
+                s.animate().translationY(0).alpha(1f).setDuration(320).setInterpolator(CURTAIN).start();
+                sc.animate().alpha(1f).setDuration(260).start();
                 CcGrid g = grid;
                 if (g == null) return;
-                for (int i = 0, k = 0; i < g.getChildCount(); i++) {
-                    View v = g.getChildAt(i);
-                    if (v instanceof Tile && !(v instanceof Tile.Slider)) ((Tile) v).enter(80 + 24L * k++);
+                for (Tile t : g.tiles) {
+                    if (t instanceof Tile.Slider) continue;
+                    t.enter(60 + 38L * g.rowInBlock(t) + 12L * t.c);
                 }
             });
         }
@@ -701,12 +786,13 @@ public final class Cc {
         closing = true;
         if (panelEditing()) save();
         int hgt = Math.max(scroll.getHeight(), dp(400));
-        scroll.animate().translationY(-hgt).setDuration(240).setInterpolator(LIFT).withLayer().start();
+        scroll.animate().translationY(-hgt).alpha(0f).setDuration(240).setInterpolator(LIFT).withLayer().start();
         scrim.animate().alpha(0f).setDuration(240).withEndAction(this::hideNow).start();
     }
 
     void hideNow() {
         h.removeCallbacks(ticker);
+        if (head != null) head.stop();
         clearStatus();
         if (root == null) return;
         if (panelEditing()) save();
@@ -718,6 +804,8 @@ public final class Cc {
         root = null;
         grid = null;
         scrim = null;
+        head = null;
+        expanded = null;
         closing = false;
         my.cusrom.assistant.notif.MediaPill.refresh();
     }
@@ -731,6 +819,7 @@ public final class Cc {
 
     private void refreshAll() {
         if (grid == null) return;
+        if (head != null && !panelEditing()) head.update();
         for (Tile t : grid.tiles) {
             try { t.refresh(); } catch (Throwable e) { Log.w(TAG, "segar " + t.id, e); }
         }
@@ -749,17 +838,39 @@ public final class Cc {
             t.setGravity(Gravity.CENTER);
             header.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             header.addView(pillBtn(ctx.getString(R.string.cc_done), true, this::exitEdit));
+            if (info != null) info.setVisibility(View.GONE);
             return;
         }
+        if (info != null) info.setVisibility(View.VISIBLE);
         header.addView(roundBtn(R.drawable.ic_m_add, R.string.cc_edit, this::enterEdit));
-        String pat = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMM");
-        TextView d = Tile.text(ctx, DateFormat.format(pat, System.currentTimeMillis()), 14, DIM, true);
-        d.setGravity(Gravity.CENTER);
-        header.addView(d, new LinearLayout.LayoutParams(0, -2, 1));
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE && head != null) {
+            // landskap: pil privasi dan baris status di antara + dan kuasa
+            detach(head.pill);
+            detach(head.status);
+            LinearLayout mid = new LinearLayout(ctx);
+            mid.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, dp(26));
+            pl.leftMargin = dp(8);
+            mid.addView(head.pill, pl);
+            mid.addView(head.status, new LinearLayout.LayoutParams(0, dp(36), 1));
+            header.addView(mid, new LinearLayout.LayoutParams(0, -1, 1));
+        } else {
+            header.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1));
+        }
         header.addView(roundBtn(R.drawable.ic_m_power, R.string.cc_power, () -> {
             hideNow();
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
         }));
+    }
+
+    private static void detach(View v) {
+        if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
+    }
+
+    /** Toast di baris status (gaya iOS), contoh "Autoputar: Mati". */
+    void toast(String label, boolean on) {
+        if (head == null || panelEditing()) return;
+        head.toast(ctx.getString(R.string.cc_toast_fmt, label, ctx.getString(on ? R.string.state_on : R.string.state_off)));
     }
 
     private View roundBtn(int icon, int desc, Runnable r) {
@@ -774,7 +885,7 @@ public final class Cc {
         b.setClickable(true);
         b.setContentDescription(ctx.getString(desc));
         b.setOnClickListener(v -> r.run());
-        b.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
         return b;
     }
 
@@ -901,12 +1012,54 @@ public final class Cc {
         grid.invalidate();
     }
 
+    private static final String MORPH = "morph";
+
+    /**
+     * Kad tekan lama mengembang keluar dari jubin itu (pangsi = tengah jubin), dengan sedikit
+     * lantunan; tutup = mengecut balik ke jubin.
+     */
+    void morphIn(View card, View from) {
+        card.setTag(MORPH);
+        card.setAlpha(0f);
+        card.setScaleX(0.3f);
+        card.setScaleY(0.3f);
+        card.post(() -> {
+            float px = card.getWidth() / 2f, py = 0;
+            if (from != null && from.isAttachedToWindow()) {
+                int[] a = new int[2], c = new int[2];
+                from.getLocationInWindow(a);
+                ((View) card.getParent()).getLocationInWindow(c);
+                px = a[0] + from.getWidth() / 2f - c[0] - card.getLeft();
+                py = a[1] + from.getHeight() / 2f - c[1] - card.getTop();
+            }
+            card.setPivotX(Math.max(0, Math.min(card.getWidth(), px)));
+            card.setPivotY(Math.max(0, Math.min(card.getHeight(), py)));
+            card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(400)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+        });
+    }
+
+    /** Tutup kad tekan lama dengan mengecut balik ke jubin; tiada kad = tutup terus. */
+    void closeSheetAnimated() {
+        if (sheet == null || sheet.getVisibility() != View.VISIBLE) { closeSheet(); return; }
+        View card = null;
+        for (int i = 0; i < sheet.getChildCount(); i++) if (MORPH.equals(sheet.getChildAt(i).getTag())) card = sheet.getChildAt(i);
+        if (card == null) { closeSheet(); return; }
+        if (list != null) list.stop();
+        list = null;
+        sheet.setClickable(false);
+        card.animate().cancel();
+        card.animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(180).setInterpolator(LIFT)
+                .withEndAction(this::closeSheet).start();
+    }
+
     void closeSheet() {
         if (list != null) list.stop();
         list = null;
         if (sheet != null) {
             sheet.setVisibility(View.GONE);
             sheet.removeAllViews();
+            sheet.setClickable(true);
         }
     }
 
@@ -928,7 +1081,7 @@ public final class Cc {
         sheet.removeAllViews();
         sheet.setBackgroundColor((BG & 0x00FFFFFF) | 0x99000000);
         sheet.setClickable(true);
-        sheet.setOnClickListener(v -> closeSheet());
+        sheet.setOnClickListener(v -> closeSheetAnimated());
 
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -970,11 +1123,196 @@ public final class Cc {
 
         sheet.addView(card, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         sheet.setVisibility(View.VISIBLE);
-        card.setScaleX(0.85f);
-        card.setScaleY(0.85f);
-        card.setAlpha(0f);
-        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(CURTAIN).start();
+        morphIn(card, anchor);
         Log.i(TAG, "lampu suluh: gelangsar");
+    }
+
+    /** Jubin yang memaparkan toast "Nama: Hidup/Mati" bila ditekan (suis sahaja, bukan pintasan). */
+    static boolean toasts(String id) {
+        switch (id) {
+            case "wifi": case "air": case "bt": case "data": case "rot": case "focus": case "torch":
+            case "hot": case "dns": case "saver": case "dark": case "game":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Tekan lama gelangsar kecerahan / volum (gaya iOS): gelangsar membesar dari jubinnya ke tengah
+     * skrin, jubin lain mengecil dan hilang, dan butang tambahan muncul (kecerahan: Mod gelap,
+     * Cahaya malam, Malap ekstra; volum: Dering, Getar, Senyap). Landskap: butang di sebelah kanan.
+     * Ketik di luar atau Back = mengecut balik ke jubin.
+     */
+    void expandSlider(Tile.Slider t) {
+        if (sheet == null || root == null || panelEditing() || expanded != null) return;
+        if (list != null) list.stop();
+        list = null;
+        int[] at = new int[2];
+        t.getLocationInWindow(at);
+        final float tx = at[0], ty = at[1], tw = Math.max(1, t.getWidth()), th = Math.max(1, t.getHeight());
+        boolean land = orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int rw = rootWidth(), rh = rootHeight();
+        int w = dp(land ? 104 : 120);
+        int hgt = land ? Math.min(dp(300), rh - dp(110)) : Math.min(dp(360), (int) (rh * 0.46f));
+        int sx = land ? rw / 2 - w - dp(36) : (rw - w) / 2;
+        int sy = land ? (rh - hgt) / 2 : (int) (rh * 0.17f);
+
+        sheet.removeAllViews();
+        sheet.setBackgroundColor(0);
+        sheet.setClickable(true);
+        final CcSlider big = new CcSlider(ctx);
+        big.setContentDescription(t.label());
+        float v0;
+        try { v0 = t.level.get(); } catch (Throwable e) { v0 = 0; }
+        big.setValue(v0);
+        big.setIcon(ctx.getDrawable(t.level.icon(v0)).mutate());
+        big.setListener((v, done) -> {
+            safe(() -> t.level.set(v, done));
+            big.setIcon(ctx.getDrawable(t.level.icon(v)).mutate());
+        });
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(w, hgt, Gravity.TOP | Gravity.START);
+        bl.leftMargin = sx;
+        bl.topMargin = sy;
+        sheet.addView(big, bl);
+
+        LinearLayout opts = new LinearLayout(ctx);
+        opts.setOrientation(land ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        opts.setGravity(Gravity.CENTER);
+        List<Runnable> paint = new ArrayList<>();
+        if ("bright".equals(t.id)) {
+            final Tile.Spec dk = dark();
+            addOpt(opts, paint, R.drawable.ic_m_contrast, R.string.cc_t_dark, dk::on, () -> safe(dk::click), land);
+            if (sysBool("config_nightDisplayAvailable")) {
+                addOpt(opts, paint, R.drawable.ic_m_moon, R.string.cc_night,
+                        () -> Settings.Secure.getInt(cr, "night_display_activated", 0) == 1,
+                        () -> secureFlip("night_display_activated"), land);
+            }
+            if (sysBool("config_reduceBrightColorsAvailable")) {
+                addOpt(opts, paint, R.drawable.ic_m_dim, R.string.cc_dim,
+                        () -> Settings.Secure.getInt(cr, "reduce_bright_colors_activated", 0) == 1,
+                        () -> secureFlip("reduce_bright_colors_activated"), land);
+            }
+        } else {
+            final AudioManager am = ctx.getSystemService(AudioManager.class);
+            int[][] modes = {{AudioManager.RINGER_MODE_NORMAL, R.drawable.ic_m_bell, R.string.cc_ring},
+                    {AudioManager.RINGER_MODE_VIBRATE, R.drawable.ic_m_vibrate, R.string.cc_vibrate},
+                    {AudioManager.RINGER_MODE_SILENT, R.drawable.ic_m_bell_off, R.string.cc_silent}};
+            for (int[] m : modes) {
+                addOpt(opts, paint, m[1], m[2], () -> am.getRingerMode() == m[0], () -> {
+                    try { am.setRingerMode(m[0]); }
+                    catch (SecurityException e) {
+                        Log.w(TAG, "mod dering " + m[0] + ": " + e.getMessage());
+                        Toast.makeText(ctx, R.string.cc_failed, Toast.LENGTH_SHORT).show();
+                    }
+                }, land);
+            }
+        }
+        FrameLayout.LayoutParams ol;
+        if (land) {
+            ol = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            ol.leftMargin = rw / 2 + dp(36);
+            ol.topMargin = sy;
+            ol.height = hgt;
+        } else {
+            ol = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.START);
+            ol.topMargin = sy + hgt + dp(44);
+        }
+        sheet.addView(opts, ol);
+        sheet.setVisibility(View.VISIBLE);
+
+        // mula di atas jubin, membesar ke kedudukan akhir; panel di belakang mengecil dan hilang
+        big.setPivotX(0);
+        big.setPivotY(0);
+        big.setTranslationX(tx - sx);
+        big.setTranslationY(ty - sy);
+        big.setScaleX(tw / w);
+        big.setScaleY(th / hgt);
+        t.setAlpha(0f);
+        big.animate().translationX(0).translationY(0).scaleX(1f).scaleY(1f).setDuration(420)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(0.9f)).start();
+        content.animate().cancel();
+        content.animate().scaleX(0.92f).scaleY(0.92f).alpha(0f).setDuration(240).setInterpolator(CURTAIN).start();
+        opts.setAlpha(0f);
+        opts.setTranslationY(dp(18));
+        opts.animate().alpha(1f).translationY(0).setStartDelay(140).setDuration(260).setInterpolator(CURTAIN).start();
+
+        final View optsF = opts;
+        expanded = () -> {
+            if (expanded == null) return;
+            expanded = null;
+            sheet.setClickable(false);
+            optsF.animate().cancel();
+            optsF.animate().alpha(0f).setDuration(140).start();
+            content.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(CURTAIN).start();
+            big.animate().translationX(tx - sx).translationY(ty - sy).scaleX(tw / w).scaleY(th / hgt)
+                    .setDuration(300).setInterpolator(CURTAIN).withEndAction(() -> {
+                        t.setAlpha(1f);
+                        t.refresh();
+                        closeSheet();
+                    }).start();
+        };
+        sheet.setOnClickListener(v -> { if (expanded != null) expanded.run(); });
+        Log.i(TAG, "gelangsar dikembang: " + t.id);
+    }
+
+    private boolean sysBool(String name) {
+        try {
+            int id = android.content.res.Resources.getSystem().getIdentifier(name, "bool", "android");
+            return id != 0 && android.content.res.Resources.getSystem().getBoolean(id);
+        } catch (Throwable e) { return false; }
+    }
+
+    private void secureFlip(String key) {
+        try {
+            int on = Settings.Secure.getInt(cr, key, 0) == 1 ? 0 : 1;
+            Settings.Secure.putInt(cr, key, on);
+            Log.i(TAG, key + "=" + on);
+        } catch (Exception e) { Log.w(TAG, key, e); }
+    }
+
+    /** Butang bulat + label + keadaan di bawah gelangsar besar. */
+    private void addOpt(LinearLayout box, List<Runnable> paint, int icon, int label,
+                        java.util.function.BooleanSupplier on, Runnable act, boolean land) {
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout circ = new FrameLayout(ctx);
+        ImageView iv = Tile.icon(ctx, icon, FG, dp(24));
+        circ.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        circ.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
+        col.addView(circ, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        TextView tl = Tile.text(ctx, ctx.getString(label), 12, FG, true);
+        tl.setGravity(Gravity.CENTER);
+        tl.setMaxLines(2);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
+        ll.topMargin = dp(6);
+        col.addView(tl, ll);
+        TextView st = Tile.text(ctx, "", 11, DIM, false);
+        st.setGravity(Gravity.CENTER);
+        col.addView(st);
+        Runnable p = () -> {
+            boolean o;
+            try { o = on.getAsBoolean(); } catch (Throwable e) { o = false; }
+            g.setColor(o ? ON : OFF);
+            iv.setColorFilter(o ? ON_FG : FG);
+            st.setText(o ? R.string.state_on : R.string.state_off);
+        };
+        p.run();
+        paint.add(p);
+        circ.setClickable(true);
+        circ.setOnClickListener(v -> {
+            safe(act);
+            for (Runnable r : paint) r.run();
+            h.postDelayed(() -> { for (Runnable r : paint) r.run(); }, 400);
+        });
+        col.setContentDescription(ctx.getString(label));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(88), -2);
+        if (land) cl.bottomMargin = dp(10);
+        box.addView(col, cl);
     }
 
     /** Kad senarai Wi-Fi / Bluetooth (tekan lama). */
@@ -1079,7 +1417,7 @@ public final class Cc {
     // ------------------------------------------------------------------ susunan
     private List<Tile> load() {
         android.content.SharedPreferences sp = Features.prefs(ctx);
-        if (sp.contains(PREF_LAYOUT_OLD)) sp.edit().remove(PREF_LAYOUT_OLD).apply();   // gaya lama: mula semula sekali
+        for (String k : PREF_LAYOUT_OLD) if (sp.contains(k)) sp.edit().remove(k).apply();   // gaya lama: mula semula sekali
         String s = sp.getString(PREF_LAYOUT, DEFAULT_LAYOUT);
         List<Tile> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -1140,6 +1478,8 @@ public final class Cc {
             case "vol": return R.drawable.ic_m_volume;
             case "rot": return R.drawable.ic_m_rotate;
             case "torch": return R.drawable.ic_m_flashlight;
+            case "hot": return R.drawable.ic_m_hotspot;
+            case "cast": return R.drawable.ic_m_cast;
             case "rec": return R.drawable.ic_m_record;
             case "game": return R.drawable.ic_m_game;
             case "dns": return R.drawable.ic_m_shield;
@@ -1247,6 +1587,7 @@ public final class Cc {
             case AlarmClock.ACTION_SHOW_ALARMS: return pkgLaunch("deskclock", "clock");
             case "android.settings.ZEN_MODE_SETTINGS": return new Intent(Settings.ACTION_SOUND_SETTINGS);
             case Settings.ACTION_DATA_ROAMING_SETTINGS: return new Intent(Settings.ACTION_WIRELESS_SETTINGS);
+            case TETHER: case Settings.ACTION_CAST_SETTINGS: return new Intent(Settings.ACTION_WIRELESS_SETTINGS);
             case Settings.ACTION_WIRELESS_SETTINGS:
             case Settings.ACTION_SOUND_SETTINGS:
             case Settings.ACTION_DISPLAY_SETTINGS:
@@ -1295,6 +1636,9 @@ public final class Cc {
             case "focus": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_dnd, R.string.cc_t_focus, focus());
             case "rot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_rotate, R.string.cc_t_rot, rotation());
             case "torch": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_flashlight, R.string.cc_t_torch, torch());
+            case "hot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_hotspot, R.string.cc_t_hot, hotspot());
+            case "cast": return action(id, w, hh, R.drawable.ic_m_cast, R.string.cc_t_cast,
+                    () -> launch(new Intent(Settings.ACTION_CAST_SETTINGS)));
             case "rec": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_record, R.string.cc_t_rec, record());
             case "game": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_game, R.string.game_space, game());
             case "dns": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_shield, R.string.cc_t_dns, dns());
@@ -1370,6 +1714,22 @@ public final class Cc {
                 if (!on) return stOp + " · " + ctx.getString(R.string.state_off);
                 return stNet == null || stNet.isEmpty() ? stOp : stOp + " · " + stNet;
             }
+        };
+    }
+
+    private static final String TETHER = "android.settings.TETHER_SETTINGS";
+
+    /** Hotspot Wi-Fi: keadaan dari servis sistem (status), suis melalui servis (TetheringManager). */
+    private Tile.Spec hotspot() {
+        return new Tile.Spec() {
+            @Override public boolean on() { return stHot; }
+            @Override public void click() {
+                if (!stGot) { launch(new Intent(TETHER)); return; }   // keadaan belum diketahui (contoh berkunci)
+                reqChecked("hot", this, TETHER);
+            }
+            @Override public int busy() { return pendingBusy("hot", on()); }
+            @Override public void longClick() { launch(new Intent(TETHER)); }
+            @Override public String sub(boolean on) { return ctx.getString(on ? R.string.state_on : R.string.state_off); }
         };
     }
 

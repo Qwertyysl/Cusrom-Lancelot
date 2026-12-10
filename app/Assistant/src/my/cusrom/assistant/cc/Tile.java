@@ -28,6 +28,7 @@ abstract class Tile extends FrameLayout {
         this.w = w;
         this.h = h;
         this.minArea = minArea;
+        setClipChildren(false);   // badan jubin membesar sedikit bila ditekan (gaya iOS)
     }
 
     /** Saiz dibenarkan? (luas minimum, contoh sambungan/media perlu 4 sel). */
@@ -63,7 +64,7 @@ abstract class Tile extends FrameLayout {
     static final android.view.animation.Interpolator SPRING =
             new android.view.animation.OvershootInterpolator(2.6f);
 
-    /** Badan jubin mengecil sedikit semasa disentuh dan melantun bila dilepaskan. */
+    /** Badan jubin membesar (to > 1) atau mengecil sedikit semasa disentuh dan melantun bila dilepaskan. */
     void pressable(View v, float to) {
         v.setOnTouchListener((x, e) -> {
             if (cc.panelEditing()) return false;
@@ -146,14 +147,17 @@ abstract class Tile extends FrameLayout {
         }
     }
 
-    /** Jubin masuk berperingkat ketika panel dibuka. */
+    static final android.view.animation.Interpolator POP =
+            new android.view.animation.OvershootInterpolator(1.3f);
+
+    /** Jubin masuk baris demi baris ketika panel dibuka: timbul dari kecil dengan sedikit lantunan. */
     void enter(long delay) {
         setAlpha(0f);
-        setScaleX(0.9f);
-        setScaleY(0.9f);
-        setTranslationY(-dp(14));
+        setScaleX(0.82f);
+        setScaleY(0.82f);
+        setTranslationY(-dp(22));
         animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                .setStartDelay(delay).setDuration(360).setInterpolator(EASE).start();
+                .setStartDelay(delay).setDuration(460).setInterpolator(POP).start();
     }
 
     @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
@@ -320,7 +324,7 @@ abstract class Tile extends FrameLayout {
             body = box;
             shownBg = 0;
             box.setClickable(true);
-            pressable(box, 0.93f);
+            pressable(box, 1.07f);
             box.setOnClickListener(v -> {
                 if (cc.panelEditing()) return;
                 if (!usable(spec)) { refresh(); return; }   // sama seperti jubin sistem: tidak tersedia
@@ -328,6 +332,11 @@ abstract class Tile extends FrameLayout {
                 try { was = spec.on(); } catch (Throwable t) { was = false; }
                 kick(id, ic, !was);
                 cc.safe(spec::click);
+                if (Cc.toasts(id)) {
+                    boolean now = !was;
+                    if ("torch".equals(id)) { try { now = spec.on(); } catch (Throwable t) { now = !was; } }
+                    cc.toast(label(), now);
+                }
                 cc.refreshSoon();
             });
             box.setOnLongClickListener(v -> {
@@ -440,7 +449,7 @@ abstract class Tile extends FrameLayout {
                 b.setClickable(true);
                 b.setContentDescription(c.getString(labels[i]));
                 final int k = i;
-                pressable(b, 0.88f);
+                pressable(b, 1.12f);
                 b.setOnClickListener(v -> {
                     if (cc.panelEditing()) return;
                     if (!usable(specs[k])) { refresh(); return; }
@@ -448,6 +457,7 @@ abstract class Tile extends FrameLayout {
                     try { was = specs[k].on(); } catch (Throwable t) { was = false; }
                     kick(GROUP_IDS[k], iv, !was);
                     cc.safe(specs[k]::click);
+                    cc.toast(c.getString(labels[k]), !was);
                     cc.refreshSoon();
                 });
                 b.setOnLongClickListener(v -> {
@@ -523,6 +533,8 @@ abstract class Tile extends FrameLayout {
                 cc.safe(() -> level.set(v, done));
                 s.setIcon(getContext().getDrawable(level.icon(v)).mutate());
             });
+            // tekan lama tanpa gerak: gelangsar besar di tengah skrin dengan pilihan tambahan
+            s.setLongPress(() -> { if (!cc.panelEditing()) cc.expandSlider(this); });
             addView(s, new FrameLayout.LayoutParams(-1, -1));
             refresh();
         }

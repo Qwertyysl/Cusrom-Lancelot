@@ -180,6 +180,15 @@ final class CcGrid extends ViewGroup {
 
     int span(int n) { return n * cell + (n - 1) * gap; }
 
+    /** Baris jubin dalam bloknya (landskap: blok kanan bermula dari 0) dan bilangan baris blok itu. */
+    int rowInBlock(Tile t) { return t.r >= splitRow ? t.r - splitRow : t.r; }
+
+    int blockRows(Tile t) {
+        int rows = 0;
+        for (Tile x : tiles) rows = Math.max(rows, x.r + x.h);
+        return Math.max(1, t.r >= splitRow ? rows - splitRow : Math.min(splitRow, rows));
+    }
+
     /** Jarak tepi kiri/kanan ke jubin (landskap: pengepala diselaraskan dengan blok). */
     int inset() { return pad + Math.max(0, offX); }
 

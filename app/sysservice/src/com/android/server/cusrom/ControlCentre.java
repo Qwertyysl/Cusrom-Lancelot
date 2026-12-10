@@ -217,7 +217,7 @@ final class ControlCentre {
         // berkunci: rangkaian & sambungan hanya selepas buka kunci
         switch (p[0]) {
             case "wlist": case "wconn": case "blist": case "bconn": case "bdisc": case "bpair":
-            case "wifi": case "bt": case "air": case "data":
+            case "wifi": case "bt": case "air": case "data": case "hot":
                 if (locked()) {
                     Slog.w(CusRomGestureService.TAG, "pusat kawalan: " + p[0] + " ditolak, skrin berkunci");
                     return;
@@ -265,6 +265,9 @@ final class ControlCentre {
                     }
                     break;
                 }
+                case "hot":
+                    CcExtra.setHotspot(c, on);
+                    break;
                 case "data":
                     c.getSystemService(TelephonyManager.class)
                             .setDataEnabledForReason(TelephonyManager.DATA_ENABLED_REASON_USER, on);

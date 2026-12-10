@@ -65,7 +65,7 @@ final class CcList {
         sheet.removeAllViews();
         sheet.setBackgroundColor((Cc.BG & 0x00FFFFFF) | 0x66000000);
         sheet.setClickable(true);
-        sheet.setOnClickListener(v -> cc.closeSheet());
+        sheet.setOnClickListener(v -> cc.closeSheetAnimated());
 
         card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -145,13 +145,7 @@ final class CcList {
             }
         });
         sheet.setVisibility(View.VISIBLE);
-        card.setPivotX(anchor != null && ax + w / 2 > swd / 2 ? w : 0);
-        card.setPivotY(0);
-        card.setScaleX(0.85f);
-        card.setScaleY(0.85f);
-        card.setAlpha(0f);
-        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220)
-                .setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f)).start();
+        cc.morphIn(card, anchor);   // kad mengembang keluar dari jubin yang ditekan (gaya iOS)
         request();
         // servis sistem tidak menjawab: tunjuk mesej + cuba lagi (Tetapan tidak dibuka sendiri)
         sheet.postDelayed(this::noAnswer, 3000);

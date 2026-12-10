@@ -67,6 +67,7 @@ final class CcNet {
             f.addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
             f.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
             f.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
+            f.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");   // jubin hotspot
             f.addAction(BluetoothDevice.ACTION_FOUND);
             f.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
             f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
@@ -169,6 +170,9 @@ final class CcNet {
             if (op != null && !op.isEmpty()) out.putExtra("op", op);
             out.putExtra("net", gen(tm.getDataNetworkType()));
         } catch (Throwable t) { Slog.w(TAG, "pusat kawalan: status data", t); }
+        CcExtra.sims(c, out);
+        CcExtra.privacy(c, out);
+        out.putExtra("hot", CcExtra.hotspotOn(c));
         reply.accept(out);
     }
 

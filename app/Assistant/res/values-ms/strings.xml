@@ -690,6 +690,19 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_t_data">Data mudah alih</string>
     <string name="cc_no_sim">Tiada SIM</string>
     <string name="cc_airplane_on">Mod pesawat</string>
+    <string name="cc_t_hot">Hotspot</string>
+    <string name="cc_t_cast">Cast skrin</string>
+    <string name="cc_no_service">Tiada servis</string>
+    <string name="cc_sim2">SIM 2 · %1$s</string>
+    <string name="cc_s_cam">Kamera</string>
+    <string name="cc_s_mic">Mikrofon</string>
+    <string name="cc_s_loc">Lokasi</string>
+    <string name="cc_toast_fmt">%1$s: %2$s</string>
+    <string name="cc_night">Cahaya malam</string>
+    <string name="cc_dim">Malap ekstra</string>
+    <string name="cc_ring">Dering</string>
+    <string name="cc_vibrate">Getar</string>
+    <string name="cc_silent">Senyap</string>
     <string name="cc_unavailable">Tidak tersedia</string>
     <string name="cc_t_air">Mod pesawat</string>
     <!-- Pemberitahuan muat turun OTA -->

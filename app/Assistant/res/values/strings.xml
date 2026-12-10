@@ -706,6 +706,19 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_t_data">Mobile data</string>
     <string name="cc_no_sim">No SIM</string>
     <string name="cc_airplane_on">Airplane mode</string>
+    <string name="cc_t_hot">Hotspot</string>
+    <string name="cc_t_cast">Screen cast</string>
+    <string name="cc_no_service">No service</string>
+    <string name="cc_sim2">SIM 2 · %1$s</string>
+    <string name="cc_s_cam">Camera</string>
+    <string name="cc_s_mic">Microphone</string>
+    <string name="cc_s_loc">Location</string>
+    <string name="cc_toast_fmt">%1$s: %2$s</string>
+    <string name="cc_night">Night Light</string>
+    <string name="cc_dim">Extra dim</string>
+    <string name="cc_ring">Ring</string>
+    <string name="cc_vibrate">Vibrate</string>
+    <string name="cc_silent">Silent</string>
     <string name="cc_unavailable">Unavailable</string>
     <string name="cc_t_air">Airplane mode</string>
     <!-- Pemberitahuan muat turun OTA -->
