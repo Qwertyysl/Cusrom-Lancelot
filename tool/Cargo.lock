@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "lancelot-tool"
-version = "2.1.1"
+version = "2.1.2"
 dependencies = [
  "enable-ansi-support",
  "flate2",
