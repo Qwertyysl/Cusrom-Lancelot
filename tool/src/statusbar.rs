@@ -1,5 +1,5 @@
-//! Status bar report: collects what is needed to fix missing notification icons, the count badge
-//! and the CusRom media island around the notch (Assistant MediaPill, NotifListener, SystemHelperService).
+//! Status bar report: collects what is needed to fix missing notification icons, the count badge,
+//! the network speed chip and the CusRom media island around the notch (Assistant MediaPill, NotifListener, SystemHelperService).
 //! Output: logs/statusbar-<time>/ + statusbar-<time>.zip, plus a short summary on screen.
 use crate::device::{Dev, Mode};
 use crate::ui;
@@ -19,7 +19,7 @@ fn summary(listeners: &str, a11y: &str, appops: &str, pill_log: &str, icons_hidd
     let lines: Vec<&str> = pill_log.lines().filter(|l| l.contains(" CusRomMediaPill:")).collect();
     v.push(format!("Media island log lines: {}", lines.len()));
     if let Some(l) = lines.last() { v.push(format!("  last: {}", l.trim().chars().take(160).collect::<String>())); }
-    for (tag, name) in [(": pulau:", "island"), (": lencana:", "count badge")] {
+    for (tag, name) in [(": pulau:", "island"), (": lencana:", "count badge"), (": laju:", "speed chip")] {
         if let Some(l) = lines.iter().rev().find(|l| l.contains(tag)) {
             v.push(format!("  last {name}: {}", l.trim().chars().take(160).collect::<String>()));
         }

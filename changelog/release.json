@@ -45,7 +45,8 @@
     "Status bar: the capsule with notification count and background media no longer stays invisible in normal apps; whether the status bar is shown is now read from the real system window instead of the capsule's own insets",
     "Control Centre: the mobile data toggle follows the phone like the system tile: with no SIM or in airplane mode it is greyed out, shows why (No SIM / Airplane mode) and can't be turned on",
     "Control Centre: the media player tile fits in landscape. When the tile is short it drops the app name row first, then tightens the controls, so prev / play / next always stay fully visible",
-    "Status bar: media now shows as an island around the notch: the spinning album art on the left of the notch and moving sound bars on the right, tap it for the player controls. Notification icons are back to the normal system icons, with a small count badge on the first icon"
+    "Status bar: media now shows as an island around the notch: the spinning album art on the left of the notch and moving sound bars on the right, tap it for the player controls. Notification icons are back to the normal system icons, with a small count badge on the first icon",
+    "Status bar: new option in UI/UX, network speed on signal icon (on by default). A small chip on the Wi-Fi or SIM icon that carries internet shows the current speed (green down, blue up) and hides when the network is quiet. It replaces the LineageOS speed text next to the notch, so nothing sits under the media island; turning the option off restores the LineageOS setting"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -92,6 +93,7 @@
     "Bar status: kapsul kiraan pemberitahuan dan media latar tidak lagi tersorok dalam app biasa; sama ada bar status dipapar kini dibaca dari tetingkap sistem sebenar, bukan sisipan kapsul itu sendiri",
     "Pusat Kawalan: suis data mudah alih ikut keadaan telefon seperti jubin sistem: tanpa SIM atau dalam mod pesawat ia dikelabukan, tunjuk sebabnya (Tiada SIM / Mod pesawat) dan tidak boleh dihidupkan",
     "Pusat Kawalan: jubin pemain media muat dalam landskap. Bila jubin rendah, baris nama app dibuang dulu, kemudian kawalan dirapatkan, jadi butang sebelum / main / seterusnya sentiasa kelihatan penuh",
-    "Bar status: media kini dipapar sebagai pulau di sekeliling notch: seni album berputar di kiri notch dan palang bunyi bergerak di kanan, tekan untuk kawalan pemain. Ikon pemberitahuan kembali jadi ikon sistem biasa, dengan lencana kiraan kecil pada ikon pertama"
+    "Bar status: media kini dipapar sebagai pulau di sekeliling notch: seni album berputar di kiri notch dan palang bunyi bergerak di kanan, tekan untuk kawalan pemain. Ikon pemberitahuan kembali jadi ikon sistem biasa, dengan lencana kiraan kecil pada ikon pertama",
+    "Bar status: pilihan baharu dalam UI/UX, kelajuan rangkaian pada ikon isyarat (hidup secara lalai). Cip kecil pada ikon Wi-Fi atau SIM yang membawa internet memaparkan kelajuan semasa (hijau turun, biru naik) dan tersorok bila rangkaian senyap. Ia menggantikan teks kelajuan LineageOS di sebelah notch, jadi tiada lagi yang tertindih di bawah pulau media; mematikan pilihan ini memulihkan tetapan LineageOS"
   ]
 }

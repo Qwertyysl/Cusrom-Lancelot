@@ -23,5 +23,7 @@
         <permission name="android.permission.STATUS_BAR" />
         <permission name="android.permission.CLEAR_APP_CACHE" />
         <permission name="android.permission.CONTROL_INCALL_EXPERIENCE" />
+        <!-- tulis network_traffic_mode (LineageSettings.Secure) untuk cip kelajuan bar status -->
+        <permission name="lineageos.permission.WRITE_SECURE_SETTINGS" />
     </privapp-permissions>
 </permissions>

@@ -11,8 +11,9 @@ import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
 
 /**
- * UI/UX: gaya notifikasi timbul (pil CusRom atau heads-up Android) dan Pusat Kawalan (CusRom gaya
- * iOS di leret kanan atas, atau panel Android standard). Bertukar serta-merta.
+ * UI/UX: gaya notifikasi timbul (pil CusRom atau heads-up Android), Pusat Kawalan (CusRom gaya
+ * iOS di leret kanan atas, atau panel Android standard) dan cip kelajuan rangkaian bar status.
+ * Bertukar serta-merta.
  */
 public class NotifStyleActivity extends Activity {
     private Ui.Row pill, android, ccCusrom, ccAndroid;
@@ -41,6 +42,16 @@ public class NotifStyleActivity extends Activity {
         pill = Ui.choice(g, getString(R.string.pill_style_cusrom), getString(R.string.pill_style_cusrom_sub), () -> set("cusrom"));
         android = Ui.choice(g, getString(R.string.pill_style_android), getString(R.string.pill_style_android_sub), () -> set("android"));
         Ui.note(root, getString(R.string.pill_note));
+
+        Ui.section(root, getString(R.string.sb_title));
+        LinearLayout s = Ui.group(root);
+        Ui.toggle(s, R.drawable.ic_m_wifi, getString(R.string.sb_speed), getString(R.string.sb_speed_sub),
+                SpeedChip.enabled(this), on -> {
+                    Features.prefs(this).edit().putBoolean(SpeedChip.KEY, on).apply();
+                    SpeedChip.syncTraffic(this, false);   // mati: teks kelajuan LineageOS dipulihkan
+                    MediaPill.refresh();
+                });
+        Ui.note(root, getString(R.string.sb_speed_note));
         refresh();
     }
 

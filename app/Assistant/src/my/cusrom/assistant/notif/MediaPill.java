@@ -108,9 +108,12 @@ public final class MediaPill {
     private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; render(); },
             graceEnd = this::render, recheck = this::render, listen = this::listen;
 
+    private final SpeedChip speed;
+
     private MediaPill(AccessibilityService s) {
         svc = s;
         wm = s.getSystemService(WindowManager.class);
+        speed = new SpeedChip(s, h);
     }
 
     public static void attach(AccessibilityService s) {
@@ -195,6 +198,7 @@ public final class MediaPill {
         track(null);
         removeWindow();
         removeBadge();
+        speed.stop();
     }
 
     private static boolean playing(MediaController c) {
@@ -358,6 +362,7 @@ public final class MediaPill {
         apply(want, c, mediaOn);
         applyBarsVis();
         updateBadge(g.isEmpty() && bv && want != M_CARD ? notes.size() : 0, true);
+        speed.update(g.isEmpty() && bv && SpeedChip.enabled(svc));
         h.removeCallbacks(stateLog);
         if (win != null && want != M_NONE) h.postDelayed(stateLog, 700);   // selepas animasi masuk
     }

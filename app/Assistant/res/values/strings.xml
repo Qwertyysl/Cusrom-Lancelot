@@ -623,6 +623,10 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pill_style_android">Android default</string>
     <string name="pill_style_android_sub">The standard Android pop-up card</string>
     <string name="pill_note">Changes apply straight away, no restart needed. While a game is open, the pill still appears unless Do Not Disturb is on in the Game Space panel. If CusRom Assistant stops normally, Android pop-ups come back by themselves; after a crash they return at the next restart.</string>
+    <string name="sb_title">Status bar</string>
+    <string name="sb_speed">Network speed on signal icon</string>
+    <string name="sb_speed_sub">Small chip on the Wi-Fi or SIM icon in use</string>
+    <string name="sb_speed_note">Shows the speed of the network that is carrying internet, and hides when it is quiet. The LineageOS speed text next to the notch is turned off once the chip finds its icon; turning this off brings the LineageOS setting back as it was.</string>
     <string name="pill_close">Close</string>
     <string name="pill_dismiss">Dismiss</string>
     <!-- panggilan (tetingkap / pil) -->
