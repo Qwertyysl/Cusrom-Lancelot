@@ -42,19 +42,19 @@ pub fn read(dev: &Dev) -> State {
     State { path, version, enabled, pid, notif, tiles }
 }
 
-/// Kumpul bukti ke logs/cusrom-servis-*.txt untuk dianalisa (crash, sebab pakej ditolak, dll.).
+/// Kumpul bukti ke logs/cusrom-services-*.txt untuk dianalisa (crash, sebab pakej ditolak, dll.).
 pub fn collect(dev: &Dev) -> std::path::PathBuf {
-    let f = dev.env.dir("logs").join(format!("cusrom-servis-{}.txt", crate::now_stamp()));
+    let f = dev.env.dir("logs").join(format!("cusrom-services-{}.txt", crate::now_stamp()));
     let mut t = String::new();
     let mut add = |title: &str, cmd: &str| {
         t += &format!("===== {title}\n$ {cmd}\n{}\n\n", dev.shell(cmd));
     };
     add("rom", "getprop ro.cusrom.release; getprop ro.cusrom.version; getprop ro.product.build.fingerprint");
-    add("pakej", &format!("pm path {PKG}; pm list packages -d | grep cusrom; pidof {PKG}"));
-    add("fail apk", "ls -la /product/priv-app/Assistant/ /product/etc/permissions/ | grep -i cusrom; ls -laZ /product/priv-app/Assistant/");
+    add("packages", &format!("pm path {PKG}; pm list packages -d | grep cusrom; pidof {PKG}"));
+    add("apk files", "ls -la /product/priv-app/Assistant/ /product/etc/permissions/ | grep -i cusrom; ls -laZ /product/priv-app/Assistant/");
     add("dumpsys package", &format!("dumpsys package {PKG} | head -n 120"));
-    add("tetapan settings", "pm query-activities --brief -a com.android.settings.action.EXTRA_SETTINGS");
-    add("carian settings", "pm query-content-providers 2>/dev/null | grep -i search; dumpsys package providers | grep -i -A2 cusrom | head -20");
+    add("settings entries", "pm query-activities --brief -a com.android.settings.action.EXTRA_SETTINGS");
+    add("settings search", "pm query-content-providers 2>/dev/null | grep -i search; dumpsys package providers | grep -i -A2 cusrom | head -20");
     add("crash", "logcat -b crash -d -t 300");
     add("log cusrom & package manager", &format!(
         "logcat -d -b main,system -t 6000 | grep -iE 'cusrom|{PKG}|PackageManager.*(fail|skip|error|cusrom)|privapp|Signature' | tail -n 200"));
@@ -65,33 +65,33 @@ pub fn collect(dev: &Dev) -> std::path::PathBuf {
 /// Laporan + pembaikan automatik. Pulang Ok(true) jika semuanya sihat selepas semakan.
 pub fn check_and_repair(dev: &Dev) -> Result<bool, String> {
     if dev.mode() != Mode::Android {
-        dev.wait_patient(&[Mode::Android], 120, "Hidupkan phone, USB debugging ON, sambung kabel...")
-            .ok_or("Phone mesti hidup dengan USB debugging ON.")?;
+        dev.wait_patient(&[Mode::Android], 120, "Power on the phone, USB debugging ON, connect the cable...")
+            .ok_or("The phone must be on with USB debugging ON.")?;
     }
     let mut s = read(dev);
     if !s.installed() {
         let f = collect(dev);
-        ui::err("Assistant TIADA dalam phone — sebab itu tiada notifikasi watt, tiada tetapan");
-        ui::err("CusRom/Bunyi/Game Space dalam Settings, dan ID GSF tak dapat dibaca.");
-        ui::fix("Pasang build CusRom terbaru (menu Update). Jika masih tiada, hantar fail ini untuk dianalisa:");
+        ui::err("Assistant is MISSING from the phone — that is why there is no watt notification, no CusRom/Sound/");
+        ui::err("Game Space settings in Settings, and the GSF ID cannot be read.");
+        ui::fix("Install the latest CusRom build (Update menu). If it is still missing, send this file for analysis:");
         println!("      {}", f.display());
         return Ok(false);
     }
-    ui::ok(&format!("Assistant v{} dipasang ({})", s.version, s.path));
+    ui::ok(&format!("Assistant v{} installed ({})", s.version, s.path));
     let mut fixed = false;
     if !s.enabled {
-        ui::warn("App dimatikan (disabled) -> hidupkan semula.");
+        ui::warn("App is disabled -> enabling it again.");
         dev.shell(&format!("pm enable {PKG}"));
         fixed = true;
     }
     if !s.notif {
-        ui::warn("Kebenaran notifikasi belum diberi -> paparan watt semasa cas tak muncul. Memberi...");
+        ui::warn("Notification permission not granted -> the watt display while charging won't appear. Granting...");
         dev.shell(&format!("pm grant {PKG} android.permission.POST_NOTIFICATIONS"));
         fixed = true;
     }
     dev.shell(&format!("pm grant {PKG} android.permission.CAMERA"));
     if s.pid.is_empty() {
-        ui::warn("Servis tidak berjalan -> mulakan.");
+        ui::warn("Service not running -> starting it.");
         dev.shell(&format!("am broadcast -a android.intent.action.ACTION_POWER_CONNECTED -n {PKG}/.BootReceiver"));
         fixed = true;
     }
@@ -101,40 +101,40 @@ pub fn check_and_repair(dev: &Dev) -> Result<bool, String> {
     }
     let crash = dev.shell(&format!("logcat -b crash -d -t 200 | grep -c 'Process: {PKG}'"));
     let crashes: u32 = crash.trim().parse().unwrap_or(0);
-    println!("   Berjalan       : {}", if s.pid.is_empty() { "TIDAK".into() } else { format!("ya (pid {})", s.pid) });
-    println!("   Notifikasi     : {}", if s.notif { "dibenarkan" } else { "DISEKAT" });
-    println!("   Tetapan dalam Settings: {} entri", s.tiles);
+    println!("   Running        : {}", if s.pid.is_empty() { "NO".into() } else { format!("yes (pid {})", s.pid) });
+    println!("   Notifications  : {}", if s.notif { "allowed" } else { "BLOCKED" });
+    println!("   Entries in Settings: {} entries", s.tiles);
     let healthy = !s.pid.is_empty() && s.notif && s.tiles > 0 && crashes == 0;
     if crashes > 0 {
-        ui::err(&format!("App CusRom crash {crashes} kali baru-baru ini."));
+        ui::err(&format!("CusRom app crashed {crashes} times recently."));
     }
     if s.tiles == 0 {
-        ui::err("Settings tak nampak entri CusRom.");
+        ui::err("Settings does not show the CusRom entries.");
     }
     if healthy {
-        ui::ok("Assistant sihat.");
+        ui::ok("Assistant is healthy.");
     } else if s.tiles == 0 || crashes > 0 {
         // Punca biasa selepas update kotor: cache parse PackageManager (/data/system/package_cache)
         // masih dari build lama kerana cap jari ROM tak berubah -> manifest/sumber app tak sepadan.
         // (Build CusRom baharu menukar cap jari product setiap build supaya cache dibuang sendiri.)
-        ui::warn("Kemungkinan besar cache pakej lama dari update sebelum ini.");
-        if ui::yes("Kosongkan cache pakej & restart? (perlu Developer options > 'Rooted debugging' ON; data selamat)", true) {
+        ui::warn("Most likely a stale package cache from a previous update.");
+        if ui::yes("Clear the package cache & restart? (needs Developer options > 'Rooted debugging' ON; data is safe)", true) {
             let r = dev.adb(&["root"]);
             if r.text.contains("cannot run as root") {
-                ui::err("adb root ditolak. Hidupkan 'Rooted debugging' di Developer options dan cuba lagi.");
+                ui::err("adb root denied. Turn on 'Rooted debugging' in Developer options and try again.");
             } else {
                 std::thread::sleep(std::time::Duration::from_secs(3));
-                dev.wait(&[Mode::Android], 30, "Menunggu adb (root)...");
+                dev.wait(&[Mode::Android], 30, "Waiting for adb (root)...");
                 dev.shell("rm -rf /data/system/package_cache/*");
                 dev.adb(&["reboot"]);
                 std::thread::sleep(std::time::Duration::from_secs(20));
                 if crate::flash::monitor_boot(dev, 10, true) {
                     dev.adb(&["unroot"]);
                     std::thread::sleep(std::time::Duration::from_secs(3));
-                    dev.wait(&[Mode::Android], 30, "Menunggu adb...");
+                    dev.wait(&[Mode::Android], 30, "Waiting for adb...");
                     let s2 = read(dev);
                     if s2.tiles > 0 && !s2.pid.is_empty() {
-                        ui::ok(&format!("Pulih! Settings kini nampak {} entri CusRom.", s2.tiles));
+                        ui::ok(&format!("Recovered! Settings now shows {} CusRom entries.", s2.tiles));
                         if !s2.notif { dev.shell(&format!("pm grant {PKG} android.permission.POST_NOTIFICATIONS")); }
                         return Ok(true);
                     }
@@ -142,10 +142,10 @@ pub fn check_and_repair(dev: &Dev) -> Result<bool, String> {
             }
         }
         let f = collect(dev);
-        ui::fix(&format!("Bukti disimpan: {} — hantar fail ini jika masalah berterusan.", f.display()));
+        ui::fix(&format!("Evidence saved: {} — send this file if the problem continues.", f.display()));
     } else {
         let f = collect(dev);
-        ui::fix(&format!("Bukti disimpan: {} — hantar fail ini jika masalah berterusan.", f.display()));
+        ui::fix(&format!("Evidence saved: {} — send this file if the problem continues.", f.display()));
     }
     Ok(healthy)
 }

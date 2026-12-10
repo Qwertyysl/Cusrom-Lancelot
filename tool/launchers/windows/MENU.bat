@@ -1,7 +1,8 @@
 @echo off
+rem lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing
 cd /d "%~dp0"
 set LANCELOT_LAUNCHER=1
 lancelot-tool.exe
 echo.
-echo Tool selesai. Tetingkap ini kekal terbuka supaya mesej boleh dibaca.
+echo Tool finished. This window stays open so you can read the messages.
 pause

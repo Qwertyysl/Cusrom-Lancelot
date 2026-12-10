@@ -28,7 +28,7 @@ fn copy_clipboard(text: &str) {
         if let Ok(mut c) = std::process::Command::new("clip").stdin(std::process::Stdio::piped()).spawn() {
             if let Some(mut i) = c.stdin.take() { let _ = i.write_all(text.as_bytes()); }
             let _ = c.wait();
-            ui::ok("ID disalin ke clipboard (Ctrl+V untuk tampal).");
+            ui::ok("ID copied to the clipboard (Ctrl+V to paste).");
         }
     }
     #[cfg(not(windows))]
@@ -45,7 +45,7 @@ fn gsf_via_root(dev: &Dev) -> Option<String> {
     if r.text.contains("cannot run as root") { return None; }
     if !r.text.contains("already running as root") {
         std::thread::sleep(std::time::Duration::from_secs(3));
-        dev.wait(&[Mode::Android], 30, "Menunggu adb (root)...")?;
+        dev.wait(&[Mode::Android], 30, "Waiting for adb (root)...")?;
     }
     let tmp = dev.env.dir("logs").join("gsf-tmp");
     let _ = std::fs::create_dir_all(&tmp);
@@ -65,13 +65,13 @@ fn gsf_via_root(dev: &Dev) -> Option<String> {
 }
 
 pub fn run(dev: &Dev) -> Result<(), String> {
-    ui::header("DAFTAR PLAY PROTECT (Play Store 'uncertified')");
+    ui::header("REGISTER PLAY PROTECT (Play Store 'uncertified')");
     if dev.mode() != Mode::Android {
-        dev.wait_patient(&[Mode::Android], 120, "Hidupkan phone, USB debugging ON, sambung kabel...")
-            .ok_or("Phone mesti hidup dengan USB debugging ON.")?;
+        dev.wait_patient(&[Mode::Android], 120, "Power on the phone, USB debugging ON, connect the cable...")
+            .ok_or("The phone must be on with USB debugging ON.")?;
     }
     if dev.shell("pm path com.google.android.gsf").is_empty() {
-        return Err("Google Services Framework tiada dalam ROM ini (GApps tak dipasang).".into());
+        return Err("Google Services Framework is not in this ROM (GApps not installed).".into());
     }
     let st = crate::services::read(dev);
     let mut id = None;
@@ -79,34 +79,34 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         let o = dev.adb(&["shell", "am broadcast -a my.cusrom.assistant.GSF_ID -n my.cusrom.assistant/.BootReceiver"]);
         match parse_broadcast_data(&o.text) {
             Some(v) if valid_id(&v) => id = Some(v),
-            Some(_) => return Err("Google belum menjana ID GSF untuk phone ini.\n   \
-                Buka Play Store sekali, log masuk akaun Google, tunggu 1-2 minit, kemudian cuba lagi.".into()),
-            None => ui::warn("Assistant tidak menjawab — cuba cara kedua."),
+            Some(_) => return Err("Google has not generated a GSF ID for this phone yet.\n   \
+                Open the Play Store once, sign in to a Google account, wait 1-2 minutes, then try again.".into()),
+            None => ui::warn("Assistant did not answer — trying the second method."),
         }
     } else {
-        ui::warn("Assistant tiada dalam phone (lihat Doktor) — cuba cara kedua.");
+        ui::warn("Assistant is not on the phone (see Doctor) — trying the second method.");
     }
     if id.is_none() {
-        ui::info("Cara kedua: baca ID terus (perlu Developer options > 'Rooted debugging' ON).");
+        ui::info("Second method: read the ID directly (needs Developer options > 'Rooted debugging' ON).");
         id = gsf_via_root(dev);
-        if id.is_none() && ui::yes("Hidupkan 'Rooted debugging' di Developer options sekarang, kemudian cuba semula?", true) {
-            ui::pause("Sudah hidupkan? Tekan ENTER");
+        if id.is_none() && ui::yes("Turn on 'Rooted debugging' in Developer options now, then try again?", true) {
+            ui::pause("Turned it on? Press ENTER");
             id = gsf_via_root(dev);
         }
     }
-    let id = id.ok_or("ID GSF tak dapat dibaca. Jalankan menu Doktor (semak Assistant) dan hantar\n   \
-        fail logs/cusrom-servis-*.txt untuk dianalisa.")?;
-    println!("\n   ID GSF peranti ini:  \x1b[1;33m{id}\x1b[0m\n");
+    let id = id.ok_or("Cannot read the GSF ID. Run the Doctor menu (checks Assistant) and send the\n   \
+        logs/cusrom-services-*.txt file for analysis.")?;
+    println!("\n   This device's GSF ID:  \x1b[1;33m{id}\x1b[0m\n");
     copy_clipboard(&id);
-    println!("   Langkah:");
-    println!("   1. Halaman Google akan dibuka. Log masuk dengan AKAUN GOOGLE YANG SAMA seperti di phone.");
-    println!("   2. Tampal ID di atas, tick 'I'm not a robot', tekan Register.");
-    println!("   3. Tunggu 5-30 minit (kadang-kadang sehingga beberapa jam).");
-    println!("   4. Di phone: Settings > Apps > Google Play Store > Storage > Clear storage, kemudian restart.");
-    println!("      JANGAN 'clear storage' Google Services Framework — ID GSF akan bertukar.");
+    println!("   Steps:");
+    println!("   1. A Google page will open. Sign in with the SAME GOOGLE ACCOUNT as on the phone.");
+    println!("   2. Paste the ID above, tick 'I'm not a robot', press Register.");
+    println!("   3. Wait 5-30 minutes (sometimes up to a few hours).");
+    println!("   4. On the phone: Settings > Apps > Google Play Store > Storage > Clear storage, then restart.");
+    println!("      DO NOT 'clear storage' on Google Services Framework — the GSF ID would change.");
     open_url(REG_URL);
-    ui::warn("Nota: pendaftaran membenarkan GApps berfungsi. Ujian Play Integrity (app bank dll.) tetap");
-    ui::warn("gagal pada bootloader yang unlocked — itu sekatan Google pada perkakasan, bukan ROM.");
+    ui::warn("Note: registering lets GApps work. The Play Integrity test (banking apps etc.) still");
+    ui::warn("fails on an unlocked bootloader — that is a Google hardware restriction, not the ROM.");
     Ok(())
 }
 
@@ -119,6 +119,6 @@ mod tests {
         assert_eq!(parse_broadcast_data(out).as_deref(), Some("3812345678901234567"));
         assert_eq!(parse_broadcast_data("Broadcast completed: result=0"), None);
         assert!(valid_id("3812345678901234567"));
-        assert!(!valid_id("TIADA (buka Play Store)"));
+        assert!(!valid_id("NONE (open Play Store)"));
     }
 }

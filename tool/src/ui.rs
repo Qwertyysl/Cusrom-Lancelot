@@ -30,11 +30,11 @@ pub fn info(m: &str) { paint("1;36", "[..]", m) }
 pub fn ok(m: &str) { paint("1;32", "[OK]", m) }
 pub fn warn(m: &str) { paint("1;33", "[!!]", m) }
 pub fn err(m: &str) { paint("1;31", "[XX]", m) }
-pub fn fix(m: &str) { paint("1;35", "[BAIKI]", m) }
+pub fn fix(m: &str) { paint("1;35", "[FIX]", m) }
 
 pub fn step(n: usize, total: usize, title: &str) {
-    println!("\n\x1b[1;37;44m LANGKAH {n}/{total} \x1b[0m \x1b[1m{title}\x1b[0m");
-    log(&format!("=== LANGKAH {n}/{total}: {title}"));
+    println!("\n\x1b[1;37;44m STEP {n}/{total} \x1b[0m \x1b[1m{title}\x1b[0m");
+    log(&format!("=== STEP {n}/{total}: {title}"));
 }
 
 pub fn header(title: &str) {
@@ -109,24 +109,24 @@ pub fn ask(q: &str) -> String {
         None => {
             // stdin ditutup: jangan ulang menu tanpa henti (log membesar)
             println!();
-            err("Input ditutup (tiada papan kekunci / stdin EOF). Tool berhenti.");
+            err("Input closed (no keyboard / stdin EOF). Tool stopped.");
             std::process::exit(1)
         }
     }
 }
 
 pub fn pause(msg: &str) {
-    ask(&format!("{msg} (tekan ENTER)"));
+    ask(&format!("{msg} (press ENTER)"));
 }
 
 /// Macam `pause`, tetapi EOF tidak menukar kod keluar (untuk skrin "tekan ENTER untuk keluar").
 pub fn pause_soft(msg: &str) {
-    let _ = ask_opt(&format!("{msg} (tekan ENTER)"));
+    let _ = ask_opt(&format!("{msg} (press ENTER)"));
 }
 
 /// Pengesahan kuat untuk tindakan berisiko: pengguna mesti taip perkataan tertentu.
 pub fn confirm_word(q: &str, word: &str) -> bool {
-    let a = ask(&format!("{q}\n   Taip \x1b[1;33m{word}\x1b[0m untuk setuju (lain = batal):"));
+    let a = ask(&format!("{q}\n   Type \x1b[1;33m{word}\x1b[0m to agree (anything else = cancel):"));
     a.eq_ignore_ascii_case(word)
 }
 

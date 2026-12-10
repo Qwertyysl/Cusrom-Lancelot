@@ -21,11 +21,11 @@ pub enum Mode { None, Android, Unauthorized, Recovery, Sideload, Fastboot, Offli
 impl Mode {
     pub fn name(&self) -> &'static str {
         match self {
-            Mode::None => "tiada phone dikesan",
-            Mode::Android => "Android (hidup)",
-            Mode::Unauthorized => "Android (USB debugging belum dibenarkan)",
+            Mode::None => "no phone detected",
+            Mode::Android => "Android (running)",
+            Mode::Unauthorized => "Android (USB debugging not allowed yet)",
             Mode::Recovery => "Recovery",
-            Mode::Sideload => "Recovery - menunggu sideload",
+            Mode::Sideload => "Recovery - waiting for sideload",
             Mode::Fastboot => "Fastboot",
             Mode::Offline => "offline",
         }
@@ -99,9 +99,9 @@ impl<'a> Dev<'a> {
     /// Satu-satunya pintu untuk arahan fastboot. Tolak arahan berbahaya.
     pub fn fb(&self, args: &[&str], allow: Allow) -> Out {
         if let Some(why) = forbidden(args, allow) {
-            ui::err(&format!("DISEKAT untuk keselamatan: fastboot {}", args.join(" ")));
+            ui::err(&format!("BLOCKED for safety: fastboot {}", args.join(" ")));
             ui::err(why);
-            return Out { code: -9, text: format!("DISEKAT: {why}") };
+            return Out { code: -9, text: format!("BLOCKED: {why}") };
         }
         let long = args.first().map(|a| *a == "flash").unwrap_or(false);
         cmd::run(&self.env.fastboot, args, if long { 600 } else { 60 })
@@ -142,7 +142,7 @@ impl<'a> Dev<'a> {
             }
             // amaran 'Allow' hanya bila kita memang tunggu Android (dalam recovery ia mengelirukan)
             if m == Mode::Unauthorized && !warned && want.contains(&Mode::Android) {
-                ui::warn("Benarkan 'USB debugging' pada skrin phone (tick 'Always allow').");
+                ui::warn("Allow 'USB debugging' on the phone screen (tick 'Always allow').");
                 warned = true;
             }
             sleep(Duration::from_secs(2));
@@ -156,18 +156,18 @@ impl<'a> Dev<'a> {
     pub fn wait_patient(&self, want: &[Mode], secs: u64, msg: &str) -> Option<Mode> {
         loop {
             if let Some(m) = self.wait(want, secs, msg) { return Some(m); }
-            ui::warn(&format!("Masih belum dikesan (mod sekarang: {}).", self.mode().name()));
-            if !ui::yes("Terus tunggu?", true) { return None; }
+            ui::warn(&format!("Still not detected (current mode: {}).", self.mode().name()));
+            if !ui::yes("Keep waiting?", true) { return None; }
         }
     }
 
     /// 'unauthorized' boleh jadi Android biasa ATAU recovery LineageOS (adb recovery juga
     /// lapor unauthorized). Tak boleh dibezakan melalui USB -> tanya pengguna.
     pub fn ask_if_recovery(&self) -> bool {
-        ui::warn("Phone belum benarkan komputer ini (biasa berlaku pada PC/laptop baharu).");
-        println!("   Jika phone di skrin Android biasa: buka kunci skrin, tanda 'Always allow from this computer',");
-        println!("   kemudian tekan ALLOW. Jika tiada pop-up: cabut & sambung semula kabel.");
-        ui::yes("Phone sekarang di menu RECOVERY (Factory reset / Apply update)? [biasanya TIDAK]", false)
+        ui::warn("The phone has not authorised this computer yet (common on a new PC/laptop).");
+        println!("   If the phone is on the normal Android screen: unlock it, tick 'Always allow from this computer',");
+        println!("   then press ALLOW. If there is no pop-up: unplug & replug the cable.");
+        ui::yes("Is the phone in the RECOVERY menu right now (Factory reset / Apply update)? [usually NO]", false)
     }
 
     pub fn has_root(&self) -> bool {
@@ -192,23 +192,23 @@ impl<'a> Dev<'a> {
             match classify(&o) {
                 FbIssue::None => { ui::ok(&format!("{part} OK")); return Ok(()); }
                 FbIssue::Locked => return Err(
-                    "Bootloader TERKUNCI. Unlock dulu guna Mi Unlock (README > Unlock). Tiada apa-apa ditulis.".into()),
+                    "Bootloader is LOCKED. Unlock it first with Mi Unlock (README > Unlock). Nothing was written.".into()),
                 FbIssue::NoPartition => return Err(format!(
-                    "Partition '{part}' tiada — ini mungkin BUKAN Redmi 9 (lancelot). Berhenti untuk keselamatan.")),
-                FbIssue::TooLarge => return Err(format!("Imej terlalu besar untuk '{part}' — fail salah. Berhenti.")),
+                    "Partition '{part}' missing — this may NOT be a Redmi 9 (lancelot). Stopping for safety.")),
+                FbIssue::TooLarge => return Err(format!("Image too large for '{part}' — wrong file. Stopping.")),
                 FbIssue::Usb | FbIssue::Unknown => {
                     if o.code == -9 { return Err(o.text); }
-                    ui::fix(&format!("Flash {part} gagal (cubaan {attempt}/3): {}", error_line(&o)));
+                    ui::fix(&format!("Flash {part} failed (attempt {attempt}/3): {}", error_line(&o)));
                     if attempt == 3 { break; }
-                    ui::fix("Tunggu phone muncul semula dalam fastboot, kemudian cuba lagi...");
-                    if self.wait(&[Mode::Fastboot], 90, "Menunggu fastboot...").is_none() {
-                        ui::warn("Cabut & pasang semula kabel. Guna port USB 2.0 di belakang PC (bukan hub/depan).");
-                        self.wait(&[Mode::Fastboot], 120, "Menunggu fastboot...");
+                    ui::fix("Waiting for the phone to reappear in fastboot, then retrying...");
+                    if self.wait(&[Mode::Fastboot], 90, "Waiting for fastboot...").is_none() {
+                        ui::warn("Unplug & replug the cable. Use a USB 2.0 port at the back of the PC (not a hub/front port).");
+                        self.wait(&[Mode::Fastboot], 120, "Waiting for fastboot...");
                     }
                 }
             }
         }
-        Err(format!("Gagal flash {part} selepas 3 cubaan. Tukar kabel/port USB dan cuba semula."))
+        Err(format!("Failed to flash {part} after 3 attempts. Change the USB cable/port and try again."))
     }
 }
 
@@ -251,23 +251,23 @@ pub fn forbidden(args: &[&str], allow: Allow) -> Option<&'static str> {
     let a: Vec<String> = args.iter().map(|s| s.to_lowercase()).collect();
     let has = |w: &str| a.iter().any(|x| x == w);
     if (has("oem") || has("flashing")) && a.iter().any(|x| x.starts_with("lock")) {
-        return Some("Kunci semula bootloader atas ROM custom akan BRICK phone. Tool ini tidak akan sekali-kali buat begitu.");
+        return Some("Relocking the bootloader on a custom ROM will BRICK the phone. This tool will never do that.");
     }
     if has("flash") || has("erase") || has("format") {
         let part = a.iter().skip_while(|x| !["flash", "erase", "format"].contains(&x.as_str()))
             .nth(1).cloned().unwrap_or_default();
         let part = part.split(':').next_back().unwrap_or("").to_string();
         if NEVER_TOUCH.contains(&part.as_str()) {
-            return Some("Partition ini tidak boleh diubah langsung.");
+            return Some("This partition must never be modified.");
         }
         if NV_PARTS.contains(&part.as_str()) && allow != Allow::NvRestore {
-            return Some("Partition ini simpan IMEI/kalibrasi. Hanya menu Restore boleh menulisnya.");
+            return Some("This partition stores IMEI/calibration. Only the Restore menu may write it.");
         }
         if part.starts_with("preloader") && allow != Allow::MiuiRestore {
-            return Some("Preloader hanya ditulis semasa pulih MIUI rasmi.");
+            return Some("Preloader is only written when restoring official MIUI.");
         }
         if (has("erase") || has("format")) && part == "userdata" && allow == Allow::Normal {
-            return Some("Padam data hanya dibuat dengan pengesahan anda dalam recovery.");
+            return Some("Data is only wiped with your confirmation in recovery.");
         }
     }
     None
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(parse_adb_devices("adb: failed to check server version\n"), None);
         assert_eq!(parse_adb_devices("List of devices attached\nx\tunauthorized\n"), Some(Mode::Unauthorized));
         assert_eq!(parse_adb_devices("error: cannot connect to daemon\n"), None);
-        assert_eq!(parse_adb_devices("gagal jalankan adb: No such file or directory\n"), None);
+        assert_eq!(parse_adb_devices("failed to run adb: No such file or directory\n"), None);
     }
     #[test]
     fn battery_parse() {

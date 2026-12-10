@@ -23,7 +23,7 @@ struct Item {
 }
 
 fn row(it: &Item) {
-    let (mark, col) = if it.ok { ("SIAP ", "1;32") } else if it.required { ("PERLU", "1;31") } else { ("PILIHAN", "1;33") };
+    let (mark, col) = if it.ok { ("READY", "1;32") } else if it.required { ("NEEDED", "1;31") } else { ("OPTION", "1;33") };
     println!("  \x1b[{col}m[{mark:^7}]\x1b[0m {:<28} {}", it.name, it.detail);
 }
 
@@ -33,8 +33,8 @@ fn internet() -> (bool, String) {
     match env::http(Some(std::time::Duration::from_secs(15))).get("https://api.github.com").call() {
         Ok(_) => (true, "OK".into()),
         // ada balasan HTTP (contoh 403 had kadar) = sambungan internet wujud
-        Err(ureq::Error::StatusCode(code)) => (true, format!("OK (GitHub balas {code})")),
-        Err(e) => (false, format!("tiada sambungan ({e})")),
+        Err(ureq::Error::StatusCode(code)) => (true, format!("OK (GitHub replied {code})")),
+        Err(e) => (false, format!("no connection ({e})")),
     }
 }
 
@@ -95,9 +95,9 @@ fn elevated(prog: &str, args: &[String]) -> Result<(), String> {
     let list = args.iter().map(|a| ps_arg(a)).collect::<Vec<_>>().join(",");
     let ps = format!("$p = Start-Process -FilePath '{}' -ArgumentList {list} -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
         prog.replace('\'', "''"));
-    ui::warn("Windows akan tanya kebenaran Admin (UAC) — tekan 'Yes'.");
+    ui::warn("Windows will ask for Admin permission (UAC) — press 'Yes'.");
     let o = cmd::run(Path::new("powershell"), &["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps], 900);
-    if o.ok() { Ok(()) } else { Err(format!("pemasangan gagal / dibatalkan: {}", o.text.trim())) }
+    if o.ok() { Ok(()) } else { Err(format!("installation failed / cancelled: {}", o.text.trim())) }
 }
 
 /// Windows: cari phone yang Windows nampak tapi driver-nya bermasalah (biasanya fastboot Xiaomi 18D1:D00D).
@@ -119,36 +119,36 @@ pub fn fix_fastboot_driver(dev: &Dev) {
     let wrong = crate::drivers::wrong_adb_drivers();
     if !wrong.is_empty() {
         for (n, inf, prov) in &wrong {
-            ui::err(&format!("Windows nampak '{n}' tetapi guna driver {prov} ({inf}) — adb/fastboot tak dapat guna driver ini."));
+            ui::err(&format!("Windows sees '{n}' but uses the {prov} driver ({inf}) — adb/fastboot cannot use this driver."));
         }
-        if ui::yes("Baiki driver sekarang? (buang driver lama, guna driver Google/Windows)", true) {
+        if ui::yes("Fix the driver now? (remove the old driver, use the Google/Windows driver)", true) {
             if let Err(e) = crate::drivers::run(dev) { ui::err(&e); }
         }
         return;
     }
     let bad = problem_usb_devices();
     if bad.is_empty() {
-        ui::warn("Windows tak nampak phone langsung. Tukar kabel (kabel DATA asal) dan port USB 2.0 belakang PC.");
+        ui::warn("Windows does not see the phone at all. Change the cable (the original DATA cable) and use a USB 2.0 port at the back of the PC.");
         return;
     }
     for (name, st, id) in &bad {
-        ui::err(&format!("Windows nampak '{name}' ({id}) tapi driver BELUM dipasang [{st}]."));
+        ui::err(&format!("Windows sees '{name}' ({id}) but the driver is NOT installed yet [{st}]."));
     }
     let inf = dev.env.home.join("bin").join("usb_driver").join("android_winusb.inf");
     if !inf.is_file() {
-        ui::fix("Muat turun & sediakan Google USB Driver dulu...");
+        ui::fix("Downloading & preparing the Google USB Driver first...");
         if let Err(e) = install_usb_driver(dev) { ui::err(&e); }
     }
-    ui::fix("Driver fastboot Xiaomi perlu dipilih secara manual sekali sahaja (Windows tak padankan sendiri).");
+    ui::fix("The Xiaomi fastboot driver must be picked manually, one time only (Windows does not match it by itself).");
     println!("
-   Device Manager akan dibuka. Kemudian:
-     1. Cari 'Android' (ada tanda kuning, bawah 'Other devices')
-     2. Klik kanan > Update driver > Browse my computer for drivers
-     3. Let me pick from a list > (pilih 'Android Device' jika ada, atau 'Show All Devices')
-     4. Have Disk... > Browse > pilih fail ini:
+   Device Manager will open. Then:
+     1. Find 'Android' (yellow mark, under 'Other devices')
+     2. Right click > Update driver > Browse my computer for drivers
+     3. Let me pick from a list > (choose 'Android Device' if present, or 'Show All Devices')
+     4. Have Disk... > Browse > choose this file:
           {}
-     5. Pilih 'Android Bootloader Interface' > Next > Yes (abaikan amaran)
-   Tool akan kesan phone sendiri sebaik sahaja driver dipasang.
+     5. Choose 'Android Bootloader Interface' > Next > Yes (ignore the warning)
+   The tool will detect the phone by itself as soon as the driver is installed.
 ", inf.display());
     let _ = std::process::Command::new("mmc").arg("devmgmt.msc").spawn();
 }
@@ -165,7 +165,7 @@ fn install_usb_driver(dev: &Dev) -> Result<(), String> {
     zip::ZipArchive::new(f).map_err(|e| e.to_string())?.extract(&dir).map_err(|e| e.to_string())?;
     let inf = dir.join("usb_driver").join("android_winusb.inf");
     elevated("pnputil", &["/add-driver".into(), inf.to_string_lossy().into(), "/install".into()])?;
-    ui::ok("Google USB Driver dipasang. Cabut & pasang semula kabel phone.");
+    ui::ok("Google USB Driver installed. Unplug & replug the phone cable.");
     Ok(())
 }
 
@@ -173,11 +173,11 @@ fn install_usb_driver(dev: &Dev) -> Result<(), String> {
 fn install_usbdk(dev: &Dev) -> Result<(), String> {
     let rel = env::get_json("https://api.github.com/repos/daynix/UsbDk/releases/latest", None)?;
     let asset = rel["assets"].as_array().and_then(|a| a.iter().find(|x|
-        x["name"].as_str().map(|n| n.ends_with("x64.msi")).unwrap_or(false))).ok_or("fail UsbDk x64 tak dijumpai")?;
+        x["name"].as_str().map(|n| n.ends_with("x64.msi")).unwrap_or(false))).ok_or("UsbDk x64 file not found")?;
     let msi = dev.env.dir("bin").join(asset["name"].as_str().unwrap());
     env::download(asset["browser_download_url"].as_str().unwrap(), &msi, "UsbDk")?;
     elevated("msiexec", &["/i".into(), msi.to_string_lossy().into(), "/passive".into(), "/norestart".into()])?;
-    ui::ok("UsbDk dipasang. RESTART PC sebelum backup mod BROM.");
+    ui::ok("UsbDk installed. RESTART the PC before a BROM mode backup.");
     Ok(())
 }
 
@@ -199,23 +199,23 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
 
     if IS_WIN {
         #[cfg(windows)]
-        v.push(Item { name: "Driver USB (adb/fastboot)", ok: usb_driver_ok(), detail: "Google USB Driver".into(),
+        v.push(Item { name: "USB driver (adb/fastboot)", ok: usb_driver_ok(), detail: "Google USB Driver".into(),
             required: purpose == Purpose::Install, fix: Some(install_usb_driver) });
         #[cfg(windows)]
-        v.push(Item { name: "Driver UsbDk (backup BROM)", ok: usbdk_ok(), detail: "perlu jika phone tiada root".into(),
+        v.push(Item { name: "UsbDk driver (BROM backup)", ok: usbdk_ok(), detail: "needed if the phone has no root".into(),
             required: false, fix: Some(install_usbdk) });
     }
-    v.push(Item { name: "mtkclient (backup BROM)", ok: mtkclient_ok(dev), detail: "Python mudah alih + mtkclient".into(),
+    v.push(Item { name: "mtkclient (BROM backup)", ok: mtkclient_ok(dev), detail: "portable Python + mtkclient".into(),
         required: false, fix: Some(install_mtk) });
 
     let gb = free_gb(&dev.env.home);
-    v.push(Item { name: "Ruang disk (>= 6 GB)", ok: gb.map(|g| g >= 6).unwrap_or(true),
-        detail: gb.map(|g| format!("{g} GB kosong")).unwrap_or("tak dapat dibaca".into()), required: purpose == Purpose::Install, fix: None });
+    v.push(Item { name: "Disk space (>= 6 GB)", ok: gb.map(|g| g >= 6).unwrap_or(true),
+        detail: gb.map(|g| format!("{g} GB free")).unwrap_or("unreadable".into()), required: purpose == Purpose::Install, fix: None });
 
     if purpose == Purpose::Install {
         let cached = release::cached(dev.env).into_iter().find(|r| r.zip().is_file());
-        v.push(Item { name: "ROM CusROM dimuat turun", ok: cached.is_some(),
-            detail: cached.map(|r| format!("{} ({})", r.tag, r.version())).unwrap_or("belum (akan dimuat turun semasa pasang)".into()),
+        v.push(Item { name: "CusROM ROM downloaded", ok: cached.is_some(),
+            detail: cached.map(|r| format!("{} ({})", r.tag, r.version())).unwrap_or("not yet (downloaded during install)".into()),
             required: false, fix: Some(download_rom) });
     }
 
@@ -223,8 +223,8 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
     let m = dev.mode();
     let connected = m != Mode::None && m != Mode::Offline;
     // (backup BROM perlukan phone MATI — jadi sambungan hanya wajib untuk pasang)
-    let detail = if m == Mode::Unauthorized { "disambung (recovery, atau Android belum 'Allow')".into() } else { m.name().to_string() };
-    v.push(Item { name: "Phone disambung", ok: connected, detail,
+    let detail = if m == Mode::Unauthorized { "connected (recovery, or Android not 'Allow'ed yet)".into() } else { m.name().to_string() };
+    v.push(Item { name: "Phone connected", ok: connected, detail,
         required: purpose == Purpose::Install, fix: None });
     if m == Mode::Android {
         let code = dev.prop("ro.product.device");
@@ -235,31 +235,31 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
         let locked = dev.prop("ro.boot.flash.locked");
         let green = dev.prop("ro.boot.verifiedbootstate") == "green";
         let (ok, detail) = match locked.as_str() {
-            _ if locked == "1" || green => (false, "TERKUNCI — unlock dengan Mi Unlock".to_string()),
+            _ if locked == "1" || green => (false, "LOCKED — unlock with Mi Unlock".to_string()),
             "0" => (true, "unlocked".to_string()),
-            _ => (true, "tak pasti — pastikan sudah unlock dengan Mi Unlock".to_string()),
+            _ => (true, "unknown — make sure it is unlocked with Mi Unlock".to_string()),
         };
         v.push(Item { name: "Bootloader unlocked", ok, detail, required: purpose == Purpose::Install, fix: None });
         let (ok, detail) = match dev.battery() {
             Some(b) => (b >= 50, format!("{b}%")),
             // tak dapat dibaca: jangan sekat, tapi beri amaran
-            None => (true, "tak dapat dibaca — pastikan sendiri > 50%".into()),
+            None => (true, "unreadable — make sure yourself it is > 50%".into()),
         };
-        v.push(Item { name: "Bateri >= 50%", ok, detail, required: purpose == Purpose::Install, fix: None });
+        v.push(Item { name: "Battery >= 50%", ok, detail, required: purpose == Purpose::Install, fix: None });
         let on_cus = !dev.prop("ro.cusrom.version").is_empty();
         let android = dev.prop("ro.build.version.release");
         let miui = dev.prop("ro.miui.ui.version.name");
         v.push(Item { name: "Firmware MIUI 13 / Android 12", ok: on_cus || (android == "12" && !miui.is_empty()),
-            detail: if on_cus { "sudah CusROM".into() } else { format!("MIUI {miui} / Android {android}") },
+            detail: if on_cus { "already CusROM".into() } else { format!("MIUI {miui} / Android {android}") },
             required: purpose == Purpose::Install, fix: None });
         let nfc = !dev.shell("pm list features | grep android.hardware.nfc").is_empty();
-        v.push(Item { name: "NFC (varian galahad)", ok: nfc, detail: if nfc { "ada".into() } else { "tiada pada model ini".into() },
+        v.push(Item { name: "NFC (galahad variant)", ok: nfc, detail: if nfc { "present".into() } else { "not on this model".into() },
             required: false, fix: None });
     }
     if purpose == Purpose::Backup { return v; }
     let bk = backup::has_valid(dev); // sekali sahaja (semakan SHA256 ambil masa)
     v.push(Item { name: "Backup IMEI/NV", ok: bk.is_some(),
-        detail: bk.map(|p| p.file_name().unwrap().to_string_lossy().to_string()).unwrap_or("belum".into()),
+        detail: bk.map(|p| p.file_name().unwrap().to_string_lossy().to_string()).unwrap_or("not yet".into()),
         required: purpose == Purpose::Install, fix: Some(do_backup) });
     v
 }
@@ -267,39 +267,39 @@ fn collect(dev: &Dev, purpose: Purpose) -> Vec<Item> {
 /// Papar senarai semak, tawar pasang yang kurang. Ok(()) hanya jika semua WAJIB siap.
 pub fn ensure_ready(dev: &Dev, purpose: Purpose) -> Result<(), String> {
     loop {
-        ui::header("SEMAK PERSEDIAAN");
-        ui::info("Menyemak PC dan phone...");
+        ui::header("CHECK SETUP");
+        ui::info("Checking the PC and the phone...");
         let items = collect(dev, purpose);
         for it in &items { row(it); }
         let missing: Vec<&Item> = items.iter().filter(|i| !i.ok && i.required).collect();
         let fixable: Vec<&Item> = items.iter().filter(|i| !i.ok && i.fix.is_some()).collect();
         if missing.is_empty() && fixable.iter().all(|i| !i.required) {
-            ui::ok("Semua keperluan WAJIB siap.");
-            if fixable.is_empty() || !ui::yes("Pasang item PILIHAN yang belum ada juga?", false) {
+            ui::ok("All REQUIRED items are ready.");
+            if fixable.is_empty() || !ui::yes("Also install the OPTIONAL items that are missing?", false) {
                 return Ok(());
             }
         }
         if fixable.is_empty() {
             for m in &missing {
-                ui::err(&format!("{}: {} — perlu dibaiki secara manual (lihat README).", m.name, m.detail));
+                ui::err(&format!("{}: {} — must be fixed manually (see README).", m.name, m.detail));
             }
-            return Err("Persediaan belum lengkap. Flash TIDAK dibenarkan lagi.".into());
+            return Err("Setup is not complete. Flashing is NOT allowed yet.".into());
         }
-        println!("\n  Boleh dipasang/dibuat terus:");
+        println!("\n  Can be installed/done right away:");
         for (i, it) in fixable.iter().enumerate() {
-            println!("   {}. {}{}", i + 1, it.name, if it.required { " (WAJIB)" } else { "" });
+            println!("   {}. {}{}", i + 1, it.name, if it.required { " (REQUIRED)" } else { "" });
         }
-        println!("   A. Semua di atas     0. Batal");
-        let ch = ui::ask("Pilih:").to_uppercase();
+        println!("   A. All of the above     0. Cancel");
+        let ch = ui::ask("Choose:").to_uppercase();
         if ch == "0" || ch.is_empty() {
             if missing.is_empty() { return Ok(()); }
-            return Err("Persediaan belum lengkap. Flash TIDAK dibenarkan lagi.".into());
+            return Err("Setup is not complete. Flashing is NOT allowed yet.".into());
         }
         let picks: Vec<&&Item> = if ch == "A" { fixable.iter().collect() } else {
             ch.split([',', ' ']).filter_map(|s| s.trim().parse::<usize>().ok()).filter_map(|n| fixable.get(n.wrapping_sub(1))).collect()
         };
         for it in picks {
-            ui::info(&format!("Memasang: {}", it.name));
+            ui::info(&format!("Installing: {}", it.name));
             if let Err(e) = (it.fix.unwrap())(dev) { ui::err(&format!("{}: {e}", it.name)); }
         }
         // ulang semakan selepas pemasangan

@@ -1,5 +1,6 @@
-# Bina lancelot-tool (Rust) untuk Windows & Linux, terbitkan sebagai GitHub Release.
-# Berjalan sendiri bila kod dalam tool/ berubah, atau manual dari tab Actions.
+# Builds lancelot-tool (Rust) for Windows & Linux and publishes it as a GitHub Release.
+# Runs by itself when code in tool/ changes, or manually from the Actions tab.
+# lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing
 name: Build lancelot-tool
 
 on:
@@ -26,24 +27,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup target add ${{ matrix.target }}
-      - name: Ujian
+      - name: Test
         working-directory: tool
         run: cargo test --target ${{ matrix.target }}
       - name: Compile
         working-directory: tool
         run: cargo build --release --target ${{ matrix.target }}
-      - name: Pek (Windows)
+      - name: Package (Windows)
         if: matrix.pack == 'windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory pkg | Out-Null
           Copy-Item tool/target/${{ matrix.target }}/release/lancelot-tool.exe pkg/
           Copy-Item tool/launchers/windows/* pkg/
+          Copy-Item tool/LICENSE pkg/LICENSE.txt
           Compress-Archive -Path pkg/* -DestinationPath lancelot-tool-windows.zip
-      - name: Pek (Linux)
+      - name: Package (Linux)
         if: matrix.pack == 'linux'
         run: |
-          mkdir pkg && cp tool/target/${{ matrix.target }}/release/lancelot-tool pkg/ && cp tool/launchers/linux/* pkg/
+          mkdir pkg && cp tool/target/${{ matrix.target }}/release/lancelot-tool pkg/ && cp tool/launchers/linux/* pkg/ && cp tool/LICENSE pkg/
           chmod +x pkg/*.sh pkg/lancelot-tool
           tar -czf lancelot-tool-linux.tar.gz -C pkg .
       - uses: actions/upload-artifact@v7
@@ -58,16 +60,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
-      - name: Terbitkan
+      - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           V=$(grep -m1 '^version' tool/Cargo.toml | cut -d'"' -f2)
           TAG="tool-v$V"
-          # Jangan tukar binari release sedia ada secara senyap: naikkan versi dalam tool/Cargo.toml
+          # Never replace an existing release's binaries silently: bump the version in tool/Cargo.toml
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::warning::Release $TAG sudah wujud — naikkan versi dalam tool/Cargo.toml untuk release baharu"
+            echo "::warning::Release $TAG already exists — bump the version in tool/Cargo.toml for a new release"
             exit 0
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "lancelot-tool v$V" --latest=false \
-            --notes "Muat turun **lancelot-tool-windows.zip**, extract, double-click **MENU.bat**. Lihat README." \
+            --notes "Windows: download **lancelot-tool-windows.zip**, extract it, double-click **MENU.bat**. Linux: download **lancelot-tool-linux.tar.gz**, run \`tar -xzf lancelot-tool-linux.tar.gz\`, then \`./linux-usb-setup.sh\` once and \`./menu.sh\`. See the README. Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing." \
             dist/lancelot-tool-*

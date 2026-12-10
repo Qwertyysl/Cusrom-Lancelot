@@ -36,7 +36,7 @@ fn spawn(prog: &Path, args: &[&str]) -> std::io::Result<std::process::Child> {
 pub fn run_opts(prog: &Path, args: &[&str], timeout: Option<Duration>, echo: bool) -> Out {
     let mut child = match spawn(prog, args) {
         Ok(c) => c,
-        Err(e) => return Out { code: -1, text: format!("gagal jalankan {}: {e}", prog.display()) },
+        Err(e) => return Out { code: -1, text: format!("failed to run {}: {e}", prog.display()) },
     };
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
     for pipe in [child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
@@ -80,7 +80,7 @@ pub fn run_opts(prog: &Path, args: &[&str], timeout: Option<Duration>, echo: boo
         }
     };
     let text = String::from_utf8_lossy(&text).replace('\r', "\n");
-    ui::log(&format!("  -> kod {code}: {}", text.trim().chars().take(2000).collect::<String>()));
+    ui::log(&format!("  -> code {code}: {}", text.trim().chars().take(2000).collect::<String>()));
     Out { code, text }
 }
 

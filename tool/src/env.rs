@@ -38,7 +38,7 @@ pub fn setup() -> Env {
     let _ = fs::create_dir_all(home.join("logs"));
     let stamp = crate::now_stamp();
     ui::init_log(&home.join("logs").join(format!("lancelot-{}.log", &stamp[..8])));
-    ui::log(&format!("----- sesi baru {stamp} -----"));
+    ui::log(&format!("----- new session {stamp} -----"));
     let (adb, fastboot) = platform_tools(&home);
     Env { home, adb, fastboot }
 }
@@ -90,7 +90,7 @@ pub fn download(url: &str, dest: &Path, label: &str) -> Result<(), String> {
     ui::log(&format!("GET {url}"));
     let resp = http(None).get(url)
         .call()
-        .map_err(|e| format!("muat turun gagal ({url}): {e}"))?;
+        .map_err(|e| format!("download failed ({url}): {e}"))?;
     let total: u64 = resp.headers().get("Content-Length").and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse().ok()).unwrap_or(0);
     let tmp = dest.with_extension("part");
@@ -101,7 +101,7 @@ pub fn download(url: &str, dest: &Path, label: &str) -> Result<(), String> {
     let mut done = 0u64;
     let mut last = 0u64;
     loop {
-        let n = rd.read(&mut buf).map_err(|e| format!("sambungan terputus: {e}"))?;
+        let n = rd.read(&mut buf).map_err(|e| format!("connection lost: {e}"))?;
         if n == 0 { break; }
         out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
         done += n as u64;
@@ -145,13 +145,13 @@ fn platform_tools(home: &Path) -> (PathBuf, PathBuf) {
         return (a, f);
     }
     let os = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" };
-    ui::info("Kali pertama: muat turun adb & fastboot rasmi dari Google...");
+    ui::info("First run: downloading official adb & fastboot from Google...");
     let _ = fs::create_dir_all(home.join("bin"));
     let z = home.join("bin").join("platform-tools.zip");
     let url = format!("https://dl.google.com/android/repository/platform-tools-latest-{os}.zip");
     if let Err(e) = download(&url, &z, "platform-tools").and_then(|_| unzip(&z, &home.join("bin"))) {
         ui::err(&e);
-        ui::err("Semak sambungan internet, kemudian buka semula tool ini.");
+        ui::err("Check your internet connection, then open this tool again.");
         crate::exit_wait(1);
     }
     let _ = fs::remove_file(&z);
@@ -162,7 +162,7 @@ fn platform_tools(home: &Path) -> (PathBuf, PathBuf) {
             let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
         }
     }
-    ui::ok("adb & fastboot siap.");
+    ui::ok("adb & fastboot ready.");
     (adb, fb)
 }
 
@@ -204,9 +204,9 @@ pub fn mtkclient(env: &Env) -> Result<(PathBuf, Vec<String>), String> {
         }
     }
 
-    ui::warn("mtkclient (untuk backup tanpa root, mod BROM) belum dipasang.");
-    if !ui::yes("Pasang sekarang secara automatik? (~30MB)", true) {
-        return Err("Dibatalkan.".into());
+    ui::warn("mtkclient (for backups without root, BROM mode) is not installed yet.");
+    if !ui::yes("Install it automatically now? (~30MB)", true) {
+        return Err("Cancelled.".into());
     }
 
     // 2) Tiada Python langsung di Windows -> pasang Python mudah alih dalam folder tool
@@ -216,7 +216,7 @@ pub fn mtkclient(env: &Env) -> Result<(PathBuf, Vec<String>), String> {
         install_embedded_python(env)?;
         (embedded, vec![])
     } else {
-        return Err("python3 tiada. Pasang dulu: sudo apt install python3 python3-pip".into());
+        return Err("python3 not found. Install it first: sudo apt install python3 python3-pip".into());
     };
 
     let mut base: Vec<&str> = pre.iter().map(|s| s.as_str()).collect();
@@ -225,36 +225,36 @@ pub fn mtkclient(env: &Env) -> Result<(PathBuf, Vec<String>), String> {
     if !is_embedded { base.push("--user"); }                    // jangan sentuh Python sistem
     if !IS_WIN { base.push("--break-system-packages"); }        // Ubuntu 23.04+ (PEP 668)
 
-    ui::info("Pasang keperluan mtkclient...");
+    ui::info("Installing mtkclient requirements...");
     let mut a = base.clone();
     a.extend(MTK_DEPS);
-    if !cmd::run_live(&py, &a).ok() { return Err("pip gagal pasang keperluan".into()); }
+    if !cmd::run_live(&py, &a).ok() { return Err("pip failed to install the requirements".into()); }
     let mut a = base.clone();
     a.extend(["--no-deps", MTK_ZIP]);
-    if !cmd::run_live(&py, &a).ok() { return Err("pip gagal pasang mtkclient".into()); }
+    if !cmd::run_live(&py, &a).ok() { return Err("pip failed to install mtkclient".into()); }
     if IS_WIN {
-        ui::warn("Windows: mod BROM perlukan driver UsbDk (sekali sahaja):");
-        ui::warn("  https://github.com/daynix/UsbDk/releases  -> pasang fail .msi x64, kemudian restart PC.");
+        ui::warn("Windows: BROM mode needs the UsbDk driver (one time only):");
+        ui::warn("  https://github.com/daynix/UsbDk/releases  -> install the x64 .msi, then restart the PC.");
     } else {
-        ui::warn("Linux: kalau 'permission denied' pada USB, run: sudo usermod -aG plugdev,dialout $USER (logout/login).");
+        ui::warn("Linux: if USB says 'permission denied', run: sudo usermod -aG plugdev,dialout $USER (then log out and in).");
     }
     let mut args = pre;
     args.extend(prefix);
-    ui::ok("mtkclient siap.");
+    ui::ok("mtkclient ready.");
     Ok((py, args))
 }
 
 fn install_embedded_python(env: &Env) -> Result<(), String> {
     let dir = env.home.join("py");
     let _ = fs::create_dir_all(&dir);
-    ui::info("Pasang Python mudah alih (dalam folder tool sahaja, tak ganggu sistem)...");
+    ui::info("Installing portable Python (inside the tool folder only, the system is not touched)...");
     let z = dir.join("python.zip");
     download(PY_EMBED, &z, "python")?;
     if let Some(want) = PY_EMBED_SHA256 {
         let got = sha256_file(&z).map_err(|e| e.to_string())?;
         if !got.eq_ignore_ascii_case(want) {
             let _ = fs::remove_file(&z);
-            return Err("Python yang dimuat turun ROSAK / diubah (SHA256 tak sepadan). Cuba semula.".into());
+            return Err("The downloaded Python is CORRUPT or modified (SHA256 mismatch). Try again.".into());
         }
     }
     unzip(&z, &dir)?;
@@ -271,7 +271,7 @@ fn install_embedded_python(env: &Env) -> Result<(), String> {
     download(GET_PIP, &gp, "pip")?;
     let py = dir.join("python.exe");
     if !cmd::run_live(&py, &[gp.to_str().unwrap(), "--no-warn-script-location"]).ok() {
-        return Err("gagal pasang pip".into());
+        return Err("failed to install pip".into());
     }
     Ok(())
 }

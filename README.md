@@ -54,21 +54,35 @@ Kalau kernel custom gagal compile, ROM tetap siap dengan kernel asal. Workflow a
 
 ## Langkah 2 — Muat turun tool
 
-**Releases** → `lancelot-tool v1.x` → **lancelot-tool-windows.zip** → extract ke satu folder (contoh Desktop).
+**Releases** → `lancelot-tool v2.x` → **lancelot-tool-windows.zip** (Windows) atau **lancelot-tool-linux.tar.gz** (Linux) → extract ke satu folder. Tool kini dalam Bahasa Inggeris.
 
-| Fail | Guna |
-|---|---|
-| `0-SEMAK-PERSEDIAAN.bat` | **mula di sini**: semak driver, ROM, backup, phone. Yang kurang boleh dipasang terus |
-| `MENU.bat` | menu penuh |
-| `1-BACKUP.bat` | backup IMEI/NV |
-| `2-PASANG-ROM.bat` | pasang kali pertama |
-| `3-UPDATE-ROM.bat` | update (data kekal) |
-| `4-DOKTOR.bat` | kesan & baiki masalah |
-| `6-ANALISA-LANCAR.bat` | ukur lag/jank semasa kau guna phone (frame lambat, CPU, boost, suhu) + pembaikan segera |
-| `7-DAFTAR-PLAYSTORE.bat` | baca ID GSF, salin, buka halaman pendaftaran Google (Play Store 'uncertified') |
-| `5-LAPORAN-LOG.bat` | kumpul log ROM + analisa automatik (crash, lag, bateri, VoLTE, SELinux) |
+| Windows | Linux | Guna |
+|---|---|---|
+| `0-CHECK-SETUP.bat` | `0-check-setup.sh` | **mula di sini**: semak driver, ROM, backup, phone. Yang kurang boleh dipasang terus |
+| `MENU.bat` | `menu.sh` | menu penuh |
+| `1-BACKUP` | `1-backup.sh` | backup IMEI/NV |
+| `2-INSTALL-ROM.bat` | `2-install-rom.sh` | pasang kali pertama |
+| `3-UPDATE-ROM` | `3-update-rom.sh` | update (data kekal) |
+| `4-DOCTOR.bat` | `4-doctor.sh` | kesan & baiki masalah |
+| `5-LOG-REPORT.bat` | `5-log-report.sh` | kumpul log ROM + analisa automatik (crash, lag, bateri, VoLTE, SELinux) -> `REPORT.txt` |
+| `6-SMOOTH-ANALYSIS.bat` | `6-smooth-analysis.sh` | ukur lag/jank semasa kau guna phone (frame lambat, CPU, boost, suhu) + pembaikan segera |
+| `7-PLAY-REGISTER.bat` | `7-play-register.sh` | baca ID GSF, salin, buka halaman pendaftaran Google (Play Store 'uncertified') |
+| `8-FIX-DRIVERS.bat` | `8-fix-drivers.sh` | semak & baiki driver USB |
+| | `linux-usb-setup.sh` | Linux sahaja, sekali: peraturan udev supaya adb/fastboot/mtkclient jalan tanpa sudo |
 
-Jalankan **`0-SEMAK-PERSEDIAAN.bat`** dulu. Tool akan semak setiap keperluan dan tawarkan untuk muat turun dan pasang terus:
+**Linux:**
+
+```bash
+tar -xzf lancelot-tool-linux.tar.gz
+```
+
+```bash
+./linux-usb-setup.sh
+```
+
+Logout dan login semula sekali, kemudian jalankan `./0-check-setup.sh` atau `./menu.sh`. Untuk backup mod BROM tanpa root, tool perlukan `python3` dan `python3-pip` (contoh `sudo apt install python3 python3-pip`).
+
+Jalankan **`0-CHECK-SETUP`** dulu. Tool akan semak setiap keperluan dan tawarkan untuk muat turun dan pasang terus:
 - adb/fastboot Google
 - Google USB Driver dan UsbDk (Windows akan tanya kebenaran Admin)
 - mtkclient
@@ -79,7 +93,7 @@ Jalankan **`0-SEMAK-PERSEDIAAN.bat`** dulu. Tool akan semak setiap keperluan dan
 
 ## Langkah 3 — BACKUP (wajib!)
 
-Double-click **`1-BACKUP.bat`**.
+Double-click **`1-BACKUP`**.
 
 Partition `nvram`, `nvdata`, `nvcfg`, `persist` dan `protect1/2` simpan **IMEI, kalibrasi signal dan MAC WiFi/BT**. Kalau partition ni rosak tanpa backup, phone tak boleh call. Tool **tak akan benarkan pasang** selagi backup ni belum ada, kecuali kau sendiri taip pengesahan.
 
@@ -98,7 +112,7 @@ Sebelum mula, pastikan:
 - **USB debugging ON.**
 - Bateri **> 50%**.
 
-Kemudian double-click **`2-PASANG-ROM.bat`**. Tool akan:
+Kemudian double-click **`2-INSTALL-ROM`**. Tool akan:
 
 1. **Semak:** model phone (lancelot sahaja), bootloader, bateri, firmware dan backup.
 2. **Muat turun** CusROM terkini, kemudian semak **SHA256** setiap fail.
@@ -137,8 +151,8 @@ Semua arahan direkod dalam folder `logs/`. Fail log ni berguna kalau kau perlu m
 | Tool tak nampak phone | Guna kabel data asal dan port USB 2.0 belakang PC. Kemudian pasang [Google USB Driver](https://developer.android.com/studio/run/win-usb) |
 | "Signature verification failed" di recovery | Normal untuk ROM custom (sideload). Pilih **Yes** |
 | Sideload berhenti di 47% | Normal. Tunggu skrin phone tunjuk siap |
-| Bootloop | `4-DOKTOR.bat` |
-| Tiada signal / IMEI null | `4-DOKTOR.bat`, kemudian Restore IMEI/NV |
+| Bootloop | `4-DOCTOR` |
+| Tiada signal / IMEI null | `4-DOCTOR`, kemudian Restore IMEI/NV |
 | Tak boleh call | Hidupkan VoLTE (Malaysia tiada 3G). Kalau masih gagal, jalankan Doktor |
 | Nak balik ke MIUI | Menu 7. Perlukan *Fastboot ROM* MIUI 13 rasmi (.tgz) |
 | Scroll lag bila auto brightness ON | Masalah firmware Redmi 9 (berlaku juga di MIUI). Matikan auto brightness |
@@ -188,7 +202,7 @@ Tetapan → Keselamatan → Kunci skrin → **PIN** → masukkan PIN 4 digit →
 
 ## Kemas kini terus dari phone (tanpa PC) — dalam ujian
 
-Cara paling selamat masih melalui PC dengan `3-UPDATE-ROM.bat`. Data kau kekal.
+Cara paling selamat masih melalui PC dengan `3-UPDATE-ROM`. Data kau kekal.
 
 Dari phone (Assistant 4.4 ke atas, perlu dipasang sekali melalui PC dahulu):
 1. **Assistant › Kemas kini › Muat turun dalam Updater** — Updater muat turun zip dan sahkan tandatangan CusRom. Tunggu sehingga ia tunjuk sudah disahkan.
@@ -230,4 +244,4 @@ Edit **`repack/rom.toml`** terus di GitHub (ikon pensel), kemudian **Commit**. R
 
 ## Update
 
-Bila ada release baru, jalankan `3-UPDATE-ROM.bat`. Data kau kekal. Kalau update gagal boot, tool pulihkan boot versi sebelumnya secara automatik.
+Bila ada release baru, jalankan `3-UPDATE-ROM`. Data kau kekal. Kalau update gagal boot, tool pulihkan boot versi sebelumnya secara automatik.

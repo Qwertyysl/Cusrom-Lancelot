@@ -44,42 +44,45 @@ pub fn now_stamp() -> String {
 pub fn exit_wait(code: i32) -> ! {
     // launcher .bat sudah ada 'pause' sendiri -> elak tanya dua kali
     if std::env::var_os("LANCELOT_LAUNCHER").is_none() {
-        ui::pause_soft("Tekan ENTER untuk keluar");
+        ui::pause_soft("Exit");
     }
     std::process::exit(code)
 }
 
 const MENU: &str = "
  \x1b[1;36m==================================================
-   LANCELOT TOOL  -  CusROM untuk Redmi 9
+   LANCELOT TOOL  -  CusROM for Redmi 9
+   (c) Muhammad Nazmi a.k.a Sikucing
  ==================================================\x1b[0m
-   \x1b[1mMULA DI SINI\x1b[0m
-   1. Semak & pasang keperluan (driver, ROM, backup)
-   \x1b[1mSELAMATKAN DULU\x1b[0m
-   2. Backup IMEI/NV (kritikal)
-   3. Backup penuh (kecuali data peribadi)
-   4. Restore IMEI/NV dari backup
-   \x1b[1mPASANG\x1b[0m
-   5. Pasang CusROM (kali pertama, padam data)
-   6. Update CusROM (data kekal)
-   \x1b[1mBAIKI\x1b[0m
-   7. Doktor - kesan & baiki (bootloop, IMEI, VoLTE)
-   8. Kumpul & analisa log ROM (cari punca masalah)
-   9. Pulih ke MIUI rasmi
-   11. Analisa kelancaran (lag / tersekat) + pembaikan segera
-   15. UJIAN PENUH automatik (lancar, buka app, 720p, CPU/GPU, log) -> zip untuk Claude
-   16. Ujian keserasian ROM/kernel/vendor (SELinux, HAL, kernel, log boot) -> zip
-   12. Daftar Play Protect (Play Store 'uncertified')
-   13. Semak & baiki driver USB (phone tak dikesan / banyak ADB dalam Device Manager)
-   14. Semak & baiki Assistant (tiada notifikasi cas / tetapan CusRom hilang)
-   \x1b[1mLAIN\x1b[0m
-   10. Info phone
-   0. Keluar
+   \x1b[1mSTART HERE\x1b[0m
+   1. Check & install requirements (drivers, ROM, backup)
+   \x1b[1mSAVE FIRST\x1b[0m
+   2. Backup IMEI/NV (critical)
+   3. Full backup (except personal data)
+   4. Restore IMEI/NV from backup
+   \x1b[1mINSTALL\x1b[0m
+   5. Install CusROM (first time, wipes data)
+   6. Update CusROM (keeps data)
+   \x1b[1mREPAIR\x1b[0m
+   7. Doctor - detect & repair (bootloop, IMEI, VoLTE)
+   8. Collect & analyse ROM logs (find the cause)
+   9. Restore official MIUI
+   11. Smoothness analysis (lag / stutter) + quick fixes
+   15. FULL automatic test (smoothness, app launch, 720p, CPU/GPU, logs) -> zip for Claude
+   16. ROM/kernel/vendor compatibility test (SELinux, HAL, kernel, boot log) -> zip
+   12. Register for Play Protect (Play Store 'uncertified')
+   13. Check & fix USB drivers (phone not detected / many ADB in Device Manager)
+   14. Check & fix Assistant (no charging notification / CusRom settings missing)
+   \x1b[1mOTHER\x1b[0m
+   10. Phone info
+   0. Exit
 ";
+
+pub const COPYRIGHT: &str = "Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing";
 
 fn info(dev: &Dev) -> Result<(), String> {
     let m = dev.mode();
-    ui::ok(&format!("Mod: {}", m.name()));
+    ui::ok(&format!("Mode: {}", m.name()));
     match m {
         Mode::Android => {
             for (k, p) in [("Model", "ro.product.model"), ("Codename", "ro.product.device"),
@@ -88,16 +91,16 @@ fn info(dev: &Dev) -> Result<(), String> {
                 println!("   {k:<10}: {}", dev.prop(p));
             }
             println!("   {:<10}: {}", "Kernel", dev.shell("uname -r"));
-            println!("   {:<10}: {}", "Bootloader", if dev.prop("ro.boot.flash.locked") == "0" { "unlocked" } else { "LOCKED / tak pasti" });
-            if let Some(b) = dev.battery() { println!("   {:<10}: {b}%", "Bateri"); }
-            println!("   {:<10}: {}", "Root", if dev.has_root() { "ya" } else { "tidak" });
+            println!("   {:<10}: {}", "Bootloader", if dev.prop("ro.boot.flash.locked") == "0" { "unlocked" } else { "LOCKED / unknown" });
+            if let Some(b) = dev.battery() { println!("   {:<10}: {b}%", "Battery"); }
+            println!("   {:<10}: {}", "Root", if dev.has_root() { "yes" } else { "no" });
         }
         Mode::Fastboot => {
             for k in ["product", "unlocked", "version"] {
                 println!("   {k:<10}: {}", dev.fb_var(k));
             }
         }
-        Mode::None => ui::warn("Sambungkan phone (USB debugging ON) atau masuk fastboot."),
+        Mode::None => ui::warn("Connect the phone (USB debugging ON) or boot into fastboot."),
         _ => {}
     }
     Ok(())
@@ -123,7 +126,7 @@ fn run_action(dev: &Dev, a: &str) -> Result<(), String> {
         "play" => play::run(dev),
         "drivers" => drivers::run(dev),
         "services" => services::check_and_repair(dev).map(|_| ()),
-        _ => Err(format!("arahan tak dikenali: {a}")),
+        _ => Err(format!("unknown command: {a}")),
     }
 }
 
@@ -132,12 +135,21 @@ fn main() {
     let _ = enable_ansi_support::enable_ansi_support();
     // Jika tool crash: papar sebab & simpan dalam log, jangan tutup tetingkap senyap-senyap
     std::panic::set_hook(Box::new(|info| {
-        let msg = format!("RALAT DALAMAN (tool crash): {info}");
+        let msg = format!("INTERNAL ERROR (tool crash): {info}");
         ui::err(&msg);
-        ui::err("Ambil gambar skrin ini / hantar fail dalam folder logs.");
-        if std::env::var_os("LANCELOT_LAUNCHER").is_none() { ui::pause_soft("Tekan ENTER untuk keluar"); }
+        ui::err("Take a screenshot of this / send the files in the logs folder.");
+        if std::env::var_os("LANCELOT_LAUNCHER").is_none() { ui::pause_soft("Exit"); }
     }));
-    println!("\x1b[1mlancelot-tool v{}\x1b[0m", env!("CARGO_PKG_VERSION"));
+    match std::env::args().nth(1).as_deref() {
+        Some("--version") | Some("-V") => { println!("lancelot-tool {}\n{COPYRIGHT}", env!("CARGO_PKG_VERSION")); return; }
+        Some("--help") | Some("-h") => {
+            println!("lancelot-tool {}  {COPYRIGHT}\nUsage: lancelot-tool [ACTION]\nWithout an action, the menu is shown.\nActions: setup backup backup-full restore install update doctor logs miui info smooth smoothtest compat play drivers services",
+                env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        _ => {}
+    }
+    println!("\x1b[1mlancelot-tool v{}\x1b[0m  {COPYRIGHT}", env!("CARGO_PKG_VERSION"));
     release::check_tool_update();
     let e = env::setup();
     let dev = Dev::new(&e);
@@ -149,7 +161,7 @@ fn main() {
     }
     loop {
         println!("{MENU}");
-        let act = match ui::ask("Pilih:").as_str() {
+        let act = match ui::ask("Choose:").as_str() {
             "1" => "setup", "2" => "backup", "3" => "backup-full", "4" => "restore",
             "5" => "install", "6" => "update", "7" => "doctor", "8" => "logs", "9" => "miui", "10" => "info", "11" => "smooth", "12" => "play", "13" => "drivers", "14" => "services", "15" => "smoothtest", "16" => "compat",
             "0" => return,
@@ -159,9 +171,9 @@ fn main() {
             Ok(()) => {}
             Err(m) => {
                 ui::err(&m);
-                ui::info(&format!("Log penuh: {}", e.home.join("logs").display()));
+                ui::info(&format!("Full log: {}", e.home.join("logs").display()));
             }
         }
-        ui::pause("Kembali ke menu");
+        ui::pause("Back to menu");
     }
 }

@@ -33,7 +33,7 @@ enum St { Ok, Ditolak, Tiada }
 
 impl St {
     fn name(self) -> &'static str {
-        match self { St::Ok => "OK", St::Ditolak => "DITOLAK", St::Tiada => "TIADA" }
+        match self { St::Ok => "OK", St::Ditolak => "DENIED", St::Tiada => "MISSING" }
     }
 }
 
@@ -157,7 +157,7 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
         if let Some(r) = msg.strip_prefix("Unable to set property '") {
             let p = r.split('\'').next().unwrap_or("");
             let src = ctx_type(msg.split("source_context=").nth(1).and_then(|x| x.split([',', ')']).next()).unwrap_or(""));
-            bump(&mut prop_set, format!("{p} ({})", if src.is_empty() { "ditolak" } else { src }), msg);
+            bump(&mut prop_set, format!("{p} ({})", if src.is_empty() { "denied" } else { src }), msg);
         }
         if let Some(r) = msg.strip_prefix("Access denied finding property \"") {
             bump(&mut prop_find, r.trim_end_matches('"').to_string(), msg);
@@ -209,51 +209,51 @@ fn analyse(log: &str, vendor_pids: &BTreeMap<String, String>) -> (Vec<String>, V
     }
 
     let mut issues = vec![];
-    if log.lines().count() < 50 { issues.push("Log kosong / gagal diambil: analisa log di bawah TIDAK sah".into()); }
+    if log.lines().count() < 50 { issues.push("Log empty / could not be collected: the log analysis below is NOT valid".into()); }
     let mut out = vec![];
     let sect = |title: &str, m: &BTreeMap<String, (u32, String)>, n: usize, eg: bool, out: &mut Vec<String>| {
-        if m.is_empty() { out.push(format!("{title}: tiada")); return; }
-        out.push(format!("{title}: {} jenis", m.len()));
+        if m.is_empty() { out.push(format!("{title}: none")); return; }
+        out.push(format!("{title}: {} kinds", m.len()));
         for (k, c, e) in top(m, n) {
             out.push(format!("  {c:>5}x {k}"));
             if eg && !e.is_empty() && e != k { out.push(format!("         eg: {e}")); }
         }
     };
-    sect("SELinux avc ditolak (selain shell), domain -> sasaran kelas {kebenaran}", &avc, 30, false, &mut out);
-    if permissive > 0 { out.push(format!("  ! {permissive} baris permissive=1 (domain permisif)")); }
-    sect("Property: gagal set", &prop_set, 15, false, &mut out);
-    sect("Property: akses baca ditolak", &prop_find, 15, false, &mut out);
-    sect("HAL/VINTF (tiada dalam manifest / menunggu servis)", &vintf, 15, true, &mut out);
+    sect("SELinux avc denied (except shell), domain -> target class {permission}", &avc, 30, false, &mut out);
+    if permissive > 0 { out.push(format!("  ! {permissive} lines permissive=1 (permissive domain)")); }
+    sect("Property: set failed", &prop_set, 15, false, &mut out);
+    sect("Property: read access denied", &prop_find, 15, false, &mut out);
+    sect("HAL/VINTF (missing from manifest / waiting for service)", &vintf, 15, true, &mut out);
     if vintf.keys().any(|k| k.contains("graphics.allocator.IAllocator")) {
-        out.push("  (maklumat) IAllocator AIDL tiada: normal, vendor guna gralloc HIDL".into());
+        out.push("  (info) IAllocator AIDL missing: normal, the vendor uses HIDL gralloc".into());
     }
-    sect("Linker (pustaka/simbol tiada)", &linker, 15, true, &mut out);
+    sect("Linker (missing library/symbol)", &linker, 15, true, &mut out);
     // init & kernel menulis ke penimbal kernel: tanpanya "tiada" tidak bermakna apa-apa
-    if has_kernel || !init_svc.is_empty() { sect("Servis init mati / gagal", &init_svc, 20, true, &mut out); }
-    else { out.push("Servis init mati / gagal: TIADA SUMBER (penimbal kernel tidak dibenarkan pada build ini)".into()); }
+    if has_kernel || !init_svc.is_empty() { sect("Init services died / failed", &init_svc, 20, true, &mut out); }
+    else { out.push("Init services died / failed: NO SOURCE (kernel buffer not allowed on this build)".into()); }
     sect("Crash native (Fatal signal)", &native, 15, false, &mut out);
-    sect("servicemanager: servis mati", &died, 10, true, &mut out);
+    sect("servicemanager: service died", &died, 10, true, &mut out);
     sect("libprocessgroup (task profile / cgroup)", &procgrp, 10, false, &mut out);
-    sect("bpf / netd ralat", &bpf, 10, true, &mut out);
+    sect("bpf / netd errors", &bpf, 10, true, &mut out);
     sect("lmkd", &lmkd, 8, false, &mut out);
-    if has_kernel { sect("Kernel (amaran/ralat dalam log kernel)", &kernel, 15, false, &mut out); }
-    else { out.push("Kernel (amaran/ralat): TIADA SUMBER (penimbal kernel tidak dibenarkan, dmesg ditolak)".into()); }
-    sect("Ralat proses vendor (E), proses / tag", &vendor_err, 20, true, &mut out);
-    out.push(format!("ART userfaultfd (uffd) mesej: {uffd}"));
-    if !boot_done.is_empty() { out.push(format!("boot_progress_enable_screen (ms sejak boot): {}", boot_done.join(", "))); }
+    if has_kernel { sect("Kernel (warnings/errors in the kernel log)", &kernel, 15, false, &mut out); }
+    else { out.push("Kernel (warnings/errors): NO SOURCE (kernel buffer not allowed, dmesg denied)".into()); }
+    sect("Vendor process errors (E), process / tag", &vendor_err, 20, true, &mut out);
+    out.push(format!("ART userfaultfd (uffd) messages: {uffd}"));
+    if !boot_done.is_empty() { out.push(format!("boot_progress_enable_screen (ms since boot): {}", boot_done.join(", "))); }
 
-    if !avc.is_empty() { issues.push(format!("SELinux: {} jenis penolakan avc (bukan shell)", avc.len())); }
-    if !prop_set.is_empty() { issues.push(format!("Property: {} property gagal diset", prop_set.len())); }
+    if !avc.is_empty() { issues.push(format!("SELinux: {} kinds of avc denial (not shell)", avc.len())); }
+    if !prop_set.is_empty() { issues.push(format!("Property: {} properties failed to set", prop_set.len())); }
     // AIDL IAllocator tiada = normal pada vendor gralloc HIDL (rangka kerja jatuh balik ke HIDL)
     let real_vintf = vintf.keys().filter(|k| !k.contains("graphics.allocator.IAllocator")).count();
-    if real_vintf > 0 { issues.push(format!("HAL/VINTF: {real_vintf} mesej manifest/servis tiada")); }
-    if !linker.is_empty() { issues.push(format!("Linker: {} ralat pustaka/simbol", linker.len())); }
+    if real_vintf > 0 { issues.push(format!("HAL/VINTF: {real_vintf} missing manifest/service messages")); }
+    if !linker.is_empty() { issues.push(format!("Linker: {} library/symbol errors", linker.len())); }
     let loops: Vec<_> = init_svc.iter().filter(|(_, (c, _))| *c >= 3).map(|(k, (c, _))| format!("{k} {c}x")).collect();
-    if !loops.is_empty() { issues.push(format!("Servis init berulang mati: {}", loops.join(", "))); }
-    else if !init_svc.is_empty() { issues.push(format!("Servis init: {} jenis mati/gagal", init_svc.len())); }
+    if !loops.is_empty() { issues.push(format!("Init services repeatedly dying: {}", loops.join(", "))); }
+    else if !init_svc.is_empty() { issues.push(format!("Init services: {} kinds died/failed", init_svc.len())); }
     if !native.is_empty() { issues.push(format!("Crash native: {}", native.keys().cloned().collect::<Vec<_>>().join(", "))); }
-    if !died.is_empty() { issues.push(format!("Servis/HAL mati: {} mesej", died.len())); }
-    if !kernel.is_empty() { issues.push(format!("Kernel: {} jenis amaran/ralat", kernel.len())); }
+    if !died.is_empty() { issues.push(format!("Services/HAL died: {} messages", died.len())); }
+    if !kernel.is_empty() { issues.push(format!("Kernel: {} kinds of warnings/errors", kernel.len())); }
     (issues, out)
 }
 
@@ -264,17 +264,17 @@ fn kernel_features(p: &mut Probe) -> (Vec<String>, Vec<String>) {
     let mut feat = |p: &mut Probe, name: &str, cmd: &str, want: &dyn Fn(&str) -> bool, need: bool| {
         let (st, o) = p.keep(cmd);
         let verdict = match st {
-            St::Ok if want(&o) => "ada".to_string(),
-            St::Ok => "TIADA".to_string(),
-            s => format!("tak dapat dibaca ({})", s.name()),
+            St::Ok if want(&o) => "present".to_string(),
+            St::Ok => "MISSING".to_string(),
+            s => format!("unreadable ({})", s.name()),
         };
-        if need && st == St::Ok && !want(&o) { issues.push(format!("Kernel: {name} tiada")); }
-        if need && st == St::Tiada { issues.push(format!("Kernel: {name} tiada (fail tiada)")); }
+        if need && st == St::Ok && !want(&o) { issues.push(format!("Kernel: {name} missing")); }
+        if need && st == St::Tiada { issues.push(format!("Kernel: {name} missing (file missing)")); }
         out.push(format!("  {name:<34} {verdict}"));
     };
     feat(p, "PSI (/proc/pressure)", "ls /proc/pressure", &|o| o.contains("memory"), true);
     // fail uclamp bertanda NOT_ON_ROOT: hanya wujud dalam kumpulan anak (top-app dll), bukan di akar
-    feat(p, "uclamp (cpu.uclamp.min di top-app)", "ls /dev/cpuctl/top-app", &|o| o.contains("uclamp.min"), true);
+    feat(p, "uclamp (cpu.uclamp.min in top-app)", "ls /dev/cpuctl/top-app", &|o| o.contains("uclamp.min"), true);
     feat(p, "cgroup v2 / cgroup.controllers", "cat /sys/fs/cgroup/cgroup.controllers", &|o| !o.is_empty(), false);
     feat(p, "bpf fs (/sys/fs/bpf)", "ls /sys/fs/bpf", &|o| !o.is_empty(), true);
     feat(p, "binderfs", "ls /dev/binderfs", &|o| o.contains("binder"), false);
@@ -282,13 +282,13 @@ fn kernel_features(p: &mut Probe) -> (Vec<String>, Vec<String>) {
     feat(p, "incremental-fs", "cat /proc/filesystems", &|o| o.contains("incremental-fs"), false);
     feat(p, "erofs", "cat /proc/filesystems", &|o| o.contains("erofs"), false);
     feat(p, "f2fs", "cat /proc/filesystems", &|o| o.contains("f2fs"), false);
-    feat(p, "zram aktif (/proc/swaps)", "cat /proc/swaps", &|o| o.contains("zram"), false);
-    feat(p, "zram algoritma", "cat /sys/block/zram0/comp_algorithm", &|o| o.contains('['), false);
+    feat(p, "zram active (/proc/swaps)", "cat /proc/swaps", &|o| o.contains("zram"), false);
+    feat(p, "zram algorithm", "cat /sys/block/zram0/comp_algorithm", &|o| o.contains('['), false);
     feat(p, "MGLRU (lru_gen)", "cat /sys/kernel/mm/lru_gen/enabled", &|o| !o.is_empty(), false);
     feat(p, "tracefs (perfetto)", "ls /sys/kernel/tracing", &|o| o.contains("trace"), false);
     // config.gz: maklumat sahaja (senarai dari ingatan boleh salah untuk 4.19)
     let (st, cfg) = p.keep("zcat /proc/config.gz | grep -E '^(# )?CONFIG_(PSI|UCLAMP_TASK|UCLAMP_TASK_GROUP|BPF_SYSCALL|CGROUP_BPF|USERFAULTFD|LRU_GEN|ZRAM|FUSE_FS|INCREMENTAL_FS|ANDROID_BINDERFS|SCHED_DEBUG|PREEMPT)[ =]'");
-    out.push(format!("  /proc/config.gz: {}", if st == St::Ok { format!("{} baris (lihat kompat-mentah.txt)", cfg.lines().count()) } else { st.name().to_string() }));
+    out.push(format!("  /proc/config.gz: {}", if st == St::Ok { format!("{} lines (see compat-raw.txt)", cfg.lines().count()) } else { st.name().to_string() }));
     (out, issues)
 }
 
@@ -296,7 +296,7 @@ fn kernel_features(p: &mut Probe) -> (Vec<String>, Vec<String>) {
 fn hals(p: &mut Probe) -> (Vec<String>, Vec<String>) {
     let (_, aidl) = p.keep("service list");
     let (lst, hidl) = p.keep("lshal --neat -i");
-    let mut out = vec![format!("  servis binder: {} | lshal: {}", aidl.lines().count(), lst.name())];
+    let mut out = vec![format!("  binder services: {} | lshal: {}", aidl.lines().count(), lst.name())];
     let mut issues = vec![];
     for (name, need) in [("power", true), ("vibrator", true), ("light", true), ("health", true), ("graphics.allocator", true),
         ("graphics.composer", true), ("graphics.mapper", false), ("thermal", true), ("usb", false), ("gnss", true),
@@ -306,13 +306,13 @@ fn hals(p: &mut Probe) -> (Vec<String>, Vec<String>) {
         let key = format!("android.hardware.{name}");
         let a = aidl.lines().filter(|l| l.contains(&key)).count();
         let h = hidl.lines().filter(|l| l.contains(&key)).count();
-        let v = match (a, h) { (0, 0) => "TIADA".to_string(), _ => format!("AIDL {a} | HIDL {h}") };
+        let v = match (a, h) { (0, 0) => "MISSING".to_string(), _ => format!("AIDL {a} | HIDL {h}") };
         // HAL malas (lazy) mungkin tidak berdaftar semasa rehat: maklumat sahaja
-        if a == 0 && h == 0 && need && lst == St::Ok { out.push(format!("  (maklumat) {name}: tiada berdaftar sekarang")); }
+        if a == 0 && h == 0 && need && lst == St::Ok { out.push(format!("  (info) {name}: not registered right now")); }
         out.push(format!("  {name:<24} {v}"));
     }
     if !(hidl.contains("keymaster") || aidl.contains("keymint") || aidl.contains("keymaster")) && lst == St::Ok {
-        issues.push("HAL keselamatan (keymaster/keymint) tiada berdaftar".into());
+        issues.push("Security HAL (keymaster/keymint) not registered".into());
     }
     (out, issues)
 }
@@ -327,29 +327,29 @@ fn smoke(p: &mut Probe) -> (Vec<String>, Vec<String>) {
         .map(|x| x.split('(').next().unwrap_or("")).collect();
     out.push(format!("  sensor: {} [{}] {}", types.len(), types.join(", "), if st != St::Ok { st.name() } else { "" }));
     for need in ["accelerometer", "proximity", "light"] {
-        if st == St::Ok && !types.contains(&need) { issues.push(format!("Sensor tiada: {need}")); }
+        if st == St::Ok && !types.contains(&need) { issues.push(format!("Sensor missing: {need}")); }
     }
     // kamera
     let (st, c) = p.keep("dumpsys media.camera | grep -E 'Number of camera devices|Number of normal camera devices|Device [0-9]+ is|Camera ID'");
     let n = c.lines().find_map(|l| l.split("devices:").nth(1)).map(|x| x.trim().to_string()).unwrap_or_else(|| "?".into());
-    out.push(format!("  kamera: {n} peranti {}", if st != St::Ok { st.name() } else { "" }));
-    if st == St::Ok && (n == "0" || n == "?") { issues.push("Kamera: tiada peranti kamera berdaftar".into()); }
+    out.push(format!("  camera: {n} devices {}", if st != St::Ok { st.name() } else { "" }));
+    if st == St::Ok && (n == "0" || n == "?") { issues.push("Camera: no camera devices registered".into()); }
     // audio
     let (st, a) = p.keep("dumpsys media.audio_flinger | grep -E '^(Output|Input) thread|Hardware status|^  HAL'");
     let outs = a.lines().filter(|l| l.starts_with("Output thread")).count();
     out.push(format!("  audio: {outs} output thread {}", if st != St::Ok { st.name() } else { "" }));
-    if st == St::Ok && outs == 0 { issues.push("Audio: tiada output thread (HAL audio?)".into()); }
+    if st == St::Ok && outs == 0 { issues.push("Audio: no output thread (audio HAL?)".into()); }
     // Wi-Fi: keadaan sahaja, tiada SSID disimpan
     let w = p.run("cmd wifi status");
     let won = w.contains("Wifi is enabled");
     let wconn = w.contains("is connected to");
-    out.push(format!("  wifi: {} | {} {}", if won { "hidup" } else { "mati/tak diketahui" },
-        if wconn { "disambung" } else { "tidak disambung" }, match classify(&w) { St::Ok => "", s => s.name() }));
+    out.push(format!("  wifi: {} | {} {}", if won { "on" } else { "off/unknown" },
+        if wconn { "connected" } else { "not connected" }, match classify(&w) { St::Ok => "", s => s.name() }));
     if won {
         p.run("cmd wifi start-scan");
         sleep(Duration::from_secs(4));
         let n = p.run("cmd wifi list-scan-results | tail -n +2 | wc -l");
-        out.push(format!("  wifi imbasan: {} rangkaian dikesan", n.trim()));
+        out.push(format!("  wifi scan: {} networks found", n.trim()));
     }
     // Bluetooth
     let b = p.run("dumpsys bluetooth_manager | grep -m3 -iE '^ *(enabled|state|address):' | grep -iv address");
@@ -362,25 +362,25 @@ fn smoke(p: &mut Probe) -> (Vec<String>, Vec<String>) {
     let ril = p.run("getprop gsm.version.ril-impl");
     let sim = p.run("getprop gsm.sim.state");
     let base = p.run("getprop gsm.version.baseband");
-    out.push(format!("  radio: SIM [{}] | modem {} | {} | ril {}", sim.trim(), if base.trim().is_empty() { "TIADA" } else { "ada" },
+    out.push(format!("  radio: SIM [{}] | modem {} | {} | ril {}", sim.trim(), if base.trim().is_empty() { "MISSING" } else { "present" },
         r.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(", "), ril.trim()));
     let has_sim = sim.split(',').any(|x| { let x = x.trim(); !x.is_empty() && x != "ABSENT" && x != "NOT_READY" && x != "UNKNOWN" });
-    if base.trim().is_empty() { issues.push("Radio: versi modem (baseband) kosong: modem tidak dimuatkan?".into()); }
-    else if has_sim && !r.contains("IN_SERVICE") { issues.push("Radio: SIM ada tetapi tiada perkhidmatan (IMS/modem/rangkaian?)".into()); }
-    else if !has_sim { out.push("  (maklumat) tiada SIM dikesan dalam kedua-dua slot: ujian rangkaian mudah alih dilangkau".into()); }
+    if base.trim().is_empty() { issues.push("Radio: modem version (baseband) empty: modem not loaded?".into()); }
+    else if has_sim && !r.contains("IN_SERVICE") { issues.push("Radio: SIM present but no service (IMS/modem/network?)".into()); }
+    else if !has_sim { out.push("  (info) no SIM detected in either slot: mobile network test skipped".into()); }
     p.keep("getprop | grep -iE 'volte|vilte|wfc|ims' | head -30");
     // lain-lain: simpan mentah (tiada data peribadi)
     let (st, v) = p.keep("cmd vibrator_manager list");
-    out.push(format!("  getar: {} {}", v.lines().count(), st.name()));
+    out.push(format!("  vibrator: {} {}", v.lines().count(), st.name()));
     let (st, f) = p.keep("dumpsys fingerprint | head -15");
-    out.push(format!("  cap jari: {}", if st == St::Ok { if f.contains("prints") || f.contains("sensor") || f.contains("Sensor") { "berdaftar" } else { "?" } } else { st.name() }));
+    out.push(format!("  fingerprint: {}", if st == St::Ok { if f.contains("prints") || f.contains("sensor") || f.contains("Sensor") { "registered" } else { "?" } } else { st.name() }));
     let (_, d) = p.keep("dumpsys display | grep -m3 -E 'mSupportedModes|mActiveModeId|renderFrameRate'");
-    out.push(format!("  paparan: {}", d.lines().next().unwrap_or("-").trim().chars().take(120).collect::<String>()));
+    out.push(format!("  display: {}", d.lines().next().unwrap_or("-").trim().chars().take(120).collect::<String>()));
     p.keep("dumpsys SurfaceFlinger | grep -m12 -E 'GLES|Composer|HWC|refresh-rate|vsync'");
     let (st, t) = p.keep("dumpsys thermalservice | head -25");
     let ready = t.lines().find(|l| l.contains("HAL Ready")).map(|l| l.trim().to_string()).unwrap_or_else(|| st.name().into());
-    out.push(format!("  haba: {ready}"));
-    if t.contains("HAL Ready: false") { issues.push("Haba: HAL thermal tidak sedia".into()); }
+    out.push(format!("  thermal: {ready}"));
+    if t.contains("HAL Ready: false") { issues.push("Thermal: thermal HAL not ready".into()); }
     p.keep("dumpsys power | sed -n '/Wake Locks:/,/^$/p' | head -30");
     p.keep("dumpsys power | grep -m8 -iE 'mHalAutoSuspend|mHalInteractive|mWakefulness|mIsPowered'");
     p.keep("dumpsys suspend_control_internal | head -30");
@@ -392,17 +392,17 @@ fn smoke(p: &mut Probe) -> (Vec<String>, Vec<String>) {
 /// Kumpul & analisa. `fresh`: log sudah ditangkap sejak boot (fail LOG di phone).
 /// Pulang baris ringkasan; fail kompat-*.txt disimpan dalam `dir`.
 pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
-    ui::info("Keserasian kernel/vendor: ambil log penuh...");
+    ui::info("Kernel/vendor compatibility: collecting the full log...");
     if !fresh {
         dev.shell(&format!("{BUFS}; logcat -b $B -d -v threadtime > {LOG} 2>/dev/null"));
     }
-    let local = dir.join("kompat-log.txt");
+    let local = dir.join("compat-log.txt");
     let _ = dev.adb(&["pull", LOG, &local.to_string_lossy()]);
     dev.shell(&format!("rm -f {LOG}"));
     let log = fs::read(&local).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
 
     let mut p = Probe { dev, raw: String::new() };
-    ui::info("Keserasian: maklumat build, kernel, HAL, ujian asap (baca sahaja)...");
+    ui::info("Compatibility: build info, kernel, HAL, smoke tests (read only)...");
     let mut lines = vec![];
     let mut issues = vec![];
     let prop = |k: &str| dev.prop(k);
@@ -410,10 +410,10 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
     let (_, se) = p.keep("getenforce");
     lines.push(format!("Kernel: {}", uname.lines().next().unwrap_or("")));
     lines.push(format!("SELinux: {} | verifiedboot {} | treble {}", se.trim(), prop("ro.boot.verifiedbootstate"), prop("ro.treble.enabled")));
-    lines.push(format!("Vendor: SDK {} (Android {}) | board api {} / first {} | first_api produk {} | VNDK {}",
+    lines.push(format!("Vendor: SDK {} (Android {}) | board api {} / first {} | first_api product {} | VNDK {}",
         prop("ro.vendor.build.version.sdk"), prop("ro.vendor.build.version.release"), prop("ro.board.api_level"),
         prop("ro.board.first_api_level"), prop("ro.product.first_api_level"), prop("ro.vndk.version")));
-    lines.push(format!("Masa boot init (ns): first_stage {} | selinux {} | init {}",
+    lines.push(format!("Init boot time (ns): first_stage {} | selinux {} | init {}",
         prop("ro.boottime.init.first_stage"), prop("ro.boottime.init.selinux"), prop("ro.boottime.init")));
     lines.push(format!("ART uffd GC: {} | EGL {} | Vulkan {}", prop("ro.dalvik.vm.enable_uffd_gc"),
         prop("ro.hardware.egl"), prop("ro.hardware.vulkan")));
@@ -421,16 +421,16 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
     p.keep("logcat -b events -d | grep -E 'boot_progress|sf_stop_bootanim|wm_boot_animation_done'");
     // libprocessgroup "Failed to find SCHED_QOS_* task profile": profil itu ada di mana (jika ada)?
     let (st, tp) = p.keep("for f in /system/etc/task_profiles.json /system/etc/task_profiles/*.json /vendor/etc/task_profiles.json; do [ -e $f ] && echo \"$f $(grep -c SCHED_QOS $f) $(grep -c '\"Name\"' $f)\"; done");
-    lines.push(format!("task_profiles (fail, baris SCHED_QOS, bilangan nama): {}", if st == St::Ok {
+    lines.push(format!("task_profiles (file, SCHED_QOS lines, name count): {}", if st == St::Ok {
         tp.lines().collect::<Vec<_>>().join(" | ") } else { st.name().into() }));
 
     lines.push(String::new());
-    lines.push("Ciri kernel (dilihat dari ruang pengguna):".into());
+    lines.push("Kernel features (seen from user space):".into());
     let (o, i) = kernel_features(&mut p);
     lines.extend(o);
     issues.extend(i);
     lines.push(String::new());
-    lines.push("HAL berdaftar:".into());
+    lines.push("Registered HALs:".into());
     let (o, i) = hals(&mut p);
     lines.extend(o);
     issues.extend(i);
@@ -438,17 +438,17 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
     let svc = p.run("getprop | grep -E '^\\[init\\.svc\\.' | grep -vE '\\[(running|stopped)\\]'");
     let bad: Vec<String> = svc.lines().filter(|l| !l.trim().is_empty())
         .map(|l| l.replace("[init.svc.", "").replace("]: [", "=").replace(']', "")).collect();
-    lines.push(format!("Servis init bukan running/stopped: {}", if bad.is_empty() { "tiada".into() } else { bad.join(", ") }));
-    if bad.iter().any(|b| b.contains("restarting")) { issues.push(format!("Servis init sedang mula semula: {}", bad.join(", "))); }
+    lines.push(format!("Init services not running/stopped: {}", if bad.is_empty() { "none".into() } else { bad.join(", ") }));
+    if bad.iter().any(|b| b.contains("restarting")) { issues.push(format!("Init services restarting: {}", bad.join(", "))); }
     lines.push(String::new());
-    lines.push("Ujian asap (baca sahaja):".into());
+    lines.push("Smoke tests (read only):".into());
     let (o, i) = smoke(&mut p);
     lines.extend(o);
     issues.extend(i);
     // dropbox: kiraan ikut tag + ringkasan tombstone
     let (st, db) = p.keep("dumpsys dropbox | grep -oE ' (SYSTEM_[A-Z_]+|system_[a-z_]+|data_app_[a-z_]+|system_server_[a-z_]+|SYSTEM_TOMBSTONE[A-Z_]*) ' | sort | uniq -c | sort -rn");
     lines.push(String::new());
-    lines.push(format!("Dropbox (crash/ANR/tombstone sejak dibersihkan): {}", if st == St::Ok {
+    lines.push(format!("Dropbox (crash/ANR/tombstone since cleared): {}", if st == St::Ok {
         db.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(", ") } else { st.name().into() }));
     let (_, tb) = p.keep("dumpsys dropbox --print SYSTEM_TOMBSTONE | grep -E '^(Cmdline|pid:|signal|Abort message)|^>>> ' | head -80");
     // SIGTERM dari init (pid 1) = servis dihentikan dengan sengaja, bukan crash
@@ -463,9 +463,9 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
     }
     let tomb = tb.lines().filter(|l| l.starts_with("signal ")).count();
     if !crashes.is_empty() {
-        issues.push(format!("Crash native (tombstone): {}", crashes.iter().map(|(k, c)| format!("{k} {c}x")).collect::<Vec<_>>().join(", ")));
+        issues.push(format!("Native crash (tombstone): {}", crashes.iter().map(|(k, c)| format!("{k} {c}x")).collect::<Vec<_>>().join(", ")));
     } else if tomb > 0 {
-        lines.push(format!("  (maklumat) {tomb} tombstone hanya SIGTERM dari init (servis dihentikan, bukan crash)"));
+        lines.push(format!("  (info) {tomb} tombstones are only SIGTERM from init (service stopped, not a crash)"));
     }
 
     // pid vendor dari ps
@@ -478,52 +478,52 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
             .then(|| (pid, a.rsplit('/').next().unwrap_or(a).to_string()))
     }).collect();
     lines.push(String::new());
-    lines.push(format!("Log dianalisa: {} baris{} | proses vendor hidup: {}", log.lines().count(),
-        if fresh { " (sejak boot)" } else { "" }, vendor.len()));
+    lines.push(format!("Log analysed: {} lines{} | vendor processes alive: {}", log.lines().count(),
+        if fresh { " (since boot)" } else { "" }, vendor.len()));
     let (i, o) = analyse(&log, &vendor);
     issues.extend(i);
     lines.extend(o);
 
-    let mut rep = vec![format!("=== KESERASIAN ROM / KERNEL / VENDOR ({} isu) ===", issues.len())];
-    if issues.is_empty() { rep.push("Tiada isu dikesan dari sumber yang boleh dibaca.".into()); }
+    let mut rep = vec![format!("=== ROM / KERNEL / VENDOR COMPATIBILITY ({} issues) ===", issues.len())];
+    if issues.is_empty() { rep.push("No issues detected from the readable sources.".into()); }
     for i in &issues { rep.push(format!("! {i}")); }
     rep.push(String::new());
     rep.extend(lines);
-    let _ = fs::write(dir.join("kompat-mentah.txt"), &p.raw);
-    let _ = fs::write(dir.join("kompat-ringkasan.txt"), rep.join("\n"));
+    let _ = fs::write(dir.join("compat-raw.txt"), &p.raw);
+    let _ = fs::write(dir.join("compat-summary.txt"), rep.join("\n"));
     rep
 }
 
 /// Menu: ujian keserasian sahaja, pilihan mula semula phone dahulu untuk tangkap log boot.
 pub fn run(dev: &Dev) -> Result<(), String> {
-    ui::header("UJIAN KESERASIAN ROM / KERNEL / VENDOR (tanpa root, baca sahaja)");
+    ui::header("ROM / KERNEL / VENDOR COMPATIBILITY TEST (no root, read only)");
     if dev.mode() != Mode::Android {
-        dev.wait_patient(&[Mode::Android], 120, "Hidupkan phone, USB debugging ON, sambung kabel...")
-            .ok_or("Phone mesti hidup dengan USB debugging ON.")?;
+        dev.wait_patient(&[Mode::Android], 120, "Power on the phone, USB debugging ON, connect the cable...")
+            .ok_or("The phone must be on with USB debugging ON.")?;
     }
-    println!("\n   Ralat paling penting berlaku semasa boot. Disyorkan: phone dimulakan semula dahulu");
-    println!("   supaya tool merakam log sejak awal boot (~2-3 minit). Tiada tetapan diubah.\n");
-    let reboot = ui::yes("Mula semula phone dahulu untuk rakam log boot?", true);
+    println!("\n   The most important errors happen during boot. Recommended: restart the phone first");
+    println!("   so the tool records the log from early boot (~2-3 minutes). No settings are changed.\n");
+    let reboot = ui::yes("Restart the phone first to record the boot log?", true);
     let stamp = crate::now_stamp();
-    let dir: PathBuf = dev.env.dir("logs").join(format!("kompat-{stamp}"));
+    let dir: PathBuf = dev.env.dir("logs").join(format!("compat-{stamp}"));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     if reboot {
-        ui::info("Mula semula phone...");
+        ui::info("Restarting the phone...");
         let _ = dev.adb(&["reboot"]);
         // tunggu phone benar-benar hilang dahulu, jika tidak boot_completed lama dibaca
         let t0 = Instant::now();
         while dev.mode() == Mode::Android && t0.elapsed() < Duration::from_secs(60) { sleep(Duration::from_secs(1)); }
-        dev.wait_patient(&[Mode::Android], 240, "Menunggu phone hidup semula...")
-            .ok_or("Phone tidak kembali dalam masa 4 minit.")?;
+        dev.wait_patient(&[Mode::Android], 240, "Waiting for the phone to come back...")
+            .ok_or("The phone did not come back within 4 minutes.")?;
         // rakam serta-merta: penimbal log masih mengandungi awal boot
         let up: f64 = dev.shell("cat /proc/uptime").split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
-        if up > 300.0 { return Err(format!("Phone tidak dimulakan semula (uptime {up:.0} s). Cuba lagi.")); }
+        if up > 300.0 { return Err(format!("The phone did not restart (uptime {up:.0} s). Try again.")); }
         dev.shell(&format!("rm -f {LOG}; {BUFS}; nohup setsid logcat -b $B -v threadtime > {LOG} 2>/dev/null < /dev/null &"));
         let t0 = Instant::now();
         while dev.prop("sys.boot_completed") != "1" && t0.elapsed() < Duration::from_secs(240) { sleep(Duration::from_secs(3)); }
-        ui::ok(&format!("Boot siap selepas ~{} s sejak adb kembali.", t0.elapsed().as_secs()));
-        ui::pause("Buka kunci phone (PIN/cap jari), kemudian tekan ENTER");
-        ui::info("Tunggu 30 s supaya servis selepas buka kunci sempat bermula...");
+        ui::ok(&format!("Boot finished ~{} s after adb came back.", t0.elapsed().as_secs()));
+        ui::pause("Unlock the phone (PIN/fingerprint), then press ENTER");
+        ui::info("Waiting 30 s so post-unlock services can start...");
         sleep(Duration::from_secs(30));
         dev.shell("pkill -x logcat");
     }
@@ -532,12 +532,12 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     for l in &rep { println!("   {l}"); }
     let z = crate::autotest::zip_dir(&dir);
     println!();
-    ui::ok(&format!("SIAP. Ringkasan: {}", dir.join("kompat-ringkasan.txt").display()));
+    ui::ok(&format!("DONE. Summary: {}", dir.join("compat-summary.txt").display()));
     match z {
-        Ok(p) => ui::ok(&format!("Semua log dalam satu fail: {}", p.display())),
-        Err(e) => ui::warn(&format!("Zip gagal ({e}); hantar folder di atas.")),
+        Ok(p) => ui::ok(&format!("All logs in one file: {}", p.display())),
+        Err(e) => ui::warn(&format!("Zip failed ({e}); send the folder above.")),
     }
-    ui::info("Hantar fail ZIP itu kepada Claude.");
+    ui::info("Send that ZIP file to Claude.");
     Ok(())
 }
 
@@ -572,16 +572,16 @@ mod tests {
         let o = out.join("\n");
         assert!(o.contains("1x untrusted_app_34 -> unlabeled filesystem {getattr} (/)"), "{o}");
         assert!(o.contains("isolated_app -> content_capture_service service_manager {find} (content_capture)"), "{o}");
-        assert!(!o.contains("sysfs_therm"), "shell mesti diabaikan: {o}");
+        assert!(!o.contains("sysfs_therm"), "shell must be ignored: {o}");
         assert!(o.contains("vendor.camera.operationmode (PROP_ERROR_PERMISSION_DENIED)"), "{o}");
         assert!(o.contains("qemu.sf.lcd_density"), "{o}");
         assert!(o.contains("SCHED_QOS_SENSITIVE_EXTREME"), "{o}");
-        assert!(o.contains("ART userfaultfd (uffd) mesej: 1"), "{o}");
+        assert!(o.contains("ART userfaultfd (uffd) messages: 1"), "{o}");
         assert!(o.contains("3x vendor.foo-hal"), "{o}");
         assert!(!o.contains("bootanim"), "{o}");
         assert!(o.contains("foo-hal SIGABRT"), "{o}");
         assert!(o.contains("camerahalserver / mtkcam"), "{o}");
-        assert!(issues.iter().any(|i| i.contains("berulang mati: vendor.foo-hal 3x")), "{issues:?}");
+        assert!(issues.iter().any(|i| i.contains("repeatedly dying: vendor.foo-hal 3x")), "{issues:?}");
     }
 
     #[test]

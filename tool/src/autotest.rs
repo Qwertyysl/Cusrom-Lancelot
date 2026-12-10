@@ -101,10 +101,10 @@ impl<'a> T<'a> {
         for attempt in 0..2 {
             prep(self);
             for p in pkgs { self.sh(&format!("dumpsys gfxinfo {p} reset")); }
-            self.mark(&format!("MULA {variant} {name}"));
+            self.mark(&format!("START {variant} {name}"));
             let t0 = self.uptime();
             act(self);
-            self.mark(&format!("TAMAT {variant} {name}"));
+            self.mark(&format!("END {variant} {name}"));
             let before = self.rows.len();
             let mut main = 0;
             for (i, p) in pkgs.iter().enumerate() {
@@ -116,7 +116,7 @@ impl<'a> T<'a> {
                 .filter(|(i, r)| *i == 0 || r.frames > 0).map(|(_, r)| r).collect();
             let total: u64 = keep.iter().map(|r| r.frames).sum();
             if (main >= 50 || total >= 50) || attempt == 1 { self.rows.extend(keep); break; }
-            ui::warn(&format!("[{variant}] {name}: hanya {total} frame, ulang sekali..."));
+            ui::warn(&format!("[{variant}] {name}: only {total} frames, repeating once..."));
             self.sh("input keyevent KEYCODE_BACK");
             self.home();
         }
@@ -128,17 +128,17 @@ impl<'a> T<'a> {
         let launcher = self.launcher.clone();
         let l = launcher.as_str();
 
-        self.scene(variant, "pelancar+laci", &[l], &|t| t.home(), &|t| t.swipes(10));
+        self.scene(variant, "launcher+drawer", &[l], &|t| t.home(), &|t| t.swipes(10));
         self.home();
 
         // panel kiri: Android (SystemUI) atau Pusat Pemberitahuan CusRom (Assistant) jika aktif
         let panel = move |px: u32| format!("for i in $(seq 8); do input swipe {px} 3 {px} {} 250; sleep 0.9; \
             input swipe {} {} {} {} 200; sleep 0.4; input keyevent KEYCODE_BACK; cmd statusbar collapse; sleep 0.7; done",
             h / 2, w / 2, h * 4 / 5, w / 2, h / 5);
-        self.scene(variant, "panel-kiri", &["com.android.systemui", "my.cusrom.assistant"], &|t| t.home(),
+        self.scene(variant, "left-panel", &["com.android.systemui", "my.cusrom.assistant"], &|t| t.home(),
             &|t| t.sh_long(&panel(w * 3 / 10)));
         self.home();
-        self.scene(variant, "pusat-kawalan", &["my.cusrom.assistant", "com.android.systemui"], &|t| t.home(),
+        self.scene(variant, "control-centre", &["my.cusrom.assistant", "com.android.systemui"], &|t| t.home(),
             &|t| t.sh_long(&panel(w * 17 / 20)));
         self.home();
         // Tetapan Pantas dengan sentuhan sebenar (bukan "cmd statusbar": tiada input = tiada
@@ -146,7 +146,7 @@ impl<'a> T<'a> {
         let qx = w * 3 / 10;
         let qs = format!("for i in $(seq 6); do input swipe {qx} 3 {qx} {} 250; sleep 0.5; \
             input swipe {qx} {} {qx} {} 250; sleep 0.9; cmd statusbar collapse; sleep 0.8; done", h / 2, h / 4, h * 4 / 5);
-        self.scene(variant, "tetapan-pantas", &["com.android.systemui"], &|t| t.home(), &|t| t.sh_long(&qs));
+        self.scene(variant, "quick-settings", &["com.android.systemui"], &|t| t.home(), &|t| t.sh_long(&qs));
         self.home();
         if full {
             // Recents: buka, leret kiri/kanan antara app, tutup
@@ -163,7 +163,7 @@ impl<'a> T<'a> {
             t.sh("am start -W -a android.settings.SETTINGS");
             t.pause(1500);
         };
-        self.scene(variant, "tetapan", &["com.android.settings"], &open_settings, &|t| t.swipes(10));
+        self.scene(variant, "settings", &["com.android.settings"], &open_settings, &|t| t.swipes(10));
         self.sh("am force-stop com.android.settings");
         self.home();
     }
@@ -185,7 +185,7 @@ impl<'a> T<'a> {
         for p in pkgs {
             let comp = self.sh(&format!("cmd package resolve-activity --brief -c android.intent.category.LAUNCHER {p} | tail -n 1"));
             if !comp.contains('/') { continue; }
-            ui::info(&format!("Masa buka: {p}..."));
+            ui::info(&format!("Launch time: {p}..."));
             let mut l = Launch { pkg: p.clone(), cold: vec![], warm: vec![] };
             let time = |t: &str| num_after(t, "TotalTime:") as u32;
             for _ in 0..3 {
@@ -281,24 +281,24 @@ fn analyse_logcat(log: &str, pids: &BTreeMap<String, String>) -> Vec<String> {
         v.truncate(n);
         v
     };
-    out.push(format!("Frame terlangkau (Choreographer, kerja berat thread UI): {}",
-        if skipped.is_empty() { "tiada".into() } else {
+    out.push(format!("Skipped frames (Choreographer, heavy UI-thread work): {}",
+        if skipped.is_empty() { "none".into() } else {
             top(&skipped, 8).iter().map(|(k, (c, n))| format!("{k} {c}x/{n} frame")).collect::<Vec<_>>().join(", ") }));
     out.push(format!("Davey! (frame > 700 ms): {}",
-        if davey.is_empty() { "tiada".into() } else {
-            top(&davey, 8).iter().map(|(k, (c, m))| format!("{k} {c}x maks {m}ms")).collect::<Vec<_>>().join(", ") }));
-    out.push(format!("Crash: {}", if crash.is_empty() { "tiada".into() } else { format!("{crash:?}") }));
-    out.push(format!("ANR: {}", if anr.is_empty() { "tiada".into() } else { format!("{anr:?}") }));
-    out.push(format!("App dibunuh lmkd (memori): {lmk}{}", if lmk_names.is_empty() { String::new() } else { format!(" {lmk_names:?}") }));
-    out.push(format!("Looper lambat: {slow_looper} | GC dengan jeda: {gc_pause}"));
+        if davey.is_empty() { "none".into() } else {
+            top(&davey, 8).iter().map(|(k, (c, m))| format!("{k} {c}x max {m}ms")).collect::<Vec<_>>().join(", ") }));
+    out.push(format!("Crash: {}", if crash.is_empty() { "none".into() } else { format!("{crash:?}") }));
+    out.push(format!("ANR: {}", if anr.is_empty() { "none".into() } else { format!("{anr:?}") }));
+    out.push(format!("Apps killed by lmkd (memory): {lmk}{}", if lmk_names.is_empty() { String::new() } else { format!(" {lmk_names:?}") }));
+    out.push(format!("Slow looper: {slow_looper} | GC with pause: {gc_pause}"));
     let mut noisy: Vec<_> = tags.into_iter().collect();
     noisy.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
-    out.push("Tag log paling banyak:".into());
+    out.push("Noisiest log tags:".into());
     for (k, (c, m)) in noisy.into_iter().take(10) { out.push(format!("  {c:>6} {k}: {m}")); }
     if cusrom_err.is_empty() {
-        out.push("Ralat/amaran CusRom: tiada".into());
+        out.push("CusRom errors/warnings: none".into());
     } else {
-        out.push("Ralat/amaran CusRom:".into());
+        out.push("CusRom errors/warnings:".into());
         for (k, (c, m)) in &cusrom_err { out.push(format!("  {k} {c}x: {m}")); }
     }
     out
@@ -312,7 +312,7 @@ fn window_stats(samples: &[(f64, u64, u64)], t0: f64, t1: f64) -> String {
     let f0 = s.iter().map(|x| x.1).sum::<u64>() / n / 1000;
     let f6 = s.iter().map(|x| x.2).sum::<u64>() / n / 1000;
     let hi = s.iter().filter(|x| x.2 >= 1_800_000).count() as u64 * 100 / n;
-    format!("{f0}/{f6} MHz besar>=1.8G {hi}%")
+    format!("{f0}/{f6} MHz big>=1.8G {hi}%")
 }
 
 pub fn zip_dir(dir: &Path) -> Result<PathBuf, String> {
@@ -334,19 +334,19 @@ pub fn zip_dir(dir: &Path) -> Result<PathBuf, String> {
 }
 
 pub fn run(dev: &Dev) -> Result<(), String> {
-    ui::header("UJIAN PENUH AUTOMATIK (kelancaran, masa buka app, 720p, CPU/GPU/suhu, log)");
+    ui::header("FULL AUTOMATIC TEST (smoothness, app launch time, 720p, CPU/GPU/temperature, logs)");
     if dev.mode() != Mode::Android {
-        dev.wait_patient(&[Mode::Android], 120, "Hidupkan phone, USB debugging ON, sambung kabel...")
-            .ok_or("Phone mesti hidup dengan USB debugging ON.")?;
+        dev.wait_patient(&[Mode::Android], 120, "Power on the phone, USB debugging ON, connect the cable...")
+            .ok_or("The phone must be on with USB debugging ON.")?;
     }
-    println!("\n   Tool akan menggerakkan phone SENDIRI (~12-15 minit). Semasa ujian:");
-    println!("     - buka kunci skrin, letak phone atas meja, sambung pengecas jika boleh");
-    println!("     - JANGAN sentuh skrin sehingga tool kata SIAP");
-    println!("     - app akan dibuka/ditutup & skrin bertukar ke 720p seketika (dipulihkan di hujung)\n");
-    ui::pause("Sedia? Buka kunci phone, tekan ENTER");
+    println!("\n   The tool will operate the phone BY ITSELF (~12-15 minutes). During the test:");
+    println!("     - unlock the screen, put the phone on a table, plug in the charger if possible");
+    println!("     - DO NOT touch the screen until the tool says DONE");
+    println!("     - apps will open/close & the screen switches to 720p for a while (restored at the end)\n");
+    ui::pause("Ready? Unlock the phone, press ENTER");
 
     let stamp = crate::now_stamp();
-    let dir = dev.env.dir("logs").join(format!("uji-penuh-{stamp}"));
+    let dir = dev.env.dir("logs").join(format!("full-test-{stamp}"));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let save = |n: &str, t: &str| { let _ = fs::write(dir.join(n), t); };
 
@@ -358,13 +358,13 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let mut t = T { dev, dir: dir.clone(), w: 1080, h: 2340, rows: vec![], launcher };
 
     // ---- keadaan sebelum
-    ui::info("Rekod keadaan phone...");
+    ui::info("Recording the phone state...");
     save("getprop.txt", &dev.shell("getprop"));
     let before = format!("{}\n\n{}\n\n{}\n\n{}\n\n{}",
         dev.shell("cat /proc/meminfo"), dev.shell("dumpsys battery"),
         dev.shell("dumpsys thermalservice | head -40"), dev.shell("df -h /data"),
         dev.shell("for k in window_animation_scale transition_animation_scale animator_duration_scale; do echo $k=$(settings get global $k); done"));
-    save("sebelum.txt", &before);
+    save("before.txt", &before);
     let installed = dev.shell("pm list packages");
     let apps: Vec<String> = APPS.iter().filter(|p| installed.lines().any(|l| l.trim() == format!("package:{p}")))
         .take(4).map(|s| s.to_string()).collect();
@@ -407,19 +407,19 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     }
 
     // ---- hentikan perakam & ambil fail
-    ui::info("Kumpul log...");
+    ui::info("Collecting logs...");
     dev.shell("pkill -f cusromuji; pkill -x logcat");
     let pids: BTreeMap<String, String> = dev.shell("ps -A -o PID,NAME").lines().skip(1)
         .filter_map(|l| { let mut s = l.split_whitespace(); Some((s.next()?.to_string(), s.next()?.to_string())) }).collect();
     save("ps.txt", &dev.shell("ps -A -o PID,NAME,RSS"));
-    let _ = dev.adb(&["pull", SAMPLE, &dir.join("sampel.txt").to_string_lossy()]);
+    let _ = dev.adb(&["pull", SAMPLE, &dir.join("samples.txt").to_string_lossy()]);
     let _ = dev.adb(&["pull", LOGCAT, &dir.join("logcat.txt").to_string_lossy()]);
     dev.shell(&format!("rm -f {SAMPLE} {LOGCAT}"));
     let after = format!("{}\n\n{}\n\n{}\n\n{}\n\n{}",
         dev.shell("cat /proc/meminfo"), dev.shell("dumpsys meminfo | head -60"),
         dev.shell("dumpsys cpuinfo | head -40"), dev.shell("dumpsys thermalservice | head -40"),
         dev.shell("dumpsys dropbox | tail -40"));
-    save("selepas.txt", &after);
+    save("after.txt", &after);
     // dmesg ditolak untuk shell; log kernel dibaca melalui logcat -b all dalam ujian keserasian
     let compat = crate::compat::collect(dev, &dir, false);
 
@@ -431,7 +431,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     dev.shell("input keyevent KEYCODE_HOME");
 
     // ---- analisa
-    let samples: Vec<(f64, u64, u64)> = fs::read_to_string(dir.join("sampel.txt")).unwrap_or_default().lines()
+    let samples: Vec<(f64, u64, u64)> = fs::read_to_string(dir.join("samples.txt")).unwrap_or_default().lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
             Some((f.first()?.parse().ok()?, f.get(1)?.parse().ok()?, f.get(2)?.parse().ok()?))
@@ -442,13 +442,13 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let mut line = |s: String| { println!("   {s}"); rep += &s; rep.push('\n'); };
     let prop = |k: &str| dev.prop(k);
     println!();
-    line(format!("RINGKASAN UJIAN PENUH {stamp} | lancelot-tool {}", env!("CARGO_PKG_VERSION")));
-    line(format!("ROM {} | CusRom {} | renderer prop='{}' | uptime awal {}s | sampel {} | logcat {} baris",
+    line(format!("FULL TEST SUMMARY {stamp} | lancelot-tool {}", env!("CARGO_PKG_VERSION")));
+    line(format!("ROM {} | CusRom {} | renderer prop='{}' | initial uptime {}s | samples {} | logcat {} lines",
         prop("ro.build.display.id"), prop("ro.cusrom.version"), prop("debug.hwui.renderer"),
         t.rows.first().map(|r| r.t0 as u64).unwrap_or(0), samples.len(), log.lines().count()));
     line(String::new());
     line(format!("{:<6} {:<15} {:<22} {:>5} {:>6} {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {}",
-        "skrin", "ujian", "proses", "frame", "jank%", "p50", "p90", "p99", "gpu90", "UI", "draw", "bateri, CPU kecil/besar"));
+        "screen", "test", "process", "frame", "jank%", "p50", "p90", "p99", "gpu90", "UI", "draw", "battery, CPU little/big"));
     for r in &t.rows {
         let pk = if r.pkg.len() > 22 { r.pkg[r.pkg.len() - 22..].to_string() } else { r.pkg.clone() };
         line(format!("{:<6} {:<15} {:<22} {:>5} {:>5.1}% {:>4} {:>4} {:>4} {:>5} {:>3} {:>4}  {:.1}°C {}",
@@ -456,30 +456,30 @@ pub fn run(dev: &Dev) -> Result<(), String> {
             window_stats(&samples, r.t0, r.t1)));
     }
     line(String::new());
-    line("Masa buka app (ms, median 3 kali): sejuk = proses baharu, panas = dari latar".into());
+    line("App launch time (ms, median of 3): cold = new process, warm = from background".into());
     for l in &launches {
-        line(format!("  {:<32} sejuk {:>5}  panas {:>5}   {:?} / {:?}", l.pkg, median(&l.cold), median(&l.warm), l.cold, l.warm));
+        line(format!("  {:<32} cold {:>5}  warm {:>5}   {:?} / {:?}", l.pkg, median(&l.cold), median(&l.warm), l.cold, l.warm));
     }
     line(String::new());
     for s in analyse_logcat(&log, &pids) { line(s); }
     let mem = |t: &str, k: &str| num_after(t, k) / 1024;
-    line(format!("Memori tersedia: sebelum {} MB, selepas {} MB | swap guna selepas {} MB",
+    line(format!("Available memory: before {} MB, after {} MB | swap used after {} MB",
         mem(&before, "MemAvailable:"), mem(&after, "MemAvailable:"),
         mem(&after, "SwapTotal:").saturating_sub(mem(&after, "SwapFree:"))));
     if t.rows.iter().any(|r| r.frames < 50) {
-        line("! Sesetengah ujian kurang 50 frame (app tiada / skrin disentuh). Baris itu kurang tepat.".into());
+        line("! Some tests had under 50 frames (app missing / screen touched). Those rows are less accurate.".into());
     }
     line(String::new());
     for s in &compat { line(s.clone()); }
-    let _ = fs::write(dir.join("RINGKASAN.txt"), &rep);
+    let _ = fs::write(dir.join("SUMMARY.txt"), &rep);
     let z = zip_dir(&dir);
     println!();
-    ui::ok(&format!("SIAP. Ringkasan: {}", dir.join("RINGKASAN.txt").display()));
+    ui::ok(&format!("DONE. Summary: {}", dir.join("SUMMARY.txt").display()));
     match z {
-        Ok(p) => ui::ok(&format!("Semua log dalam satu fail: {}", p.display())),
-        Err(e) => ui::warn(&format!("Zip gagal ({e}); hantar folder di atas.")),
+        Ok(p) => ui::ok(&format!("All logs in one file: {}", p.display())),
+        Err(e) => ui::warn(&format!("Zip failed ({e}); send the folder above.")),
     }
-    ui::info("Hantar fail ZIP itu kepada Claude (atau salin RINGKASAN di atas).");
+    ui::info("Send that ZIP file to Claude (or copy the SUMMARY above).");
     Ok(())
 }
 
@@ -507,9 +507,9 @@ mod tests {
                    12-09 11:00:06.000  4741  4741 E AndroidRuntime: Process: com.bar, PID: 4741\n";
         let out = analyse_logcat(log, &pids).join("\n");
         assert!(out.contains("com.android.systemui 1x/42 frame"), "{out}");
-        assert!(out.contains("maks 812ms"), "{out}");
+        assert!(out.contains("max 812ms"), "{out}");
         assert!(out.contains("E CusRomCc 1x: gagal buka panel"), "{out}");
-        assert!(out.contains("lmkd (memori): 1"), "{out}");
+        assert!(out.contains("lmkd (memory): 1"), "{out}");
         assert!(out.contains("Crash: {\"com.bar\": 1}"), "{out}");
         assert!(out.contains("com.bar 1x/7 frame"), "{out}");
         assert!(out.contains("W ZygoteProcess: Got error"), "{out}");

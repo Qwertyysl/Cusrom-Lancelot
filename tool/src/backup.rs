@@ -64,13 +64,13 @@ pub fn has_valid(dev: &Dev) -> Option<PathBuf> {
 }
 
 pub fn run(dev: &Dev, full: bool) -> Result<PathBuf, String> {
-    let kind = if full { "penuh" } else { "kritikal" };
+    let kind = if full { "full" } else { "critical" };
     let dest = dev.env.dir("backups").join(format!("{}-{kind}", crate::now_stamp()));
     fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
     let skip: Vec<&str> = if full { vec!["userdata"] } else { BIG.to_vec() };
     ui::header(&format!("BACKUP {}", kind.to_uppercase()));
-    ui::info(&format!("Simpan ke: {}", dest.display()));
-    ui::warn("Gambar/WhatsApp/fail peribadi TIDAK termasuk — salin sendiri ke PC/Google Drive.");
+    ui::info(&format!("Saving to: {}", dest.display()));
+    ui::warn("Photos/WhatsApp/personal files are NOT included — copy them to a PC/Google Drive yourself.");
     // baca maklumat phone SEKARANG (kaedah BROM: phone akan dimatikan sebentar lagi)
     let android = dev.mode() == Mode::Android;
     let model = if android { dev.prop("ro.product.model") } else { "?".into() };
@@ -79,7 +79,7 @@ pub fn run(dev: &Dev, full: bool) -> Result<PathBuf, String> {
     let method;
     if dev.has_root() {
         method = "root";
-        ui::ok("Root dikesan — backup terus dari phone yang hidup.");
+        ui::ok("Root detected — backing up directly from the running phone.");
         let names = dev.shell("su -c 'ls /dev/block/by-name'");
         let parts: Vec<&str> = names.split_whitespace().filter(|p| !skip.contains(p)).collect();
         let mut bad: Vec<String> = vec![];
@@ -98,46 +98,46 @@ pub fn run(dev: &Dev, full: bool) -> Result<PathBuf, String> {
             if want > 0 { sizes += &format!("{p} {want}\n"); }
             if !ok { bad.push(p.to_string()); }
             println!("  [{:>2}/{}] {p:<14} {:>8} KB {}", i + 1, parts.len(), got / 1024,
-                if ok { "\x1b[32mOK\x1b[0m" } else if !dd_ok { "\x1b[31mGAGAL BACA\x1b[0m" } else { "\x1b[31mSAIZ SALAH\x1b[0m" });
+                if ok { "\x1b[32mOK\x1b[0m" } else if !dd_ok { "\x1b[31mREAD FAILED\x1b[0m" } else { "\x1b[31mWRONG SIZE\x1b[0m" });
         }
         let _ = fs::write(dest.join("SIZES.txt"), sizes);
         let bad_crit: Vec<&String> = bad.iter().filter(|p| CRITICAL.contains(&p.as_str())).collect();
         if !bad_crit.is_empty() {
             // SHA256SUMS.txt sengaja TIDAK ditulis -> folder ini tidak akan dikira backup sah
-            ui::err(&format!("Partition kritikal tak lengkap/rosak: {} — JANGAN flash dulu.",
+            ui::err(&format!("Critical partition incomplete/corrupt: {} — DO NOT flash yet.",
                 bad_crit.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
-            return Err(format!("Backup tidak lengkap ({}). Cuba semula (port/kabel USB lain), atau guna kaedah BROM.",
+            return Err(format!("Backup incomplete ({}). Try again (another USB port/cable), or use the BROM method.",
                 bad_crit.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
         }
         if !bad.is_empty() {
             // buang fail tak lengkap supaya tidak disangka sah (restore akan melangkaunya)
             for p in &bad { let _ = fs::remove_file(dest.join(format!("{p}.bin"))); }
-            ui::warn(&format!("Partition bukan kritikal tak lengkap (dibuang dari backup): {}", bad.join(", ")));
+            ui::warn(&format!("Non-critical partition incomplete (removed from the backup): {}", bad.join(", ")));
         }
     } else {
         method = "mtkclient (BROM)";
-        ui::info("Tiada root — guna mod BROM (phone MESTI mati).");
+        ui::info("No root — using BROM mode (the phone MUST be off).");
         let (py, pre) = env::mtkclient(dev.env)?;
         println!(
-            "\n   1. Cabut kabel USB dari phone.\n   2. Matikan phone sepenuhnya.\n   3. Bila nampak 'Waiting for PreLoader VCOM', TAHAN Volume UP + Volume DOWN\n      serentak, kemudian PASANG kabel. Lepas butang bila tulisan bergerak.\n");
-        ui::pause("Sedia?");
+            "\n   1. Unplug the USB cable from the phone.\n   2. Power the phone off completely.\n   3. When you see 'Waiting for PreLoader VCOM', HOLD Volume UP + Volume DOWN\n      together, then PLUG IN the cable. Release the buttons when the text starts moving.\n");
+        ui::pause("Ready?");
         let mut args: Vec<String> = pre;
         args.extend(["rl".into(), dest.to_string_lossy().into(), "--skip".into(), skip.join(",")]);
         let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
         let o = cmd::run_live(&py, &a);
         if !o.ok() {
             if o.has("preloader vcom") || o.has("timeout") {
-                return Err("Mod BROM tidak berjaya. Sesetengah firmware baru menyekat BROM.\n   \
-                    Pelan B: root sementara (Magisk) di MIUI, kemudian jalankan backup ini semula\n   \
-                    — tool akan guna kaedah root secara automatik. Lihat README > Backup pelan B.".into());
+                return Err("BROM mode failed. Some newer firmware blocks BROM.\n   \
+                    Plan B: temporary root (Magisk) on MIUI, then run this backup again\n   \
+                    — the tool will use the root method automatically. See README > Backup plan B.".into());
             }
-            return Err("mtkclient gagal — lihat mesej di atas. Cuba port USB lain.".into());
+            return Err("mtkclient failed — see the message above. Try another USB port.".into());
         }
     }
 
     let missing: Vec<&str> = NV_PARTS.iter().copied()
         .filter(|p| dest.join(format!("{p}.bin")).metadata().map(|m| m.len() == 0).unwrap_or(true)).collect();
-    ui::info("Kira checksum...");
+    ui::info("Computing checksums...");
     let mut sums = String::new();
     let mut files: Vec<PathBuf> = fs::read_dir(&dest).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
     files.sort();
@@ -148,41 +148,41 @@ pub fn run(dev: &Dev, full: bool) -> Result<PathBuf, String> {
     }
     let _ = fs::write(dest.join("SHA256SUMS.txt"), sums);
     let _ = fs::write(dest.join("INFO.txt"), format!(
-        "Jenis: {kind}\nKaedah: {method}\nModel: {model}\nSerial: {}\nMasa: {}\nPartition: {}\nKritikal hilang: {}\n",
+        "Type: {kind}\nMethod: {method}\nModel: {model}\nSerial: {}\nTime: {}\nPartitions: {}\nCritical missing: {}\n",
         if serial.is_empty() { "?" } else { serial.as_str() },
-        crate::now_stamp(), files.len(), if missing.is_empty() { "tiada".into() } else { missing.join(", ") }));
+        crate::now_stamp(), files.len(), if missing.is_empty() { "none".into() } else { missing.join(", ") }));
     println!();
     if missing.iter().any(|p| CRITICAL.contains(p)) {
-        ui::err(&format!("Partition kritikal TIADA: {} — JANGAN flash dulu.", missing.join(", ")));
-        return Err("Backup tidak lengkap".into());
+        ui::err(&format!("Critical partition MISSING: {} — DO NOT flash yet.", missing.join(", ")));
+        return Err("Backup incomplete".into());
     }
-    ui::ok("Semua partition IMEI/NV/persist berjaya dibackup.");
+    ui::ok("All IMEI/NV/persist partitions were backed up successfully.");
     ui::ok(&format!("Folder: {}", dest.display()));
-    ui::warn("SALIN folder ini ke Google Drive / pendrive juga!");
+    ui::warn("COPY this folder to Google Drive / a USB drive as well!");
     Ok(dest)
 }
 
 pub fn restore(dev: &Dev) -> Result<(), String> {
     let all = list(dev);
-    if all.is_empty() { return Err("Tiada backup dalam folder backups/".into()); }
+    if all.is_empty() { return Err("No backup in the backups/ folder".into()); }
     ui::header("RESTORE IMEI / NV");
     for (i, d) in all.iter().enumerate() {
         println!("  {}. {}", i + 1, d.file_name().unwrap().to_string_lossy());
     }
-    let n: usize = ui::ask("Pilih nombor backup:").parse().map_err(|_| "pilihan tak sah")?;
-    let src: &Path = all.get(n.wrapping_sub(1)).ok_or("pilihan tak sah")?;
+    let n: usize = ui::ask("Choose backup number:").parse().map_err(|_| "invalid choice")?;
+    let src: &Path = all.get(n.wrapping_sub(1)).ok_or("invalid choice")?;
     // sahkan checksum backup dulu — WAJIB; jangan tulis fail rosak / tak disahkan
-    let sums = read_sums(src).ok_or("Backup ini tiada SHA256SUMS.txt — tak dapat sahkan fail tidak rosak. Restore dibatalkan.")?;
+    let sums = read_sums(src).ok_or("This backup has no SHA256SUMS.txt — cannot verify the files are intact. Restore cancelled.")?;
     let sizes = read_sizes(src);
     let parts: Vec<&str> = NV_PARTS.iter().copied().filter(|p| *p != "seccfg" && src.join(format!("{p}.bin")).is_file()).collect();
-    if parts.is_empty() { return Err("Tiada fail NV dalam backup ini.".into()); }
-    ui::info("Semak checksum backup...");
+    if parts.is_empty() { return Err("No NV files in this backup.".into()); }
+    ui::info("Verifying backup checksums...");
     for p in &parts {
         if !part_ok(src, p, &sums, sizes.as_ref()) {
-            return Err(format!("{p}.bin dalam backup ROSAK / tak lengkap / tiada checksum. Restore dibatalkan."));
+            return Err(format!("{p}.bin in the backup is CORRUPT / incomplete / has no checksum. Restore cancelled."));
         }
     }
-    ui::ok("Semua fail backup sah (SHA256 sepadan).");
+    ui::ok("All backup files are valid (SHA256 matches).");
     // backup dari phone LAIN = IMEI/kalibrasi phone lain -> amaran keras
     let info = fs::read_to_string(src.join("INFO.txt")).unwrap_or_default();
     let saved = info.lines().find_map(|l| l.strip_prefix("Serial:")).map(|s| s.trim().to_string())
@@ -194,33 +194,33 @@ pub fn restore(dev: &Dev) -> Result<(), String> {
             _ => String::new(),
         };
         if now.is_empty() {
-            ui::warn("Tak dapat baca nombor siri phone sekarang — pastikan sendiri backup ini dari phone YANG SAMA.");
+            ui::warn("Cannot read the phone's serial number now — make sure yourself this backup is from the SAME phone.");
         } else if !now.eq_ignore_ascii_case(&saved) {
-            ui::err(&format!("Backup ini dari phone LAIN (siri backup: {saved}, phone sekarang: {now})."));
-            ui::err("Restore NV phone lain = IMEI/kalibrasi salah, rangkaian boleh hilang & mungkin menyalahi undang-undang.");
-            if !ui::confirm_word("Teruskan JUGA dengan backup phone lain?", "PHONE LAIN") {
-                return Err("Dibatalkan — pilih backup dari phone ini.".into());
+            ui::err(&format!("This backup is from ANOTHER phone (backup serial: {saved}, current phone: {now})."));
+            ui::err("Restoring another phone's NV = wrong IMEI/calibration, network may be lost & it may be illegal.");
+            if !ui::confirm_word("Continue ANYWAY with another phone's backup?", "OTHER PHONE") {
+                return Err("Cancelled — choose a backup from this phone.".into());
             }
         } else {
-            ui::ok("Nombor siri sepadan — backup dari phone yang sama.");
+            ui::ok("Serial number matches — backup is from the same phone.");
         }
     }
-    ui::warn(&format!("Akan tulis semula: {}", parts.join(", ")));
-    ui::warn("Guna HANYA bila IMEI null / tiada signal / WiFi-Bluetooth hilang selepas flash.");
-    if !ui::confirm_word("Teruskan restore?", "RESTORE") { return Err("Dibatalkan.".into()); }
+    ui::warn(&format!("Will overwrite: {}", parts.join(", ")));
+    ui::warn("Use ONLY when IMEI is null / no signal / WiFi-Bluetooth missing after flashing.");
+    if !ui::confirm_word("Continue with restore?", "RESTORE") { return Err("Cancelled.".into()); }
     let (py, pre) = env::mtkclient(dev.env)?;
-    println!("\n   Matikan phone. Bila diminta, tahan Volume UP + Volume DOWN dan pasang kabel.\n");
-    ui::pause("Sedia?");
+    println!("\n   Power the phone off. When asked, hold Volume UP + Volume DOWN and plug in the cable.\n");
+    ui::pause("Ready?");
     let files: Vec<String> = parts.iter().map(|p| src.join(format!("{p}.bin")).to_string_lossy().to_string()).collect();
     let mut args = pre;
     args.extend(["w".into(), parts.join(","), files.join(",")]);
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let _ = Allow::NvRestore; // ditulis melalui mtkclient (BROM), bukan fastboot
     if cmd::run_live(&py, &a).ok() {
-        ui::ok("Restore siap. Cabut kabel dan hidupkan phone.");
+        ui::ok("Restore done. Unplug the cable and power on the phone.");
         Ok(())
     } else {
-        Err("Restore gagal — lihat mesej di atas.".into())
+        Err("Restore failed — see the message above.".into())
     }
 }
 
