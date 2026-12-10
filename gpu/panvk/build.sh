@@ -89,7 +89,10 @@ fi
 # 7. print what the ROM will ship, and fail on anything the loader would reject
 A="$OUT/CusRomGpuDriver.apk"
 "$NDK_BIN/llvm-nm" -D --defined-only "$SO" | grep -w HMI
-"$BT/aapt2" dump badging "$A" | grep -E "^package:|sdkVersion|native-code"
+"$BT/aapt2" dump badging "$A" | grep -iE "^package:|sdkversion|native-code"
+TSDK="$("$BT/aapt2" dump badging "$A" | sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p")"
+echo "targetSdk: ${TSDK:-missing}"
+[ "${TSDK:-0}" -ge 26 ] || { echo "FAIL: targetSdk missing or below O (driver would be ignored)"; exit 1; }
 "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$A" | grep -E "forceQueryable|build_time|hasCode|extractNativeLibs" -A1
 BTIME="$("$BT/aapt2" dump resources "$A" | grep -A2 "string/build_time" | grep -oE 'L[0-9]{10}' | head -1)"
 echo "build_time: ${BTIME:-missing}"

@@ -6,6 +6,8 @@
     android:versionCode="26031"
     android:versionName="Mesa PanVK 26.3.1"
     android:forceQueryable="true">
+    <!-- GraphicsEnvironment ignores a driver package with targetSdk below O -->
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
     <application
         android:label="@string/app_name"
         android:hasCode="false"
