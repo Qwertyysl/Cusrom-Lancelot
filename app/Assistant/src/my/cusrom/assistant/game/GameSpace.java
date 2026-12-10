@@ -334,7 +334,15 @@ public final class GameSpace {
         SAVER_LINE = svc.getColor(android.R.color.system_neutral2_400);
     }
     private final Handler tick = new Handler(Looper.getMainLooper());
-    private LinearLayout hud;
+    /** Tetingkap panel: mengandungi pil (biasa) atau tab nipis (disorok ke tepi). */
+    private android.widget.FrameLayout hud;
+    private LinearLayout pill;
+    private android.widget.FrameLayout tab;
+    private View tabBar;
+    private WindowManager.LayoutParams hudLp;
+    private boolean hudHidden;
+    /** Kedudukan disimpan: sisi (kanan/kiri), Y sebagai pecahan tinggi skrin, disorok atau tidak. */
+    private static final String P_RIGHT = "game_hud_right", P_Y = "game_hud_y", P_HIDDEN = "game_hud_hidden";
     private TextView hudFps, hudTemp, hudBatt;
     private LinearLayout card;
     private boolean dndOn, brightOn;
@@ -365,10 +373,11 @@ public final class GameSpace {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         p.gravity = gravity;
-        p.x = dp(10);   // jarak dari tepi kiri (untuk graviti tengah: anjakan dari tengah)
+        p.x = dp(10);
         p.y = y;
-        // jangan sekali-kali di kawasan takuk kamera (lancelot: titisan air tengah atas)
-        p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+        // koordinat = koordinat skrin penuh; kawasan takuk kamera dielak sendiri (avoidCutout)
+        p.setFitInsetsTypes(0);
+        p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         return p;
     }
 
@@ -401,11 +410,15 @@ public final class GameSpace {
 
     private void gap(LinearLayout row, int dpW) { row.addView(new View(svc), new LinearLayout.LayoutParams(dp(dpW), 1)); }
 
-    /** Pil kecil di penjuru kiri atas (reka bentuk D): FPS, suhu, bateri. Sentuh untuk kad mini. */
+    /**
+     * Pil kecil (reka bentuk D): FPS, suhu, bateri. Sentuh = kad mini. Seret = alih ke mana-mana
+     * (melekat ke tepi kiri/kanan bila dilepas). Seret hingga ke tepi skrin = sorok jadi tab nipis;
+     * sentuh tab (atau tarik keluar) untuk papar semula. Kedudukan diingat untuk sesi seterusnya.
+     */
     private void showHud() {
         if (hud != null) return;
         loadColors();
-        LinearLayout pill = new LinearLayout(svc);
+        pill = new LinearLayout(svc);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(9), dp(3), dp(9), dp(3));
@@ -422,9 +435,32 @@ public final class GameSpace {
         gap(pill, 5);
         hudBatt = label("", 10, DIM, false);
         pill.addView(hudBatt);
-        pill.setOnClickListener(x -> { if (card == null) showCard(); else hideCard(); });
-        try { wm.addView(pill, lp(Gravity.TOP | Gravity.START, dp(6))); hud = pill; }
-        catch (Exception e) { Log.w(TAG, "hud", e); return; }
+
+        // tab: kawasan sentuh 22x60dp, bar nipis 6x44dp rapat ke tepi skrin
+        tab = new android.widget.FrameLayout(svc);
+        tabBar = new View(svc);
+        tabBar.setElevation(dp(4));
+        tab.addView(tabBar, new android.widget.FrameLayout.LayoutParams(dp(6), dp(44), Gravity.CENTER_VERTICAL));
+        tab.setContentDescription(svc.getString(R.string.game_hud_show));
+
+        android.widget.FrameLayout root = new android.widget.FrameLayout(svc) {
+            @Override protected void onConfigurationChanged(android.content.res.Configuration c) {
+                super.onConfigurationChanged(c);
+                post(GameSpace.this::placeHud);   // putar skrin: kekal di sisi & ketinggian relatif yang sama
+            }
+        };
+        root.setClipChildren(false);
+        root.setPadding(dp(4), dp(4), dp(4), dp(4));   // ruang bayang
+        root.addView(pill, new android.widget.FrameLayout.LayoutParams(-2, -2));
+        root.addView(tab, new android.widget.FrameLayout.LayoutParams(dp(22), dp(60)));
+        pill.setOnTouchListener(drag);
+        tab.setOnTouchListener(drag);
+        hudHidden = Features.prefs(svc).getBoolean(P_HIDDEN, false);
+        applyHidden();
+        hudLp = lp(Gravity.TOP | Gravity.START, dp(6));
+        try { wm.addView(root, hudLp); hud = root; }
+        catch (Exception e) { Log.w(TAG, "hud", e); hudLp = null; return; }
+        placeHud();
         updateHud();
         tick.post(new Runnable() {
             @Override public void run() { if (hud == null) return; updateHud(); tick.postDelayed(this, 5000); }
@@ -435,8 +471,148 @@ public final class GameSpace {
         tick.removeCallbacksAndMessages(null);
         hideCard();
         removeView(hud);
-        hud = null;
+        hud = null; pill = null; tab = null; tabBar = null; hudLp = null;
     }
+
+    private boolean hudRight() { return Features.prefs(svc).getBoolean(P_RIGHT, false); }
+
+    private void applyHidden() {
+        pill.setVisibility(hudHidden ? View.GONE : View.VISIBLE);
+        tab.setVisibility(hudHidden ? View.VISIBLE : View.GONE);
+        boolean right = hudRight();
+        android.widget.FrameLayout.LayoutParams bl = (android.widget.FrameLayout.LayoutParams) tabBar.getLayoutParams();
+        bl.gravity = Gravity.CENTER_VERTICAL | (right ? Gravity.END : Gravity.START);
+        tabBar.setLayoutParams(bl);
+        GradientDrawable g = round(TEAL, 3);
+        g.setAlpha(200);
+        tabBar.setBackground(g);
+    }
+
+    private android.graphics.Rect screenBounds() { return wm.getCurrentWindowMetrics().getBounds(); }
+
+    private int[] hudSize() {
+        hud.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        return new int[]{hud.getMeasuredWidth(), hud.getMeasuredHeight()};
+    }
+
+    /** Letak panel ikut pilihan tersimpan: rapat ke sisi, Y relatif, elak takuk kamera. */
+    private void placeHud() {
+        if (hud == null || hudLp == null) return;
+        android.graphics.Rect b = screenBounds();
+        int[] sz = hudSize();
+        int m = hudHidden ? 0 : dp(6);
+        float fy = Features.prefs(svc).getFloat(P_Y, -1f);
+        int x = hudRight() ? b.width() - sz[0] - m : m;
+        int y = fy < 0 ? dp(4) : Math.round(fy * b.height());
+        y = Math.max(0, Math.min(y, b.height() - sz[1]));
+        y = avoidCutout(x, y, sz[0], sz[1], b.height());
+        moveHud(x, y, true);
+    }
+
+    private android.animation.ValueAnimator snapAnim;
+
+    private void moveHud(int x, int y, boolean animate) {
+        if (hud == null || hudLp == null) return;
+        if (snapAnim != null) snapAnim.cancel();
+        if (!animate || !hud.isAttachedToWindow()) {
+            hudLp.x = x; hudLp.y = y;
+            try { wm.updateViewLayout(hud, hudLp); } catch (Exception ignored) { }
+            return;
+        }
+        final int x0 = hudLp.x, y0 = hudLp.y;
+        snapAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        snapAnim.setDuration(180);
+        snapAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        snapAnim.addUpdateListener(a -> {
+            if (hud == null || hudLp == null) return;
+            float f = (float) a.getAnimatedValue();
+            hudLp.x = Math.round(x0 + (x - x0) * f);
+            hudLp.y = Math.round(y0 + (y - y0) * f);
+            try { wm.updateViewLayout(hud, hudLp); } catch (Exception ignored) { }
+        });
+        snapAnim.start();
+    }
+
+    /** Jangan bertindih takuk kamera (lancelot: titisan air; dalam landskap di tepi kiri/kanan). */
+    private int avoidCutout(int x, int y, int w, int hh, int height) {
+        try {
+            android.view.DisplayCutout dc = wm.getCurrentWindowMetrics().getWindowInsets().getDisplayCutout();
+            if (dc == null) return y;
+            for (android.graphics.Rect r : dc.getBoundingRects()) {
+                android.graphics.Rect c = new android.graphics.Rect(r);
+                c.inset(-dp(6), -dp(6));
+                if (!android.graphics.Rect.intersects(c, new android.graphics.Rect(x, y, x + w, y + hh))) continue;
+                int below = c.bottom, above = c.top - hh;
+                boolean fitsBelow = below + hh <= height, fitsAbove = above >= 0;
+                if (fitsBelow && (!fitsAbove || below - y <= y - above)) y = below;
+                else if (fitsAbove) y = above;
+            }
+        } catch (Throwable t) { Log.w(TAG, "takuk", t); }
+        return y;
+    }
+
+    private void setHidden(boolean hide) {
+        hudHidden = hide;
+        Features.prefs(svc).edit().putBoolean(P_HIDDEN, hide).apply();
+        if (hide) hideCard();
+        if (pill != null) applyHidden();
+        placeHud();
+    }
+
+    /** Seret pil/tab. Sentuh tanpa gerak = kad mini (pil) atau papar semula (tab). */
+    private final View.OnTouchListener drag = new View.OnTouchListener() {
+        private float rx, ry;
+        private int sx, sy;
+        private boolean moved;
+
+        @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+            if (hud == null || hudLp == null) return false;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    if (snapAnim != null) snapAnim.cancel();
+                    rx = e.getRawX(); ry = e.getRawY();
+                    sx = hudLp.x; sy = hudLp.y;
+                    moved = false;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - rx, dy = e.getRawY() - ry;
+                    if (!moved && Math.hypot(dx, dy) < android.view.ViewConfiguration.get(svc).getScaledTouchSlop()) return true;
+                    if (!moved) { moved = true; hideCard(); }
+                    android.graphics.Rect b = screenBounds();
+                    int[] sz = {hud.getWidth(), hud.getHeight()};
+                    moveHud(Math.max(0, Math.min(Math.round(sx + dx), b.width() - sz[0])),
+                            Math.max(0, Math.min(Math.round(sy + dy), b.height() - sz[1])), false);
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP: {
+                    if (!moved) {
+                        if (hudHidden) setHidden(false);
+                        else if (card == null) showCard(); else hideCard();
+                        return true;
+                    }
+                    android.graphics.Rect b = screenBounds();
+                    float fx = e.getRawX();
+                    boolean right = hudLp.x + hud.getWidth() / 2f > b.width() / 2f;
+                    int edge = dp(24);
+                    boolean atEdge = fx <= edge || fx >= b.width() - edge;
+                    boolean hide = hudHidden ? (fx <= dp(56) || fx >= b.width() - dp(56)) : atEdge;
+                    Features.prefs(svc).edit()
+                            .putBoolean(P_RIGHT, right)
+                            .putFloat(P_Y, b.height() > 0 ? hudLp.y / (float) b.height() : 0f)
+                            .apply();
+                    if (hide != hudHidden) setHidden(hide);
+                    else { if (pill != null) applyHidden(); placeHud(); }
+                    Log.i(TAG, "panel: " + (right ? "kanan" : "kiri") + (hide ? ", disorok" : ""));
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (moved) placeHud();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    };
 
     private String modeName(int m) {
         return svc.getString(m == 2 ? R.string.game_mode_perf : m == 3 ? R.string.game_mode_saver : R.string.game_mode_standard);
@@ -549,15 +725,18 @@ public final class GameSpace {
         buildTiles();
 
         try {
-            // Tepat di bawah pil (kedudukan sebenar pil pada skrin)
+            // Dekat pil: di bawahnya (atau di atas jika tak muat), sejajar dengan sisi pil, dalam skrin
             WindowManager.LayoutParams clp = lp(Gravity.TOP | Gravity.START, dp(36));
-            if (hud != null && hud.isAttachedToWindow()) {
-                int[] at = new int[2];
-                hud.getLocationOnScreen(at);
-                clp.setFitInsetsTypes(0);
-                clp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-                clp.x = at[0];
-                clp.y = at[1] + hud.getHeight() + dp(8);
+            if (hud != null && hudLp != null && hud.isAttachedToWindow()) {
+                android.graphics.Rect b = screenBounds();
+                box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+                int cw = box.getMeasuredWidth(), ch = box.getMeasuredHeight();
+                int px = hudLp.x, py = hudLp.y, pw = hud.getWidth(), ph = hud.getHeight();
+                int x = hudRight() ? px + pw - cw : px;
+                int y = py + ph + dp(4);
+                if (y + ch > b.height()) y = py - ch - dp(4);
+                clp.x = Math.max(0, Math.min(x, b.width() - cw));
+                clp.y = Math.max(0, Math.min(y, b.height() - ch));
             }
             wm.addView(box, clp);
             card = box;

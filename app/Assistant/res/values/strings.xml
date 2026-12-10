@@ -546,6 +546,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="game_res_full">Full (100%)</string>
     <string name="game_res_hint">Lower resolution eases the GPU so frames stay steady. Applies the next time the game starts.</string>
     <string name="game_sec_gpu">Graphics driver</string>
+    <string name="game_hud_show">Show game panel</string>
     <string name="game_gpu_title">Vulkan driver per game</string>
     <string name="game_gpu_sub">ROM driver by default. Experimental: %1$s</string>
     <string name="game_gpu_rom">ROM driver (default)</string>

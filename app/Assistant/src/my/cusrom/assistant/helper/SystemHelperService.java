@@ -57,6 +57,7 @@ public class SystemHelperService extends AccessibilityService {
                     recheckLock = false;
                     lock.onForeground(fg);
                 }
+                wh.postDelayed(topCheck, 400);
             }
         }
     };
@@ -86,18 +87,51 @@ public class SystemHelperService extends AccessibilityService {
         registerReceiver(screen, f);
     }
 
+    private final android.os.Handler wh = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable topCheck = this::checkTop;
+
+    /**
+     * Pakej aktiviti paling atas (task terkini). Tetingkap sementara app lain (popup GMS/Play Games,
+     * gelembung, tindanan) menghantar peristiwa dengan pakej mereka sendiri walaupun game masih di depan,
+     * dan bila ia tutup Android selalunya tidak menghantar peristiwa baharu untuk game.
+     */
+    private String topPkg() {
+        try {
+            java.util.List<android.app.ActivityManager.RunningTaskInfo> t =
+                    getSystemService(android.app.ActivityManager.class).getRunningTasks(1);
+            if (!t.isEmpty() && t.get(0).topActivity != null) return t.get(0).topActivity.getPackageName();
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private boolean ignored(String pkg) {
+        return pkg.equals("com.android.systemui") || pkg.equals(getPackageName());
+    }
+
+    /** Selepas tetingkap berubah: jika app sebenar di depan lain daripada 'fg', kemas kini. */
+    private void checkTop() {
+        String p = topPkg();
+        if (p == null || p.equals(fg) || ignored(p)) return;
+        android.util.Log.i("CusRomGame", "app depan (task): " + fg + " -> " + p);
+        foregroundChanged(p);
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // tetingkap ditambah/dibuang (panel sistem, skrin utama): kapsul bar status semak semula
             my.cusrom.assistant.notif.MediaPill.refresh();
+            wh.removeCallbacks(topCheck);
+            wh.postDelayed(topCheck, 400);
             return;
         }
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
-        if (pkg.equals("com.android.systemui") || pkg.equals(getPackageName())
-                || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
+        if (ignored(pkg) || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
+        // tetingkap bukan aktiviti (popup/tindanan app lain): app sebenar di depan ialah task paling atas
+        String top = topPkg();
+        if (top != null && !ignored(top)) pkg = top;
         String cls = e.getClassName() == null ? "" : e.getClassName().toString();
         if (!cls.equals(fgClass) || !pkg.equals(fg)) {
             fgClass = cls;
@@ -111,6 +145,10 @@ public class SystemHelperService extends AccessibilityService {
             }
             return;
         }
+        foregroundChanged(pkg);
+    }
+
+    private void foregroundChanged(String pkg) {
         fg = pkg;
         my.cusrom.assistant.notif.MediaPill.refresh();   // app media ke depan/belakang
         recheckLock = false;
@@ -130,6 +168,7 @@ public class SystemHelperService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        wh.removeCallbacksAndMessages(null);
         try { unregisterReceiver(screen); } catch (Exception ignored) { }
         if (game != null) game.stop();
         if (pocket != null) pocket.onScreenOff();
