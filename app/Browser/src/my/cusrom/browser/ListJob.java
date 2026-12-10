@@ -9,8 +9,8 @@ public final class ListJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters p) {
-        Shield.load(getApplicationContext(), true);
-        // load() beratur di executor IO; tamatkan kerja selepas ia siap.
+        Shield.refresh(getApplicationContext());
+        // refresh() beratur di executor IO; tamatkan kerja selepas ia siap.
         Shield.IO.execute(() -> jobFinished(p, false));
         return true;
     }

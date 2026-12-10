@@ -97,6 +97,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         try {
             WebView.getWebViewClassLoader();
             Glue.init();
+            SafeSearch.youtube(store.on(Store.ADULT));
             Glue.warmUp();
             Glue.preconnect(store.searchUrl("a"));
             List<Store.Dial> d = store.dials();

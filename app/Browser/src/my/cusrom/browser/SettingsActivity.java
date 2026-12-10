@@ -113,7 +113,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout c4 = card(col, getString(R.string.data));
         TextView sv2 = p.chip(this, getString(R.string.open));
         sv2.setOnClickListener(v -> startActivity(new Intent(this, BrowserActivity.class).setAction("cusrom.SAVER")));
-        c4.addView(p.row(this, getString(R.string.saver_title), ShieldPopup.saverLabel(this, st), null));
+        c4.addView(p.row(this, getString(R.string.saver_title), ShieldPopup.saverLabel(this, st), sv2));
         TextView dl = p.chip(this, getString(R.string.open));
         dl.setOnClickListener(v -> startActivity(new Intent(this, DownloadsActivity.class)));
         c4.addView(p.row(this, getString(R.string.booster), getString(R.string.booster_sub), dl));
@@ -172,7 +172,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void clearData() {
-        CookieManager.getInstance().removeAllCookies(null);
+        CookieManager.getInstance().removeAllCookies(ok -> SafeSearch.youtube(st.on(Store.ADULT)));
         WebStorage.getInstance().deleteAllData();
         new WebView(this).clearCache(true);
         st.p.edit().remove("session").apply();

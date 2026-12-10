@@ -82,12 +82,16 @@ final class Shield {
         });
     }
 
-    /** Paksa muat turun semula senarai iklan (fail lama kekal jika gagal). */
+    /** Paksa muat turun semula senarai (fail lama kekal jika gagal). */
     static void refresh(Context c) {
         Context app = c.getApplicationContext();
         IO.execute(() -> {
             for (String[] l : ADS) fetch(l[1], new File(dir(app), l[0] + ".txt"));
             ads = build(app, ADS, SEED_ADS, false);
+            if (new Store(app).on(Store.ADULT)) {
+                for (String[] l : ADULT) fetch(l[1], new File(dir(app), l[0] + ".txt"));
+                loadAdult(app, false);
+            }
         });
     }
 

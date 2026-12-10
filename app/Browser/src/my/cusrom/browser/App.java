@@ -12,7 +12,6 @@ public final class App extends Application {
         super.onCreate();
         // Muat turun hanya kali pertama; selepas itu tugas mingguan (Wi-Fi) yang kemas kini.
         Shield.load(this, Shield.updated(this) == 0);
-        SafeSearch.youtube(new Store(this).on(Store.ADULT));
         JobScheduler js = getSystemService(JobScheduler.class);
         if (js != null && js.getPendingJob(ListJob.ID) == null) {
             js.schedule(new JobInfo.Builder(ListJob.ID, new ComponentName(this, ListJob.class))
