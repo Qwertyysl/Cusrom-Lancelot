@@ -536,7 +536,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="game_gpu_panvk">PanVK (eksperimen)</string>
     <string name="game_gpu_rom_short">ROM</string>
     <string name="game_gpu_panvk_short">PanVK</string>
-    <string name="game_gpu_hint">PanVK hanya menukar Vulkan; game OpenGL tidak terjejas. Berkesan bila game dibuka semula. Jika game papar skrin kosong atau tertutup, tukar semula ke pemacu ROM.</string>
+    <string name="game_gpu_hint">PanVK hanya menukar Vulkan; game OpenGL dan game 32-bit kekal guna pemacu ROM. Berkesan bila game dibuka semula. Jika game papar skrin kosong atau tertutup, tukar semula ke pemacu ROM.</string>
     <string name="game_res_rejected">Android tidak menerimanya untuk game ini: ia tidak ditanda sebagai game, atau ia urus mod prestasi sendiri.</string>
     <string name="game_res_pending">Disimpan. Berkesan bila game dibuka semula.</string>
     <string name="game_res_applied">Dikenakan. Tutup game sepenuhnya dan buka semula.</string>
