@@ -611,6 +611,8 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="sb_title">Bar status</string>
     <string name="sb_speed">Kelajuan rangkaian pada ikon isyarat</string>
     <string name="sb_speed_sub">Cip kecil pada ikon Wi-Fi atau SIM yang sedang digunakan</string>
+    <string name="sb_4g">Ikon 4G</string>
+    <string name="sb_4g_sub">Label rangkaian mudah alih pada bar status</string>
     <string name="sb_speed_note">Papar kelajuan rangkaian yang sedang membawa internet, dan tersorok bila senyap. Teks kelajuan LineageOS di sebelah notch dimatikan sebaik cip menjumpai ikonnya; bila pilihan ini dimatikan, tetapan LineageOS dipulihkan seperti asal.</string>
     <string name="pill_close">Tutup</string>
     <string name="pill_dismiss">Ketepikan</string>

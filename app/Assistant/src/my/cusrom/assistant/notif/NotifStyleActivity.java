@@ -2,6 +2,8 @@ package my.cusrom.assistant.notif;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Log;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import my.cusrom.assistant.R;
@@ -50,6 +52,12 @@ public class NotifStyleActivity extends Activity {
                     Features.prefs(this).edit().putBoolean(SpeedChip.KEY, on).apply();
                     SpeedChip.syncTraffic(this, false);   // mati: teks kelajuan LineageOS dipulihkan
                     MediaPill.refresh();
+                });
+        Ui.toggle(s, R.drawable.ic_m_cell, getString(R.string.sb_4g), getString(R.string.sb_4g_sub),
+                Settings.Global.getInt(getContentResolver(), "cusrom_4g_icon", 1) == 1, on -> {
+                    // servis sistem menulis tetapan operator untuk setiap SIM (dalam ~2 s)
+                    try { Settings.Global.putInt(getContentResolver(), "cusrom_4g_icon", on ? 1 : 0); }
+                    catch (Exception e) { Log.w("CusRomNotif", "ikon 4G", e); }
                 });
         Ui.note(root, getString(R.string.sb_speed_note));
         refresh();
