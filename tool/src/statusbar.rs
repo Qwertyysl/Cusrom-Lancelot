@@ -16,11 +16,18 @@ fn summary(listeners: &str, a11y: &str, appops: &str, pill_log: &str, icons_hidd
     v.push(format!("Assistant accessibility helper on: {}", if has(a11y) { "yes" } else { "NO" }));
     let overlay = appops.lines().find(|l| l.contains("SYSTEM_ALERT_WINDOW")).map(|l| l.trim().to_string());
     v.push(format!("Overlay permission: {}", overlay.unwrap_or_else(|| "unknown".into())));
-    let lines: Vec<&str> = pill_log.lines().filter(|l| l.contains("CusRomMediaPill")).collect();
+    let lines: Vec<&str> = pill_log.lines().filter(|l| l.contains(" CusRomMediaPill:")).collect();
     v.push(format!("Media pill log lines: {}", lines.len()));
     if let Some(l) = lines.last() { v.push(format!("  last: {}", l.trim().chars().take(160).collect::<String>())); }
     v.push(format!("System notification icons currently hidden by Assistant: {}", if icons_hidden { "yes" } else { "no" }));
     v
+}
+
+/// A `dumpsys statusbar` disable record line whose what1 has DISABLE_NOTIFICATION_ICONS (0x00020000).
+fn disables_icons(l: &str) -> bool {
+    l.split_whitespace().find_map(|w| w.strip_prefix("what1=0x"))
+        .and_then(|h| u32::from_str_radix(h, 16).ok())
+        .is_some_and(|v| v & 0x0002_0000 != 0)
 }
 
 pub fn run(dev: &Dev) -> Result<(), String> {
@@ -35,7 +42,8 @@ pub fn run(dev: &Dev) -> Result<(), String> {
 
     println!("\n   Reproduce the problem now, then come back here:");
     println!("     1. Unlock the phone and stay on the home screen or an app (portrait).");
-    println!("     2. Play music (YouTube Music, Spotify...) for a few seconds.");
+    println!("     2. Play music (YouTube Music, Spotify...), then press Home so the music app is");
+    println!("        in the background (the pill only shows media from apps that are not in front).");
     println!("     3. Make sure there is at least one notification (e.g. Telegram/WhatsApp message).");
     println!("     4. Look at the status bar: are the icons / the pill missing?\n");
     dev.shell("log -t CusRomTool 'statusbar report: start'");
@@ -62,7 +70,7 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     save("dumpsys-notification.txt", &dev.shell("dumpsys notification --noredact 2>/dev/null || dumpsys notification"));
     save("dumpsys-media-session.txt", &dev.shell("dumpsys media_session"));
     save("dumpsys-accessibility.txt", &dev.shell("dumpsys accessibility"));
-    save("windows.txt", &dev.shell("dumpsys window windows | grep -E 'Window #|mOwnerUid|mAttrs|isVisible|mHasSurface|mFrame'"));
+    save("windows.txt", &dev.shell("dumpsys window windows | grep -iE 'Window #|mOwnerUid|mAttrs|isVisible|mHasSurface|mFrame|frames:|surface:'"));
     save("window-insets.txt", &dev.shell("dumpsys window displays | grep -iE 'cutout|insets|statusBars|caption' | head -80"));
     save("top-activity.txt", &dev.shell("dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity' | head -5"));
     save("overlays.txt", &dev.shell("cmd overlay list | grep -iE 'cusrom|systemui|statusbar|icon'"));
@@ -79,13 +87,15 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     save("logcat-statusbar.txt", &pill);
 
     // Assistant hides the system icons with StatusBarManager.disable(DISABLE_NOTIFICATION_ICONS)
-    let icons_hidden = sb.lines().any(|l| l.contains(ASSIST) && l.to_lowercase().contains("notification_icons"))
-        || sb.lines().any(|l| l.contains(ASSIST) && l.contains("0x20000"));
+    let icons_hidden = sb.lines().any(|l| l.contains(ASSIST) && disables_icons(l));
 
-    if ui::yes("Take a screenshot of the phone screen too? (it can show notification text)", true) {
+    if ui::yes("Take a screenshot and a UI layout dump of the phone screen too? (they can show notification text)", true) {
         dev.shell(&format!("screencap -p {SHOT}"));
         let _ = dev.adb(&["pull", SHOT, &dir.join("screen.png").to_string_lossy()]);
         dev.shell(&format!("rm -f {SHOT}"));
+        // which status bar views SystemUI really draws (notification icons, chips, clock)
+        save("ui-layout.xml", &dev.shell("uiautomator dump /data/local/tmp/cusrom-ui.xml >/dev/null 2>&1; \
+            cat /data/local/tmp/cusrom-ui.xml; rm -f /data/local/tmp/cusrom-ui.xml"));
     }
 
     let rep = summary(&listeners, &a11y, &appops, &pill, icons_hidden);
@@ -114,5 +124,11 @@ mod tests {
         assert!(v[2].contains("allow"));
         assert!(v[3].ends_with('1'));
         assert!(v[4].contains("tiada media"));
+    }
+
+    #[test]
+    fn icons_record() {
+        assert!(disables_icons("[1] userId=0 what1=0x00020000 what2=0x00000000 pkg=my.cusrom.assistant"));
+        assert!(!disables_icons("[1] userId=0 what1=0x00000000 what2=0x00000001 pkg=my.cusrom.assistant"));
     }
 }

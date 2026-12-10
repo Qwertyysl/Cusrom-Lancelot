@@ -291,6 +291,30 @@ public final class MediaPill {
         return out;
     }
 
+    /** Nilai sisipan terakhir tetingkap kapsul (diagnosis sahaja). */
+    private boolean insetsVis = true;
+    private String lastState = "";
+
+    /**
+     * Bar status SystemUI benar-benar dipapar (bukan app skrin penuh): tetingkap sistem selebar skrin
+     * di bahagian atas setinggi bar status. Senarai tiada/gagal = dianggap kelihatan.
+     */
+    private boolean statusBarShown() {
+        try {
+            List<AccessibilityWindowInfo> ws = svc.getWindows();
+            if (ws == null || ws.isEmpty()) return true;
+            int sb = statusBarH();
+            int w = svc.getResources().getDisplayMetrics().widthPixels;
+            Rect b = new Rect();
+            for (AccessibilityWindowInfo x : ws) {
+                if (x.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                x.getBoundsInScreen(b);
+                if (b.top <= 0 && b.height() >= sb / 2 && b.height() <= sb * 2 && b.width() > w / 2) return true;
+            }
+            return false;
+        } catch (Throwable t) { return true; }
+    }
+
     /** Kapsul (atau tetingkapnya) benar-benar kelihatan dengan kiraan. */
     private boolean shouldHold() {
         return win != null && mode != M_NONE && !notes.isEmpty() && (mode != M_PILL || barsVisible);
@@ -342,13 +366,31 @@ public final class MediaPill {
         }
         String why = !g.isEmpty() ? g : want == M_NONE ? (c != null ? "app media di depan" : "tiada media/pemberitahuan")
                 : "dipapar: media=" + (mediaOn ? c.getPackageName() : "-") + " pemberitahuan=" + notes.size();
-        if (!why.equals(lastGate)) { Log.i(TAG, why); lastGate = why; }
+        boolean bv = g.isEmpty() ? statusBarShown() : barsVisible;
+        if (!why.equals(lastGate) || bv != barsVisible) {
+            Log.i(TAG, why + " | bar=" + (bv ? "kelihatan" : "tersorok") + " sisipan=" + (insetsVis ? "kelihatan" : "tersorok"));
+            lastGate = why;
+        }
+        barsVisible = bv;
         if (want != M_CARD) cardOpen = false;
         if (want != M_LIST) listOpen = false;
         cur = c;
         apply(want, c, mediaOn);
+        applyBarsVis();
         holdIcons(shouldHold());
+        h.removeCallbacks(stateLog);
+        if (win != null && want != M_NONE) h.postDelayed(stateLog, 700);   // selepas animasi masuk
     }
+
+    /** Diagnosis: saiz & keterlihatan sebenar kapsul (log hanya bila berubah). */
+    private final Runnable stateLog = () -> {
+        if (win == null || win.getChildCount() == 0) return;
+        View v0 = win.getChildAt(0);
+        String st = "kapsul: " + v0.getWidth() + "x" + v0.getHeight() + " "
+                + (v0.getVisibility() == View.VISIBLE ? "kelihatan" : "tersorok")
+                + " alpha=" + v0.getAlpha() + " ikon sistem " + (iconsHeld ? "disorok" : "biasa");
+        if (!st.equals(lastState)) { Log.i(TAG, st); lastState = st; }
+    };
 
     // ---------------------------------------------------------------- tetingkap
 
@@ -407,14 +449,11 @@ public final class MediaPill {
         };
         win.setClipChildren(false);
         // app skrin penuh (bar status tersorok): pil tidak dipapar di atas kandungan
+        // Sisipan tetingkap ini sendiri hanya pencetus: tindanan di atas StatusBar boleh tidak menerima
+        // sumber statusBars, jadi keputusan dibuat dalam render() dari senarai tetingkap (statusBarShown).
         win.setOnApplyWindowInsetsListener((v, in) -> {
-            boolean vis = in.isVisible(WindowInsets.Type.statusBars());
-            if (vis != barsVisible) {
-                barsVisible = vis;
-                Log.i(TAG, vis ? "bar status kelihatan" : "bar status tersorok");
-                applyBarsVis();
-                holdIcons(shouldHold());
-            }
+            insetsVis = in.isVisible(WindowInsets.Type.statusBars());
+            refresh();
             return in;
         });
         lp = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

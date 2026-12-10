@@ -93,18 +93,20 @@ public class SystemHelperService extends AccessibilityService {
     private final Runnable topCheck = this::checkTop;
 
     /**
-     * Pakej asas task paling atas (task terkini): dialog app lain di dalam task game (log masuk
-     * GMS, kebenaran) tetap dikira sebagai game. Tetingkap sementara app lain (popup GMS/Play Games,
+     * Task paling atas: {pakej aktiviti teratas, pakej asas task}. Aktiviti teratas untuk kunci app
+     * dan 'fg'; pakej asas untuk Game Space (dialog app lain di dalam task game, cth. log masuk GMS
+     * atau kebenaran, tetap dikira sebagai game). Tetingkap sementara app lain (popup GMS/Play Games,
      * gelembung, tindanan) menghantar peristiwa dengan pakej mereka sendiri walaupun game masih di depan,
      * dan bila ia tutup Android selalunya tidak menghantar peristiwa baharu untuk game.
      */
-    private String topPkg() {
+    private String[] topTask() {
         try {
             java.util.List<android.app.ActivityManager.RunningTaskInfo> t =
                     getSystemService(android.app.ActivityManager.class).getRunningTasks(1);
-            if (t.isEmpty()) return null;
-            android.content.ComponentName c = t.get(0).baseActivity != null ? t.get(0).baseActivity : t.get(0).topActivity;
-            if (c != null) return c.getPackageName();
+            if (t.isEmpty() || t.get(0).topActivity == null) return null;
+            String top = t.get(0).topActivity.getPackageName();
+            String base = t.get(0).baseActivity != null ? t.get(0).baseActivity.getPackageName() : top;
+            return new String[]{top, base};
         } catch (Throwable ignored) { }
         return null;
     }
@@ -115,10 +117,10 @@ public class SystemHelperService extends AccessibilityService {
 
     /** Selepas tetingkap berubah: jika app sebenar di depan lain daripada 'fg', kemas kini. */
     private void checkTop() {
-        String p = topPkg();
-        if (p == null || p.equals(fg) || ignored(p)) return;
-        android.util.Log.i("CusRomGame", "app depan (task): " + fg + " -> " + p);
-        foregroundChanged(p);
+        String[] t = topTask();
+        if (t == null || t[0].equals(fg) || ignored(t[0])) return;
+        android.util.Log.i("CusRomGame", "app depan (task): " + fg + " -> " + t[0] + " (asas " + t[1] + ")");
+        foregroundChanged(t[0], ignored(t[1]) ? t[0] : t[1]);
     }
 
     @Override
@@ -135,8 +137,9 @@ public class SystemHelperService extends AccessibilityService {
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
         if (ignored(pkg) || (e.getClassName() != null && e.getClassName().toString().contains("InputMethod"))) return;
         // tetingkap bukan aktiviti (popup/tindanan app lain): app sebenar di depan ialah task paling atas
-        String top = topPkg();
-        if (top != null && !ignored(top)) pkg = top;
+        String[] top = topTask();
+        if (top != null && !ignored(top[0])) pkg = top[0];
+        String gamePkg = top != null && top[0].equals(pkg) && !ignored(top[1]) ? top[1] : pkg;
         String cls = e.getClassName() == null ? "" : e.getClassName().toString();
         if (!cls.equals(fgClass) || !pkg.equals(fg)) {
             fgClass = cls;
@@ -150,15 +153,15 @@ public class SystemHelperService extends AccessibilityService {
             }
             return;
         }
-        foregroundChanged(pkg);
+        foregroundChanged(pkg, gamePkg);
     }
 
-    private void foregroundChanged(String pkg) {
+    private void foregroundChanged(String pkg, String gamePkg) {
         fg = pkg;
         my.cusrom.assistant.notif.MediaPill.refresh();   // app media ke depan/belakang
         recheckLock = false;
         lock.onForeground(pkg);
-        game.onForeground(pkg);
+        game.onForeground(gamePkg);
     }
 
     public String foreground() { return fg; }
