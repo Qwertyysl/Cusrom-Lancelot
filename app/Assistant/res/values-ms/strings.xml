@@ -786,4 +786,10 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dexopt_done">App sudah dioptimumkan</string>
     <string name="dexopt_done_sub">%1$d app sedia berjalan lebih laju</string>
     <string name="media_pill_desc">%1$s sedang dimainkan. Tekan untuk kawalan</string>
+    <plurals name="status_notif_desc">
+        <item quantity="one">%d pemberitahuan. Tekan untuk lihat</item>
+        <item quantity="other">%d pemberitahuan. Tekan untuk lihat</item>
+    </plurals>
+    <string name="status_notif_all">Semua pemberitahuan</string>
+    <string name="status_notif_all_more">Semua pemberitahuan (%1$d lagi)</string>
 </resources>

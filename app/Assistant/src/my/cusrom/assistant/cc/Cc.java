@@ -250,7 +250,7 @@ public final class Cc {
     /** Panel sedang dibuka (pil media bar status disorok). */
     public static boolean isOpen() {
         Cc c = sInst;
-        return c != null && c.root != null;
+        return c != null && c.root != null && c.root.isAttachedToWindow() && !c.closing;
     }
 
     public static void detach() {

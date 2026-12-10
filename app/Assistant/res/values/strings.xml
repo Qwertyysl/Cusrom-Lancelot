@@ -802,4 +802,10 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dexopt_done">Apps optimised</string>
     <string name="dexopt_done_sub">%1$d apps ready to run faster</string>
     <string name="media_pill_desc">%1$s is playing. Tap for controls</string>
+    <plurals name="status_notif_desc">
+        <item quantity="one">%d notification. Tap to view</item>
+        <item quantity="other">%d notifications. Tap to view</item>
+    </plurals>
+    <string name="status_notif_all">All notifications</string>
+    <string name="status_notif_all_more">All notifications (%1$d more)</string>
 </resources>

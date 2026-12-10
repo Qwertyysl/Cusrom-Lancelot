@@ -38,7 +38,8 @@
     "Camera: CusRom Camera is now the only camera app and replaces Aperture",
     "Control Centre: every tile now has its own animation when tapped, and tiles slide in when the panel opens (volume and brightness stay as they were)",
     "Media pill: when music or video plays from an app in the background, a small pill with the album art appears at the top left of the status bar. Tap it for a small window with track info, a seek bar and controls",
-    "Kernel: CPU idle timer fix for MT6768, faster GPU job wake-up, lighter zram locking and faster zsmalloc page copy"
+    "Kernel: CPU idle timer fix for MT6768, faster GPU job wake-up, lighter zram locking and faster zsmalloc page copy",
+    "Status bar: notification icons and the media pill are now one capsule to the right of the notch: album art and sound bars when an app plays in the background, plus the latest app icon and how many notifications you have (silent ones follow your system setting). Tap the art for media controls, tap the count for a short list of the newest 5 with a button to open all. The left side keeps only the clock and recording chip, so nothing is lost while recording"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -78,6 +79,7 @@
     "Kamera: Kamera CusRom kini satu-satunya app kamera dan menggantikan Aperture",
     "Pusat Kawalan: setiap jubin kini ada animasi sendiri bila ditekan, dan jubin muncul berturutan bila panel dibuka (kelantangan dan kecerahan kekal seperti biasa)",
     "Pil media: bila muzik atau video dimainkan dari app di latar belakang, pil kecil dengan gambar album muncul di kiri atas bar status. Tekan untuk tetingkap kecil dengan maklumat lagu, bar tempoh dan kawalan",
-    "Kernel: pembetulan timer idle CPU untuk MT6768, kejutan kerja GPU lebih pantas, kunci zram lebih ringan dan salinan halaman zsmalloc lebih laju"
+    "Kernel: pembetulan timer idle CPU untuk MT6768, kejutan kerja GPU lebih pantas, kunci zram lebih ringan dan salinan halaman zsmalloc lebih laju",
+    "Bar status: ikon pemberitahuan dan pil media kini satu kapsul di kanan notch: gambar album dan palang bunyi bila app bermain di latar, serta ikon app terkini dan bilangan pemberitahuan (yang senyap ikut tetapan sistem). Tekan gambar untuk kawalan media, tekan kiraan untuk senarai ringkas 5 terbaru dengan butang buka semua. Sebelah kiri hanya jam dan cip rakaman, jadi tiada yang hilang semasa merakam"
   ]
 }

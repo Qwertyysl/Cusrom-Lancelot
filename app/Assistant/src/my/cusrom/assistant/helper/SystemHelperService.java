@@ -88,6 +88,11 @@ public class SystemHelperService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            // tetingkap ditambah/dibuang (panel sistem, skrin utama): kapsul bar status semak semula
+            my.cusrom.assistant.notif.MediaPill.refresh();
+            return;
+        }
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         // abaikan tetingkap sistem sementara (panel QS, papan kekunci, pembantu kita sendiri)
