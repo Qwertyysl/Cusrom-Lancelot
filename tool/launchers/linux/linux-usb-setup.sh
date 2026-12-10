@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing
+# lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing. All rights reserved.
 # One-time USB access setup for Linux: lets adb, fastboot and mtkclient (BROM)
 # talk to the phone without sudo. Writes one udev rule and adds you to plugdev/dialout.
 set -e

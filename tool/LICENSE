@@ -1,21 +1,22 @@
-MIT License
-
+lancelot-tool
 Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing
+All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This software and its source code are the property of the copyright holder.
+You may download and run the released binaries to service your own device.
+No other permission is granted: you may not copy, modify, redistribute, sell,
+sublicense, rebrand or publish this software, in whole or in part, or use it
+to build or distribute another ROM or tool, without prior written permission
+from the copyright holder.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE, INCLUDING
+LOSS OF DATA OR DAMAGE TO A DEVICE.
+
+Third-party components
+The binaries include open-source Rust libraries (among them serde, serde_json,
+ureq, rustls, ring, webpki-roots, zip, flate2, tar, sha2 and their
+dependencies). Each of those components stays under its own licence (MIT,
+Apache-2.0, ISC, BSD or similar), and nothing above restricts your rights
+under those licences.

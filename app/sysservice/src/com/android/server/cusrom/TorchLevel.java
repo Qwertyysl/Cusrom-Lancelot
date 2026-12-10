@@ -67,9 +67,14 @@ final class TorchLevel {
         Slog.i(TAG, "kawalan kecerahan lampu suluh aktif");
     }
 
+    private int last = -1;
+
     private void apply() {
         int lvl = Settings.Global.getInt(c.getContentResolver(), KEY, FULL);
         int want = on ? Math.max(1, Math.min(FULL, lvl)) : FULL;
+        // kamera dibuka = panggilan balik untuk setiap id kamera: tulis prop & log hanya bila berubah
+        if (want == last) return;
+        last = want;
         try {
             SystemProperties.set(PROP, String.valueOf(want));
             Slog.i(TAG, "tahap " + want + (on ? " (hidup)" : " (mati: penuh)"));

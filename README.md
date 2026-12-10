@@ -92,6 +92,8 @@ Jalankan **`0-CHECK-SETUP`** dulu. Tool akan semak setiap keperluan dan tawarkan
 
 **Flash hanya dibenarkan bila semua item WAJIB dah siap.**
 
+lancelot-tool: Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing. All rights reserved. Boleh dimuat turun dan digunakan untuk phone sendiri sahaja; tidak boleh disalin, diubah, diedar semula atau dijenamakan semula tanpa kebenaran bertulis (lihat `tool/LICENSE`). Pustaka sumber terbuka di dalamnya kekal di bawah lesen masing-masing.
+
 ## Langkah 3 — BACKUP (wajib!)
 
 Double-click **`1-BACKUP`**.

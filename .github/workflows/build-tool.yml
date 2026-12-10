@@ -1,6 +1,6 @@
 # Builds lancelot-tool (Rust) for Windows & Linux and publishes it as a GitHub Release.
 # Runs by itself when code in tool/ changes, or manually from the Actions tab.
-# lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing
+# lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing. All rights reserved.
 name: Build lancelot-tool
 
 on:
@@ -71,5 +71,5 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "lancelot-tool v$V" --latest=false \
-            --notes "Windows: download **lancelot-tool-windows.zip**, extract it, double-click **MENU.bat**. Linux: download **lancelot-tool-linux.tar.gz**, run \`tar -xzf lancelot-tool-linux.tar.gz\`, then \`./linux-usb-setup.sh\` once and \`./menu.sh\`. See the README. Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing." \
+            --notes "Windows: download **lancelot-tool-windows.zip**, extract it, double-click **MENU.bat**. Linux: download **lancelot-tool-linux.tar.gz**, run \`tar -xzf lancelot-tool-linux.tar.gz\`, then \`./linux-usb-setup.sh\` once and \`./menu.sh\`. See the README. Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing. All rights reserved." \
             dist/lancelot-tool-*

@@ -160,8 +160,13 @@ impl<'a> T<'a> {
         }
         let open_settings = |t: &T| {
             t.sh("am force-stop com.android.settings");
-            t.sh("am start -W -a android.settings.SETTINGS");
-            t.pause(1500);
+            // The Settings homepage can hand off to an existing task and finish itself right after a
+            // cold start; then nothing of Settings is on screen. Start it again until it is on top.
+            for _ in 0..3 {
+                t.sh("am start -W -a android.settings.SETTINGS");
+                t.pause(1500);
+                if t.sh("dumpsys activity activities | grep -m1 topResumedActivity").contains("com.android.settings") { break; }
+            }
         };
         self.scene(variant, "settings", &["com.android.settings"], &open_settings, &|t| t.swipes(10));
         self.sh("am force-stop com.android.settings");
@@ -187,7 +192,9 @@ impl<'a> T<'a> {
             if !comp.contains('/') { continue; }
             ui::info(&format!("Launch time: {p}..."));
             let mut l = Launch { pkg: p.clone(), cold: vec![], warm: vec![] };
-            let time = |t: &str| num_after(t, "TotalTime:") as u32;
+            // TotalTime is missing when the launched activity hands off to another one (trampoline);
+            // WaitTime still covers the whole launch.
+            let time = |t: &str| match num_after(t, "TotalTime:") { 0 => num_after(t, "WaitTime:") as u32, n => n as u32 };
             for _ in 0..3 {
                 self.sh(&format!("am force-stop {p}"));
                 self.pause(1200);

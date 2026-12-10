@@ -1,5 +1,5 @@
 @echo off
-rem lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing
+rem lancelot-tool - Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing. All rights reserved.
 cd /d "%~dp0"
 set LANCELOT_LAUNCHER=1
 lancelot-tool.exe backup

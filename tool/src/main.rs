@@ -53,7 +53,7 @@ pub fn exit_wait(code: i32) -> ! {
 const MENU: &str = "
  \x1b[1;36m==================================================
    LANCELOT TOOL  -  CusROM for Redmi 9
-   (c) Muhammad Nazmi a.k.a Sikucing
+   (c) Muhammad Nazmi a.k.a Sikucing. All rights reserved.
  ==================================================\x1b[0m
    \x1b[1mSTART HERE\x1b[0m
    1. Check & install requirements (drivers, ROM, backup)
@@ -80,7 +80,7 @@ const MENU: &str = "
    0. Exit
 ";
 
-pub const COPYRIGHT: &str = "Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing";
+pub const COPYRIGHT: &str = "Copyright (c) 2026 Muhammad Nazmi a.k.a Sikucing. All rights reserved.";
 
 fn info(dev: &Dev) -> Result<(), String> {
     let m = dev.mode();
