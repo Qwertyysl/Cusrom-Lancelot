@@ -468,6 +468,37 @@ pub fn collect(dev: &Dev, dir: &Path, fresh: bool) -> Vec<String> {
         lines.push(format!("  (info) {tomb} tombstones are only SIGTERM from init (service stopped, not a crash)"));
     }
 
+    // crash/ANR Java dalam dropbox: siapa (proses), bila, dan punca (baris pertama pengecualian / subjek ANR)
+    let mut who: Vec<String> = vec![];
+    for tag in ["system_server_crash", "system_server_anr", "system_app_crash", "system_app_anr", "data_app_crash", "data_app_anr"] {
+        if !db.contains(tag) { continue; }
+        let (_, t) = p.keep(&format!("dumpsys dropbox --print {tag} | grep -E '^20[0-9-]+ [0-9:]+ {tag}|^Process: |^Subject: |^[a-zA-Z0-9_.$]+(Exception|Error)' | head -60"));
+        let (mut when, mut proc_, mut why) = (String::new(), String::new(), String::new());
+        let flush = |w: &mut String, pr: &mut String, wy: &mut String, out: &mut Vec<String>| {
+            if !w.is_empty() { out.push(format!("{tag} {w} {} {}", pr, wy)); }
+            w.clear(); pr.clear(); wy.clear();
+        };
+        for l in t.lines() {
+            let l = l.trim();
+            if l.starts_with("20") && l.contains(tag) {
+                flush(&mut when, &mut proc_, &mut why, &mut who);
+                when = l.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+            } else if let Some(x) = l.strip_prefix("Process: ") { proc_ = x.to_string(); }
+            else if let Some(x) = l.strip_prefix("Subject: ") { if why.is_empty() { why = x.chars().take(120).collect(); } }
+            else if why.is_empty() { why = l.chars().take(120).collect(); }
+        }
+        flush(&mut when, &mut proc_, &mut why, &mut who);
+    }
+    if !who.is_empty() {
+        lines.push("  Java crash/ANR entries (time, process, cause):".into());
+        for w in who.iter().take(12) { lines.push(format!("    {w}")); }
+        let ours: Vec<&String> = who.iter().filter(|w| w.contains("cusrom") || w.contains(" system_server")).collect();
+        if !ours.is_empty() { issues.push(format!("Crash/ANR in CusRom app or system_server: {} entries (see Dropbox)", ours.len())); }
+    }
+
+    // power HAL (ADPF sesi, task profile): mentah sahaja, untuk diagnosis
+    let _ = p.keep("dumpsys android.hardware.power.IPower/default 2>&1 | head -80");
+
     // pid vendor dari ps
     let ps = p.run("ps -A -o PID,ARGS");
     let vendor: BTreeMap<String, String> = ps.lines().skip(1).filter_map(|l| {

@@ -68,13 +68,15 @@ final class TorchLevel {
     }
 
     private int last = -1;
+    private boolean lastOn;
 
     private void apply() {
         int lvl = Settings.Global.getInt(c.getContentResolver(), KEY, FULL);
         int want = on ? Math.max(1, Math.min(FULL, lvl)) : FULL;
         // kamera dibuka = panggilan balik untuk setiap id kamera: tulis prop & log hanya bila berubah
-        if (want == last) return;
+        if (want == last && on == lastOn) return;
         last = want;
+        lastOn = on;
         try {
             SystemProperties.set(PROP, String.valueOf(want));
             Slog.i(TAG, "tahap " + want + (on ? " (hidup)" : " (mati: penuh)"));

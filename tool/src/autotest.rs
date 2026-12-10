@@ -160,10 +160,10 @@ impl<'a> T<'a> {
         }
         let open_settings = |t: &T| {
             t.sh("am force-stop com.android.settings");
-            // The Settings homepage can hand off to an existing task and finish itself right after a
-            // cold start; then nothing of Settings is on screen. Start it again until it is on top.
-            for _ in 0..3 {
-                t.sh("am start -W -a android.settings.SETTINGS");
+            // Force-stop keeps the Settings task; a new homepage that is not the task root finishes at
+            // once ("Activity has been started, finishing") and nothing of Settings is drawn. Clear it.
+            for _ in 0..2 {
+                t.sh("am start -W --activity-clear-task -a android.settings.SETTINGS");
                 t.pause(1500);
                 if t.sh("dumpsys activity activities | grep -m1 topResumedActivity").contains("com.android.settings") { break; }
             }
@@ -192,13 +192,12 @@ impl<'a> T<'a> {
             if !comp.contains('/') { continue; }
             ui::info(&format!("Launch time: {p}..."));
             let mut l = Launch { pkg: p.clone(), cold: vec![], warm: vec![] };
-            // TotalTime is missing when the launched activity hands off to another one (trampoline);
-            // WaitTime still covers the whole launch.
-            let time = |t: &str| match num_after(t, "TotalTime:") { 0 => num_after(t, "WaitTime:") as u32, n => n as u32 };
+            let time = |t: &str| num_after(t, "TotalTime:") as u32;
             for _ in 0..3 {
                 self.sh(&format!("am force-stop {p}"));
                 self.pause(1200);
-                let c = time(&self.sh(&format!("am start -W -n {comp}")));
+                // clear the old task too: otherwise apps such as Settings finish the new instance at once
+                let c = time(&self.sh(&format!("am start -W --activity-clear-task -n {comp}")));
                 if c > 0 { l.cold.push(c); }
                 self.pause(1500);
                 self.sh("input keyevent KEYCODE_HOME");
