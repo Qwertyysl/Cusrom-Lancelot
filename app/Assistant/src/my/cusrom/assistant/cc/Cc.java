@@ -375,7 +375,8 @@ public final class Cc {
         boolean game = Settings.Secure.getInt(cr, KEY_GAME, 0) == 1;
         boolean pc = Settings.Global.getInt(cr, KEY_PC, 0) == 1;
         boolean capable = Settings.Global.getInt(cr, KEY_CAPABLE, 0) == 1;
-        boolean base = !locked && !game && !pc && capable;
+        // Skrin kunci dibenarkan (seperti iOS); tindakan sensitif meminta buka kunci (secureLocked()).
+        boolean base = !screenOff && !game && !pc && capable;
         boolean now = style && base;
         // Tetapan Pantas Android kekal tersorok juga di skrin kunci dan dalam game: dulu ia dipulihkan
         // di situ, jadi sejurus selepas buka kunci (sebelum apply() berjalan) leretan membuka panel
@@ -957,6 +958,7 @@ public final class Cc {
     // ------------------------------------------------------------------ mod suai
     void enterEdit() {
         if (grid == null || grid.editing()) return;
+        if (needUnlock(null)) return;
         grid.setEdit(true);
         editBar.setVisibility(View.VISIBLE);
         buildHeader();
@@ -1328,6 +1330,7 @@ public final class Cc {
     /** Kad senarai Wi-Fi / Bluetooth (tekan lama). */
     private void showList(String kind) {
         if (sheet == null || panelEditing()) return;
+        if (needUnlock(null)) return;
         if (list != null) list.stop();
         list = null;
         list = new CcList(this, sheet, kind, anchor);
@@ -1576,7 +1579,48 @@ public final class Cc {
         return want ? 1 : -1;
     }
 
+    /**
+     * Skrin kunci sedang dipaparkan. Sama dengan semakan servis sistem (ControlCentre.locked), yang
+     * juga menolak suis rangkaian semasa berkunci, jadi panel meminta buka kunci dahulu.
+     */
+    boolean secureLocked() {
+        try {
+            android.app.KeyguardManager km = ctx.getSystemService(android.app.KeyguardManager.class);
+            return km != null && km.isKeyguardLocked();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * Minta buka kunci (pengesahan sistem), kemudian buka {@code then} jika ada. Pulang true jika
+     * skrin berkunci dan permintaan dihantar: pemanggil tidak meneruskan tindakan.
+     */
+    boolean needUnlock(Intent then) {
+        if (!secureLocked()) return false;
+        hideNow();
+        Intent u = new Intent(ctx, UnlockActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (then != null) u.putExtra(UnlockActivity.EXTRA_TARGET, then);
+        try { ctx.startActivity(u); } catch (Exception e) { Log.w(TAG, "buka kunci", e); }
+        return true;
+    }
+
+    /** Suis yang tidak boleh diubah tanpa buka kunci (Wi-Fi, Bluetooth, pesawat, data, hotspot, DNS, rakam skrin, Game Space). */
+    private Tile.Spec lockSafe(Tile.Spec s) {
+        return new Tile.Spec() {
+            @Override public boolean on() { return s.on(); }
+            @Override public void click() { if (!needUnlock(null)) s.click(); }
+            @Override public void longClick() { if (!needUnlock(null)) s.longClick(); }
+            @Override public String sub(boolean on) { return s.sub(on); }
+            @Override public int busy() { return s.busy(); }
+            @Override public int dots() { return s.dots(); }
+            @Override public int dotsOn() { return s.dotsOn(); }
+            @Override public boolean usable() { return s.usable(); }
+        };
+    }
+
     void launch(Intent i) {
+        if (needUnlock(i)) return;
         hideNow();
         for (Intent x = i; x != null; x = fallback(x)) {
             try {
@@ -1636,26 +1680,37 @@ public final class Cc {
     private Tile create(String id, int w, int hh) {
         switch (id) {
             case "conn": return connTile(w, hh);
-            case "wifi": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_wifi, R.string.cc_t_wifi, wifi());
-            case "air": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_airplane, R.string.cc_t_air, airplane());
-            case "bt": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_bluetooth, R.string.cc_t_bt, bluetooth());
-            case "data": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_cell, R.string.cc_t_data, mobileData());
+            case "wifi": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_wifi, R.string.cc_t_wifi, lockSafe(wifi()));
+            case "air": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_airplane, R.string.cc_t_air, lockSafe(airplane()));
+            case "bt": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_bluetooth, R.string.cc_t_bt, lockSafe(bluetooth()));
+            case "data": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_cell, R.string.cc_t_data, lockSafe(mobileData()));
             case "media": return new Tile.Player(this, w, hh, media());
             case "bright": return new Tile.Slider(this, id, w, hh, R.string.cc_t_bright, brightness());
             case "vol": return new Tile.Slider(this, id, w, hh, R.string.cc_t_vol, volume());
             case "focus": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_dnd, R.string.cc_t_focus, focus());
             case "rot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_rotate, R.string.cc_t_rot, rotation());
             case "torch": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_flashlight, R.string.cc_t_torch, torch());
-            case "hot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_hotspot, R.string.cc_t_hot, hotspot());
+            case "hot": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_hotspot, R.string.cc_t_hot, lockSafe(hotspot()));
             case "cast": return action(id, w, hh, R.drawable.ic_m_cast, R.string.cc_t_cast,
                     () -> launch(new Intent(Settings.ACTION_CAST_SETTINGS)));
-            case "rec": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_record, R.string.cc_t_rec, record());
-            case "game": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_game, R.string.game_space, game());
-            case "dns": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_shield, R.string.cc_t_dns, dns());
+            case "rec": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_record, R.string.cc_t_rec, lockSafe(record()));
+            case "game": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_game, R.string.game_space, lockSafe(game()));
+            case "dns": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_shield, R.string.cc_t_dns, lockSafe(dns()));
             case "saver": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_saver, R.string.cc_t_saver, saver());
             case "dark": return new Tile.Toggle(this, id, w, hh, R.drawable.ic_m_contrast, R.string.cc_t_dark, dark());
             case "camera": return action(id, w, hh, R.drawable.ic_m_camera, R.string.cc_t_camera,
-                    () -> launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)));
+                    // skrin kunci: kamera selamat (tanpa akses galeri) terus, tanpa buka kunci
+                    () -> {
+                        if (secureLocked()) {
+                            hideNow();
+                            try {
+                                ctx.startActivity(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                                return;
+                            } catch (Exception e) { Log.w(TAG, "kamera selamat", e); }
+                        }
+                        launch(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+                    });
             case "shot": return action(id, w, hh, R.drawable.ic_m_screenshot, R.string.cc_t_shot,
                     () -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, 450));
             case "lock": return action(id, w, hh, R.drawable.ic_m_lock, R.string.cc_t_lock,
@@ -1682,7 +1737,7 @@ public final class Cc {
         return new Tile.Group(this, w, hh,
                 new int[]{R.drawable.ic_m_airplane, R.drawable.ic_m_cell, R.drawable.ic_m_wifi, R.drawable.ic_m_bluetooth},
                 new int[]{R.string.cc_t_air, R.string.cc_t_data, R.string.cc_t_wifi, R.string.cc_t_bt},
-                new Tile.Spec[]{airplane(), mobileData(), wifi(), bluetooth()});
+                new Tile.Spec[]{lockSafe(airplane()), lockSafe(mobileData()), lockSafe(wifi()), lockSafe(bluetooth())});
     }
 
     private Tile.Spec airplane() {
@@ -2051,6 +2106,7 @@ public final class Cc {
                 else c.getTransportControls().play();
             }
             @Override public void open() {
+                if (needUnlock(null)) return;
                 MediaController c = mc();
                 if (c == null || c.getSessionActivity() == null) {
                     Tile.Snap l = lastMedia;

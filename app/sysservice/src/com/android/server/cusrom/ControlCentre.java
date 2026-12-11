@@ -111,7 +111,7 @@ final class ControlCentre {
             if (w <= 0) return false;
             leftZone = x < w * 0.62f;
             if (leftZone) return false;   // kiri: laci pemberitahuan Android biasa
-            if (locked()) return false;
+            // Skrin kunci: dibenarkan (Assistant menetapkan sedia); tindakan sensitif minta buka kunci di sana.
             armed = true;
             downX = x;
             downY = y;

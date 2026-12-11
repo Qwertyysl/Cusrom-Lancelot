@@ -65,7 +65,8 @@
     "Updater: updates download over 4 connections at once, much faster than before on a fast connection; pausing and resuming still works",
     "Updater: when a newer build comes out before you update, the newest build is downloaded; an older skipped build that was already downloaded is no longer offered or installed",
     "Builds are now named by date and build number of the day, for example CusRom 20261211 R1, R2 and so on; shown in Settings, Updater and the zip file name",
-    "Control Centre: Android's own quick settings no longer appear after unlocking, on the lock screen or in games; only the CusRom Control Centre is used"
+    "Control Centre: Android's own quick settings no longer appear after unlocking, on the lock screen or in games; only the CusRom Control Centre is used",
+    "Control Centre on the lock screen: swipe down from the top right while locked. Torch, brightness, volume, media, rotation, Focus and camera work straight away; Wi-Fi, Bluetooth, airplane mode, mobile data, hotspot, DNS, screen recording, editing and opening apps ask you to unlock first"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -132,6 +133,7 @@
     "Updater: kemas kini dimuat turun melalui 4 sambungan serentak, jauh lebih laju berbanding sebelum ini pada internet laju; jeda dan sambung masih berfungsi",
     "Updater: bila build lebih baharu keluar sebelum anda kemas kini, build terbaharu yang dimuat turun; build lama yang dilangkau dan sudah dimuat turun tidak lagi ditawarkan atau dipasang",
     "Build kini dinamakan ikut tarikh dan nombor build hari itu, contohnya CusRom 20261211 R1, R2 dan seterusnya; dipapar di Tetapan, Updater dan nama fail zip",
-    "Pusat Kawalan: Tetapan Pantas Android tidak lagi muncul selepas buka kunci, di skrin kunci atau dalam game; hanya Pusat Kawalan CusRom digunakan"
+    "Pusat Kawalan: Tetapan Pantas Android tidak lagi muncul selepas buka kunci, di skrin kunci atau dalam game; hanya Pusat Kawalan CusRom digunakan",
+    "Pusat Kawalan di skrin kunci: leret ke bawah dari kanan atas semasa berkunci. Lampu suluh, kecerahan, kelantangan, media, autoputar, Fokus dan kamera terus berfungsi; Wi-Fi, Bluetooth, mod pesawat, data mudah alih, hotspot, DNS, rakam skrin, suai dan buka app meminta buka kunci dahulu"
   ]
 }

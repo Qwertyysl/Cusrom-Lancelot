@@ -156,6 +156,14 @@
             <meta-data android:name="com.android.settings.summary" android:resource="@string/face_summary" />
         </activity>
 
+        <!-- Pusat Kawalan di skrin kunci: minta buka kunci sebelum tindakan sensitif -->
+        <activity android:name=".cc.UnlockActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".dns.DnsActivity" android:label="@string/dns_settings_title" android:exported="true"
             android:theme="@style/Theme.Assistant">
             <intent-filter>
