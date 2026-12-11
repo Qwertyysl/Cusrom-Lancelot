@@ -17,7 +17,7 @@ public final class App extends Application {
             android.util.Log.e(Glue.TAG, "ranap di thread " + t.getName(), e);
             if (prev != null) prev.uncaughtException(t, e);
         });
-        // Muat turun hanya kali pertama; selepas itu tugas mingguan (Wi-Fi) yang kemas kini.
+        // Muat turun hanya kali pertama; selepas itu semakan bila Browser dibuka + tugas harian.
         Shield.load(this, Shield.updated(this) == 0);
         // Cache HTTP untuk imej kecil yang diambil sendiri oleh penjimat data (shouldInterceptRequest
         // memintas cache WebView): lawatan semula tidak memuat turun imej yang sama lagi.
@@ -26,11 +26,13 @@ public final class App extends Application {
             try { android.net.http.HttpResponseCache.install(hc, 16L * 1024 * 1024); } catch (Exception ignored) { }
         });
         JobScheduler js = getSystemService(JobScheduler.class);
-        if (js != null && js.getPendingJob(ListJob.ID) == null) {
+        JobInfo old = js == null ? null : js.getPendingJob(ListJob.ID);
+        if (js != null && (old == null || old.getIntervalMillis() != Shield.DAY)) {
+            // harian, mana-mana rangkaian: permintaan bersyarat, senarai tidak berubah = beberapa KB sahaja
             js.schedule(new JobInfo.Builder(ListJob.ID, new ComponentName(this, ListJob.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setRequiresBatteryNotLow(true)
-                    .setPeriodic(Shield.WEEK)
+                    .setPeriodic(Shield.DAY)
                     .setPersisted(true)
                     .build());
         }

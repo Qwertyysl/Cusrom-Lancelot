@@ -153,6 +153,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     @Override
     protected void onResume() {
         super.onResume();
+        Shield.checkOnOpen(this);          // senarai iklan: semak kemas kini (paling kerap sejam sekali)
         if (fromSettings) { fromSettings = false; settingsChanged(false); }
         if (cur != null && cur.live()) {
             cur.foreground(true);

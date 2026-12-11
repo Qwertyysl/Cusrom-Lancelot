@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 
 /**
- * Senarai penapis: EasyList + EasyPrivacy (iklan & penjejak) dan senarai hos dewasa. Dimuat turun
+ * Senarai penapis: EasyList, EasyPrivacy, uBlock, AdGuard Mobile, ABPindo (iklan & penjejak) dan senarai hos dewasa. Dimuat turun
  * semasa digunakan (tidak dibundel dalam APK), disimpan setempat, dikemas kini setiap minggu.
  * Senarai benih kecil terbina dalam melindungi sebelum muat turun pertama selesai.
  */
@@ -29,11 +29,20 @@ final class Shield {
     static final String[][] ADS = {
         {"easylist", "https://easylist.to/easylist/easylist.txt"},
         {"easyprivacy", "https://easylist.to/easylist/easyprivacy.txt"},
+        // uBlock Origin: iklan & penjejak yang tiada dalam EasyList (peraturan $redirect dll.)
+        {"ubo", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt"},
+        {"ubo-privacy", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt"},
+        // AdGuard Mobile Ads: rangkaian iklan app/laman mudah alih
+        {"adguard-mobile", "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/filters/filter_11_Mobile/filter.txt"},
+        // ABPindo: laman Malaysia & Indonesia
+        {"abpindo", "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt"},
     };
     static final String[][] ADULT = {
         {"adult", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"},
     };
     static final long WEEK = 7L * 24 * 3600 * 1000;
+    /** Senarai dianggap lapuk selepas sehari; semakan bila Browser dibuka paling kerap sejam sekali. */
+    static final long DAY = 24L * 3600 * 1000, OPEN_CHECK = 3600L * 1000;
     private static final long MAX_BYTES = 12L * 1024 * 1024;
 
     // Benih: rangkaian iklan/penjejak utama + titik hujung iklan YouTube (ditulis sendiri).
@@ -118,8 +127,10 @@ final class Shield {
         Context app = c.getApplicationContext();
         IO.execute(() -> {
             try {
-                for (String[] l : ADS) fetch(l[1], new File(dir(app), l[0] + ".txt"));
-                ads = build(app, ADS, SEED_ADS, false);
+                boolean changed = false;
+                for (String[] l : ADS) changed |= fetch(l[1], new File(dir(app), l[0] + ".txt")) == NEW;
+                if (changed) ads = build(app, ADS, SEED_ADS, false);
+                new Store(app).p.edit().putLong("lists_checked", System.currentTimeMillis()).apply();
                 if (new Store(app).on(Store.ADULT)) {
                     for (String[] l : ADULT) fetch(l[1], new File(dir(app), l[0] + ".txt"));
                     loadAdult(app, false);
@@ -135,7 +146,7 @@ final class Shield {
         for (String[][] lists : new String[][][]{ADS, st.on(Store.ADULT) ? ADULT : new String[0][]}) {
             for (String[] l : lists) {
                 File f = new File(dir(c), l[0] + ".txt");
-                if (!f.isFile() || now - f.lastModified() > WEEK) return true;
+                if (!f.isFile() || now - f.lastModified() > DAY) return true;
             }
         }
         return false;
@@ -152,7 +163,7 @@ final class Shield {
         try { b.addAll(new BufferedReader(new StringReader(seed))); } catch (Exception ignored) { }
         for (String[] l : lists) {
             File f = new File(dir(c), l[0] + ".txt");
-            if (download && (!f.isFile() || System.currentTimeMillis() - f.lastModified() > WEEK)) {
+            if (download && (!f.isFile() || System.currentTimeMillis() - f.lastModified() > DAY)) {
                 fetch(l[1], f);
             }
             if (!f.isFile()) continue;
@@ -167,12 +178,30 @@ final class Shield {
         }
         Filters f = b.build();
         Log.i(Glue.TAG, "penapis: " + f.ruleCount + " peraturan, " + f.hosts.length + " hos, "
+                + f.genericHide.size() + " CSS umum (" + f.droppedGeneric + " mahal dibuang), "
                 + (System.currentTimeMillis() - t0) + " ms");
         return f;
     }
 
-    static boolean fetch(String url, File out) {
+    static final int FAIL = 0, SAME = 1, NEW = 2;
+
+    /**
+     * Semakan setiap kali Browser dibuka (paling kerap sejam sekali): permintaan bersyarat (ETag /
+     * If-Modified-Since), jadi senarai yang tidak berubah tidak dimuat turun semula.
+     */
+    static void checkOnOpen(Context c) {
+        Context app = c.getApplicationContext();
+        Store st = new Store(app);
+        long last = st.p.getLong("lists_checked", 0), now = System.currentTimeMillis();
+        if (now - last < OPEN_CHECK && now >= last) return;
+        st.p.edit().putLong("lists_checked", now).apply();
+        refresh(app);
+    }
+
+    /** Muat turun bersyarat; FAIL, SAME (tidak berubah, 304) atau NEW (fail baharu disimpan). */
+    static int fetch(String url, File out) {
         File tmp = new File(out.getPath() + ".part");
+        File tag = new File(out.getPath() + ".etag");
         HttpURLConnection h = null;
         try {
             h = (HttpURLConnection) new URL(url).openConnection();
@@ -180,7 +209,20 @@ final class Shield {
             h.setConnectTimeout(15000);
             h.setReadTimeout(30000);
             h.setRequestProperty("User-Agent", "CusRomBrowser");
-            if (h.getResponseCode() != 200) return false;
+            if (out.isFile()) {
+                h.setIfModifiedSince(out.lastModified());
+                if (tag.isFile()) {
+                    String et = new String(java.nio.file.Files.readAllBytes(tag.toPath()), StandardCharsets.UTF_8).trim();
+                    if (!et.isEmpty()) h.setRequestProperty("If-None-Match", et);
+                }
+            }
+            int code = h.getResponseCode();
+            if (code == 304 && out.isFile()) {
+                out.setLastModified(System.currentTimeMillis());   // disemak: masih terkini
+                return SAME;
+            }
+            if (code != 200) return FAIL;
+            String etag = h.getHeaderField("ETag");
             long n = 0;
             try (InputStream in = h.getInputStream(); OutputStream o = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[32768];
@@ -192,12 +234,18 @@ final class Shield {
                 }
             }
             boolean ok = tmp.renameTo(out);
+            if (ok) {
+                out.setLastModified(System.currentTimeMillis());
+                try (OutputStream o = new FileOutputStream(tag)) {
+                    o.write((etag == null ? "" : etag).getBytes(StandardCharsets.UTF_8));
+                }
+            }
             Log.i(Glue.TAG, "muat turun senarai " + out.getName() + " " + (n / 1024) + " KB");
-            return ok;
+            return ok ? NEW : FAIL;
         } catch (Exception e) {
             Log.w(Glue.TAG, "muat turun senarai gagal " + url + ": " + e);
             tmp.delete();
-            return false;
+            return FAIL;
         } finally {
             if (h != null) h.disconnect();
         }

@@ -48,7 +48,7 @@
     <string name="shield_blocked_here">disekat di laman ini</string>
     <string name="shield_split">iklan %1$d · penjejak %2$d</string>
     <string name="shield_ads">Iklan dan penjejak</string>
-    <string name="shield_lists">EasyList + EasyPrivacy</string>
+    <string name="shield_lists">EasyList, EasyPrivacy, uBlock, AdGuard Mobile, ABPindo · auto harian</string>
     <string name="shield_yt">Iklan YouTube</string>
     <string name="shield_yt_sub">Buang iklan sebelum video dimainkan</string>
     <string name="shield_adult">Sekat kandungan dewasa</string>

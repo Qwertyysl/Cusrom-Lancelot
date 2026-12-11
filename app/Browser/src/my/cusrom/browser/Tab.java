@@ -62,8 +62,51 @@ final class Tab {
         return wv;
     }
 
+    private static boolean swClient;
+    // Skrip CSS sembunyi untuk hos terakhir (beratus KB): dibina dan dipetik sekali, bukan setiap muatan.
+    private static Filters cssFilters;
+    private static String cssHost, cssJs;
+
+    private static synchronized String cosmeticJs(String host) {
+        Filters f = Shield.ads;
+        if (f != cssFilters || !host.equals(cssHost)) {
+            String css = f.hideCss(host, true);
+            cssJs = css.isEmpty() ? null : Scripts.hideCss(css);
+            cssFilters = f;
+            cssHost = host;
+        }
+        return cssJs;
+    }
+
+    /**
+     * Permintaan dari service worker (YouTube, laman berita, PWA) tidak melalui WebViewClient;
+     * tanpa ini iklan yang diambil oleh service worker terlepas dari penapis.
+     */
+    private static void serviceWorkers(Store st) {
+        if (swClient) return;
+        swClient = true;
+        try {
+            android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(
+                    new android.webkit.ServiceWorkerClient() {
+                        @Override
+                        public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
+                            if (!st.on(Store.SHIELD)) return null;
+                            Uri u = r.getUrl();
+                            String host = u.getHost();
+                            if (host == null || !u.toString().startsWith("http")) return null;
+                            host = host.toLowerCase();
+                            if (Shield.ads.blocks(u.toString(), host, null)) return Saver.empty();
+                            return null;
+                        }
+                    });
+        } catch (Throwable t) {
+            Log.w(Glue.TAG, "service worker: " + t);
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void create() {
+        serviceWorkers(st);
         wv = new WebView(act);
         wv.setBackgroundColor(act.pal.bg);
         WebSettings s = wv.getSettings();
@@ -149,7 +192,9 @@ final class Tab {
         if (fg) {
             wv.onResume();
             wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
-            wv.getSettings().setOffscreenPreRaster(true);
+            // OffscreenPreRaster tidak dihidupkan: ia merasterkan seluruh halaman di luar skrin
+            // (memori GPU tambahan pada Mali-G52, skrol tersekat) dan hanya membantu animasi
+            // WebView yang muncul dari luar skrin.
             lastUsed = System.currentTimeMillis();
         } else {
             wv.onPause();
@@ -216,8 +261,8 @@ final class Tab {
         private void cosmetic(WebView v) {
             String h = pageHost;
             if (h == null || !st.on(Store.SHIELD) || !st.on(Store.COSMETIC) || Shield.siteOff(st, h)) return;
-            String css = Shield.ads.hideCss(h, true);
-            if (!css.isEmpty()) v.evaluateJavascript(Scripts.hideCss(css), null);
+            String js = cosmeticJs(h);
+            if (js != null) v.evaluateJavascript(js, null);
         }
 
         @Override

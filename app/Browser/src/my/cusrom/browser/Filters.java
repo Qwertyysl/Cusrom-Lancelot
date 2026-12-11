@@ -38,7 +38,16 @@ final class Filters {
     final List<Rule> exUntokened = new ArrayList<>();
     final Set<String> genericHide = new LinkedHashSet<>();
     final Map<String, List<String>> specificHide = new HashMap<>();
-    int ruleCount;
+    /** @@||hos^$generichide / $elemhide: tiada CSS umum / tiada CSS langsung untuk laman itu. */
+    final Set<String> noGeneric = new HashSet<>(), noCosmetic = new HashSet<>();
+    int ruleCount, droppedGeneric;
+
+    private static final Set<String> NOOP = new HashSet<>(java.util.Arrays.asList(
+            "noopjs", "noop.js", "nooptext", "noop.txt", "noop.html", "noopframe", "noop.css", "empty",
+            "1x1.gif", "1x1-transparent.gif", "2x2.png", "2x2-transparent.png", "3x2.png", "3x2-transparent.png",
+            "32x32.png", "32x32-transparent.png", "noopmp3-0.1s", "noop-0.1s.mp3", "noopmp4-1s", "noop-1s.mp4",
+            "noopvast-2.0", "noop-vast2.xml", "noopvast-3.0", "noop-vast3.xml", "noopvast-4.0", "noop-vast4.xml",
+            "noopvmap-1.0", "noop-vmap1.0.xml", "click2load.html"));
 
     // ------------------------------------------------------------------ bina
     static final class Builder {
@@ -104,7 +113,10 @@ final class Filters {
 
         private void network(String line) {
             Rule r = new Rule();
-            if (line.startsWith("@@")) { r.exception = true; line = line.substring(2); }
+            if (line.startsWith("@@")) {
+                r.exception = true; line = line.substring(2);
+                if (cosmeticException(line)) return;
+            }
             if (line.startsWith("/") && line.endsWith("/") && line.length() > 2) return; // regex
             String opts = null;
             int d = line.lastIndexOf('$');
@@ -141,6 +153,21 @@ final class Filters {
             f.ruleCount++;
         }
 
+        /** @@||hos^$generichide|ghide|elemhide|ehide: matikan CSS sembunyi untuk hos itu (elak laman rosak). */
+        private boolean cosmeticException(String line) {
+            int d = line.lastIndexOf('$');
+            if (d < 0 || !line.startsWith("||")) return false;
+            String opts = "," + line.substring(d + 1).toLowerCase() + ",";
+            boolean all = opts.contains(",elemhide,") || opts.contains(",ehide,") || opts.contains(",document,") || opts.contains(",doc,");
+            boolean gen = opts.contains(",generichide,") || opts.contains(",ghide,");
+            if (!all && !gen) return false;
+            String h = line.substring(2, d);
+            if (h.endsWith("^")) h = h.substring(0, h.length() - 1);
+            if (!isHost(h)) return true;
+            (all ? f.noCosmetic : f.noGeneric).add(h.toLowerCase());
+            return true;
+        }
+
         /** false = peraturan tidak disokong (langkau supaya tidak tersekat berlebihan). */
         private boolean options(Rule r, String opts) {
             for (String o : opts.split(",")) {
@@ -148,9 +175,9 @@ final class Filters {
                 if (o.isEmpty()) continue;
                 if (o.equals("third-party") || o.equals("3p")) r.party = THIRD;
                 else if (o.equals("~third-party") || o.equals("1p") || o.equals("first-party")) r.party = FIRST;
-                else if (o.startsWith("domain=")) {
+                else if (o.startsWith("domain=") || o.startsWith("from=")) {
                     List<String> inc = new ArrayList<>(), exc = new ArrayList<>();
-                    for (String x : o.substring(7).split("\\|")) {
+                    for (String x : o.substring(o.indexOf('=') + 1).split("\\|")) {
                         if (x.startsWith("~")) exc.add(x.substring(1)); else if (!x.isEmpty()) inc.add(x);
                     }
                     if (!inc.isEmpty()) r.incDomains = inc.toArray(new String[0]);
@@ -161,8 +188,19 @@ final class Filters {
                         || o.equals("xmlhttprequest") || o.equals("subdocument") || o.equals("media")
                         || o.equals("font") || o.equals("object") || o.equals("other") || o.equals("ping")
                         || o.equals("websocket") || o.equals("match-case") || o.equals("important")
-                        || o.equals("all") || o.equals("xhr") || o.equals("frame") || o.equals("css")) {
+                        || o.equals("all") || o.equals("xhr") || o.equals("frame") || o.equals("css")
+                        || o.equals("subdoc") || o.equals("image") || o.equals("beacon")) {
                     // jenis sumber: dianggap mana-mana
+                } else if (o.startsWith("redirect=")) {
+                    // uBO: sekat + ganti dengan sumber kosong; di sini disekat (respons kosong sama kesannya).
+                    // redirect-rule= pula hanya berkuat kuasa bila peraturan lain menyekat -> dilangkau.
+                    if (r.exception) return false;
+                    // hanya pengganti "kosong"; stub berfungsi (google-ima, gtm, adsbygoogle...) perlu
+                    // kod sebenar, tanpanya pemain video/laman boleh tergantung
+                    String to = o.substring(9);
+                    int colon = to.indexOf(':');
+                    if (colon > 0) to = to.substring(0, colon);           // keutamaan "nama:10"
+                    if (!NOOP.contains(to)) return false;
                 } else {
                     return false;               // popup, document, csp, redirect, removeparam, dll.
                 }
@@ -175,6 +213,19 @@ final class Filters {
             f.hosts3p = hosts3p.sorted();
             f.allowHosts = allow.sorted();
             f.genericHide.removeAll(genericEx);
+            // Pemilih umum yang tiada id/kelas/tag pada bahagian paling kanan (cth. [id^="ad-"], *[href*=x])
+            // disemak Chromium pada SETIAP elemen setiap kali gaya dikira semula -> skrol tersekat pada
+            // laman panjang. Yang khusus laman (specificHide) dikekalkan semuanya.
+            // Iklan pautan/judi (biasa di laman MY/ID) ditulis sebagai [href^=..], [src*=..], [title=..]:
+            // diberi tag (a/img/iframe) supaya Chromium hanya menyemaknya pada elemen itu.
+            Set<String> out = new LinkedHashSet<>();
+            for (String sel : f.genericHide) {
+                if (cheap(sel)) { out.add(sel); continue; }
+                String t = tagged(sel);
+                if (t != null) out.add(t); else f.droppedGeneric++;
+            }
+            f.genericHide.clear();
+            f.genericHide.addAll(out);
             return f;
         }
     }
@@ -209,6 +260,61 @@ final class Filters {
             }
         }
         return best;
+    }
+
+    /** Setiap pemilih dalam senarai (dipisah koma) berakhir dengan bahagian yang ada #id, .kelas atau tag. */
+    static boolean cheap(String sel) {
+        int depth = 0, start = 0;
+        for (int i = 0; i <= sel.length(); i++) {
+            char ch = i < sel.length() ? sel.charAt(i) : ',';
+            if (ch == '[' || ch == '(') depth++;
+            else if (ch == ']' || ch == ')') depth--;
+            else if (ch == ',' && depth == 0) {
+                if (!cheapOne(sel.substring(start, i).trim())) return false;
+                start = i + 1;
+            }
+        }
+        return true;
+    }
+
+    /** "[href^=x]" -> "a[href^=x]" dsb. untuk pemilih atribut tunggal; null jika tidak sesuai. */
+    static String tagged(String sel) {
+        if (!sel.startsWith("[") || sel.indexOf(',') >= 0) return null;
+        int depth = 0;
+        for (int i = 0; i < sel.length(); i++) {          // mesti satu bahagian tanpa penggabung
+            char ch = sel.charAt(i);
+            if (ch == '[' || ch == '(') depth++;
+            else if (ch == ']' || ch == ')') depth--;
+            else if (depth == 0 && (ch == ' ' || ch == '>' || ch == '+' || ch == '~')) return null;
+        }
+        String l = sel.toLowerCase(java.util.Locale.ROOT);
+        if (l.startsWith("[href")) return "a" + sel;
+        if (l.startsWith("[src")) return "img" + sel + ",iframe" + sel;
+        if (l.startsWith("[title") || l.startsWith("[alt")) return "a" + sel + ",img" + sel;
+        return null;
+    }
+
+    private static boolean cheapOne(String s) {
+        // bahagian paling kanan selepas penggabung terakhir (ruang, >, +, ~) di luar [] dan ()
+        int depth = 0, cut = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '[' || ch == '(') depth++;
+            else if (ch == ']' || ch == ')') depth--;
+            else if (depth == 0 && (ch == ' ' || ch == '>' || ch == '+' || ch == '~')) cut = i + 1;
+        }
+        String last = s.substring(cut).trim();
+        if (last.isEmpty()) return false;
+        char c0 = last.charAt(0);
+        if (Character.isLetter(c0)) return true;                 // tag
+        depth = 0;
+        for (int i = 0; i < last.length(); i++) {
+            char ch = last.charAt(i);
+            if (ch == '[' || ch == '(') depth++;
+            else if (ch == ']' || ch == ')') depth--;
+            else if (depth == 0 && (ch == '#' || ch == '.')) return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ padan
@@ -383,7 +489,8 @@ final class Filters {
     /** CSS sembunyi elemen untuk hos ini: umum (dicache) + khusus. */
     String hideCss(String host, boolean generic) {
         StringBuilder sb = new StringBuilder();
-        if (generic) {
+        if (listed(noCosmetic, host)) return "";
+        if (generic && !listed(noGeneric, host)) {
             if (genericCss == null) genericCss = css(new ArrayList<>(genericHide));
             sb.append(genericCss);
         }
@@ -397,6 +504,16 @@ final class Filters {
         }
         sb.append(css(sels));
         return sb.toString();
+    }
+
+    private static boolean listed(Set<String> set, String host) {
+        if (set.isEmpty() || host == null) return false;
+        for (String h = host; h != null; ) {
+            if (set.contains(h)) return true;
+            int dot = h.indexOf('.');
+            h = dot < 0 ? null : h.substring(dot + 1);
+        }
+        return false;
     }
 
     /** Berkumpulan 40 pemilih supaya satu pemilih rosak tidak membatalkan semua. */

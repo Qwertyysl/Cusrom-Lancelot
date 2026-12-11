@@ -50,7 +50,7 @@
     <string name="shield_blocked_here">blocked on this site</string>
     <string name="shield_split">ads %1$d · trackers %2$d</string>
     <string name="shield_ads">Ads and trackers</string>
-    <string name="shield_lists">EasyList + EasyPrivacy</string>
+    <string name="shield_lists">EasyList, EasyPrivacy, uBlock, AdGuard Mobile, ABPindo · auto daily</string>
     <string name="shield_yt">YouTube ads</string>
     <string name="shield_yt_sub">Removes ads before the video plays</string>
     <string name="shield_adult">Block adult content</string>

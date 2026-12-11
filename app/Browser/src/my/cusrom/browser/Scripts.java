@@ -81,7 +81,7 @@ final class Scripts {
     /** Masukkan CSS sembunyi iklan (kosmetik) ke laman. */
     static String hideCss(String css) {
         return "(function(c){var s=document.getElementById('__cus_hide');if(!s){s=document.createElement('style');"
-                + "s.id='__cus_hide';(document.head||document.documentElement).appendChild(s);}s.textContent=c;})("
+                + "s.id='__cus_hide';(document.head||document.documentElement).appendChild(s);}if(s.textContent!==c)s.textContent=c;})("
                 + JSONObject.quote(css) + ");";
     }
 }
