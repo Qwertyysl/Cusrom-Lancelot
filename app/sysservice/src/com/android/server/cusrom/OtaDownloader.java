@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.ContentObserver;
 import android.os.Handler;
+import android.net.wifi.WifiManager;
 import android.os.PowerManager;
 import android.os.RecoverySystem;
 import android.os.SystemClock;
@@ -125,6 +126,7 @@ final class OtaDownloader {
     // ---------------------------------------------------------------------- muat turun
     private void run() {
         PowerManager.WakeLock wl = null;
+        WifiManager.WifiLock wifi = null;
         File file = null;
         String name = "";
         long datetime = 0;
@@ -133,6 +135,15 @@ final class OtaDownloader {
             wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CusRom:ota");
             wl.setReferenceCounted(false);
             wl.acquire(3 * 3600_000L);
+            // Wi-Fi tidak masuk mod jimat kuasa sepanjang muat turun (skrin padam / app di latar)
+            try {
+                WifiManager wm = ctx.getSystemService(WifiManager.class);
+                if (wm != null) {
+                    wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "CusRom:ota");
+                    wifi.setReferenceCounted(false);
+                    wifi.acquire();
+                }
+            } catch (Throwable t) { Slog.w(TAG, "wifilock", t); }
             state("checking", 0, 0, "", 0, "", true);
             JSONObject f = bestFile();
             if (f == null) { state("idle", 0, 0, "", 0, "none", true); return; }
@@ -195,6 +206,7 @@ final class OtaDownloader {
             else state("failed", 0, 0, name, datetime, msg.replace('|', '/'), true);
         } finally {
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) { }
+            try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (Throwable ignored) { }
             worker = null;
         }
     }
@@ -208,6 +220,20 @@ final class OtaDownloader {
      */
     private static final int CONNS = 4;
     private static final long MIN_SEG = 8L << 20;
+
+    /**
+     * Pelayan (CDN GitHub) kadang-kadang laju di awal lalu memperlahankan sambungan yang panjang.
+     * Setiap sambungan diukur setiap 5 s; jika dua kali berturut-turut kurang daripada 1/4 kelajuan
+     * terbaik yang dilihat (dan terbaik >= 512 KB/s), sambungan diputuskan dan dibuka semula dengan
+     * URL baharu. Kemajuan bahagian kekal. Nilai terbaik susut perlahan supaya jika semua sambungan
+     * memang perlahan (rangkaian sendiri), sambung semula berhenti selepas kira-kira seminit.
+     */
+    private static final long SLOW_WINDOW_MS = 5000, SLOW_MIN_BEST = 512L << 10;
+    private final java.util.concurrent.atomic.AtomicLong bestRate = new java.util.concurrent.atomic.AtomicLong();
+
+    private static final class SlowConnection extends java.io.IOException {
+        SlowConnection(long rate, long best) { super("sambungan perlahan " + rate / 1024 + " KB/s (terbaik " + best / 1024 + " KB/s)"); }
+    }
 
     static File part(File f) { return new File(f.getPath() + ".part"); }
     static File parts(File f) { return new File(f.getPath() + ".parts"); }
@@ -292,6 +318,7 @@ final class OtaDownloader {
 
     private void download(String url, File file, long size, String name, long dt) throws Exception {
         File tmp = part(file);
+        bestRate.set(0);
         String[] r = null;
         // rangkaian terputus/DNS gagal semasa mula: cuba semula sehingga ~5 min sebelum gagal
         for (int i = 0; r == null; i++) {
@@ -426,13 +453,27 @@ final class OtaDownloader {
             try (InputStream in = h.getInputStream()) {
                 byte[] buf = new byte[128 * 1024];
                 java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf);
-                int n;
+                int n, slowWins = 0;
+                long winAt = SystemClock.elapsedRealtime(), winFrom = p;
                 while (!cancel && p <= end && (n = in.read(buf, 0, (int) Math.min(buf.length, end - p + 1))) > 0) {
                     bb.clear().limit(n);
                     long at = p;
                     while (bb.hasRemaining()) at += ch.write(bb, at);
                     p += n;
                     pos.set(idx, p);
+                    long now = SystemClock.elapsedRealtime();
+                    if (now - winAt >= SLOW_WINDOW_MS) {
+                        long rate = (p - winFrom) * 1000 / (now - winAt);
+                        long best;
+                        while (true) {   // terbaik = max(kadar ini, terbaik susut 5%)
+                            long old = bestRate.get();
+                            best = Math.max(rate, old - old / 20);
+                            if (bestRate.compareAndSet(old, best)) break;
+                        }
+                        slowWins = best >= SLOW_MIN_BEST && rate < best / 4 ? slowWins + 1 : 0;
+                        if (slowWins >= 2 && end - p > (4L << 20)) throw new SlowConnection(rate, best);
+                        winAt = now; winFrom = p;
+                    }
                 }
             }
         } finally {
