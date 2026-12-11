@@ -187,4 +187,30 @@
         <item>720p</item>
         <item>High</item>
     </string-array>
+    <string name="more">More</string>
+    <string name="dl_pause">Pause</string>
+    <string name="dl_resume">Resume</string>
+    <string name="dl_paused">Paused</string>
+    <string name="dl_pausing">Pausing…</string>
+    <string name="dl_stopped">Stopped (%1$s), tap Resume</string>
+    <string name="dl_failed_resume">%1$s. Open Downloads and tap Resume to continue.</string>
+    <string name="dl_keep">Keep downloading</string>
+    <string name="dl_cancel_ask">Cancel and delete the downloaded part (%1$s)?</string>
+    <string name="dl_detail_show">Show connections</string>
+    <string name="dl_detail_hide">Hide connections</string>
+    <string name="dl_detail_sum">%1$d of %2$d pieces · %3$d retries · %4$d new links</string>
+    <string name="dl_detail_paused">Connections start again when you resume.</string>
+    <string name="dl_net_main">Main</string>
+    <string name="dl_net_cell">Mobile data</string>
+    <string name="dl_w_connect">connecting · piece %1$d</string>
+    <string name="dl_w_recv">piece %1$d · %2$d%% · %3$s</string>
+    <string name="dl_w_wait">retrying · %1$s</string>
+    <string name="dl_w_done">finished</string>
+    <string name="dl_w_idle">waiting for a piece</string>
+    <string name="dl_w_retries">%1$d retries</string>
+    <string name="dl_err_slow">too slow, reopened</string>
+    <string name="dl_err_net">connection lost</string>
+    <string name="dl_open_folder">Open folder</string>
+    <string name="dl_save_sub_tap">Tap to open the folder. New downloads go here; it is created if missing.</string>
+    <string name="dl_allow_install">Allow CusRom Browser to install apps, then tap the file again.</string>
 </resources>

@@ -445,8 +445,18 @@ final class Tab {
         return url;
     }
 
+    /**
+     * Nama fail muat turun. URLUtil.guessFileName menukar sambungan ikut MIME (fail "x.apk" dengan
+     * application/octet-stream menjadi "x.bin"), jadi nama dari Content-Disposition / URL diutamakan
+     * dan sambungan asalnya dikekalkan.
+     */
     String guessName(String u, String cd, String mime) {
-        return URLUtil.guessFileName(u, cd, mime);
+        String n = DlService.nameFromDisposition(cd);
+        if (n == null) {
+            String seg = DlService.lastSegment(u);
+            if (seg != null && DlService.hasExt(seg)) n = seg;
+        }
+        return n != null ? n : URLUtil.guessFileName(u, cd, mime);
     }
 
     Intent shareIntent() {

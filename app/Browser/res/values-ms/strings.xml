@@ -185,4 +185,30 @@
         <item>720p</item>
         <item>Tinggi</item>
     </string-array>
+    <string name="more">Lagi</string>
+    <string name="dl_pause">Jeda</string>
+    <string name="dl_resume">Sambung</string>
+    <string name="dl_paused">Dijeda</string>
+    <string name="dl_pausing">Menjeda…</string>
+    <string name="dl_stopped">Terhenti (%1$s), ketik Sambung</string>
+    <string name="dl_failed_resume">%1$s. Buka Muat turun dan ketik Sambung untuk teruskan.</string>
+    <string name="dl_keep">Teruskan</string>
+    <string name="dl_cancel_ask">Batal dan padam bahagian yang sudah dimuat turun (%1$s)?</string>
+    <string name="dl_detail_show">Tunjuk sambungan</string>
+    <string name="dl_detail_hide">Sorok sambungan</string>
+    <string name="dl_detail_sum">%1$d daripada %2$d kepingan · %3$d cuba semula · %4$d pautan baharu</string>
+    <string name="dl_detail_paused">Sambungan bermula semula bila disambung.</string>
+    <string name="dl_net_main">Utama</string>
+    <string name="dl_net_cell">Data mudah alih</string>
+    <string name="dl_w_connect">menyambung · kepingan %1$d</string>
+    <string name="dl_w_recv">kepingan %1$d · %2$d%% · %3$s</string>
+    <string name="dl_w_wait">cuba semula · %1$s</string>
+    <string name="dl_w_done">selesai</string>
+    <string name="dl_w_idle">menunggu kepingan</string>
+    <string name="dl_w_retries">%1$d kali cuba semula</string>
+    <string name="dl_err_slow">terlalu perlahan, dibuka semula</string>
+    <string name="dl_err_net">sambungan terputus</string>
+    <string name="dl_open_folder">Buka folder</string>
+    <string name="dl_save_sub_tap">Ketik untuk buka folder. Muat turun baharu disimpan di sini; folder dicipta jika tiada.</string>
+    <string name="dl_allow_install">Benarkan CusRom Browser memasang app, kemudian ketik fail itu semula.</string>
 </resources>

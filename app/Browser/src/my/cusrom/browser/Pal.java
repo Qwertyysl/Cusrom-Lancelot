@@ -117,7 +117,8 @@ final class Pal {
         ImageView v = new ImageView(c);
         v.setImageResource(res);
         v.setImageTintList(ColorStateList.valueOf(tint));
-        v.setScaleType(ImageView.ScaleType.CENTER);
+        // CENTER_INSIDE: ikon 24 dp dalam kotak lebih kecil dikecilkan, bukan melimpah keluar kotak
+        v.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
         return v;
     }

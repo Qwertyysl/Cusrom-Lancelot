@@ -10,6 +10,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.database.Cursor;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -21,6 +22,7 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.util.Log;
+import android.webkit.MimeTypeMap;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
 import java.util.ArrayList;
@@ -31,16 +33,23 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Servis latar depan muat turun: booster berbilang sambungan, simpan ke folder Download. */
+/**
+ * Servis latar depan muat turun: booster berbilang sambungan (ChunkDl), jeda/sambung, simpan ke
+ * folder Download. Muat turun berjalan/dijeda disimpan (prefs "active") supaya selamat bila app
+ * ditutup: selepas itu ia muncul sebagai dijeda dan boleh disambung.
+ */
 public final class DlService extends Service {
     static final String CH = "downloads", CH_DONE = "downloads_done";
-    static final String ACT_CANCEL = "my.cusrom.browser.DL_CANCEL";
+    static final String ACT_CANCEL = "my.cusrom.browser.DL_CANCEL", ACT_PAUSE = "my.cusrom.browser.DL_PAUSE",
+            ACT_RESUME = "my.cusrom.browser.DL_RESUME";
     static final int NID = 1, NID_DONE = 2;
-    static final int RUN = 0, DONE = 1, FAIL = 2, CANCELLED = 3;
+    static final int RUN = 0, DONE = 1, FAIL = 2, CANCELLED = 3, PAUSED = 4;
+    static final int STOP_NONE = 0, STOP_PAUSE = 1, STOP_CANCEL = 2;
+    static final String APK = "application/vnd.android.package-archive";
 
     static final class Item {
         long id;
-        String name, url, mime, dir;
+        String name, url, mime, dir, ua, ref;
         Uri uri;
         volatile int state = RUN;
         volatile long total = -1, done;
@@ -49,7 +58,19 @@ public final class DlService extends Service {
         long avgBps, avgBoostBps;
         volatile boolean ranges;
         volatile String error;
-        volatile SegDownload dl;
+        volatile ChunkDl dl;
+        // kemajuan untuk sambung (dari enjin bila dijeda, atau dari simpanan)
+        long chunk;
+        long[] got;
+        String etag, lastModified;
+        /** Rangkaian kedua (data mudah alih) dipakai oleh pekerja ganjil. */
+        volatile boolean cell;
+        volatile int stop = STOP_NONE;
+        volatile Thread runner;
+        volatile boolean resumeWanted;
+
+        boolean active() { return state == RUN || state == PAUSED; }
+        boolean pausable() { return ranges && total > 0; }
     }
 
     static final List<Item> items = new CopyOnWriteArrayList<>();
@@ -61,6 +82,7 @@ public final class DlService extends Service {
     private Network cell;
     private ConnectivityManager.NetworkCallback cellCb;
     private boolean ticking;
+    private int tickNo;
     /** Muat turun yang dimulakan sejak servis ini hidup (untuk pemberitahuan akhir). */
     private final java.util.Set<Long> session = new java.util.HashSet<>();
 
@@ -72,11 +94,41 @@ public final class DlService extends Service {
         c.startForegroundService(i);
     }
 
+    static void pause(Context c, Item it) {
+        if (it.state != RUN || !it.pausable()) return;
+        it.resumeWanted = false;
+        it.stop = STOP_PAUSE;
+        ChunkDl d = it.dl;
+        if (d != null) d.cancel();
+        fire();
+    }
+
+    static void resume(Context c, Item it) {
+        // Sambung ditekan semasa jeda belum selesai: sambung sebaik enjin lama berhenti
+        if (it.state == RUN && it.stop == STOP_PAUSE) { it.resumeWanted = true; return; }
+        if (it.state != PAUSED) return;
+        c.startForegroundService(new Intent(c, DlService.class).setAction(ACT_RESUME).putExtra("id", it.id));
+    }
+
     static void load(Context c) {
         if (loaded) return;
         loaded = true;
+        android.content.SharedPreferences sp = c.getSharedPreferences("downloads", MODE_PRIVATE);
         try {
-            JSONArray a = new JSONArray(c.getSharedPreferences("downloads", MODE_PRIVATE).getString("done", "[]"));
+            // muat turun yang belum siap (app ditutup / dijeda): kembali sebagai dijeda
+            JSONArray a = new JSONArray(sp.getString("active", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                Item it = fromJson(a.getJSONObject(i));
+                if (it.uri == null || it.got == null) continue;
+                it.state = PAUSED;
+                it.ranges = true;
+                items.add(it);
+            }
+        } catch (Exception e) {
+            Log.w(Glue.TAG, "muat turun aktif: " + e);
+        }
+        try {
+            JSONArray a = new JSONArray(sp.getString("done", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 Item it = new Item();
@@ -96,31 +148,100 @@ public final class DlService extends Service {
         } catch (Exception ignored) { }
     }
 
+    private static Item fromJson(JSONObject o) throws Exception {
+        Item it = new Item();
+        it.id = o.getLong("id");
+        it.name = o.getString("n");
+        it.url = o.getString("url");
+        it.uri = o.has("u") ? Uri.parse(o.getString("u")) : null;
+        it.mime = o.optString("m", "application/octet-stream");
+        it.dir = o.optString("p", "Download");
+        it.ua = o.optString("ua", null);
+        it.ref = o.optString("ref", null);
+        it.total = o.optLong("t", -1);
+        it.chunk = o.optLong("c", 0);
+        it.etag = o.optString("e", null);
+        it.lastModified = o.optString("lm", null);
+        it.started = o.optLong("s", System.currentTimeMillis());
+        it.cell = o.optBoolean("cell");
+        String g = o.optString("g", "");
+        if (!g.isEmpty()) {
+            String[] v = g.split(",");
+            it.got = new long[v.length];
+            long sum = 0;
+            for (int i = 0; i < v.length; i++) { it.got[i] = Long.parseLong(v[i]); sum += it.got[i]; }
+            it.done = sum;
+        }
+        return it;
+    }
+
+    /** Kemajuan semasa item (dari enjin jika berjalan). */
+    private static void capture(Item it) {
+        ChunkDl d = it.dl;
+        if (d == null || !d.ranges) return;
+        long[] g = d.gotArray();
+        if (g == null) return;
+        it.got = g;
+        it.chunk = d.chunk;
+        it.total = d.length;
+        it.etag = d.etag;
+        it.lastModified = d.lastModified;
+        it.ranges = true;
+    }
+
     static void persist(Context c) {
-        JSONArray a = new JSONArray();
+        JSONArray a = new JSONArray(), act = new JSONArray();
         try {
             for (Item it : items) {
-                if (it.state != DONE || it.uri == null) continue;
+                if (it.active()) {
+                    if (it.state == RUN) capture(it);
+                    if (it.uri == null || it.got == null || !it.ranges) continue;
+                    StringBuilder g = new StringBuilder();
+                    for (int i = 0; i < it.got.length; i++) g.append(i == 0 ? "" : ",").append(it.got[i]);
+                    JSONObject o = new JSONObject().put("id", it.id).put("n", it.name).put("url", it.url)
+                            .put("u", it.uri.toString()).put("m", it.mime).put("p", it.dir).put("t", it.total)
+                            .put("c", it.chunk).put("g", g.toString()).put("s", it.started).put("cell", it.cell);
+                    if (it.ua != null) o.put("ua", it.ua);
+                    if (it.ref != null) o.put("ref", it.ref);
+                    if (it.etag != null) o.put("e", it.etag);
+                    if (it.lastModified != null) o.put("lm", it.lastModified);
+                    act.put(o);
+                    continue;
+                }
+                if (it.state != DONE || it.uri == null || a.length() >= 60) continue;
                 a.put(new JSONObject().put("id", it.id).put("n", it.name).put("u", it.uri.toString())
                         .put("m", it.mime).put("t", it.total).put("f", it.finished)
                         .put("a", it.avgBps).put("b", it.avgBoostBps).put("p", it.dir));
-                if (a.length() >= 60) break;
             }
         } catch (Exception ignored) { }
-        c.getSharedPreferences("downloads", MODE_PRIVATE).edit().putString("done", a.toString()).apply();
+        c.getSharedPreferences("downloads", MODE_PRIVATE).edit()
+                .putString("done", a.toString()).putString("active", act.toString()).apply();
     }
 
-    static void cancel(Item it) {
-        if (it.state != RUN) return;
-        it.state = CANCELLED;          // dahulu: runItem menyemak keadaan ini selepas it.dl ditetapkan
-        SegDownload d = it.dl;
-        if (d != null) d.cancel();
+    /** Batal: hentikan (jika berjalan) dan padam fail separa. */
+    static void cancel(Context c, Item it) {
+        if (it.state == RUN) {
+            it.resumeWanted = false;
+            it.stop = STOP_CANCEL;
+            it.state = CANCELLED;          // runItem menyemak keadaan ini selepas it.dl ditetapkan
+            ChunkDl d = it.dl;
+            if (d != null) d.cancel();
+        } else if (it.state == PAUSED) {
+            it.state = CANCELLED;
+            Context app = c.getApplicationContext();
+            Uri u = it.uri;
+            if (u != null) new Thread(() -> {
+                try { app.getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
+            }, "dl-del").start();
+            it.got = null;
+            persist(c);
+        }
         fire();
     }
 
     /** Buang semua yang sudah tamat (siap/gagal/dibatal) dari senarai; fail tidak disentuh. */
     static void clearFinished(Context c) {
-        for (Item it : items) if (it.state != RUN) items.remove(it);
+        for (Item it : items) if (!it.active()) items.remove(it);
         persist(c);
         fire();
     }
@@ -149,9 +270,31 @@ public final class DlService extends Service {
     }
 
     static void remove(Context c, Item it) {
+        if (it.active()) { cancel(c, it); }
         items.remove(it);
         persist(c);
         fire();
+    }
+
+    /** Intent membuka fail siap; APK terus ke pemasang pakej. */
+    static Intent openIntent(Item it) {
+        String mime = it.mime;
+        if (it.name != null && it.name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) mime = APK;
+        else if (mime == null || mime.isEmpty() || "application/octet-stream".equals(mime)) {
+            String m = mimeOf(it.name);
+            if (m != null) mime = m;
+        }
+        return new Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
+
+    static String mimeOf(String name) {
+        if (name == null) return null;
+        int d = name.lastIndexOf('.');
+        if (d < 0) return null;
+        String ext = name.substring(d + 1).toLowerCase(java.util.Locale.ROOT);
+        if ("apk".equals(ext)) return APK;
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
     }
 
     private static void fire() { for (Runnable r : listeners) H.post(r); }
@@ -163,17 +306,27 @@ public final class DlService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         load(this);
         channel();
-        if (intent != null && ACT_CANCEL.equals(intent.getAction())) {
-            // butang Batal pada pemberitahuan: batal satu (id) atau semua (-1)
+        String act = intent == null ? null : intent.getAction();
+        if (ACT_CANCEL.equals(act) || ACT_PAUSE.equals(act)) {
+            // butang pada pemberitahuan: satu (id) atau semua (-1)
             long id = intent.getLongExtra("id", -1);
-            for (Item it : items) if (id == -1 || it.id == id) cancel(it);
+            for (Item it : items) {
+                if (id != -1 && it.id != id) continue;
+                if (ACT_PAUSE.equals(act)) pause(this, it);
+                else cancel(this, it);
+            }
             if (!ticking) stopSelf();
             return START_NOT_STICKY;
         }
         startForeground(NID, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        if (intent != null && intent.getStringExtra("url") != null) begin(intent);
-        else if (!active()) stopSelf();
-        if (!ticking) { ticking = true; H.post(tick); }
+        if (ACT_RESUME.equals(act)) {
+            long id = intent.getLongExtra("id", -1);
+            for (Item it : items) if (it.id == id) begin(it);
+        } else if (intent != null && intent.getStringExtra("url") != null) {
+            beginNew(intent);
+        }
+        if (!ticking && active()) { ticking = true; H.post(tick); }
+        else if (!active()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
         return START_NOT_STICKY;
     }
 
@@ -202,19 +355,20 @@ public final class DlService extends Service {
     private Notification note() {
         long tot = 0, dn = 0, sp = 0, base = 0;
         int n = 0, conns = 0;
-        boolean unknown = false;
+        boolean unknown = false, canPause = true;
         Item one = null;
         for (Item it : items) {
             if (it.state != RUN) continue;
             n++;
             one = it;
             if (it.total <= 0) unknown = true;
+            if (!it.pausable()) canPause = false;
             tot += Math.max(0, it.total);
             dn += it.done;
             sp += it.speed;
             base += it.baseline < 0 ? it.speed : Math.min(it.baseline, it.speed);
-            SegDownload d = it.dl;
-            if (d != null) synchronized (d.segs) { conns += d.segs.size(); }
+            ChunkDl d = it.dl;
+            if (d != null) for (byte s : d.wState) if (s == ChunkDl.W_RECV || s == ChunkDl.W_CONNECT) conns++;
         }
         int pct = tot > 0 ? (int) Math.min(100, dn * 100 / tot) : 0;
         String title = n <= 1
@@ -233,8 +387,7 @@ public final class DlService extends Service {
         if (conns > 1) detail.append("\n").append(getString(R.string.dl_conns, conns));
         else if (one != null && one.dl != null && one.done > 0 && !one.ranges) detail.append("\n").append(getString(R.string.dl_no_boost));
         Intent open = new Intent(this, DownloadsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Intent stop = new Intent(this, DlService.class).setAction(ACT_CANCEL)
-                .putExtra("id", n == 1 && one != null ? one.id : -1L);
+        long target = n == 1 && one != null ? one.id : -1L;
         Notification.Builder b = new Notification.Builder(this, CH)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
@@ -250,6 +403,12 @@ public final class DlService extends Service {
         if (!speed.isEmpty()) b.setSubText(speed);
         if (n > 0) {
             b.setProgress(100, pct, unknown);
+            if (canPause) {
+                Intent pause = new Intent(this, DlService.class).setAction(ACT_PAUSE).putExtra("id", target);
+                b.addAction(new Notification.Action.Builder(null, getString(R.string.dl_pause),
+                        PendingIntent.getService(this, 3, pause, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            }
+            Intent stop = new Intent(this, DlService.class).setAction(ACT_CANCEL).putExtra("id", target);
             b.addAction(new Notification.Action.Builder(null, getString(R.string.cancel),
                     PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
@@ -258,7 +417,7 @@ public final class DlService extends Service {
 
     /**
      * Pemberitahuan akhir ikut keputusan sesi ini: siap -> nama, saiz, purata + boost (ketik buka
-     * fail); gagal -> sebab; semuanya dibatalkan -> tiada pemberitahuan.
+     * fail); gagal -> sebab; dibatalkan/dijeda -> tiada pemberitahuan.
      */
     private void finalNote() {
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -266,7 +425,7 @@ public final class DlService extends Service {
         for (Item it : items) {
             if (!session.contains(it.id)) continue;
             if (it.state == DONE) ok.add(it);
-            else if (it.state == FAIL) bad.add(it);
+            else if (it.state == FAIL || it.state == PAUSED && it.error != null) bad.add(it);
         }
         session.clear();
         if (ok.isEmpty() && bad.isEmpty()) return;
@@ -282,8 +441,7 @@ public final class DlService extends Service {
                 if (a.avgBoostBps > 0) t += " (boost " + fmtSpeed(a.avgBoostBps) + ")";
                 t += " · " + (a.dir == null ? "Download" : a.dir);
                 b.setContentText(t).setStyle(new Notification.BigTextStyle().bigText(t));
-                tap = new Intent(Intent.ACTION_VIEW).setDataAndType(a.uri, a.mime)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                tap = openIntent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             } else {
                 b.setContentTitle(getString(R.string.dl_n_done_many, ok.size()));
                 StringBuilder t = new StringBuilder();
@@ -296,7 +454,8 @@ public final class DlService extends Service {
             b.setSmallIcon(android.R.drawable.stat_notify_error);
             b.setContentTitle(bad.size() == 1 ? getString(R.string.dl_n_failed_one, a.name)
                     : getString(R.string.dl_n_failed_many, bad.size()));
-            if (a.error != null) b.setContentText(a.error).setStyle(new Notification.BigTextStyle().bigText(a.error));
+            String why = a.error == null ? null : a.state == PAUSED ? getString(R.string.dl_failed_resume, a.error) : a.error;
+            if (why != null) b.setContentText(why).setStyle(new Notification.BigTextStyle().bigText(why));
         }
         b.setContentIntent(PendingIntent.getActivity(this, 2, tap,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -308,21 +467,26 @@ public final class DlService extends Service {
         @Override public void run() {
             for (Item it : items) {
                 if (it.state != RUN || it.dl == null) continue;
-                long d = it.dl.done.get();
+                ChunkDl d = it.dl;
+                long dn = d.done.get();
                 Long prev = last.get(it.id);
-                it.speed = prev == null ? 0 : Math.max(0, (d - prev) * 2);   // setiap 500 ms
-                last.put(it.id, d);
-                it.done = d;
-                it.total = it.dl.length;
-                it.baseline = it.dl.baselineBps;
-                it.ranges = it.dl.ranges;
+                long inst = prev == null ? 0 : Math.max(0, (dn - prev) * 2);   // setiap 500 ms
+                it.speed = it.speed == 0 ? inst : (it.speed + inst) / 2;
+                last.put(it.id, dn);
+                it.done = dn;
+                if (d.length > 0) it.total = d.length;
+                it.baseline = d.baselineBps;
+                it.ranges = d.ranges;
             }
             fire();
+            // kemajuan disimpan setiap ~3 s: app ditutup paksa = muat turun dijeda, bukan hilang
+            if (++tickNo % 6 == 0) persist(DlService.this);
             if (active()) {
                 getSystemService(NotificationManager.class).notify(NID, note());
                 H.postDelayed(this, 500);
             } else {
                 ticking = false;
+                persist(DlService.this);
                 releaseCell();
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 finalNote();
@@ -331,7 +495,7 @@ public final class DlService extends Service {
         }
     };
 
-    private void begin(Intent in) {
+    private void beginNew(Intent in) {
         Store st = new Store(this);
         Item it = new Item();
         it.id = nextId++;
@@ -339,51 +503,91 @@ public final class DlService extends Service {
         it.mime = in.getStringExtra("mime");
         if (it.mime == null || it.mime.isEmpty()) it.mime = "application/octet-stream";
         it.name = safeName(in.getStringExtra("name"));
+        String byName = mimeOf(it.name);
+        if (byName != null && (it.mime.startsWith("application/octet-stream") || it.mime.equals("binary/octet-stream"))) it.mime = byName;
         it.started = System.currentTimeMillis();
         it.dir = st.dlDir();
-        session.add(it.id);
-        items.add(0, it);
-        Map<String, String> hdr = new HashMap<>();
-        String ua = in.getStringExtra("ua");
-        if (ua != null) hdr.put("User-Agent", ua);
+        it.ua = in.getStringExtra("ua");
         String ref = in.getStringExtra("ref");
-        if (ref != null && ref.startsWith("http")) hdr.put("Referer", ref);
-        String ck = android.webkit.CookieManager.getInstance().getCookie(it.url);
-        if (ck != null) hdr.put("Cookie", ck);
+        it.ref = ref != null && ref.startsWith("http") ? ref : null;
+        items.add(0, it);
+        begin(it);
+    }
+
+    /** Mula / sambung item (tunggu enjin lama berhenti dahulu jika masih berjalan). */
+    private void begin(Item it) {
+        if (it.runner != null && it.runner.isAlive()) { it.resumeWanted = true; return; }
+        Store st = new Store(this);
+        it.state = RUN;
+        it.stop = STOP_NONE;
+        it.error = null;
+        it.speed = 0;
+        session.add(it.id);
         int conns = st.on(Store.BOOST) ? st.num(Store.BOOST_CONN, 8) : 1;
-        if (st.on(Store.BOOST) && st.on(Store.BOOST_CELL)) requestCell();
-        new Thread(() -> runItem(it, hdr, conns), "dl-item").start();
+        if (st.on(Store.BOOST) && st.on(Store.BOOST_CELL)) { requestCell(); it.cell = true; }
+        Context app = getApplicationContext();
+        Thread t = new Thread(() -> runItem(app, it, conns), "dl-item");
+        it.runner = t;
+        t.start();
         fire();
     }
 
-    private void runItem(Item it, Map<String, String> hdr, int conns) {
-        ContentResolver cr = getContentResolver();
+    private void runItem(Context app, Item it, int conns) {
+        ContentResolver cr = app.getContentResolver();
         ParcelFileDescriptor pfd = null;
+        boolean resume = it.uri != null && it.got != null;
+        ChunkDl d = null;
         try {
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Downloads.DISPLAY_NAME, it.name);
-            v.put(MediaStore.Downloads.MIME_TYPE, it.mime);
-            v.put(MediaStore.Downloads.IS_PENDING, 1);
-            v.put(MediaStore.Downloads.RELATIVE_PATH, it.dir + "/");
-            try {
-                it.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            } catch (IllegalArgumentException e) {
-                // folder pilihan ditolak MediaStore: simpan terus ke Download
-                Log.w(Glue.TAG, "folder " + it.dir + " ditolak: " + e.getMessage());
-                it.dir = "Download";
-                v.put(MediaStore.Downloads.RELATIVE_PATH, "Download/");
-                it.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (!resume) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Downloads.DISPLAY_NAME, it.name);
+                v.put(MediaStore.Downloads.MIME_TYPE, it.mime);
+                v.put(MediaStore.Downloads.IS_PENDING, 1);
+                v.put(MediaStore.Downloads.RELATIVE_PATH, it.dir + "/");
+                try {
+                    it.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                } catch (IllegalArgumentException e) {
+                    // folder pilihan ditolak MediaStore: simpan terus ke Download
+                    Log.w(Glue.TAG, "folder " + it.dir + " ditolak: " + e.getMessage());
+                    it.dir = "Download";
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, "Download/");
+                    it.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                }
+                if (it.uri == null) throw new IllegalStateException("MediaStore");
             }
-            if (it.uri == null) throw new IllegalStateException("MediaStore");
-            pfd = cr.openFileDescriptor(it.uri, "rw");
+            try {
+                pfd = cr.openFileDescriptor(it.uri, "rw");
+            } catch (Exception e) {
+                // fail separa dipadam (aplikasi fail / pembersihan sistem): mula semula
+                if (!resume) throw e;
+                Log.w(Glue.TAG, "fail separa hilang, mula semula: " + e);
+                it.uri = null;
+                it.got = null;
+                runItem(app, it, conns);
+                return;
+            }
             FileOutputStream fos = new FileOutputStream(pfd.getFileDescriptor());
-            SegDownload d = new SegDownload(it.url, hdr, conns, this::open, fos.getChannel());
+            final String ua = it.ua, ref = it.ref, url = it.url;
+            d = new ChunkDl(url, () -> {
+                Map<String, String> hdr = new HashMap<>();
+                if (ua != null) hdr.put("User-Agent", ua);
+                if (ref != null) hdr.put("Referer", ref);
+                // kuki dibaca semasa (bukan disimpan): sesi yang dikemas kini semasa jeda kekal sah
+                String ck = android.webkit.CookieManager.getInstance().getCookie(url);
+                if (ck != null) hdr.put("Cookie", ck);
+                return hdr;
+            }, conns, this::open, fos.getChannel());
+            if (resume) d.resumeFrom(it.total, it.chunk, it.got, it.etag, it.lastModified);
+            final ChunkDl dd = d;
+            d.onMeta = () -> meta(cr, it, dd);
             it.dl = d;
             if (it.state != RUN) d.cancel();      // dibatal sebelum sambungan bermula
             boolean ok = it.state == RUN && d.run();
             it.done = d.done.get();
-            it.total = d.length > 0 ? d.length : it.done;
+            if (d.length > 0) it.total = d.length;
+            it.ranges = d.ranges;
             fos.getChannel().force(false);
+            if (d.restarted) Log.i(Glue.TAG, "fail di pelayan berubah sejak jeda: dimuat semula dari awal");
             if (ok && it.state == RUN) {
                 ContentValues f = new ContentValues();
                 f.put(MediaStore.Downloads.IS_PENDING, 0);
@@ -392,25 +596,120 @@ public final class DlService extends Service {
                 long secs = Math.max(1, (it.finished - it.started) / 1000);
                 it.avgBps = it.total / secs;
                 it.avgBoostBps = d.baselineBps < 0 ? 0 : Math.max(0, it.avgBps - d.baselineBps);
+                it.got = null;
                 it.state = DONE;
                 Log.i(Glue.TAG, "muat turun siap " + (it.total / 1024) + " KB, " + secs + " s, garis dasar "
-                        + d.baselineBps / 1024 + " KB/s, purata " + it.avgBps / 1024 + " KB/s, range=" + d.ranges);
-                persist(this);
+                        + d.baselineBps / 1024 + " KB/s, purata " + it.avgBps / 1024 + " KB/s, range=" + d.ranges
+                        + ", cubaan semula " + d.retries.get() + ", pautan baharu " + d.relinks.get());
+            } else if (it.stop == STOP_CANCEL || it.state == CANCELLED) {
+                it.state = CANCELLED;
+                it.got = null;
+                cr.delete(it.uri, null, null);
+            } else if (d.ranges && d.gotArray() != null) {
+                // dijeda, atau gagal selepas semua cubaan semula: kemajuan disimpan, boleh disambung
+                capture(it);
+                it.dl = null;
+                if (it.stop != STOP_PAUSE) {
+                    it.error = d.error;
+                    Log.w(Glue.TAG, "muat turun terhenti (boleh disambung): " + d.error);
+                }
+                it.state = PAUSED;
             } else {
-                if (it.state == RUN) { it.state = FAIL; it.error = d.error; }
+                it.state = FAIL;
+                it.error = d.error;
                 Log.w(Glue.TAG, "muat turun gagal: " + d.error);
                 cr.delete(it.uri, null, null);
             }
         } catch (Exception e) {
             it.state = FAIL;
-            it.error = e.toString();
+            it.error = ChunkDl.msg(e);
             Log.w(Glue.TAG, "muat turun: " + e);
             if (it.uri != null) try { cr.delete(it.uri, null, null); } catch (Exception ignored) { }
         } finally {
             if (pfd != null) try { pfd.close(); } catch (Exception ignored) { }
             it.speed = 0;
+            if (it.state != RUN) it.dl = null;
+            persist(app);
             fire();
+            if (Thread.currentThread() == it.runner) {
+                it.runner = null;
+                if (it.resumeWanted && it.state == PAUSED) {
+                    it.resumeWanted = false;
+                    H.post(() -> resume(app, it));
+                }
+            }
         }
+    }
+
+    /**
+     * Nama & jenis fail sebenar dari respons pertama (Content-Disposition / URL akhir selepas
+     * lencongan), sebelum data ditulis. Membaiki fail ".bin": nama awal diteka sebelum respons, bila
+     * pelayan hanya menyebut application/octet-stream.
+     */
+    private static void meta(ContentResolver cr, Item it, ChunkDl d) {
+        try {
+            String name = it.name;
+            String cdName = nameFromDisposition(d.disposition);
+            if (cdName != null) name = safeName(cdName);
+            else if (!hasExt(name) || name.toLowerCase(java.util.Locale.ROOT).endsWith(".bin")) {
+                String seg = lastSegment(d.finalUrl);
+                if (seg != null && hasExt(seg)) name = safeName(seg);
+            }
+            String mime = mimeOf(name);
+            if (mime == null && d.contentType != null) {
+                String ct = d.contentType.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+                if (!ct.isEmpty() && !ct.endsWith("octet-stream")) mime = ct;
+            }
+            if (mime == null) mime = it.mime;
+            if (name.equals(it.name) && mime.equals(it.mime)) return;
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, mime);
+            cr.update(it.uri, v, null, null);
+            // MediaStore boleh menambah nombor bila nama sudah wujud: baca nama sebenar
+            try (Cursor c = cr.query(it.uri, new String[]{MediaStore.Downloads.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst()) name = c.getString(0);
+            }
+            Log.i(Glue.TAG, "nama fail dari pelayan: " + name + " (" + mime + ")");
+            it.name = name;
+            it.mime = mime;
+            fire();
+        } catch (Exception e) {
+            Log.w(Glue.TAG, "nama fail: " + e);
+        }
+    }
+
+    static boolean hasExt(String n) {
+        int d = n == null ? -1 : n.lastIndexOf('.');
+        return d > 0 && n.length() - d >= 2 && n.length() - d <= 6;
+    }
+
+    static String lastSegment(String url) {
+        if (url == null) return null;
+        try {
+            String p = Uri.parse(url).getLastPathSegment();   // sudah dinyahkod
+            return p == null || p.isEmpty() ? null : p;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** filename*=UTF-8''... (RFC 5987) diutamakan, kemudian filename="...". */
+    static String nameFromDisposition(String cd) {
+        if (cd == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("filename\\*\\s*=\\s*([\\w-]+)'[^']*'([^;]+)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(cd);
+        if (m.find()) {
+            try { return java.net.URLDecoder.decode(m.group(2).trim().replace("+", "%2B"), m.group(1)); }
+            catch (Exception ignored) { }
+        }
+        m = java.util.regex.Pattern.compile("filename\\s*=\\s*(\"([^\"]*)\"|([^;]+))", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(cd);
+        if (m.find()) {
+            String v = m.group(2) != null ? m.group(2) : m.group(3);
+            v = v == null ? null : v.trim();
+            return v == null || v.isEmpty() ? null : v;
+        }
+        return null;
     }
 
     /** Pekerja ganjil guna data mudah alih bila "Wi-Fi + data" hidup dan rangkaian selular sedia. */
@@ -429,29 +728,33 @@ public final class DlService extends Service {
         NetworkCapabilities caps = act == null ? null : cm.getNetworkCapabilities(act);
         if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return;
         cellCb = new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network n) { cell = n; Log.i(Glue.TAG, "booster: data mudah alih sedia"); }
-            @Override public void onLost(Network n) { if (n.equals(cell)) cell = null; }
+            @Override public void onAvailable(Network n) { cell = n; cellUp = true; Log.i(Glue.TAG, "booster: data mudah alih sedia"); }
+            @Override public void onLost(Network n) { if (n.equals(cell)) { cell = null; cellUp = false; } }
         };
         try {
             cm.requestNetwork(new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cellCb);
-            // beri masa rangkaian selular naik sebelum pekerja tambahan bermula (garis dasar 1.5 s)
         } catch (Exception e) {
             cellCb = null;
             Log.w(Glue.TAG, "booster selular: " + e);
         }
     }
 
+    /** Data mudah alih booster sedia (pekerja ganjil memakainya). */
+    static volatile boolean cellUp;
+
     private void releaseCell() {
         if (cellCb == null) return;
         try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(cellCb); } catch (Exception ignored) { }
         cellCb = null;
         cell = null;
+        cellUp = false;
     }
 
     @Override public void onDestroy() {
         releaseCell();
+        persist(this);
         super.onDestroy();
     }
 
