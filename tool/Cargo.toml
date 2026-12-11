@@ -1,6 +1,6 @@
 [package]
 name = "lancelot-tool"
-version = "2.1.4"
+version = "2.1.5"
 edition = "2021"
 authors = ["Muhammad Nazmi a.k.a Sikucing"]
 description = "Backup, flashing & automatic repair for the Redmi 9 (lancelot) — CusROM"

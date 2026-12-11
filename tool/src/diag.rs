@@ -33,6 +33,9 @@ pub fn run(dev: &Dev) -> Result<(), String> {
     let crash = grab("logcat-crash", "logcat -b crash -d");
     let main = grab("logcat-all", "logcat -b all -d -t 20000");
     let _ = grab("dmesg", "dmesg 2>&1 | tail -n 3000");
+    // dmesg ditolak untuk shell, tetapi penimbal kernel logd (ro.logd.kernel) boleh dibaca: termasuk
+    // baris boot awal KernelSU yang hilang daripada logcat-all (-t 20000)
+    let kern = grab("logcat-kernel", "logcat -b kernel -d");
     let battery = grab("battery", "dumpsys battery");
     let power = grab("power", "dumpsys power | grep -iE 'wake lock|PARTIAL_WAKE_LOCK' | head -50");
     let tel = grab("telephony", "dumpsys telephony.registry | head -200");
@@ -56,6 +59,18 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         let t = top(&crashes, 5).iter().map(|(p, c)| format!("{p} ({c}x)")).collect::<Vec<_>>().join(", ");
         f.push(Finding { level: 2, title: format!("App crash: {t}"),
             fix: "Settings > Apps > [app] > Storage > Clear cache. If it is a system/Google app, send REPORT.txt.".into() });
+    }
+    // KernelSU: ringkaskan baris boot (pengenalan manager, hook sys_call_table) ke REPORT
+    let ksu: Vec<&str> = kern.lines()
+        .filter(|l| { let x = l.to_ascii_lowercase(); x.contains("kernelsu") || x.contains("ksu") || x.contains("sth:") })
+        .take(40).collect();
+    if !ksu.is_empty() {
+        let _ = fs::write(dir.join("kernelsu.txt"), ksu.join("\n"));
+        let crowned = ksu.iter().any(|l| l.contains("Crowning manager") || l.contains("manager uid unchanged") || l.contains("install fd for manager"));
+        if !crowned {
+            f.push(Finding { level: 1, title: "KernelSU: manager app not recognised by the kernel".into(),
+                fix: "Open the KernelSU-Next manager once, reboot, then collect logs again and send kernelsu.txt.".into() });
+        }
     }
     // 2. ANR (app tak bertindak balas = lag)
     let anr = main.matches("ANR in ").count();
