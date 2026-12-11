@@ -236,6 +236,10 @@
     <string name="gesture_3f_toggle">Leret 3 jari ke bawah</string>
     <string name="gesture_3f_sub">Ambil screenshot dengan meleret tiga jari ke bawah</string>
     <string name="gesture_sec_pocket">Poket</string>
+    <string name="gesture_sec_wake">Bangun</string>
+    <string name="lift_title">Angkat untuk bangunkan</string>
+    <string name="lift_sub">Skrin hidup bila phone diangkat</string>
+    <string name="lift_none">Phone ini tiada sensor angkat</string>
     <string name="pocket_toggle_sub">Halang sentuhan bila sensor jarak tertutup</string>
     <string name="gesture_note">Screenshot 3 jari dikesan terus oleh sistem (seperti MIUI), jadi berfungsi dalam semua app. Ia dijeda sendiri semasa Game Space aktif supaya kawalan 3 jari dalam game tidak terganggu.\n\nMod poket: jika skrin hidup sendiri dalam poket/beg dan sensor jarak tertutup, skrin hitam menghalang sentuhan sehingga phone dikeluarkan. Tidak aktif semasa panggilan.</string>
     <string name="pocket_shield">Mod poket\nKeluarkan phone atau buka sensor di bahagian atas</string>

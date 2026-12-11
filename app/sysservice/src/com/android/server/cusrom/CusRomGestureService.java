@@ -186,6 +186,7 @@ public final class CusRomGestureService extends SystemService {
             try { new TorchLevel(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "torch", t); }
             try { new CameraAux(handler).start(); } catch (Throwable t) { Slog.e(TAG, "camaux", t); }
             try { new FourGIcon(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "4g", t); }
+            try { new LiftWake(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "lift", t); }
             try {
                 ControlCentre x = new ControlCentre(c, handler);
                 x.start();

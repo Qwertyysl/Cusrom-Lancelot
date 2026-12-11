@@ -81,12 +81,45 @@ public final class LogShare {
             cmd(z, "logcat-kernel.txt", "logcat", "-d", "-b", "kernel", "-v", "threadtime");
             cmd(z, "dmesg.txt", "dmesg");
             cmd(z, "getprop.txt", "getprop");
+            dropbox(c, z);
             if (!got) { f.delete(); return null; }
         } catch (Exception e) {
             f.delete();
             return null;
         }
         return f;
+    }
+
+    /**
+     * Rekod DropBox 3 hari terakhir: log kernel boot sebelumnya (SYSTEM_LAST_KMSG, kekal selepas
+     * paksa restart), sebab boot, watchdog/ANR system_server, tombstone, ranap app. Inilah yang
+     * menunjukkan apa berlaku sebelum skrin hitam / phone tidak bangun.
+     */
+    private static void dropbox(Context c, ZipOutputStream z) {
+        android.os.DropBoxManager db = c.getSystemService(android.os.DropBoxManager.class);
+        if (db == null) return;
+        long t = System.currentTimeMillis() - 3L * 24 * 3600 * 1000;
+        long total = 0;
+        SimpleDateFormat fmt = new SimpleDateFormat("MMdd-HHmmss", Locale.US);
+        byte[] b = new byte[65536];
+        try {
+            android.os.DropBoxManager.Entry e;
+            while ((e = db.getNextEntry(null, t)) != null && total < 8L * 1024 * 1024) {
+                t = e.getTimeMillis();
+                try (InputStream in = e.getInputStream()) {
+                    if (in == null) continue;
+                    z.putNextEntry(new ZipEntry("dropbox/" + fmt.format(new Date(t)) + "-" + e.getTag() + ".txt"));
+                    long n = 0;
+                    int r;
+                    while (n < 1024 * 1024 && (r = in.read(b)) > 0) { z.write(b, 0, r); n += r; }
+                    z.closeEntry();
+                    total += n;
+                } catch (Exception ignored) {
+                } finally {
+                    e.close();
+                }
+            }
+        } catch (Exception ignored) { }
     }
 
     /** Jalankan arahan dan tulis keluarannya ke satu entri zip. false jika tiada keluaran. */

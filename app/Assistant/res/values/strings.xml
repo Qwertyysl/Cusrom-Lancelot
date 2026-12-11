@@ -252,6 +252,10 @@
     <string name="gesture_3f_toggle">Swipe down with 3 fingers</string>
     <string name="gesture_3f_sub">Take a screenshot by swiping down with three fingers</string>
     <string name="gesture_sec_pocket">Pocket</string>
+    <string name="gesture_sec_wake">Wake</string>
+    <string name="lift_title">Lift to wake</string>
+    <string name="lift_sub">Turn the screen on when you pick up the phone</string>
+    <string name="lift_none">This phone has no pick-up sensor</string>
     <string name="pocket_toggle_sub">Block touches when the proximity sensor is covered</string>
     <string name="gesture_note">The 3-finger screenshot is detected directly by the system (like MIUI), so it works in every app. It pauses itself while Game Space is active so 3-finger controls in games aren\'t disturbed.\n\nPocket mode: if the screen turns on by itself in a pocket/bag and the proximity sensor is covered, a black screen blocks touches until the phone is taken out. Not active during calls.</string>
     <string name="pocket_shield">Pocket mode\nTake the phone out or uncover the sensor at the top</string>
