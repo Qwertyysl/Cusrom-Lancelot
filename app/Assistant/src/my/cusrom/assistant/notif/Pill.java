@@ -69,6 +69,12 @@ public final class Pill {
     private final Runnable next = this::advance, cardTimeout = this::closeCard;
     /** Kad dibuka dari pulau: tutup kad = tamat (tiada pil seterusnya). */
     private boolean islandCard;
+    /** Kad aktiviti berterusan (pemasa, muat turun): teks, kronometer & kemajuan dikemas kini langsung. */
+    private TextView cardTitle, cardBody, liveTime, livePct;
+    private android.widget.ProgressBar liveBar;
+    private long liveBase;
+    private boolean liveDown;
+    private final Runnable liveTick = this::onLiveTick;
     /** Intaian pulau tamat: notifikasi tidak dipapar sebagai pil selepas itu. */
     private final Runnable peekEnd = () -> { if (state == ST_GONE) queue.clear(); };
     static final long PEEK_MS = 2600;
@@ -158,6 +164,13 @@ public final class Pill {
     private void onPosted(StatusBarNotification n, NotificationListenerService.Ranking r) {
         HeadsUpGate.sync(svc);   // pulih sendiri jika nilai global berubah di luar kita
         CallUi.notif(n, r);      // DND, foto & intent skrin panggilan pendail
+        // kad pulau sedang dibuka untuk notifikasi ini (selalunya berterusan, jadi bukan "wanted"):
+        // kemas kini kandungannya secara langsung
+        if (islandCard && state == ST_CARD && !queue.isEmpty() && queue.get(0).getKey().equals(n.getKey())) {
+            queue.set(0, n);
+            bindLive(n);
+            return;
+        }
         // kemas kini entri sedia ada (cth. panggilan bertukar keadaan) walaupun tidak "wanted" lagi
         int at = indexOfPkg(n.getPackageName());
         if (!wanted(n, r)) {
@@ -452,14 +465,30 @@ public final class Pill {
         cb.setOnClickListener(v -> { if (u) userClosed.add(n.getKey()); closeCard(); });
         head.addView(cb, new LinearLayout.LayoutParams(dp(44), dp(44)));
         box.addView(head);
-        CharSequence body = NotifPanel.body(n);
-        if (body.length() > 0) {
-            TextView b = Ui.text(c, body.toString(), 14, fg, false);
-            b.setMaxLines(5);
-            b.setEllipsize(TextUtils.TruncateAt.END);
-            b.setPadding(0, dp(10), 0, 0);
-            box.addView(b);
-        }
+        cardTitle = t1;
+        TextView b = Ui.text(c, NotifPanel.body(n).toString(), 14, fg, false);
+        b.setMaxLines(5);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setPadding(0, dp(10), 0, 0);
+        box.addView(b);
+        cardBody = b;
+        // pemasa / kemajuan (aktiviti berterusan dari pulau)
+        liveTime = Ui.text(c, "", 28, fg, true);
+        liveTime.setPadding(0, dp(6), 0, 0);
+        box.addView(liveTime);
+        LinearLayout pr = new LinearLayout(c);
+        pr.setGravity(Gravity.CENTER_VERTICAL);
+        pr.setPadding(0, dp(10), 0, 0);
+        liveBar = new android.widget.ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
+        liveBar.setProgressTintList(android.content.res.ColorStateList.valueOf(fg));
+        liveBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.alpha(fg, 0.25f)));
+        liveBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(fg));
+        pr.addView(liveBar, new LinearLayout.LayoutParams(0, dp(6), 1));
+        livePct = Ui.text(c, "", 13, fgDim, true);
+        livePct.setPadding(dp(10), 0, 0, 0);
+        pr.addView(livePct);
+        box.addView(pr);
+        bindLive(n);
         // sentuh kad = buka (skrin panggilan untuk yang segera)
         box.setOnClickListener(v -> {
             NotifPanel.send(c, u ? x.fullScreenIntent : (x.contentIntent != null ? x.contentIntent : x.fullScreenIntent));
@@ -509,6 +538,53 @@ public final class Pill {
         if (!u) h.postDelayed(cardTimeout, CARD_MS);   // panggilan kekal sehingga dibuang
     }
 
+    /** Isi / kemas kini bahagian langsung kad dari notifikasi terkini. */
+    private void bindLive(StatusBarNotification n) {
+        if (cardBody == null) return;
+        Notification x = n.getNotification();
+        android.os.Bundle ex = x.extras;
+        cardTitle.setText(NotifPanel.title(n));
+        CharSequence body = NotifPanel.body(n);
+        cardBody.setText(body);
+        cardBody.setVisibility(body.length() > 0 ? View.VISIBLE : View.GONE);
+        boolean chrono = ex != null && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && x.when > 0;
+        h.removeCallbacks(liveTick);
+        if (chrono) {
+            // "when" dalam masa dinding; kronometer dikira dari masa sekarang
+            liveBase = x.when;
+            liveDown = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
+            liveTime.setVisibility(View.VISIBLE);
+            onLiveTick();
+        } else liveTime.setVisibility(View.GONE);
+        int max = ex == null ? 0 : ex.getInt(Notification.EXTRA_PROGRESS_MAX);
+        boolean ind = ex != null && ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
+        View row = (View) liveBar.getParent();
+        if (max > 0 || ind) {
+            row.setVisibility(View.VISIBLE);
+            liveBar.setIndeterminate(ind);
+            if (!ind) {
+                int pv = ex.getInt(Notification.EXTRA_PROGRESS);
+                liveBar.setMax(max);
+                liveBar.setProgress(pv);
+                livePct.setText((int) (pv * 100L / max) + "%");
+            } else livePct.setText("");
+        } else row.setVisibility(View.GONE);
+        // aktiviti berterusan: kad kekal selagi disentuh/dikemas kini
+        if (islandCard && (chrono || max > 0 || ind)) {
+            h.removeCallbacks(cardTimeout);
+            h.postDelayed(cardTimeout, CARD_MS);
+        }
+    }
+
+    private void onLiveTick() {
+        if (state != ST_CARD || liveTime == null || liveTime.getVisibility() != View.VISIBLE) return;
+        long d = liveDown ? liveBase - System.currentTimeMillis() : System.currentTimeMillis() - liveBase;
+        long sec = Math.max(0, d / 1000);
+        liveTime.setText(sec >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", sec / 60, sec % 60));
+        h.postDelayed(liveTick, 1000 - Math.floorMod(d, 1000L) + 5);
+    }
+
     private void button(LinearLayout acts, CharSequence title, PendingIntent pi, int bgc, int fgc,
                         StatusBarNotification n, boolean openOnly) {
         TextView b = Ui.text(svc, title.toString(), 14, fgc, true);
@@ -549,6 +625,9 @@ public final class Pill {
     }
 
     private void removeWindow() {
+        h.removeCallbacks(liveTick);
+        cardTitle = cardBody = liveTime = livePct = null;
+        liveBar = null;
         h.removeCallbacks(next);
         h.removeCallbacks(cardTimeout);
         if (anim != null) anim.cancel();

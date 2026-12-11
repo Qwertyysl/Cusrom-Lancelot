@@ -97,7 +97,8 @@
     "Browser: downloads are fetched piece by piece on fresh connections; a connection that fails or slows down is retried by itself and a failing link is replaced with a new one. Tap a download to see every connection, its piece, speed and retries",
     "Browser: downloaded files keep their real name and type (no more .bin files), and APK files open the installer (allow CusRom Browser to install apps the first time)",
     "Browser: tap the save folder in Downloads to open it in Files; finished downloads also have Open folder",
-    "Browser: icons no longer spill out of their boxes"
+    "Browser: icons no longer spill out of their boxes",
+    "Live Activity: the card opened by tapping a timer or download now updates live (running time, progress bar and text) instead of showing a frozen copy"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -196,6 +197,7 @@
     "Browser: muat turun diambil kepingan demi kepingan atas sambungan baharu; sambungan yang gagal atau perlahan dicuba semula sendiri dan pautan bermasalah diganti dengan yang baharu. Ketik muat turun untuk lihat setiap sambungan, kepingannya, kelajuan dan cubaan semula",
     "Browser: fail yang dimuat turun kekal dengan nama dan jenis sebenar (tiada lagi fail .bin), dan fail APK membuka pemasang (benarkan CusRom Browser memasang app pada kali pertama)",
     "Browser: ketik folder simpanan dalam Muat turun untuk membukanya dalam Fail; muat turun yang siap juga ada Buka folder",
-    "Browser: ikon tidak lagi melimpah keluar dari kotaknya"
+    "Browser: ikon tidak lagi melimpah keluar dari kotaknya",
+    "Live Activity: kad yang dibuka dengan menekan pemasa atau muat turun kini dikemas kini secara langsung (masa berjalan, bar kemajuan dan teks), bukan salinan beku"
   ]
 }
