@@ -83,7 +83,7 @@ public class UpdateActivity extends Activity {
 
         Ui.section(root, getString(R.string.update_section_phone));
         LinearLayout g = Ui.group(root);
-        Ui.value(g, getString(R.string.update_version), "CusRom " + ContributorsActivity.prop("ro.lineage.version"));
+        Ui.value(g, getString(R.string.update_version), ContributorsActivity.romName());
         long local = UpdateCheckService.localDate();
         Ui.value(g, getString(R.string.update_build_date), local == 0 ? "–" : DateFormat.format("d MMM yyyy, HH:mm", local * 1000).toString());
         String kern = ContributorsActivity.prop("ro.cusrom.kernel");
@@ -155,8 +155,12 @@ public class UpdateActivity extends Activity {
         }
         final String fname = filename;
         status.setText(R.string.update_available);
-        String line = (ver.isEmpty() ? "" : getString(R.string.update_version_fmt, ver) + " · ")
-                + getString(R.string.update_build_fmt, when)
+        // Feed baharu ada nama build ("CusRom 20261211 R2"); feed lama: versi + tarikh
+        String bname = best.optString("name", "");
+        String line = (bname.isEmpty()
+                ? (ver.isEmpty() ? "" : getString(R.string.update_version_fmt, ver) + " · ")
+                        + getString(R.string.update_build_fmt, when)
+                : bname)
                 + (size > 0 ? " · " + Formatter.formatShortFileSize(this, size) : "");
         if (OtaEngine.available(this) && !fname.isEmpty()) {
             // Satu tempat: muat turun, sahkan & pasang semuanya di sini (enjin OTA dalam sistem)
@@ -394,6 +398,10 @@ public class UpdateActivity extends Activity {
     }
 
     private String header(JSONObject o) {
+        String nm = o.optString("name", "");
+        if (!nm.isEmpty()) {
+            return nm + " · " + DateFormat.format("d MMM yyyy", o.optLong("datetime") * 1000);
+        }
         String v = o.optString("version", "");
         String tag = o.optString("tag", "");
         String n = tag.lastIndexOf('-') > 0 ? tag.substring(tag.lastIndexOf('-') + 1) : "";

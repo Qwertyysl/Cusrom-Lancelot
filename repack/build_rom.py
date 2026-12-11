@@ -76,6 +76,17 @@ def download(url, dest, want_sha):
     print(f"   SHA256 OK {got}")
 
 
+def build_rev(stamp):
+    """Nombor build hari ini (R1, R2, ...): bilangan release rom-<tarikh>-* sedia ada + 1.
+    Tag dibaca dari checkout (fetch-depth 0); tiada git = R1."""
+    try:
+        tags = subprocess.run(["git", "tag", "-l", f"rom-{stamp}-*"], capture_output=True, text=True,
+                              cwd=HERE, check=True).stdout.split()
+    except Exception:
+        tags = []
+    return len(tags) + 1
+
+
 def release_tag(stamp):
     run_no = os.environ.get("GITHUB_RUN_NUMBER", "0")
     return f"rom-{stamp}-{run_no}"
@@ -179,15 +190,20 @@ def main():
     stamp = now.strftime("%Y%m%d")
     build_ts = int(now.timestamp())
     br = cfg["branding"]
-    disp = f'{br["name"]} {br.get("version", "1.0")}'
+    rev = build_rev(stamp)
+    build = f"{stamp} R{rev}"
+    # Nama build: jenama + tarikh + nombor build hari itu (CusRom 20261211 R1)
+    disp = f'{br["name"]} {build}'
+    log(f"Build: {disp}")
     extra = {**cfg.get("props", {}), "ro.cusrom.version": stamp, "ro.cusrom.base": zmeta["filename"],
              # Jenama: dipapar di Settings > Tentang phone (mengatasi nilai asal dalam /system)
-             "ro.lineage.version": f'{disp} ({stamp})',
+             "ro.lineage.version": disp,
+             "ro.cusrom.build": build,
              "ro.lineage.display.version": disp,
              # nama kernel custom HANYA jika kernel custom benar-benar dipasang (langkah 4);
              # kosong = kernel asal -> Assistant papar versi kernel sebenar (os.version)
              "ro.cusrom.kernel": br.get("kernel", "") if (cfg["kernel"]["custom"] and a.kernel) else "",
-             "ro.build.display.id": f'{disp} lancelot {stamp}',
+             "ro.build.display.id": disp,
              # ciri kernel ProjectSiKucing (Assistant guna untuk papar/aktifkan pilihan berkaitan)
              "ro.cusrom.bypass_charging": "1" if kpatch("0001-cusrom-bypass-boost") else "0",
              # MADV_COLD/PAGEOUT + process_madvise: mampatan app cache Android boleh berfungsi
@@ -584,7 +600,8 @@ def main():
         run("brotli", "-q", "6", "-f", "-j", work / f"{p}.new.dat", "-o", work / f"{p}.new.dat.br")
 
     log("Bina zip ROM")
-    zname = f"{name}-{dev}-{stamp}.zip"
+    # nama unik setiap build (dulu dua build sehari berkongsi nama fail yang sama)
+    zname = f"{name}-{dev}-{stamp}-R{rev}.zip"
     replaced = {f"{p}.new.dat.br": work / f"{p}.new.dat.br" for p in EDIT_PARTS}
     replaced |= {f"{p}.transfer.list": work / f"{p}.transfer.list" for p in EDIT_PARTS}
     replaced |= {"boot.img": work / "boot.img", "vbmeta.img": work / "vbmeta.img"}
@@ -597,7 +614,7 @@ def main():
         sys.exit("recovery.img tiada AVB footer — bootloader tidak akan dapat memuatkannya")
     banner = (f'ui_print("==============================");\n'
               f'ui_print("  {name} untuk Redmi 9 ({dev})");\n'
-              f'ui_print("  versi {stamp} | kernel {kernel_note}");\n'
+              f'ui_print("  {build} | kernel {kernel_note}");\n'
               f'ui_print("==============================");\n')
     with zipfile.ZipFile(out / zname, "w", allowZip64=True) as zo:
         for info in zin.infolist():
@@ -636,6 +653,7 @@ def main():
              for f in sorted(out.iterdir()) if f.suffix in (".zip", ".img")}
     manifest = {
         "name": name, "device": dev, "version": stamp, "zip": zname,
+        "build": build, "build_name": disp,
         "base": {"file": zmeta["filename"], "sha256": zmeta["sha256"], "date": base_info["date"]},
         "android": 17, "kernel": kernel_note, "gapps": sorted(set(gapps_list)),
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},

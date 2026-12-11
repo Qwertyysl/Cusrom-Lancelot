@@ -11,7 +11,7 @@ import json, os, sys
 
 CAP = 200          # entri; juga dihadkan saiz (get() Assistant potong pada 1 MiB)
 MAX_BYTES = 500_000
-KEYS = ("version", "datetime", "tag", "changelog", "changelog_ms")
+KEYS = ("version", "name", "datetime", "tag", "changelog", "changelog_ms")
 
 
 def entry(d):

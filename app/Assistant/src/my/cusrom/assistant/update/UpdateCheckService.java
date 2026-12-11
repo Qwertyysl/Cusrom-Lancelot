@@ -104,7 +104,7 @@ public class UpdateCheckService extends JobService {
         long shown = c.getSharedPreferences("update", MODE_PRIVATE).getLong("notified", 0);
         Log.i(TAG, "tempatan " + local + " jauh " + remote);
         if (remote <= local || remote == shown) return;
-        notify(c, best.optString("version", ""), remote);
+        notify(c, best.optString("version", ""), best.optString("name", ""), remote);
         c.getSharedPreferences("update", MODE_PRIVATE).edit().putLong("notified", remote).apply();
     }
 
@@ -122,7 +122,7 @@ public class UpdateCheckService extends JobService {
         } finally { h.disconnect(); }
     }
 
-    static void notify(Context c, String version, long datetime) {
+    static void notify(Context c, String version, String name, long datetime) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(CH, c.getString(R.string.update_title), NotificationManager.IMPORTANCE_DEFAULT);
         ch.setDescription(c.getString(R.string.update_channel_desc));
@@ -134,8 +134,10 @@ public class UpdateCheckService extends JobService {
         nm.notify(42, new Notification.Builder(c, CH)
                 .setSmallIcon(R.drawable.ic_m_update)
                 .setContentTitle(c.getString(R.string.update_notif_title))
-                .setContentText((version.isEmpty() ? "" : c.getString(R.string.update_version_fmt, version) + " · ")
-                        + c.getString(R.string.update_build_fmt, date) + " · " + c.getString(R.string.update_notif_tap))
+                .setContentText((name.isEmpty()
+                        ? (version.isEmpty() ? "" : c.getString(R.string.update_version_fmt, version) + " · ")
+                                + c.getString(R.string.update_build_fmt, date)
+                        : name) + " · " + c.getString(R.string.update_notif_tap))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build());

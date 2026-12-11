@@ -279,7 +279,7 @@ jobs:
           import json
           m = json.load(open('out/manifest.json'))
           log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
-          notes = [f"## {m['name']} {m['version']} — Redmi 9 (lancelot)", "",
+          notes = [f"## {m.get('build_name', m['name'] + ' ' + m['version'])} — Redmi 9 (lancelot)", "",
                    f"- Android {m['android']} | kernel: **{m['kernel']}**",
                    f"- Asas: `{m['base']['file']}`",
                    f"- GApps: {', '.join(m['gapps']) or 'tiada'}",
@@ -290,13 +290,14 @@ jobs:
                    "### Perubahan"] + [f"- {l}" for l in log]
           open('out/NOTES.md', 'w').write("\n".join(notes))
           open('out/TAG', 'w').write(f"rom-{m['version']}-{__import__('os').environ['GITHUB_RUN_NUMBER']}")
+          open('out/TITLE', 'w').write(m.get('build_name', 'CusROM'))
           EOF
 
       - name: Terbitkan GitHub Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           TAG=$(cat out/TAG)
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "CusROM $TAG" --notes-file out/NOTES.md \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md \
             out/*.zip out/*.img out/manifest.json out/SHA256SUMS
 
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
@@ -317,6 +318,7 @@ jobs:
           z = m['files'][m['zip']]
           entry = [{
               "datetime": m['datetime'], "type": "nightly", "version": m['version'],
+              "name": m.get('build_name', ''),
               "files": [{"filename": m['zip'], "sha256": z['sha256'], "size": z['size'],
                          "url": f"https://github.com/{repo}/releases/download/{tag}/{m['zip']}",
                          "os_sdk_level": m['sdk'], "os_patch_level": m['spl']}],
@@ -332,7 +334,7 @@ jobs:
           log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
           log_en = [l.strip() for l in open('out/CHANGELOG_EN.txt') if l.strip()]
           open(f"out/{m['device']}.changelog.json", "w").write(json.dumps(
-              {"version": m['version'], "datetime": m['datetime'], "tag": tag,
+              {"version": m['version'], "name": m.get('build_name', ''), "datetime": m['datetime'], "tag": tag,
                "changelog": log_en, "changelog_ms": log}, indent=2))
           print(json.dumps(entry, indent=2))
           EOF2

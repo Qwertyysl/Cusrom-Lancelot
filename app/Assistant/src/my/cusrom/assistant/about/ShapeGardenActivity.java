@@ -175,7 +175,7 @@ public class ShapeGardenActivity extends Activity {
 
         @Override
         protected void onDraw(Canvas c) {
-            c.drawText("CusRom " + ContributorsActivity.prop("ro.lineage.version"), getWidth() / 2f, getHeight() / 2f, text);
+            c.drawText(ContributorsActivity.romName(), getWidth() / 2f, getHeight() / 2f, text);
             c.drawText(hint, getWidth() / 2f, getHeight() / 2f + 22 * dp, text);
             for (Shape s : shapes) {
                 paint.setColor(s.color);

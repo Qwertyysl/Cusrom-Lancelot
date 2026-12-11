@@ -28,7 +28,7 @@ public class ContributorsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = Ui.page(this, getString(R.string.contributors_page), "CusRom " + prop("ro.lineage.version"));
+        LinearLayout root = Ui.page(this, getString(R.string.contributors_page), romName());
         Ui.Pal p = Ui.pal(this);
 
         LinearLayout hero = Ui.hero(root, Ui.TONE_PRIMARY);
@@ -79,6 +79,14 @@ public class ContributorsActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         for (String w : n.trim().split("\\s+")) if (!w.isEmpty() && sb.length() < 2) sb.append(Character.toUpperCase(w.charAt(0)));
         return sb.toString();
+    }
+
+    /** Nama build: "CusRom 20261211 R1" (build lama tanpa ro.cusrom.build: versi Lineage). */
+    public static String romName() {
+        String b = prop("ro.cusrom.build");
+        if (!b.isEmpty()) return "CusRom " + b;
+        String v = prop("ro.lineage.version");
+        return v.startsWith("CusRom") ? v : "CusRom " + v;
     }
 
     public static String prop(String k) {
