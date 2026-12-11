@@ -36,7 +36,10 @@ timeout 120 "$ADB" install -r -g "$APK" || exit 1
 FAIL=0
 alive() { timeout 15 "$ADB" shell pidof "$PKG" >/dev/null 2>&1; }
 check() {
-  if alive; then echo "OK: $1"; else echo "RANAP: $1"; FAIL=1; fi
+  # pidof sahaja tidak cukup: sistem boleh memulakan semula proses selepas ranap.
+  if timeout 15 "$ADB" logcat -d -b crash 2>/dev/null | grep -q "Process: $PKG"; then
+    echo "RANAP: $1"; FAIL=1
+  elif alive; then echo "OK: $1"; else echo "RANAP: $1"; FAIL=1; fi
 }
 
 echo "== buka pertama"

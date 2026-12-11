@@ -208,7 +208,9 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private void buildUi() {
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
-        WindowInsetsController ic = getWindow().getInsetsController();
+        // getDecorView() mencipta dekor jika belum ada; getWindow().getInsetsController() sebelum
+        // setContentView() memulangkan NPE dalaman (dekor masih null) dan app ranap setiap kali dibuka.
+        WindowInsetsController ic = getWindow().getDecorView().getWindowInsetsController();
         if (ic != null) {
             int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             ic.setSystemBarsAppearance(pal.dark ? 0 : light, light);
