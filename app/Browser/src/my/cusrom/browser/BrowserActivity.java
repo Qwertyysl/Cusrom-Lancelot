@@ -57,6 +57,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private static final int RQ_FILE = 11, RQ_PERM = 12;
 
     Pal pal;
+    private boolean askPending;
     Store store;
     final List<Tab> tabs = new ArrayList<>();
     Tab cur;
@@ -93,13 +94,16 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         Intent in = getIntent();
         String start = urlFromIntent(in);
-        restoreSession();
+        int mode = store.num(Store.ON_START, Store.START_CONTINUE);
+        if (mode == Store.START_CONTINUE || (mode == Store.START_ASK && start != null)) restoreSession();
+        else if (mode == Store.START_ASK && savedTabs() > 0) askPending = true;
         if (start != null) newTab(start, null);
-        else if (tabs.isEmpty()) newTab(null, null);
+        else if (tabs.isEmpty()) blankTab(null, false);
         else select(tabs.get(Math.min(tabs.size() - 1, store.p.getInt("session_cur", 0))));
         // Panaskan enjin selepas laman utama dilukis: muat WebView, mulakan renderer, buka sambungan
         // awal ke enjin carian + dail laju teratas. Laman utama tidak menunggu WebView.
         Looper.myQueue().addIdleHandler(() -> { warm(); return false; });
+        if (askPending) content.post(this::askRestore);
     }
 
     private static final java.util.concurrent.Executor STARTUP =
@@ -456,6 +460,11 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     // ------------------------------------------------------------------ tab
     Tab newTab(String url, Tab parent) { return newTab(url, parent, parent != null && parent.incog); }
 
+    /** Tab baharu yang dibuka pengguna: laman utama tetapan (jika ada) atau laman utama CusRom. */
+    Tab blankTab(Tab parent, boolean incog) {
+        return newTab(incog ? null : store.homepage(), parent, incog);
+    }
+
     Tab newTab(String url, Tab parent, boolean incog) {
         Tab t = new Tab(this, url, incog && Glue.incognitoSupported());
         t.parent = parent;
@@ -522,7 +531,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             for (Tab k : tabs) if (k.incog) more = true;
             if (!more) Glue.wipeIncognito();     // tab penyamaran terakhir: buang semua jejak
         }
-        if (tabs.isEmpty()) { newTab(null, null); return; }
+        if (tabs.isEmpty()) { blankTab(null, false); return; }
         if (cur == t) {
             Tab next = t.parent != null && tabs.contains(t.parent) ? t.parent : tabs.get(Math.max(0, i - 1));
             cur = null;
@@ -725,7 +734,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         int cols = land ? 8 : 4;
         List<View> cells = new ArrayList<>();
         cells.add(gridItem(R.drawable.ic_add, getString(cur != null && cur.incog ? R.string.new_incognito_tab : R.string.new_tab),
-                true, true, 0, () -> { dis.run(); newTab(null, null, cur != null && cur.incog); }));
+                true, true, 0, () -> { dis.run(); blankTab(null, cur != null && cur.incog); }));
         cells.add(gridItem(R.drawable.ic_dial_add, getString(R.string.add_to_dial), false, page, 0, () -> {
             dis.run();
             if (homeView.dials().size() >= HomeView.MAX) { Toast.makeText(this, R.string.dial_full, Toast.LENGTH_SHORT).show(); return; }
@@ -778,7 +787,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         }
         if (Glue.incognitoSupported() && (cur == null || !cur.incog)) {
             chips.addView(chip(R.drawable.ic_incognito, getString(R.string.new_incognito_tab), false, () -> {
-                dis.run(); newTab(null, null, true); }));
+                dis.run(); blankTab(null, true); }));
         }
         if (chips.getChildCount() > 0) {
             android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
@@ -970,7 +979,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         TextView ft = pal.text(this, getString(tabsIncog ? R.string.new_incognito_tab : R.string.new_tab), 15, pal.onPc, true);
         ft.setPadding(Pal.dp(this, 10), 0, 0, 0);
         fab.addView(ft);
-        fab.setOnClickListener(v -> { hideTabs(); newTab(null, null, tabsIncog); });
+        fab.setOnClickListener(v -> { hideTabs(); blankTab(null, tabsIncog); });
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-2, Pal.dp(this, 56), Gravity.BOTTOM | Gravity.END);
         fl.setMargins(0, 0, Pal.dp(this, 16), Pal.dp(this, 16));
         tabsView.addView(fab, fl);
@@ -1314,6 +1323,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     // ------------------------------------------------------------------ sesi
     private void saveSession() {
+        if (askPending) return;                        // sesi lama masih menunggu jawapan pengguna
         JSONArray a = new JSONArray();
         int at = 0, i = 0;
         for (Tab t : tabs) {
@@ -1323,6 +1333,53 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             i++;
         }
         store.p.edit().putString("session", a.toString()).putInt("session_cur", at).apply();
+    }
+
+    /** Bilangan tab bukan kosong dalam sesi tersimpan. */
+    private int savedTabs() {
+        int n = 0;
+        try {
+            JSONArray a = new JSONArray(store.p.getString("session", "[]"));
+            for (int i = 0; i < a.length() && i < 20; i++) if (!a.getString(i).isEmpty()) n++;
+        } catch (Exception ignored) { }
+        return n;
+    }
+
+    /** Tanya sama ada sambung sesi lalu. Tutup helaian tanpa jawapan = mula baharu. */
+    private void askRestore() {
+        if (!askPending || isFinishing()) return;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(pal.text(this, getString(R.string.restore_title), 18, pal.on, true));
+        int n = savedTabs();
+        TextView sub = pal.text(this, getResources().getQuantityString(R.plurals.restore_sub, n, n), 14, pal.onv, false);
+        sub.setPadding(0, Pal.dp(this, 6), 0, 0);
+        col.addView(sub);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.END);
+        btns.setPadding(0, Pal.dp(this, 16), 0, 0);
+        Dialog[] d = new Dialog[1];
+        TextView fresh = pal.button(this, getString(R.string.restore_new), false);
+        fresh.setOnClickListener(v -> d[0].dismiss());
+        TextView go = pal.button(this, getString(R.string.restore_continue), true);
+        go.setOnClickListener(v -> {
+            askPending = false;
+            d[0].dismiss();
+            Tab blank = cur;
+            if (blank != null && blank.home && !blank.live() && tabs.size() == 1) { tabs.remove(blank); cur = null; }
+            int base = tabs.size();
+            restoreSession();
+            if (tabs.size() > base) select(tabs.get(Math.min(tabs.size() - 1, base + store.p.getInt("session_cur", 0))));
+            else if (tabs.isEmpty()) blankTab(null, false);
+        });
+        btns.addView(fresh);
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2);
+        gl.leftMargin = Pal.dp(this, 8);
+        btns.addView(go, gl);
+        col.addView(btns);
+        d[0] = pal.sheet(this, col);
+        d[0].setOnDismissListener(x -> askPending = false);
+        d[0].show();
     }
 
     private void restoreSession() {

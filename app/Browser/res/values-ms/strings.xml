@@ -211,4 +211,22 @@
     <string name="dl_open_folder">Buka folder</string>
     <string name="dl_save_sub_tap">Ketik untuk buka folder. Muat turun baharu disimpan di sini; folder dicipta jika tiada.</string>
     <string name="dl_allow_install">Benarkan CusRom Browser memasang app, kemudian ketik fail itu semula.</string>
+    <string name="tabs_startup">Tab &amp; permulaan</string>
+    <string name="home_page">Halaman tab baharu</string>
+    <string name="home_page_sub">Apa yang dibuka setiap tab baharu</string>
+    <string name="home_cusrom">Laman utama CusRom</string>
+    <string name="home_custom">Alamat sendiri</string>
+    <string name="home_bad">Masukkan alamat web yang sah</string>
+    <string name="on_start">Bila pelayar dibuka</string>
+    <string name="on_start_sub">Selepas ditutup sepenuhnya</string>
+    <string name="start_continue">Sambung dari sesi lalu</string>
+    <string name="start_new">Mula baharu</string>
+    <string name="start_ask">Tanya setiap kali</string>
+    <string name="restore_title">Sambung dari sesi lalu?</string>
+    <plurals name="restore_sub">
+        <item quantity="one">%d tab dari sesi lalu</item>
+        <item quantity="other">%d tab dari sesi lalu</item>
+    </plurals>
+    <string name="restore_new">Mula baharu</string>
+    <string name="restore_continue">Sambung</string>
 </resources>

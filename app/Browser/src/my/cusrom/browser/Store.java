@@ -14,7 +14,11 @@ final class Store {
     static final String SHIELD = "shield", YT = "yt_ads", ADULT = "adult", COOKIES3P = "block_3p_cookies",
             ENGINE = "engine", IMG = "img_q", VID = "vid_q", SAVER_MOBILE = "saver_mobile_only",
             BOOST = "boost", BOOST_CONN = "boost_conn", BOOST_CELL = "boost_cell", GPC = "gpc",
-            JS = "javascript", COSMETIC = "cosmetic", DL_DIR = "dl_dir";
+            JS = "javascript", COSMETIC = "cosmetic", DL_DIR = "dl_dir",
+            HOMEPAGE = "homepage", ON_START = "on_start";
+
+    /** Bila apl dibuka semula: 0 sambung sesi lalu, 1 mula baharu, 2 tanya. */
+    static final int START_CONTINUE = 0, START_NEW = 1, START_ASK = 2;
 
     /** Kualiti: 0 tiada, 1 rendah, 2 sederhana, 3 tinggi. */
     static final int Q_NONE = 0, Q_LOW = 1, Q_MID = 2, Q_HIGH = 3;
@@ -33,6 +37,24 @@ final class Store {
     Store(Context c) {
         this.c = c.getApplicationContext();
         p = this.c.getSharedPreferences("browser", Context.MODE_PRIVATE);
+    }
+
+    /** Alamat laman utama tab baharu, atau null untuk laman utama CusRom. */
+    String homepage() {
+        String u = p.getString(HOMEPAGE, "");
+        return u == null || u.isEmpty() ? null : u;
+    }
+
+    /** Normalkan input pengguna jadi URL http(s); null jika tidak sah. */
+    static String toHomeUrl(String in) {
+        String u = in == null ? "" : in.trim();
+        if (u.isEmpty() || u.contains(" ")) return null;
+        if (!u.contains("://")) u = "https://" + u;
+        android.net.Uri x = android.net.Uri.parse(u);
+        String sc = x.getScheme(), h = x.getHost();
+        if (sc == null || !(sc.equalsIgnoreCase("http") || sc.equalsIgnoreCase("https"))) return null;
+        if (h == null || h.isEmpty()) return null;
+        return u;
     }
 
     boolean on(String k) {

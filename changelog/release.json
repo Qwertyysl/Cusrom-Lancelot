@@ -101,7 +101,8 @@
     "Live Activity: the card opened by tapping a timer or download now updates live (running time, progress bar and text) instead of showing a frozen copy",
     "Camera: the photo that appears in the gallery right after the shutter is now the preview frame with a Processing label (no more black image) until the finished photo replaces it",
     "Camera: auto night mode turns on again in real darkness, and night photos are brightened Night Sight style: deep blacks kept, shadows lifted, bright lights rolled off softly and colour noise smoothed",
-    "Live Activity: choosing the island style puts the battery percentage inside the battery icon automatically; switching to another style brings back your previous setting"
+    "Live Activity: choosing the island style puts the battery percentage inside the battery icon automatically; switching to another style brings back your previous setting",
+    "Browser: choose the new tab page (CusRom home or your own address), and pick what happens when the browser opens again: continue where you left off, start new, or ask"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -204,6 +205,7 @@
     "Live Activity: kad yang dibuka dengan menekan pemasa atau muat turun kini dikemas kini secara langsung (masa berjalan, bar kemajuan dan teks), bukan salinan beku",
     "Kamera: foto yang muncul dalam galeri sebaik shutter kini bingkai pratonton berlabel Memproses (tiada lagi gambar hitam) sehingga foto siap menggantikannya",
     "Kamera: mod malam auto hidup semula dalam gelap sebenar, dan foto malam dicerahkan gaya Night Sight: hitam pekat dikekalkan, bayang diangkat, lampu terang digulung lembut dan hingar warna dilicinkan",
-    "Live Activity: memilih gaya pulau meletakkan peratus bateri di dalam ikon bateri secara automatik; tukar ke gaya lain memulihkan tetapan anda sebelum ini"
+    "Live Activity: memilih gaya pulau meletakkan peratus bateri di dalam ikon bateri secara automatik; tukar ke gaya lain memulihkan tetapan anda sebelum ini",
+    "Pelayar: pilih halaman tab baharu (laman utama CusRom atau alamat sendiri), dan pilih apa berlaku bila pelayar dibuka semula: sambung dari sesi lalu, mula baharu atau tanya"
   ]
 }

@@ -66,6 +66,16 @@ public final class SettingsActivity extends Activity {
             c0.addView(p.row(this, R.drawable.ic_globe, getString(R.string.default_browser), getString(R.string.default_browser_sub), set));
         }
 
+        // ---- tab & permulaan
+        LinearLayout ct = card(col, getString(R.string.tabs_startup));
+        String hp = st.homepage();
+        TextView hpc = p.chip(this, hp == null ? getString(R.string.home_cusrom) : hostOf(hp));
+        hpc.setOnClickListener(v -> homepage());
+        ct.addView(p.row(this, R.drawable.ic_home, getString(R.string.home_page), getString(R.string.home_page_sub), hpc));
+        TextView sc = p.chip(this, getString(START_LABELS[Math.max(0, Math.min(2, st.num(Store.ON_START, 0)))]));
+        sc.setOnClickListener(v -> startMode());
+        ct.addView(p.row(this, R.drawable.ic_tab_count, getString(R.string.on_start), getString(R.string.on_start_sub), sc));
+
         // ---- carian
         LinearLayout c1 = card(col, getString(R.string.search));
         TextView eng = p.chip(this, Store.ENGINES[Math.min(Store.ENGINES.length - 1, st.num(Store.ENGINE, 0))][0]);
@@ -143,6 +153,79 @@ public final class SettingsActivity extends Activity {
         Switch s = p.sw(this, st.on(key));
         s.setOnCheckedChangeListener((v, on) -> st.set(key, on));
         c.addView(p.row(this, icon, getString(title), getString(sub), s));
+    }
+
+    private static final int[] START_LABELS = {R.string.start_continue, R.string.start_new, R.string.start_ask};
+
+    private static String hostOf(String u) {
+        String h = android.net.Uri.parse(u).getHost();
+        return h == null ? u : h.replaceFirst("^www\\.", "");
+    }
+
+    /** Laman utama tab baharu: laman utama CusRom atau alamat sendiri. */
+    private void homepage() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(p.text(this, getString(R.string.home_page), 18, p.on, true));
+        Dialog[] d = new Dialog[1];
+        String now = st.homepage();
+        TextView home = option(col, getString(R.string.home_cusrom), now == null);
+        home.setOnClickListener(v -> { st.set(Store.HOMEPAGE, ""); d[0].dismiss(); build(); });
+        TextView own = option(col, getString(R.string.home_custom), now != null);
+        android.widget.EditText url = new android.widget.EditText(this);
+        url.setHint(getString(R.string.address));
+        url.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        url.setSingleLine(true);
+        url.setTextColor(p.on);
+        url.setHintTextColor(p.onv);
+        url.setBackground(Pal.round(this, p.bg, 14));
+        url.setPadding(Pal.dp(this, 16), Pal.dp(this, 14), Pal.dp(this, 16), Pal.dp(this, 14));
+        if (now != null) url.setText(now);
+        LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-1, -2);
+        ul.topMargin = Pal.dp(this, 10);
+        col.addView(url, ul);
+        TextView save = p.button(this, getString(R.string.save), true);
+        Runnable apply = () -> {
+            String u = Store.toHomeUrl(url.getText().toString());
+            if (u == null) { url.setError(getString(R.string.home_bad)); return; }
+            st.set(Store.HOMEPAGE, u);
+            d[0].dismiss();
+            build();
+        };
+        save.setOnClickListener(v -> apply.run());
+        own.setOnClickListener(v -> { url.requestFocus(); if (!url.getText().toString().trim().isEmpty()) apply.run(); });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.gravity = Gravity.END;
+        sl.topMargin = Pal.dp(this, 14);
+        col.addView(save, sl);
+        d[0] = p.sheet(this, col);
+        d[0].show();
+    }
+
+    /** Bila apl dibuka semula: sambung, mula baharu atau tanya. */
+    private void startMode() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(p.text(this, getString(R.string.on_start), 18, p.on, true));
+        Dialog[] d = new Dialog[1];
+        int now = st.num(Store.ON_START, 0);
+        for (int i = 0; i < START_LABELS.length; i++) {
+            final int k = i;
+            option(col, getString(START_LABELS[i]), i == now)
+                    .setOnClickListener(v -> { st.set(Store.ON_START, k); d[0].dismiss(); build(); });
+        }
+        d[0] = p.sheet(this, col);
+        d[0].show();
+    }
+
+    private TextView option(LinearLayout col, String s, boolean sel) {
+        TextView t = p.text(this, s, 15, sel ? p.onPc : p.on, sel);
+        t.setPadding(Pal.dp(this, 16), Pal.dp(this, 14), Pal.dp(this, 16), Pal.dp(this, 14));
+        t.setBackground(p.press(this, sel ? p.pc : 0, 16));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Pal.dp(this, 6);
+        col.addView(t, lp);
+        return t;
     }
 
     private void engines() {
