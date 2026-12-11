@@ -113,6 +113,58 @@ ui_round landskap
 "$ADB" shell settings put system user_rotation 0; sleep 3
 check "putar semula"
 
+echo "== penyekat iklan: permintaan disekat mesti GAGAL (bukan 200 kosong)"
+# Laman setempat cuba muat iklan dari hos dalam senarai benih + satu kawalan yang tidak disekat,
+# kemudian hantar keputusan ke pelayan ini (laluan /r). Dengan respons "200 kosong" lama, script
+# onload dan fetch selesai, jadi ujian penyekat iklan menganggap iklan dimuat.
+rm -f /tmp/adres.txt
+cat > /tmp/adsrv.py <<'PY'
+import http.server, urllib.parse
+PAGE = b"""<!doctype html><html><body><p id=s>adtest</p><script>
+var R={},n=0;
+function done(k,v){R[k]=v;if(++n==5)fetch('/r?'+encodeURIComponent(JSON.stringify(R)));}
+function tag(k,t,u){var e=document.createElement(t);e.onload=function(){done(k,'loaded')};e.onerror=function(){done(k,'blocked')};e.src=u;document.body.appendChild(e);}
+tag('script','script','https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js');
+tag('img','img','https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/?guid=ON&script=0');
+fetch('https://securepubads.g.doubleclick.net/tag/js/gpt.js',{mode:'no-cors'}).then(function(){done('fetch','loaded')},function(){done('fetch','blocked')});
+var x=new XMLHttpRequest();x.onload=function(){done('xhr','loaded:'+x.status)};x.onerror=function(){done('xhr','blocked')};x.open('GET','/ping');x.send();
+fetch('https://www.example.com/',{mode:'no-cors'}).then(function(){done('control','loaded')},function(){done('control','blocked')});
+</script></body></html>"""
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if self.path.startswith('/r?'):
+            open('/tmp/adres.txt', 'w').write(urllib.parse.unquote(self.path[3:]))
+            body = b'ok'
+        else:
+            body = PAGE
+        self.send_response(200); self.send_header('Content-Type', 'text/html'); self.send_header('Content-Length', str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+http.server.ThreadingHTTPServer(('0.0.0.0', 8767), H).serve_forever()
+PY
+python3 /tmp/adsrv.py & ADSRV=$!
+sleep 1
+timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8767/adtest.html "$PKG"
+for i in $(seq 30); do sleep 1; [ -s /tmp/adres.txt ] && break; done
+kill $ADSRV 2>/dev/null
+if [ -s /tmp/adres.txt ]; then
+  echo "keputusan: $(cat /tmp/adres.txt)"
+  python3 -I - /tmp/adres.txt <<'PY' || FAIL=1
+import json, sys
+r = json.load(open(sys.argv[1]))
+bad = [k for k in ('script', 'img', 'fetch') if r.get(k) != 'blocked']
+if r.get('control') != 'loaded':
+    print('AMARAN: kawalan tidak dimuat (tiada rangkaian?), ujian sekatan tidak bermakna')
+elif bad:
+    print('GAGAL: tidak disekat sebagai ralat: ' + ', '.join(bad)); sys.exit(1)
+else:
+    print('OK: script/img/fetch iklan gagal, kawalan dimuat')
+PY
+else
+  echo "GAGAL: laman ujian iklan tidak melapor"; FAIL=1
+fi
+check "penyekat iklan"
+
 echo "== muat turun: pemberitahuan semasa + akhir"
 # Pelayan Range setempat (emulator: 10.0.2.2), ~1 MB/s setiap sambungan supaya muat turun sempat dilihat.
 head -c 40000000 /dev/urandom > /tmp/dltest.bin

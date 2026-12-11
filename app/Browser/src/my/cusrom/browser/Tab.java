@@ -114,7 +114,8 @@ final class Tab {
                             String host = u.getHost();
                             if (host == null || !u.toString().startsWith("http")) return null;
                             host = host.toLowerCase();
-                            if (Shield.ads.blocks(u.toString(), host, null)) return Saver.blocked();
+                            int v = Shield.ads.decide(u.toString(), host, null);
+                            if (v != Filters.ALLOW) return v == Filters.EMPTY ? Saver.empty() : Saver.blocked();
                             return null;
                         }
                     });
@@ -340,13 +341,14 @@ final class Tab {
             if (adultOn && Shield.adult.hostListed(host)) return Saver.blocked();
             String page = pageHost;
             if (st.on(Store.SHIELD) && !(incog ? shieldOff : Shield.siteOff(st, page))) {
-                if (Shield.ads.blocks(s, host, page)) {
+                int verdict = Shield.ads.decide(s, host, page);
+                if (verdict != Filters.ALLOW) {
                     int n = blocked.incrementAndGet();
                     if (s.contains("track") || s.contains("analytic") || s.contains("pixel") || s.contains("collect")
                             || s.contains("stats") || s.contains("log_event")) trackers.incrementAndGet();
                     saved.addAndGet(KB_PER_AD);
                     act.onBlocked(Tab.this, n);
-                    return Saver.blocked();
+                    return verdict == Filters.EMPTY ? Saver.empty() : Saver.blocked();
                 }
             }
             int vq = allowVideo ? Store.Q_HIGH : st.quality(Store.VID);

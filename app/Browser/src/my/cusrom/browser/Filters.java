@@ -25,6 +25,8 @@ final class Filters {
     static final class Rule {
         String[] segs;          // dipecah pada '*'
         boolean hostAnchor, startAnchor, endAnchor, exception;
+        /** $redirect=noop...: sekat tetapi jawab dengan sumber kosong yang BERJAYA (bukan ralat). */
+        boolean redirect;
         int party = ANY;
         String[] incDomains, excDomains;
     }
@@ -36,6 +38,8 @@ final class Filters {
     final List<Rule> untokened = new ArrayList<>();
     final Map<String, List<Rule>> exIndex = new HashMap<>();
     final List<Rule> exUntokened = new ArrayList<>();
+    final Map<String, List<Rule>> rdIndex = new HashMap<>();
+    final List<Rule> rdUntokened = new ArrayList<>();
     final Set<String> genericHide = new LinkedHashSet<>();
     final Map<String, List<String>> specificHide = new HashMap<>();
     /** @@||hos^$generichide / $elemhide: tiada CSS umum / tiada CSS langsung untuk laman itu. */
@@ -129,7 +133,7 @@ final class Filters {
             while (line.startsWith("*") && !r.hostAnchor) line = line.substring(1);
             if (line.isEmpty() || line.equals("*")) return;
             // ||hos^ tulen -> set hos (paling laju)
-            if (r.hostAnchor && r.incDomains == null && r.excDomains == null && !r.endAnchor) {
+            if (r.hostAnchor && r.incDomains == null && r.excDomains == null && !r.endAnchor && !r.redirect) {
                 String h = line.endsWith("^") ? line.substring(0, line.length() - 1) : line;
                 if (isHost(h)) {
                     if (r.exception) allow.add(hash(h));
@@ -146,8 +150,8 @@ final class Filters {
         private void addPattern(Rule r, String pat) {
             r.segs = pat.split("\\*", -1);
             String tok = token(r, pat);
-            Map<String, List<Rule>> idx = r.exception ? f.exIndex : f.index;
-            List<Rule> un = r.exception ? f.exUntokened : f.untokened;
+            Map<String, List<Rule>> idx = r.exception ? f.exIndex : r.redirect ? f.rdIndex : f.index;
+            List<Rule> un = r.exception ? f.exUntokened : r.redirect ? f.rdUntokened : f.untokened;
             if (tok == null) un.add(r);
             else idx.computeIfAbsent(tok, k -> new ArrayList<>(2)).add(r);
             f.ruleCount++;
@@ -201,6 +205,7 @@ final class Filters {
                     int colon = to.indexOf(':');
                     if (colon > 0) to = to.substring(0, colon);           // keutamaan "nama:10"
                     if (!NOOP.contains(to)) return false;
+                    r.redirect = true;
                 } else {
                     return false;               // popup, document, csp, redirect, removeparam, dll.
                 }
@@ -318,10 +323,20 @@ final class Filters {
     }
 
     // ------------------------------------------------------------------ padan
+    static final int ALLOW = 0, BLOCK = 1, EMPTY = 2;
+
     /** Keputusan untuk satu permintaan: true = sekat. */
     boolean blocks(String url, String host, String pageHost) {
-        if (host == null) return false;
-        if (inSet(allowHosts, host)) return false;
+        return decide(url, host, pageHost) != ALLOW;
+    }
+
+    /**
+     * ALLOW, BLOCK (permintaan digagalkan) atau EMPTY (peraturan $redirect=noop: jawab dengan sumber
+     * kosong yang berjaya supaya pemain/laman yang menunggu skrip itu tidak tergantung).
+     */
+    int decide(String url, String host, String pageHost) {
+        if (host == null) return ALLOW;
+        if (inSet(allowHosts, host)) return ALLOW;
         boolean third = pageHost != null && !site(host).equals(site(pageHost));
         boolean hit = inSet(hosts, host) || (third && inSet(hosts3p, host));
         String u = null;
@@ -331,10 +346,17 @@ final class Filters {
             toks = tokens(u);
             hit = anyMatch(index, untokened, toks, u, host, pageHost, third);
         }
-        if (!hit) return false;
-        if (exIndex.isEmpty() && exUntokened.isEmpty()) return true;
-        if (u == null) { u = url.toLowerCase(); toks = tokens(u); }
-        return !anyMatch(exIndex, exUntokened, toks, u, host, pageHost, third);
+        boolean rd = false;
+        if (!rdIndex.isEmpty() || !rdUntokened.isEmpty()) {
+            if (u == null) { u = url.toLowerCase(); toks = tokens(u); }
+            rd = anyMatch(rdIndex, rdUntokened, toks, u, host, pageHost, third);
+        }
+        if (!hit && !rd) return ALLOW;
+        if (!exIndex.isEmpty() || !exUntokened.isEmpty()) {
+            if (u == null) { u = url.toLowerCase(); toks = tokens(u); }
+            if (anyMatch(exIndex, exUntokened, toks, u, host, pageHost, third)) return ALLOW;
+        }
+        return rd ? EMPTY : BLOCK;
     }
 
     /** Hos (atau mana-mana domain induknya) ada dalam senarai. */

@@ -510,9 +510,9 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     private void show(Tab t) {
         content.removeAllViews();
-        barTab = t;
-        if (urlField != null) {
+        if (urlField != null && t != barTab) {
             // tukar tab: teks bar alamat mesti ikut tab baharu walaupun medan sedang difokus
+            barTab = t;
             if (urlField.hasFocus()) { urlField.clearFocus(); hideKeyboard(); }
             urlField.setText(t == null ? "" : shortUrl(t.displayUrl()));
         }

@@ -102,8 +102,9 @@ final class Saver {
      * Permintaan disekat penapis: mesti GAGAL seperti ralat rangkaian, bukan "200 OK kosong".
      * Dengan respons kosong yang berjaya, fetch() selesai, <script> mencetuskan onload dan laman
      * (serta ujian penyekat iklan) menganggap iklan berjaya dimuat. Aliran yang membaling IOException
-     * semasa dibaca membuat WebView menamatkan permintaan dengan net::ERR_FAILED: fetch/XHR ditolak
-     * dan <script>/<img>/<iframe> mencetuskan onerror, sama seperti penyekat dalam pelayar lain.
+     * semasa dibaca membuat WebView menamatkan permintaan dengan net::ERR_FAILED: <script>/<img>/<iframe>
+     * mencetuskan onerror, dan fetch/XHR ditolak jika ralat berlaku sebelum kepala dihantar (lihat
+     * available()). Diuji dalam smoke-browser.sh pada emulator.
      */
     static WebResourceResponse blocked() {
         Map<String, String> headers = new HashMap<>();
@@ -114,7 +115,9 @@ final class Saver {
     private static final InputStream FAIL = new InputStream() {
         @Override public int read() throws java.io.IOException { throw new java.io.IOException("blocked"); }
         @Override public int read(byte[] b, int o, int n) throws java.io.IOException { throw new java.io.IOException("blocked"); }
-        @Override public int available() { return 0; }
+        // WebView memanggil available() untuk saiz SEBELUM menghantar status/kepala ke laman; ralat di
+        // sini menamatkan permintaan dengan net::ERR_FAILED tanpa respons, jadi fetch() ditolak.
+        @Override public int available() throws java.io.IOException { throw new java.io.IOException("blocked"); }
     };
 
     static WebResourceResponse empty() {
