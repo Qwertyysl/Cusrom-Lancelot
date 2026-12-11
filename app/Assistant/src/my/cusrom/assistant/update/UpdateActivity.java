@@ -39,6 +39,8 @@ public class UpdateActivity extends Activity {
     /** Build terbaru dalam feed (bila lebih baharu) — dipadankan dengan keadaan enjin OTA. */
     private String feedFile = "", feedLine = "";
     private long feedSize;
+    /** datetime build feed: nama fail sama untuk build pada hari yang sama, jadi dipadan sekali. */
+    private long feedDt;
     private android.database.ContentObserver otaObs;
 
     @Override
@@ -161,6 +163,7 @@ public class UpdateActivity extends Activity {
             feedFile = new java.io.File(fname).getName();
             feedLine = line;
             feedSize = size;
+            feedDt = remote;
             OtaEngine.send(this, "query");
             render();
             return;
@@ -199,7 +202,9 @@ public class UpdateActivity extends Activity {
         if (feedFile.isEmpty() || installing || isFinishing()) return;
         OtaEngine.State st = OtaEngine.state(this);
         // Fail kosong = ralat sebelum nama fail diketahui (contoh tiada rangkaian) -> milik feed ini
-        boolean mine = st.file.isEmpty() || feedFile.equals(st.file);
+        // Build lain dengan nama fail sama (build kedua hari yang sama) bukan milik feed ini.
+        boolean mine = (st.file.isEmpty() || feedFile.equals(st.file))
+                && (st.datetime == 0 || st.datetime == feedDt);
         String s = mine ? st.state : "idle";
         int pct = st.total > 0 ? (int) (st.done * 1000 / st.total) : 0;
         install.setVisibility(android.view.View.GONE);

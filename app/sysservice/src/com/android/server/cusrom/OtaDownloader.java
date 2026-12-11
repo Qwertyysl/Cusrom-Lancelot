@@ -146,6 +146,22 @@ final class OtaDownloader {
             if (sha.length() != 64 || size <= 0) throw new IllegalStateException("sha256/saiz tiada dalam feed");
             file = new File(DIR, name);
             removeOthers(name);
+            // Nama fail sama untuk semua build pada hari yang sama: fail/bahagian sedia ada hanya
+            // digunakan jika milik build ini (sha256 dicatat dalam <fail>.sha). Jika tidak, buang dan
+            // muat turun build terbaharu dari awal - bukan sambung atau pasang build yang dilangkau.
+            File idf = new File(file.getPath() + ".sha");
+            String had = "";
+            try { had = new String(java.nio.file.Files.readAllBytes(idf.toPath()),
+                    java.nio.charset.StandardCharsets.US_ASCII).trim(); } catch (Throwable ignored) { }
+            if (!sha.equals(had)) {
+                if (file.exists() || part(file).exists()) Slog.i(TAG, "buang fail build lain: " + name);
+                file.delete();
+                part(file).delete();
+                parts(file).delete();
+                try (FileOutputStream o = new FileOutputStream(idf)) {
+                    o.write(sha.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                }
+            }
             if (file.exists() && file.length() != size) {
                 // fail separa dari build lama (muat turun berjujukan): sambung sebagai awalan siap
                 if (file.length() < size && !part(file).exists()) file.renameTo(part(file));
@@ -503,7 +519,7 @@ final class OtaDownloader {
         for (File f : fs) {
             String n = f.getName();
             boolean ours = n.startsWith(PREFIX) && (n.endsWith(".zip") || n.endsWith(".zip.part")
-                    || n.endsWith(".zip.parts") || n.endsWith(".zip.parts.tmp"));
+                    || n.endsWith(".zip.parts") || n.endsWith(".zip.parts.tmp") || n.endsWith(".zip.sha"));
             boolean kept = !keep.isEmpty() && (n.equals(keep) || n.startsWith(keep + "."));
             if (ours && !kept) {
                 Slog.i(TAG, "padam " + n + ": " + f.delete());
