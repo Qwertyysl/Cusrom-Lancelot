@@ -36,6 +36,9 @@ final class Shield {
         {"adguard-mobile", "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/filters/filter_11_Mobile/filter.txt"},
         // ABPindo: laman Malaysia & Indonesia
         {"abpindo", "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt"},
+        // StevenBlack unified hosts (adware + malware): hos iklan/penjejak yang tiada peraturan ||hos^
+        // dalam senarai ABP; sama jenis liputan dengan DNS peribadi penyekat iklan.
+        {"hosts", "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"},
     };
     static final String[][] ADULT = {
         {"adult", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"},

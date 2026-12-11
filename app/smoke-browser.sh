@@ -143,6 +143,13 @@ python3 /tmp/dlsrv.py & SRV=$!
 sleep 1
 notes() { timeout 20 "$ADB" shell dumpsys notification --noredact 2>/dev/null | tr -d '\r'; }
 timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8766/dltest.bin "$PKG"
+# muat turun kini perlu disahkan dalam dialog
+asked=0
+for i in $(seq 8); do
+  sleep 2
+  if seen "Download this file?"; then asked=1; tap "Download"; break; fi
+done
+if [ $asked = 1 ]; then echo "OK: dialog pengesahan muat turun"; else echo "GAGAL: tiada dialog pengesahan muat turun"; FAIL=1; fi
 running=0
 for i in $(seq 20); do
   sleep 1

@@ -54,6 +54,8 @@ public final class DlService extends Service {
         volatile int state = RUN;
         volatile long total = -1, done;
         volatile long speed, baseline = -1;      // bait/s
+        /** Kelajuan langsung sambungan tunggal terpantas (-1 = tiada booster). */
+        volatile long single = -1;
         long started, finished;
         long avgBps, avgBoostBps;
         volatile boolean ranges;
@@ -366,7 +368,7 @@ public final class DlService extends Service {
             tot += Math.max(0, it.total);
             dn += it.done;
             sp += it.speed;
-            base += it.baseline < 0 ? it.speed : Math.min(it.baseline, it.speed);
+            base += normal(it);
             ChunkDl d = it.dl;
             if (d != null) for (byte s : d.wState) if (s == ChunkDl.W_RECV || s == ChunkDl.W_CONNECT) conns++;
         }
@@ -476,6 +478,14 @@ public final class DlService extends Service {
                 it.done = dn;
                 if (d.length > 0) it.total = d.length;
                 it.baseline = d.baselineBps;
+                long best = -1;
+                int recv = 0;
+                for (int w = 0; w < d.wSpeed.length; w++) {
+                    if (d.wState[w] != ChunkDl.W_RECV) continue;
+                    recv++;
+                    best = Math.max(best, d.wSpeed[w]);
+                }
+                it.single = recv > 1 ? best : -1;
                 it.ranges = d.ranges;
             }
             fire();
@@ -770,6 +780,15 @@ public final class DlService extends Service {
             n = n.substring(0, 120 - ext.length()) + ext;
         }
         return n;
+    }
+
+    /**
+     * Bahagian "biasa" kelajuan: apa yang satu sambungan capai SEKARANG (sambungan terpantas,
+     * diukur langsung), bukan garis dasar awal yang beku. Selebihnya = boost.
+     */
+    static long normal(Item it) {
+        if (it.single > 0) return Math.min(it.single, it.speed);
+        return it.speed;   // satu sambungan sahaja: semuanya kelajuan biasa
     }
 
     static String fmtSpeed(long bps) {

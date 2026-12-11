@@ -231,4 +231,8 @@
     </plurals>
     <string name="restore_new">Start new</string>
     <string name="restore_continue">Continue</string>
+    <string name="dl_confirm">Download this file?</string>
+    <string name="dl_confirm_ok">Download</string>
+    <string name="dl_remove_ask">Remove %1$s from the list? The file stays on the phone.</string>
+    <string name="dl_cancel_ask0">Cancel downloading %1$s?</string>
 </resources>

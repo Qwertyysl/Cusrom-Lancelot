@@ -302,7 +302,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         });
         urlField.setOnFocusChangeListener((v, f) -> {
             if (f) {
-                if (cur != null && !cur.home) urlField.setText(cur.url);
+                urlField.setText(cur != null && !cur.home && cur.url != null ? cur.url : "");
                 urlField.selectAll();
                 Glue.preconnect(store.searchUrl("a"));
             }
@@ -477,6 +477,9 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         return t;
     }
 
+    /** Tab yang teksnya kini dipaparkan dalam bar alamat. */
+    private Tab barTab;
+
     void select(Tab t) {
         if (cur != null && cur != t) {
             if (cur.live() && !cur.home) cur.snapshot();
@@ -507,6 +510,12 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     private void show(Tab t) {
         content.removeAllViews();
+        barTab = t;
+        if (urlField != null) {
+            // tukar tab: teks bar alamat mesti ikut tab baharu walaupun medan sedang difokus
+            if (urlField.hasFocus()) { urlField.clearFocus(); hideKeyboard(); }
+            urlField.setText(t == null ? "" : shortUrl(t.displayUrl()));
+        }
         if (t == null) return;
         if (t.home) {
             if (homeView.getParent() != null) ((ViewGroup) homeView.getParent()).removeView(homeView);
@@ -561,7 +570,8 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         int n = 0;
         for (Tab t : tabs) if (t.incog == incog) n++;
         tabCount.setText(String.valueOf(n));
-        if (!urlField.hasFocus()) {
+        if (!urlField.hasFocus() || cur != barTab) {
+            barTab = cur;
             String u = cur == null ? "" : cur.displayUrl();
             urlField.setText(shortUrl(u));
         }
@@ -669,7 +679,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         if (hasImage) {
             card.addView(item(R.drawable.ic_download, getString(R.string.save_image), () -> {
                 d[0].dismiss();
-                download(t, extra, t.view().getSettings().getUserAgentString(), null, null);
+                download(t, extra, t.view().getSettings().getUserAgentString(), null, null, -1);
             }));
         }
         card.addView(item(R.drawable.ic_share, getString(R.string.share), () -> {
@@ -807,24 +817,23 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
+        // kotak 64dp: ikon 56dp di tengah, lencana di penjuru DALAM kotak (tidak dipotong induk)
         FrameLayout f = new FrameLayout(this);
         ImageView iv = pal.icon(this, icon, primary ? pal.onPc : pal.on, 56);
         iv.setBackground(pal.press(this, primary ? pal.pc : pal.sch, 18));
-        f.addView(iv, new FrameLayout.LayoutParams(Pal.dp(this, 56), Pal.dp(this, 56)));
+        f.addView(iv, new FrameLayout.LayoutParams(Pal.dp(this, 56), Pal.dp(this, 56), Gravity.CENTER));
         if (badgeN > 0) {
-            TextView b = pal.text(this, String.valueOf(badgeN), 10.5f, pal.onPri, true);
+            TextView b = pal.text(this, badgeN > 99 ? "99+" : String.valueOf(badgeN), 10.5f, pal.onPri, true);
             b.setGravity(Gravity.CENTER);
-            b.setMinWidth(Pal.dp(this, 18));
-            b.setPadding(Pal.dp(this, 4), 0, Pal.dp(this, 4), 0);
-            b.setBackground(Pal.round(this, pal.pri, 9));
-            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, Pal.dp(this, 18), Gravity.TOP | Gravity.END);
-            bl.topMargin = -Pal.dp(this, 4);
-            bl.rightMargin = -Pal.dp(this, 4);
-            f.setClipChildren(false);
-            f.addView(b, bl);
+            b.setIncludeFontPadding(false);
+            b.setSingleLine(true);
+            b.setMinWidth(Pal.dp(this, 20));
+            b.setMinHeight(Pal.dp(this, 20));
+            b.setPadding(Pal.dp(this, 5), Pal.dp(this, 1), Pal.dp(this, 5), Pal.dp(this, 1));
+            b.setBackground(Pal.round(this, pal.pri, 10));
+            f.addView(b, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         }
-        box.setClipChildren(false);
-        box.addView(f, new LinearLayout.LayoutParams(Pal.dp(this, 56), Pal.dp(this, 56)));
+        box.addView(f, new LinearLayout.LayoutParams(Pal.dp(this, 64), Pal.dp(this, 64)));
         TextView t = pal.text(this, label, 12.5f, pal.on, false);
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(2);
@@ -1208,19 +1217,33 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         return true;
     }
 
-    void download(Tab t, String url, String ua, String cd, String mime) {
+    void download(Tab t, String url, String ua, String cd, String mime, long len) {
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
             Toast.makeText(this, R.string.dl_unsupported, Toast.LENGTH_SHORT).show();
             return;
         }
+        String name = t.guessName(url, cd, mime);
+        String host = Uri.parse(url).getHost();
+        String msg = name + "\n" + (len > 0 ? DlService.fmtSize(len) + " · " : "") + (host == null ? "" : host);
+        pal.dialog(this, R.drawable.ic_download, getString(R.string.dl_confirm), msg,
+                getString(R.string.cancel), getString(R.string.dl_confirm_ok),
+                () -> closeIfDlOnly(t, url),
+                () -> startDownload(t, url, ua, cd, mime, name)).show();
+    }
+
+    /** Tab kosong yang dibuka hanya untuk muat turun: tutup. */
+    private void closeIfDlOnly(Tab t, String url) {
+        if (!tabs.contains(t)) return;
+        if (t.parent != null && (t.url == null || t.url.equals(url)) && t.live() && !t.wv.canGoBack()) closeTab(t);
+    }
+
+    private void startDownload(Tab t, String url, String ua, String cd, String mime, String name) {
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 99);
         }
-        String name = t.guessName(url, cd, mime);
         DlService.start(this, url, ua, t.url, cd, mime, name);
         Toast.makeText(this, getString(R.string.dl_started, name), Toast.LENGTH_SHORT).show();
-        // tab kosong yang dibuka hanya untuk muat turun: tutup
-        if (t.parent != null && (t.url == null || t.url.equals(url)) && t.live() && !t.wv.canGoBack()) closeTab(t);
+        closeIfDlOnly(t, url);
     }
 
     // ------------------------------------------------------------------ kebenaran laman

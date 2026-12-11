@@ -165,8 +165,8 @@ public final class DownloadsActivity extends Activity {
         if (it.active()) {
             c.addView(new Bar(it), new LinearLayout.LayoutParams(-1, Pal.dp(this, 22)));
             if (it.state == DlService.RUN) {
-                long normal = it.baseline < 0 ? it.speed : Math.min(it.baseline, it.speed);
-                long boost = it.baseline < 0 ? 0 : Math.max(0, it.speed - it.baseline);
+                long normal = DlService.normal(it);
+                long boost = Math.max(0, it.speed - normal);
                 SpannableStringBuilder s = new SpannableStringBuilder();
                 s.append(DlService.fmtSpeed(normal));
                 s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -264,8 +264,9 @@ public final class DownloadsActivity extends Activity {
     }
 
     private void askCancel(DlService.Item it) {
-        if (it.done <= 0) { DlService.cancel(this, it); render(); return; }
-        p.dialog(this, R.drawable.ic_close, getString(R.string.cancel), getString(R.string.dl_cancel_ask, DlService.fmtSize(it.done)),
+        String q = it.done <= 0 ? getString(R.string.dl_cancel_ask0, it.name)
+                : getString(R.string.dl_cancel_ask, DlService.fmtSize(it.done));
+        p.dialog(this, R.drawable.ic_close, getString(R.string.cancel), q,
                 getString(R.string.dl_keep), getString(R.string.cancel), null, () -> { DlService.cancel(this, it); render(); }).show();
     }
 
@@ -348,19 +349,22 @@ public final class DownloadsActivity extends Activity {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(it.name)
                 .setItems(opts, (d, w) -> {
-                    if (!file) { DlService.remove(this, it); return; }
+                    if (!file) { confirmRemove(it); return; }
                     if (w == 0) openFolder(this, it.dir);
-                    else if (w == 1) DlService.remove(this, it);
+                    else if (w == 1) confirmRemove(it);
                     else confirmDelete(it);
                 })
                 .show();
     }
 
+    private void confirmRemove(DlService.Item it) {
+        p.dialog(this, R.drawable.ic_delete, getString(R.string.dl_remove), getString(R.string.dl_remove_ask, it.name),
+                getString(R.string.cancel), getString(R.string.dl_remove), null, () -> DlService.remove(this, it)).show();
+    }
+
     private void confirmDelete(DlService.Item it) {
-        new android.app.AlertDialog.Builder(this)
-                .setMessage(getString(R.string.dl_delete_ask, it.name))
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.dl_delete_file, (d, w) -> {
+        p.dialog(this, R.drawable.ic_delete, getString(R.string.dl_delete_file), getString(R.string.dl_delete_ask, it.name),
+                getString(R.string.cancel), getString(R.string.dl_delete_file), null, () -> {
                     android.content.IntentSender ask = DlService.deleteFile(this, it);
                     if (ask == null) { deleted(it); return; }
                     // fail bukan milik app ini lagi (cth. selepas pasang semula): sistem minta pengesahan
@@ -371,8 +375,7 @@ public final class DownloadsActivity extends Activity {
                         pendingDelete = null;
                         Toast.makeText(this, e.toString(), Toast.LENGTH_SHORT).show();
                     }
-                })
-                .show();
+                }).show();
     }
 
     private void deleted(DlService.Item it) {

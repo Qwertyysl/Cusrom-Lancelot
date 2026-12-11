@@ -114,7 +114,7 @@ final class Tab {
                             String host = u.getHost();
                             if (host == null || !u.toString().startsWith("http")) return null;
                             host = host.toLowerCase();
-                            if (Shield.ads.blocks(u.toString(), host, null)) return Saver.empty();
+                            if (Shield.ads.blocks(u.toString(), host, null)) return Saver.blocked();
                             return null;
                         }
                     });
@@ -156,7 +156,7 @@ final class Tab {
         applySettings();
         wv.setWebViewClient(new Client());
         wv.setWebChromeClient(new Chrome());
-        wv.setDownloadListener((u, ua, cd, mime, len) -> act.download(this, u, ua, cd, mime));
+        wv.setDownloadListener((u, ua, cd, mime, len) -> act.download(this, u, ua, cd, mime, len));
         wv.setOnLongClickListener(v -> act.onLongPress(this, wv.getHitTestResult()));
         if (frozen != null) {
             wv.restoreState(frozen);
@@ -337,7 +337,7 @@ final class Tab {
                 return null;
             }
             Shield.awaitReady();
-            if (adultOn && Shield.adult.hostListed(host)) return Saver.empty();
+            if (adultOn && Shield.adult.hostListed(host)) return Saver.blocked();
             String page = pageHost;
             if (st.on(Store.SHIELD) && !(incog ? shieldOff : Shield.siteOff(st, page))) {
                 if (Shield.ads.blocks(s, host, page)) {
@@ -346,7 +346,7 @@ final class Tab {
                             || s.contains("stats") || s.contains("log_event")) trackers.incrementAndGet();
                     saved.addAndGet(KB_PER_AD);
                     act.onBlocked(Tab.this, n);
-                    return Saver.empty();
+                    return Saver.blocked();
                 }
             }
             int vq = allowVideo ? Store.Q_HIGH : st.quality(Store.VID);

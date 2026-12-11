@@ -229,4 +229,8 @@
     </plurals>
     <string name="restore_new">Mula baharu</string>
     <string name="restore_continue">Sambung</string>
+    <string name="dl_confirm">Muat turun fail ini?</string>
+    <string name="dl_confirm_ok">Muat turun</string>
+    <string name="dl_remove_ask">Buang %1$s dari senarai? Fail kekal dalam telefon.</string>
+    <string name="dl_cancel_ask0">Batalkan muat turun %1$s?</string>
 </resources>

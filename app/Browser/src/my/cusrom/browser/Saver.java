@@ -98,6 +98,25 @@ final class Saver {
         }
     }
 
+    /**
+     * Permintaan disekat penapis: mesti GAGAL seperti ralat rangkaian, bukan "200 OK kosong".
+     * Dengan respons kosong yang berjaya, fetch() selesai, <script> mencetuskan onload dan laman
+     * (serta ujian penyekat iklan) menganggap iklan berjaya dimuat. Aliran yang membaling IOException
+     * semasa dibaca membuat WebView menamatkan permintaan dengan net::ERR_FAILED: fetch/XHR ditolak
+     * dan <script>/<img>/<iframe> mencetuskan onerror, sama seperti penyekat dalam pelayar lain.
+     */
+    static WebResourceResponse blocked() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", headers, FAIL);
+    }
+
+    private static final InputStream FAIL = new InputStream() {
+        @Override public int read() throws java.io.IOException { throw new java.io.IOException("blocked"); }
+        @Override public int read(byte[] b, int o, int n) throws java.io.IOException { throw new java.io.IOException("blocked"); }
+        @Override public int available() { return 0; }
+    };
+
     static WebResourceResponse empty() {
         return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
     }
