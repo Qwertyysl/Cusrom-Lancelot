@@ -96,29 +96,62 @@ public final class LogShare {
      * menunjukkan apa berlaku sebelum skrin hitam / phone tidak bangun.
      */
     private static void dropbox(Context c, ZipOutputStream z) {
-        android.os.DropBoxManager db = c.getSystemService(android.os.DropBoxManager.class);
-        if (db == null) return;
-        long t = System.currentTimeMillis() - 3L * 24 * 3600 * 1000;
-        long total = 0;
-        SimpleDateFormat fmt = new SimpleDateFormat("MMdd-HHmmss", Locale.US);
-        byte[] b = new byte[65536];
+        StringBuilder sum = new StringBuilder();
         try {
+            android.os.DropBoxManager db = c.getSystemService(android.os.DropBoxManager.class);
+            long since = System.currentTimeMillis() - 3L * 24 * 3600 * 1000;
+            // Senarai dahulu (tag + masa), kemudian tulis: tag penting dahulu, selebihnya terbaharu dahulu,
+            // supaya had saiz tidak membuang rekod boot terakhir.
+            java.util.List<Object[]> all = new java.util.ArrayList<>();
             android.os.DropBoxManager.Entry e;
-            while ((e = db.getNextEntry(null, t)) != null && total < 8L * 1024 * 1024) {
+            long t = since;
+            while ((e = db.getNextEntry(null, t)) != null) {
                 t = e.getTimeMillis();
+                all.add(new Object[]{e.getTag(), t});
+                e.close();
+            }
+            java.util.List<String> key = java.util.Arrays.asList("SYSTEM_LAST_KMSG", "SYSTEM_BOOT",
+                    "SYSTEM_RESTART", "system_server_watchdog", "system_server_anr", "system_server_crash",
+                    "system_server_native_crash", "SYSTEM_TOMBSTONE", "SYSTEM_FSCK", "SYSTEM_RECOVERY_LOG");
+            all.sort((x, y) -> {
+                int kx = key.indexOf(x[0]), ky = key.indexOf(y[0]);
+                if ((kx < 0) != (ky < 0)) return kx < 0 ? 1 : -1;
+                return Long.compare((Long) y[1], (Long) x[1]);
+            });
+            SimpleDateFormat fmt = new SimpleDateFormat("MMdd-HHmmss", Locale.US);
+            byte[] b = new byte[65536];
+            long total = 0;
+            int i = 0, written = 0;
+            for (Object[] x : all) {
+                if (total >= 8L * 1024 * 1024) break;
+                String tag = (String) x[0];
+                long tm = (Long) x[1];
+                e = db.getNextEntry(tag, tm - 1);
+                if (e == null) continue;
                 try (InputStream in = e.getInputStream()) {
                     if (in == null) continue;
-                    z.putNextEntry(new ZipEntry("dropbox/" + fmt.format(new Date(t)) + "-" + e.getTag() + ".txt"));
+                    z.putNextEntry(new ZipEntry(String.format(Locale.US, "dropbox/%03d-%s-%s.txt",
+                            i++, fmt.format(new Date(tm)), tag)));
                     long n = 0;
                     int r;
                     while (n < 1024 * 1024 && (r = in.read(b)) > 0) { z.write(b, 0, r); n += r; }
                     z.closeEntry();
                     total += n;
-                } catch (Exception ignored) {
+                    written++;
+                } catch (Exception ex) {
+                    sum.append("gagal ").append(tag).append(": ").append(ex).append('\n');
                 } finally {
                     e.close();
                 }
             }
+            sum.insert(0, "entri 3 hari: " + all.size() + ", ditulis: " + written + "\n");
+        } catch (Exception ex) {
+            sum.append("dropbox tidak dapat dibaca: ").append(ex).append('\n');
+        }
+        try {
+            z.putNextEntry(new ZipEntry("dropbox.txt"));
+            z.write(sum.toString().getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
         } catch (Exception ignored) { }
     }
 

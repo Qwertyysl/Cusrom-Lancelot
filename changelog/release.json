@@ -60,7 +60,7 @@
     "Control Centre: the battery icon in the status header now uses the Android 17 design: a horizontal icon with the percentage inside, a bolt beside it while charging and + in battery saver, green when charging, red at 20% or less, yellow in battery saver",
     "Share log now collects the full system log (all logcat buffers, kernel log when allowed, system properties) and sends it as a zip file",
     "CusRom Browser: fixed a crash every time it was opened; shown as \"Browser\" in the app drawer",
-    "Lift to wake: the screen turns on when you pick up the phone, using the low-power pick-up sensor (not in a pocket, not during calls). Settings > Gestures",
+    "Lift to wake: the screen turns on when you pick up the phone, using the phone's low-power pick-up sensor if it has one (not in a pocket, not during calls). Settings > Gestures",
     "Share log now also includes records from before the last restart (previous kernel log, boot reason, system freezes and crashes), to find the cause of a black screen that needs a forced restart"
   ],
   "ms": [
@@ -123,7 +123,7 @@
     "Pusat Kawalan: ikon bateri di kepala status kini guna reka bentuk Android 17: ikon melintang dengan peratus di dalam, kilat di sisi semasa mengecas dan + semasa jimat bateri, hijau semasa mengecas, merah pada 20% ke bawah, kuning semasa jimat bateri",
     "Kongsi log kini mengumpul log sistem penuh (semua penimbal logcat, log kernel jika dibenarkan, sifat sistem) dan menghantarnya sebagai fail zip",
     "CusRom Browser: baiki ranap setiap kali dibuka; dipaparkan sebagai \"Browser\" di laci app",
-    "Angkat untuk bangunkan: skrin hidup bila phone diangkat, guna sensor angkat berkuasa rendah (bukan dalam poket, bukan semasa panggilan). Tetapan > Gerak isyarat",
+    "Angkat untuk bangunkan: skrin hidup bila phone diangkat, guna sensor angkat berkuasa rendah jika phone ada (bukan dalam poket, bukan semasa panggilan). Tetapan > Gerak isyarat",
     "Kongsi log kini turut merangkumi rekod sebelum restart terakhir (log kernel sebelumnya, sebab boot, sistem tergantung dan ranap), untuk mencari punca skrin hitam yang perlu paksa restart"
   ]
 }

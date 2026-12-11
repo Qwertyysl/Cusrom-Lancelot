@@ -33,9 +33,9 @@ final class LiftWake {
     static final String KEY = "cusrom_lift_wake";
     /** Ditulis servis: nama sensor yang digunakan, kosong jika peranti tiada sensor sesuai. */
     static final String KEY_SENSOR = "cusrom_lift_sensor";
-    // Jenis @hide dalam android.hardware.Sensor
-    private static final int TYPE_TILT_DETECTOR = 22, TYPE_WAKE_GESTURE = 23, TYPE_PICK_UP_GESTURE = 25;
-    private static final int WAKE_REASON_LIFT = 8;      // PowerManager.WAKE_REASON_LIFT
+    // Jenis @hide dalam android.hardware.Sensor. Tilt detector tidak digunakan: ia mencetus pada
+    // sebarang perubahan orientasi (phone dibawa berjalan), bukan angkatan.
+    private static final int TYPE_WAKE_GESTURE = 23, TYPE_PICK_UP_GESTURE = 25;
     private static final long SETTLE_MS = 1500;
     private static final long PROX_WAIT_MS = 400;
 
@@ -57,7 +57,7 @@ final class LiftWake {
 
     void start() {
         logSensors();
-        for (int t : new int[]{TYPE_PICK_UP_GESTURE, TYPE_TILT_DETECTOR, TYPE_WAKE_GESTURE}) {
+        for (int t : new int[]{TYPE_PICK_UP_GESTURE, TYPE_WAKE_GESTURE}) {
             Sensor s = sm.getDefaultSensor(t, true);
             if (s != null) { gesture = s; break; }
         }
@@ -65,7 +65,7 @@ final class LiftWake {
         if (prox == null) prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         Settings.Global.putString(c.getContentResolver(), KEY_SENSOR, gesture == null ? "" : gesture.getName());
         if (gesture == null) {
-            Slog.i(TAG, "tiada sensor angkat (pick-up/tilt/wake) yang membangunkan SoC: ciri tidak aktif");
+            Slog.i(TAG, "tiada sensor angkat (pick-up/wake gesture) yang membangunkan SoC: ciri tidak aktif");
             return;
         }
         Slog.i(TAG, "sensor: " + gesture.getName() + " jenis " + gesture.getType()
@@ -116,11 +116,10 @@ final class LiftWake {
 
     private void arm() {
         try {
-            if (gesture.getReportingMode() == Sensor.REPORTING_MODE_ONE_SHOT) {
-                sm.requestTriggerSensor(trigger, gesture);
-            } else {
-                sm.registerListener(cont, gesture, SensorManager.SENSOR_DELAY_NORMAL, h);
-            }
+            boolean ok = gesture.getReportingMode() == Sensor.REPORTING_MODE_ONE_SHOT
+                    ? sm.requestTriggerSensor(trigger, gesture)
+                    : sm.registerListener(cont, gesture, SensorManager.SENSOR_DELAY_NORMAL, h);
+            if (!ok) Slog.w(TAG, "sensor enggan didaftar");
         } catch (Throwable t) {
             Slog.w(TAG, "daftar sensor", t);
         }
@@ -136,10 +135,10 @@ final class LiftWake {
     }
 
     private void lifted() {
-        if (!armed || checking || pm.isInteractive()) return;
-        if (SystemClock.elapsedRealtime() - offAt < SETTLE_MS) return;   // baru diletak
+        if (!armed || checking || pm.isInteractive()) { Slog.i(TAG, "angkat: abai (skrin hidup)"); return; }
+        if (SystemClock.elapsedRealtime() - offAt < SETTLE_MS) { Slog.i(TAG, "angkat: abai (baru diletak)"); return; }
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am != null && am.getMode() != AudioManager.MODE_NORMAL) return;   // panggilan
+        if (am != null && am.getMode() != AudioManager.MODE_NORMAL) { Slog.i(TAG, "angkat: abai (panggilan)"); return; }
         if (prox == null) { wake(); return; }
         // Semak sensor jarak sebelum skrin hidup: tertutup = dalam poket/beg, jangan bangun.
         checking = true;
@@ -172,9 +171,12 @@ final class LiftWake {
 
     private void wake() {
         if (pm.isInteractive()) return;
+        int reason = 4;                                   // WAKE_REASON_GESTURE
+        try { reason = PowerManager.class.getField("WAKE_REASON_LIFT").getInt(null); } catch (Throwable ignored) { }
         try {
             pm.getClass().getMethod("wakeUp", long.class, int.class, String.class)
-                    .invoke(pm, SystemClock.uptimeMillis(), WAKE_REASON_LIFT, "cusrom:lift");
+                    .invoke(pm, SystemClock.uptimeMillis(), reason, "cusrom:lift");
+            Slog.i(TAG, "angkat: skrin dihidupkan");
         } catch (Throwable t) {
             Slog.w(TAG, "bangun", t);
         }
