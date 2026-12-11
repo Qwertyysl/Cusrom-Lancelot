@@ -146,13 +146,19 @@ final class OtaDownloader {
             if (sha.length() != 64 || size <= 0) throw new IllegalStateException("sha256/saiz tiada dalam feed");
             file = new File(DIR, name);
             removeOthers(name);
-            long have = file.exists() ? file.length() : 0;
-            if (have > size) { file.delete(); have = 0; }
-            if (have < size && DIR.getUsableSpace() < (size - have) + SPARE) {
-                throw new IllegalStateException("ruang storan tidak cukup");
+            if (file.exists() && file.length() != size) {
+                // fail separa dari build lama (muat turun berjujukan): sambung sebagai awalan siap
+                if (file.length() < size && !part(file).exists()) file.renameTo(part(file));
+                else file.delete();
             }
-            if (have < size) download(url, file, have, size, name, datetime);
-            if (cancel) { state("cancelled", file.length(), size, name, datetime, "", true); return; }
+            if (!file.exists()) {
+                long have = partial(file, size);
+                if (DIR.getUsableSpace() < (size - have) + SPARE) {
+                    throw new IllegalStateException("ruang storan tidak cukup");
+                }
+                download(url, file, size, name, datetime);
+                if (cancel) { state("cancelled", partial(file, size), size, name, datetime, "", true); return; }
+            }
             if (file.length() != size) throw new IllegalStateException("saiz tidak sepadan");
 
             state("verifying", size, size, name, datetime, "", true);
@@ -177,14 +183,79 @@ final class OtaDownloader {
         }
     }
 
-    private void download(String url, File file, long have, long size, String name, long dt) throws Exception {
+    // ------------------------------------------------------------------ muat turun berbilang sambungan
+    /**
+     * Pelayan fail GitHub menghadkan kelajuan setiap sambungan; satu sambungan sahaja sangat perlahan
+     * walaupun internet laju. Fail dipecah kepada beberapa bahagian (Range) yang dimuat turun serentak
+     * ke "<fail>.part"; kemajuan setiap bahagian disimpan dalam "<fail>.parts" supaya boleh disambung
+     * selepas batal/reboot. Fail akhir hanya wujud selepas semua bahagian siap (rename).
+     */
+    private static final int CONNS = 4;
+    private static final long MIN_SEG = 8L << 20;
+
+    static File part(File f) { return new File(f.getPath() + ".part"); }
+    static File parts(File f) { return new File(f.getPath() + ".parts"); }
+
+    /** Bait yang sudah dimuat turun untuk fail ini (fail akhir, atau jumlah kemajuan bahagian). */
+    static long partial(File f, long size) {
+        if (f.exists()) return f.length();
+        long[][] seg = readParts(f, size);
+        if (seg == null) return 0;
+        long n = 0;
+        for (long[] x : seg) n += x[2] - x[0];
+        return n;
+    }
+
+    /** {mula, akhir (inklusif), kedudukan seterusnya} setiap bahagian; null jika tiada/tak sah. */
+    private static long[][] readParts(File f, long size) {
+        File pf = parts(f), tmp = part(f);
+        if (!tmp.exists()) return null;
+        if (!pf.exists()) {
+            // .part tanpa senarai = awalan berjujukan dari build lama
+            long have = Math.min(tmp.length(), size);
+            return new long[][]{{0, size - 1, have}};
+        }
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(pf))) {
+            if (Long.parseLong(r.readLine().trim()) != size) return null;
+            java.util.List<long[]> l = new java.util.ArrayList<>();
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.trim().split(" ");
+                if (p.length != 3) continue;
+                long a = Long.parseLong(p[0]), e = Long.parseLong(p[1]), pos = Long.parseLong(p[2]);
+                if (a < 0 || e >= size || pos < a || pos > e + 1) return null;
+                l.add(new long[]{a, e, pos});
+            }
+            return l.isEmpty() ? null : l.toArray(new long[0][]);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void writeParts(File f, long size, long[][] seg, java.util.concurrent.atomic.AtomicLongArray pos) {
+        File pf = parts(f), tmp = new File(pf.getPath() + ".tmp");
+        StringBuilder b = new StringBuilder().append(size).append('\n');
+        for (int i = 0; i < seg.length; i++) {
+            b.append(seg[i][0]).append(' ').append(seg[i][1]).append(' ').append(pos.get(i)).append('\n');
+        }
+        try (FileOutputStream o = new FileOutputStream(tmp)) {
+            o.write(b.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            o.getFD().sync();
+        } catch (Throwable t) {
+            return;
+        }
+        tmp.renameTo(pf);
+    }
+
+    /** Ikut lencongan (https sahaja) ke URL akhir; {url, "1" jika pelayan menyokong Range}. */
+    private static String[] resolve(String url) throws Exception {
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
             h.setConnectTimeout(20000);
             h.setReadTimeout(30000);
             h.setInstanceFollowRedirects(false);
             h.setRequestProperty("User-Agent", "CusRom-OTA");
-            if (have > 0) h.setRequestProperty("Range", "bytes=" + have + "-");
+            h.setRequestProperty("Range", "bytes=0-0");
             try {
                 int code = h.getResponseCode();
                 if (code >= 300 && code < 400) {
@@ -193,31 +264,126 @@ final class OtaDownloader {
                     url = loc;
                     continue;
                 }
-                boolean append;
-                if (code == 206 && have > 0) append = true;
-                else if (code == 200) { append = false; have = 0; }
-                else if (code == 416 && have == size) return;
-                else throw new IllegalStateException("HTTP " + code);
-                try (InputStream in = h.getInputStream();
-                     FileOutputStream out = new FileOutputStream(file, append)) {
-                    byte[] buf = new byte[64 * 1024];
-                    long done = have;
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        if (cancel) return;
-                        out.write(buf, 0, n);
-                        done += n;
-                        if (done > size) throw new IllegalStateException("saiz tidak sepadan");
-                        state("downloading", done, size, name, dt, "", false);
-                    }
-                    out.getFD().sync();
-                }
-                return;
+                if (code == 206) return new String[]{url, "1"};
+                if (code == 200) return new String[]{url, "0"};
+                throw new IllegalStateException("HTTP " + code);
             } finally {
                 h.disconnect();
             }
         }
         throw new IllegalStateException("terlalu banyak lencongan");
+    }
+
+    private void download(String url, File file, long size, String name, long dt) throws Exception {
+        File tmp = part(file);
+        String[] r = resolve(url);
+        long[][] seg = readParts(file, size);
+        if (!"1".equals(r[1])) {
+            // tiada Range: satu sambungan dari awal
+            seg = new long[][]{{0, size - 1, 0}};
+            tmp.delete();
+        } else if (seg == null) {
+            tmp.delete();
+            int k = (int) Math.max(1, Math.min(CONNS, size / MIN_SEG));
+            seg = new long[k][];
+            long step = size / k;
+            for (int i = 0; i < k; i++) {
+                long a = i * step, e = i == k - 1 ? size - 1 : (i + 1) * step - 1;
+                seg[i] = new long[]{a, e, a};
+            }
+        } else if (seg.length == 1 && seg[0][2] - seg[0][0] < size - MIN_SEG * 2) {
+            // awalan berjujukan lama: pecah baki kepada beberapa bahagian
+            long have = seg[0][2], rest = size - have;
+            int k = (int) Math.max(1, Math.min(CONNS, rest / MIN_SEG));
+            long[][] ns = new long[k + 1][];
+            ns[0] = new long[]{0, have - 1, have};
+            long step = rest / k;
+            for (int i = 0; i < k; i++) {
+                long a = have + i * step, e = i == k - 1 ? size - 1 : have + (i + 1) * step - 1;
+                ns[i + 1] = new long[]{a, e, a};
+            }
+            seg = have > 0 ? ns : java.util.Arrays.copyOfRange(ns, 1, ns.length);
+        }
+        final long[][] sg = seg;
+        final java.util.concurrent.atomic.AtomicLongArray pos = new java.util.concurrent.atomic.AtomicLongArray(sg.length);
+        for (int i = 0; i < sg.length; i++) pos.set(i, sg[i][2]);
+        final String[] cur = {r[0]};
+        final Throwable[] err = new Throwable[1];
+        Slog.i(TAG, "muat turun " + name + ": " + sg.length + " sambungan");
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(tmp, "rw")) {
+            if (raf.length() < size) raf.setLength(size);
+            java.nio.channels.FileChannel ch = raf.getChannel();
+            writeParts(file, size, sg, pos);
+            Thread[] ts = new Thread[sg.length];
+            for (int i = 0; i < sg.length; i++) {
+                final int idx = i;
+                ts[i] = new Thread(() -> {
+                    int fails = 0;
+                    while (!cancel && pos.get(idx) <= sg[idx][1] && err[0] == null) {
+                        try {
+                            fetch(cur, idx, sg[idx][1], pos, ch);
+                            fails = 0;
+                        } catch (Throwable t) {
+                            if (++fails > 5) { synchronized (err) { if (err[0] == null) err[0] = t; } return; }
+                            Slog.w(TAG, "bahagian " + idx + " cuba semula: " + t);
+                            try { Thread.sleep(1000L * fails); } catch (InterruptedException ignored) { }
+                            // URL bertandatangan GitHub luput selepas beberapa minit: dapatkan semula
+                            try { synchronized (cur) { cur[0] = resolve(url)[0]; } } catch (Throwable ignored) { }
+                        }
+                    }
+                }, "cusrom-ota-" + i);
+                ts[i].start();
+            }
+            boolean alive = true;
+            while (alive) {
+                alive = false;
+                for (Thread t : ts) { t.join(1000); alive |= t.isAlive(); }
+                long done = 0;
+                for (int i = 0; i < sg.length; i++) done += pos.get(i) - sg[i][0];
+                state("downloading", done, size, name, dt, "", false);
+                writeParts(file, size, sg, pos);
+            }
+            if (cancel) return;
+            if (err[0] != null) {
+                if (err[0] instanceof Exception) throw (Exception) err[0];
+                throw new IllegalStateException(String.valueOf(err[0]));
+            }
+            ch.force(true);
+        }
+        if (!tmp.renameTo(file)) throw new IllegalStateException("simpan fail gagal");
+        parts(file).delete();
+    }
+
+    /** Satu permintaan Range untuk satu bahagian; menulis terus pada kedudukannya. */
+    private void fetch(String[] cur, int idx, long end, java.util.concurrent.atomic.AtomicLongArray pos,
+            java.nio.channels.FileChannel ch) throws Exception {
+        String u;
+        synchronized (cur) { u = cur[0]; }
+        long p = pos.get(idx);
+        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
+        h.setConnectTimeout(20000);
+        h.setReadTimeout(30000);
+        h.setInstanceFollowRedirects(false);
+        h.setRequestProperty("User-Agent", "CusRom-OTA");
+        h.setRequestProperty("Range", "bytes=" + p + "-" + end);
+        try {
+            int code = h.getResponseCode();
+            if (code != 206 && !(code == 200 && p == 0)) throw new IllegalStateException("HTTP " + code);
+            try (InputStream in = h.getInputStream()) {
+                byte[] buf = new byte[128 * 1024];
+                java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf);
+                int n;
+                while (!cancel && p <= end && (n = in.read(buf, 0, (int) Math.min(buf.length, end - p + 1))) > 0) {
+                    bb.clear().limit(n);
+                    long at = p;
+                    while (bb.hasRemaining()) at += ch.write(bb, at);
+                    p += n;
+                    pos.set(idx, p);
+                }
+            }
+        } finally {
+            h.disconnect();
+        }
     }
 
     /** Fail build terbaru dalam feed (sama seperti Updater): objek "files[0]" + "_datetime". */
@@ -292,7 +458,7 @@ final class OtaDownloader {
         String[] p = v.split("\\|", -1);
         if (p.length < 6 || p[3].isEmpty()) return;
         File f = new File(DIR, new File(p[3]).getName());
-        long have = f.exists() ? f.length() : 0;
+        long have = partial(f, parse(p[2]));
         state(s, have, parse(p[2]), p[3], parse(p[4]), "", true);
     }
 
@@ -314,7 +480,7 @@ final class OtaDownloader {
             if (f == null || !f.exists() || f.length() != total) state("idle", 0, 0, "", 0, "", true);
         } else if (boot || "downloading".equals(s) || "checking".equals(s) || "verifying".equals(s)) {
             if (!"failed".equals(s) && !"cancelled".equals(s) && !"idle".equals(s)) {
-                long have = f != null && f.exists() ? f.length() : 0;
+                long have = f != null ? partial(f, total) : 0;
                 state("paused", have, total, name, dt, "", true);
             }
         }
@@ -336,7 +502,10 @@ final class OtaDownloader {
         if (fs == null) return;
         for (File f : fs) {
             String n = f.getName();
-            if (n.startsWith(PREFIX) && n.endsWith(".zip") && !n.equals(keep)) {
+            boolean ours = n.startsWith(PREFIX) && (n.endsWith(".zip") || n.endsWith(".zip.part")
+                    || n.endsWith(".zip.parts") || n.endsWith(".zip.parts.tmp"));
+            boolean kept = !keep.isEmpty() && (n.equals(keep) || n.startsWith(keep + "."));
+            if (ours && !kept) {
                 Slog.i(TAG, "padam " + n + ": " + f.delete());
             }
         }

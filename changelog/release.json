@@ -61,7 +61,8 @@
     "Share log now collects the full system log (all logcat buffers, kernel log when allowed, system properties) and sends it as a zip file",
     "CusRom Browser: fixed a crash every time it was opened; shown as \"Browser\" in the app drawer",
     "Lift to wake: the screen turns on when you pick up the phone, using the phone's low-power pick-up sensor if it has one (not in a pocket, not during calls). Settings > Gestures",
-    "Share log now also includes records from before the last restart (previous kernel log, boot reason, system freezes and crashes), to find the cause of a black screen that needs a forced restart"
+    "Share log now also includes records from before the last restart (previous kernel log, boot reason, system freezes and crashes), to find the cause of a black screen that needs a forced restart",
+    "Updater: updates download over 4 connections at once, much faster than before on a fast connection; pausing and resuming still works"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -124,6 +125,7 @@
     "Kongsi log kini mengumpul log sistem penuh (semua penimbal logcat, log kernel jika dibenarkan, sifat sistem) dan menghantarnya sebagai fail zip",
     "CusRom Browser: baiki ranap setiap kali dibuka; dipaparkan sebagai \"Browser\" di laci app",
     "Angkat untuk bangunkan: skrin hidup bila phone diangkat, guna sensor angkat berkuasa rendah jika phone ada (bukan dalam poket, bukan semasa panggilan). Tetapan > Gerak isyarat",
-    "Kongsi log kini turut merangkumi rekod sebelum restart terakhir (log kernel sebelumnya, sebab boot, sistem tergantung dan ranap), untuk mencari punca skrin hitam yang perlu paksa restart"
+    "Kongsi log kini turut merangkumi rekod sebelum restart terakhir (log kernel sebelumnya, sebab boot, sistem tergantung dan ranap), untuk mencari punca skrin hitam yang perlu paksa restart",
+    "Updater: kemas kini dimuat turun melalui 4 sambungan serentak, jauh lebih laju berbanding sebelum ini pada internet laju; jeda dan sambung masih berfungsi"
   ]
 }
