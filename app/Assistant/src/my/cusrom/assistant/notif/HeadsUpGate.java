@@ -60,8 +60,17 @@ public final class HeadsUpGate {
      * Gaya pulau (Live Activity): peratus bateri DALAM ikon (status bar sempit di sebelah pulau).
      * Gaya lain: nilai pengguna sebelum itu dipulihkan. LineageOS: 0 sembunyi, 1 dalam ikon, 2 sebelah.
      */
+    /** Settings.Global: 1 = gaya pulau aktif; sysservice menutup "Live updates" Android untuk Clock. */
+    public static final String KEY_ISLAND_LIVE = "cusrom_island_live";
+
     public static void syncBatteryPct(Context c) {
         android.content.ContentResolver cr = c.getContentResolver();
+        try {
+            int want = islandStyle(c) ? 1 : 0;
+            if (Settings.Global.getInt(cr, KEY_ISLAND_LIVE, 0) != want) Settings.Global.putInt(cr, KEY_ISLAND_LIVE, want);
+        } catch (Exception e) {
+            Log.w(TAG, "pulau live", e);
+        }
         try {
             int cur = linPct(cr);
             int saved = Settings.Global.getInt(cr, KEY_PCT_SAVED, -1);

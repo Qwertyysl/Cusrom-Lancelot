@@ -72,8 +72,7 @@ public final class Pill {
     /** Kad aktiviti berterusan (pemasa, muat turun): teks, kronometer & kemajuan dikemas kini langsung. */
     private TextView cardTitle, cardBody, liveTime, livePct;
     private android.widget.ProgressBar liveBar;
-    private long liveBase;
-    private boolean liveDown;
+    private Timing liveTiming;
     private final Runnable liveTick = this::onLiveTick;
     /** Intaian pulau tamat: notifikasi tidak dipapar sebagai pil selepas itu. */
     private final Runnable peekEnd = () -> { if (state == ST_GONE) queue.clear(); };
@@ -137,6 +136,11 @@ public final class Pill {
     private static boolean urgent(StatusBarNotification n) { return n.getNotification().fullScreenIntent != null; }
 
     private boolean wanted(StatusBarNotification n, NotificationListenerService.Ranking r) {
+        return wanted(n, r, false);
+    }
+
+    /** transferred: alert dipindah dari summary kumpulan (summary sudah memutuskan untuk berbunyi). */
+    private boolean wanted(StatusBarNotification n, NotificationListenerService.Ranking r, boolean transferred) {
         Notification x = n.getNotification();
         if (n.getPackageName().equals(svc.getPackageName())) return false;
         if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
@@ -156,7 +160,7 @@ public final class Pill {
         if (u && CallUi.handles(n)) return false;
         if (u) return !userClosed.contains(n.getKey());
         if ((x.flags & Notification.FLAG_ONGOING_EVENT) != 0) return false;
-        if ((x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return false;
+        if (!transferred && (x.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return false;
         if (alerted.size() > 300) alerted.clear();
         return NotifPanel.title(n).length() > 0 || NotifPanel.body(n).length() > 0;
     }
@@ -171,9 +175,28 @@ public final class Pill {
             bindLive(n);
             return;
         }
+        // Summary kumpulan yang berbunyi (WhatsApp, Telegram): seperti SystemUI, alert dipindah ke
+        // mesej anak terkini. Anak itu sendiri dikemas kini dengan "alert sekali" atau GROUP_ALERT_SUMMARY,
+        // jadi tanpa ini mesej kedua dan seterusnya dalam chat yang sama tidak pernah naik.
+        boolean transferred = false;
+        Notification sx = n.getNotification();
+        if ((sx.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+            if ((sx.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return;
+            StatusBarNotification child = latestChild(n);
+            // hanya bila anak baru sahaja dikemas kini (mesej baharu), bukan summary disegarkan
+            // selepas chat dibaca
+            if (child == null || child.getPostTime() < n.getPostTime() - 3000) return;
+            r = rankingOf(child.getKey());
+            n = child;
+            transferred = true;
+        }
         // kemas kini entri sedia ada (cth. panggilan bertukar keadaan) walaupun tidak "wanted" lagi
         int at = indexOfPkg(n.getPackageName());
-        if (!wanted(n, r)) {
+        if (!wanted(n, r, transferred)) {
+            if (Notification.CATEGORY_MESSAGE.equals(n.getNotification().category))   // diagnosis mesej tidak naik
+                Log.i(TAG, "pil ditolak: " + n.getPackageName() + " imp=" + (r == null ? "-" : r.getImportance())
+                        + " flags=0x" + Integer.toHexString(n.getNotification().flags)
+                        + " sup=" + (r == null ? "-" : r.getSuppressedVisualEffects()) + (transferred ? " (summary)" : ""));
             if (at >= 0 && queue.get(at).getKey().equals(n.getKey()) && urgent(queue.get(at))
                     && (!urgent(n) || CallUi.handles(n))) onRemoved(n.getKey());
             return;
@@ -194,6 +217,26 @@ public final class Pill {
         if (urgent(n) && queue.get(0) == n) { showCard(true); return; }
         if (state == ST_OPEN && (at == 0)) bindCurrent(true);   // app semasa menghantar lagi: segar & lanjut masa
         else refreshIcons();
+    }
+
+    /** Anak terkini (bukan summary) dalam kumpulan yang sama dengan summary ini. */
+    private static StatusBarNotification latestChild(StatusBarNotification summary) {
+        StatusBarNotification[] all = my.cusrom.assistant.pc.shell.NotifListener.active();
+        if (all == null) return null;
+        StatusBarNotification best = null;
+        for (StatusBarNotification c : all) {
+            if (!c.getPackageName().equals(summary.getPackageName()) || c.getUserId() != summary.getUserId()) continue;
+            if ((c.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+            if (!summary.getGroupKey().equals(c.getGroupKey())) continue;
+            if (best == null || c.getPostTime() > best.getPostTime()) best = c;
+        }
+        return best;
+    }
+
+    private static NotificationListenerService.Ranking rankingOf(String key) {
+        NotificationListenerService.RankingMap m = my.cusrom.assistant.pc.shell.NotifListener.ranking();
+        NotificationListenerService.Ranking r = new NotificationListenerService.Ranking();
+        return m != null && m.getRanking(key, r) ? r : null;
     }
 
     /** Gaya pulau: ikon app bertindan + kiraan di pulau notch selama ~2.5 s (tiada pil). */
@@ -547,12 +590,10 @@ public final class Pill {
         CharSequence body = NotifPanel.body(n);
         cardBody.setText(body);
         cardBody.setVisibility(body.length() > 0 ? View.VISIBLE : View.GONE);
-        boolean chrono = ex != null && ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && x.when > 0;
+        // kronometer, MetricStyle (pemasa/jam randik Clock) atau tempoh teks (Perakam)
+        liveTiming = Timing.of(n.getPackageName(), x);
         h.removeCallbacks(liveTick);
-        if (chrono) {
-            // "when" dalam masa dinding; kronometer dikira dari masa sekarang
-            liveBase = x.when;
-            liveDown = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
+        if (liveTiming != null) {
             liveTime.setVisibility(View.VISIBLE);
             onLiveTick();
         } else liveTime.setVisibility(View.GONE);
@@ -573,11 +614,10 @@ public final class Pill {
 
     private void onLiveTick() {
         if (state != ST_CARD || liveTime == null || liveTime.getVisibility() != View.VISIBLE) return;
-        long d = liveDown ? liveBase - System.currentTimeMillis() : System.currentTimeMillis() - liveBase;
-        long sec = Math.max(0, d / 1000);
-        liveTime.setText(sec >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
-                : String.format(java.util.Locale.ROOT, "%d:%02d", sec / 60, sec % 60));
-        h.postDelayed(liveTick, 1000 - Math.floorMod(d, 1000L) + 5);
+        Timing t = liveTiming;
+        if (t == null) return;
+        liveTime.setText(t.format());
+        if (t.running()) h.postDelayed(liveTick, t.nextTickIn());   // dijeda / teks: dikemas kini oleh onPosted
     }
 
     private void button(LinearLayout acts, CharSequence title, PendingIntent pi, int bgc, int fgc,

@@ -102,7 +102,11 @@
     "Camera: the photo that appears in the gallery right after the shutter is now the preview frame with a Processing label (no more black image) until the finished photo replaces it",
     "Camera: auto night mode turns on again in real darkness, and night photos are brightened Night Sight style: deep blacks kept, shadows lifted, bright lights rolled off softly and colour noise smoothed",
     "Live Activity: choosing the island style puts the battery percentage inside the battery icon automatically; switching to another style brings back your previous setting",
-    "Browser: choose the new tab page (CusRom home or your own address), and pick what happens when the browser opens again: continue where you left off, start new, or ask"
+    "Browser: choose the new tab page (CusRom home or your own address), and pick what happens when the browser opens again: continue where you left off, start new, or ask",
+    "Live Activity: Clock timers and the stopwatch now show on the island with a live countdown, and Android's own status bar chip for Clock is turned off while the island style is chosen (turned back on when you switch style)",
+    "Live Activity: sound recording (Recorder) and screen recording show on the island as a red recording timer",
+    "Live Activity: new WhatsApp and Telegram messages now show on the island every time, not only the first message of each chat",
+    "lancelot-tool 2.1.5: Diagnostics also save the kernel log and a KernelSU summary"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -206,6 +210,10 @@
     "Kamera: foto yang muncul dalam galeri sebaik shutter kini bingkai pratonton berlabel Memproses (tiada lagi gambar hitam) sehingga foto siap menggantikannya",
     "Kamera: mod malam auto hidup semula dalam gelap sebenar, dan foto malam dicerahkan gaya Night Sight: hitam pekat dikekalkan, bayang diangkat, lampu terang digulung lembut dan hingar warna dilicinkan",
     "Live Activity: memilih gaya pulau meletakkan peratus bateri di dalam ikon bateri secara automatik; tukar ke gaya lain memulihkan tetapan anda sebelum ini",
-    "Pelayar: pilih halaman tab baharu (laman utama CusRom atau alamat sendiri), dan pilih apa berlaku bila pelayar dibuka semula: sambung dari sesi lalu, mula baharu atau tanya"
+    "Pelayar: pilih halaman tab baharu (laman utama CusRom atau alamat sendiri), dan pilih apa berlaku bila pelayar dibuka semula: sambung dari sesi lalu, mula baharu atau tanya",
+    "Live Activity: pemasa dan jam randik Clock kini dipapar di pulau dengan kiraan langsung, dan cip bar status Android untuk Clock dimatikan semasa gaya pulau dipilih (dihidupkan semula bila tukar gaya)",
+    "Live Activity: rakaman suara (Perakam) dan rakam skrin dipapar di pulau sebagai pemasa rakaman merah",
+    "Live Activity: mesej baharu WhatsApp dan Telegram kini naik di pulau setiap kali, bukan hanya mesej pertama setiap chat",
+    "lancelot-tool 2.1.5: Diagnostik turut menyimpan log kernel dan ringkasan KernelSU"
   ]
 }

@@ -113,7 +113,8 @@ public final class MediaPill {
 
     // ---------------------------------------------------------------- Live Activity Island
     private static final int T_NOTIF = 0, T_CALL = 1, T_CHRONO = 2, T_MEDIA = 3, T_DL = 4, T_CHG = 5;
-    private static final int ORANGE = 0xFFFFB870, GREEN = 0xFF9DD49A, PURPLE = 0xFFD0BCFF, CALL_GREEN = 0xFF1E7D32;
+    private static final int ORANGE = 0xFFFFB870, GREEN = 0xFF9DD49A, PURPLE = 0xFFD0BCFF, CALL_GREEN = 0xFF1E7D32,
+            REC_RED = 0xFFE53935, REC_TEXT = 0xFFFF8A80;
     private static final long CHARGE_MS = 3000;
     /** Pulau boleh dipapar sekarang (potret, bar status kelihatan, tiada panel/kunci). */
     private static volatile boolean sIslandOk;
@@ -463,14 +464,16 @@ public final class MediaPill {
                     android.os.Bundle e = x.extras;
                     if (e == null || (x.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) == 0) continue;
                     if (e.containsKey(Notification.EXTRA_MEDIA_SESSION) || Notification.CATEGORY_CALL.equals(x.category)) continue;
-                    boolean ch = tm && !haveC && e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
+                    Timing tg = tm && !haveC ? Timing.of(n.getPackageName(), x) : null;
+                    boolean ch = tg != null;
                     boolean pr = dl && !haveD && e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0;
                     if (!ch && !pr) continue;
                     if (top == null) top = topPkg();   // dibaca hanya bila ada calon
                     if (n.getPackageName().equals(top)) continue;
-                    if (tm && !haveC && e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && !n.getPackageName().equals(me)) {
-                        boolean down = e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
-                        a.add(new Act(T_CHRONO, down ? 70 : 60, "chrono:" + n.getKey(), n));
+                    if (ch && !n.getPackageName().equals(me)) {
+                        // rakaman (skrin/suara) di atas pemasa: ia merakam sekarang
+                        int pri = isRec(n) ? 80 : tg.down ? 70 : 60;
+                        a.add(new Act(T_CHRONO, pri, "chrono:" + n.getKey(), n));
                         haveC = true;
                     } else if (dl && !haveD && e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
                             && !e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) {
@@ -846,10 +849,17 @@ public final class MediaPill {
 
     private String chronoText(StatusBarNotification n) {
         if (n == null) return "";
+        Timing t = Timing.of(n.getPackageName(), n.getNotification());
+        return t == null ? "" : t.format();
+    }
+
+    /** Rakaman berjalan: Perakam LineageOS, atau rakam skrin SystemUI (kronometer dari SystemUI). */
+    private static boolean isRec(StatusBarNotification n) {
+        if (n == null) return false;
+        if (Timing.recorder(n.getPackageName())) return true;
         Notification x = n.getNotification();
-        boolean down = x.extras != null && x.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
-        long ms = down ? x.when - System.currentTimeMillis() : System.currentTimeMillis() - x.when;
-        return fmt(Math.max(0, ms) + (down ? 999 : 0));
+        return "com.android.systemui".equals(n.getPackageName()) && x.extras != null
+                && x.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
     }
 
     private int chargeLevel() {
@@ -912,7 +922,9 @@ public final class MediaPill {
                 return v;
             }
             case T_CALL: return glyph(R.drawable.ic_m_call, null, 0xFFFFFFFF, CALL_GREEN, size);
-            case T_CHRONO: return glyph(R.drawable.ic_m_timer, a.sbn.getNotification().getSmallIcon(), ORANGE, 0, size);
+            case T_CHRONO: return isRec(a.sbn)
+                    ? glyph(R.drawable.ic_m_timer, a.sbn.getNotification().getSmallIcon(), 0xFFFFFFFF, REC_RED, size)
+                    : glyph(R.drawable.ic_m_timer, a.sbn.getNotification().getSmallIcon(), ORANGE, 0, size);
             case T_DL: return glyph(R.drawable.ic_m_download, a.sbn.getNotification().getSmallIcon(), PURPLE, 0, size);
             case T_CHG: return glyph(R.drawable.ic_m_bolt, null, GREEN, 0, size);
             default: {   // T_NOTIF: ikon app bertindan, terkini di hadapan
@@ -978,7 +990,8 @@ public final class MediaPill {
             r.setLayoutParams(new FrameLayout.LayoutParams(dp(12), dp(12)));
             return r;
         }
-        int col = a.type == T_CALL ? GREEN : a.type == T_CHRONO ? ORANGE : a.type == T_CHG ? GREEN : 0xFFFFFFFF;
+        int col = a.type == T_CALL ? GREEN : a.type == T_CHRONO ? (isRec(a.sbn) ? REC_TEXT : ORANGE)
+                : a.type == T_CHG ? GREEN : 0xFFFFFFFF;
         TextView t = Ui.text(svc, rightText(a), 11, col, true);
         t.setFontFeatureSettings("tnum");
         t.setSingleLine(true);
