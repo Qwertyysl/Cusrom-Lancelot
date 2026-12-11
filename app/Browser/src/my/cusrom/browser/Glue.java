@@ -137,6 +137,66 @@ final class Glue {
         return profile;
     }
 
+    // ------------------------------------------------------------------ penyamaran
+    /** Profil berasingan untuk tab penyamaran: kuki, storan laman dan cache tidak dikongsi. */
+    static final String INCOGNITO = "CusIncognito";
+
+    static boolean incognitoSupported() { init(); return factory != null && has(F_PROFILE); }
+
+    private static ProfileStoreBoundaryInterface store() {
+        return cast(ProfileStoreBoundaryInterface.class, factory.getProfileStore());
+    }
+
+    /** Mesti dipanggil serta-merta selepas new WebView(), sebelum kaedah lain. */
+    static boolean useIncognito(WebView w) {
+        if (!incognitoSupported()) return false;
+        try {
+            started = true;   // WebView baharu sudah memulakan enjin
+            cast(WebViewProviderBoundaryInterface.class, factory.createWebView(w)).setProfile(INCOGNITO);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "profil penyamaran: " + t);
+            return false;
+        }
+    }
+
+    /** Kuki/storan/service worker profil penyamaran (null jika belum wujud). */
+    static ProfileBoundaryInterface incognito() {
+        if (!incognitoSupported() || !started) return null;
+        try {
+            return cast(ProfileBoundaryInterface.class, store().getProfile(INCOGNITO));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Padam semua jejak penyamaran: kosongkan kuki + storan dahulu (berjaya walaupun profil masih
+     * dirujuk), kemudian buang profil dari cakera. deleteProfile gagal jika ada WebView masih
+     * menggunakannya; ia dicuba lagi semasa app dibuka semula.
+     */
+    static void wipeIncognito() {
+        ProfileBoundaryInterface p = incognito();
+        if (p == null) return;
+        try {
+            p.getCookieManager().removeAllCookies(null);
+            p.getWebStorage().deleteAllData();
+        } catch (Throwable t) {
+            Log.w(TAG, "kosongkan penyamaran: " + t);
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(Glue::deleteIncognito, 1500);
+    }
+
+    static void deleteIncognito() {
+        if (!incognitoSupported() || !started) return;
+        try {
+            ProfileStoreBoundaryInterface s = store();
+            if (s.getProfile(INCOGNITO) != null) Log.i(TAG, "profil penyamaran dibuang: " + s.deleteProfile(INCOGNITO));
+        } catch (Throwable t) {
+            Log.i(TAG, "profil penyamaran masih digunakan: " + t.getClass().getSimpleName());
+        }
+    }
+
     static boolean docStartSupported() { init(); return factory != null && has(F_DOC_START); }
 
     /** Tetapan laju untuk WebView baharu: cache undur-maju, pramuat spekulatif, PaymentRequest mati. */

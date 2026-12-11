@@ -2,7 +2,6 @@ package my.cusrom.browser;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
@@ -39,13 +38,17 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
 
-/** CusRom Browser: bar alamat atas (gaya B), perisai di hujung bar, tab, laman utama dail laju. */
+/**
+ * CusRom Browser (gaya 2A): bar alamat di atas dengan cip Perisai, navigasi di bawah (landskap: satu
+ * bar atas), menu/Perisai sebagai helaian bawah, grid tab dengan tab penyamaran.
+ */
 public final class BrowserActivity extends Activity implements HomeView.Host {
     // Semua WebView berkongsi SATU proses renderer, jadi setiap tab hidup menambah memori pada proses
     // yang sama. Had ikut RAM peranti; tab lain dibekukan (saveState) dan dimuat semula bila dibuka.
@@ -60,10 +63,10 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private final Handler h = new Handler(Looper.getMainLooper());
 
     private FrameLayout root, content, full;
-    private LinearLayout bar;
+    static final String ACT_OPEN = "cusrom.OPEN";
+    private LinearLayout bar, pill, nav, shieldChip;
     private EditText urlField;
-    private ImageView lead;
-    private FrameLayout shieldBtn;
+    private ImageView lead, shieldIcon, navBack, navFwd, navHome;
     private TextView badge, tabCount;
     private ProgressBar progress;
     private HomeView homeView;
@@ -126,12 +129,23 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             Log.w(Glue.TAG, "panas: " + t);
         }
         Log.i(Glue.TAG, "panas enjin " + (System.currentTimeMillis() - t0) + " ms");
+        // jejak penyamaran yang tertinggal (app dibunuh semasa tab penyamaran terbuka)
+        boolean anyIncog = false;
+        for (Tab t : tabs) if (t.incog) anyIncog = true;
+        if (!anyIncog) Glue.deleteIncognito();
     }
 
     @Override
     protected void onNewIntent(Intent in) {
         super.onNewIntent(in);
         if ("cusrom.SAVER".equals(in.getAction())) { ShieldPopup.saver(this); return; }
+        if (ACT_OPEN.equals(in.getAction()) && in.getData() != null) {
+            // dari Sejarah: buka dalam tab semasa (tab biasa), bukan tab baharu
+            hideTabs();
+            String u = in.getDataString();
+            if (cur != null && !cur.incog) { cur.load(u); show(cur); } else newTab(u, null);
+            return;
+        }
         String u = urlFromIntent(in);
         if (u != null) newTab(u, null);
     }
@@ -139,7 +153,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private String urlFromIntent(Intent in) {
         if (in == null) return null;
         String a = in.getAction();
-        if (Intent.ACTION_VIEW.equals(a) && in.getData() != null) {
+        if ((Intent.ACTION_VIEW.equals(a) || ACT_OPEN.equals(a)) && in.getData() != null) {
             String s = in.getData().getScheme();
             if ("http".equalsIgnoreCase(s) || "https".equalsIgnoreCase(s)) return in.getDataString();
         }
@@ -195,17 +209,26 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         Pal np = Pal.of(this);
         boolean themeChanged = np.dark != pal.dark || np.bg != pal.bg;
         pal = np;
-        if (themeChanged) {
+        if (themeChanged || Pal.land(this) != builtLand) {
+            // susun atur berbeza untuk landskap (navigasi dalam bar atas): bina semula
+            boolean tabsWasShown = tabsShown();
+            boolean finding = findBar.getVisibility() == View.VISIBLE;
+            if (finding && cur != null && cur.live()) cur.wv.clearMatches();
             View v = cur != null && cur.live() ? cur.wv : null;
             if (v != null && v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
             buildUi();
             show(cur);
+            if (tabsWasShown) showTabs(tabsIncog);
         } else if (homeView != null) {
             homeView.build();
         }
     }
 
     // ------------------------------------------------------------------ UI
+    private boolean builtLand;
+    private android.graphics.Insets sysIns = android.graphics.Insets.NONE;
+    private boolean imeUp;
+
     private void buildUi() {
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -216,6 +239,8 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             ic.setSystemBarsAppearance(pal.dark ? 0 : light, light);
         }
+        boolean land = Pal.land(this);
+        builtLand = land;
         root = new FrameLayout(this);
         root.setBackgroundColor(pal.bg);
         LinearLayout colm = new LinearLayout(this);
@@ -226,20 +251,28 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             if (fullView != null) { colm.setPadding(0, 0, 0, 0); return ins; }
             android.graphics.Insets s = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             android.graphics.Insets ime = ins.getInsets(WindowInsets.Type.ime());
+            sysIns = s;
             colm.setPadding(s.left, s.top, s.right, Math.max(s.bottom, ime.bottom));
+            if (tabsView != null) tabsView.setPadding(s.left, s.top, s.right, s.bottom);
+            boolean up = ime.bottom > s.bottom;
+            if (up != imeUp) { imeUp = up; h.post(this::refreshBar); }
             return WindowInsets.CONSUMED;
         });
 
         bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        int bp = Pal.dp(this, 10);
-        bar.setPadding(bp, Pal.dp(this, 6), Pal.dp(this, 4), Pal.dp(this, 6));
+        bar.setPadding(Pal.dp(this, land ? 6 : 12), Pal.dp(this, 6), Pal.dp(this, land ? 6 : 12), Pal.dp(this, 6));
         bar.setBackgroundColor(pal.bg);
+        if (land) {
+            navBack = navBtn(R.drawable.ic_back, R.string.back, this::back);
+            navFwd = navBtn(R.drawable.ic_forward, R.string.forward, this::forward);
+            bar.addView(navBack, new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
+            bar.addView(navFwd, new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
+        }
 
-        LinearLayout pill = new LinearLayout(this);
+        pill = new LinearLayout(this);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(Pal.round(this, pal.sch, 24));
-        pill.setPadding(Pal.dp(this, 14), 0, Pal.dp(this, 5), 0);
+        pill.setPadding(Pal.dp(this, 16), 0, Pal.dp(this, 5), 0);
         lead = pal.icon(this, R.drawable.ic_search, pal.onv, 20);
         pill.addView(lead);
         urlField = new EditText(this);
@@ -265,9 +298,8 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
                 if (cur != null && !cur.home) urlField.setText(cur.url);
                 urlField.selectAll();
                 Glue.preconnect(store.searchUrl("a"));
-            } else {
-                refreshBar();
             }
+            refreshBar();
         });
         urlField.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -280,43 +312,28 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         });
         pill.addView(urlField, new LinearLayout.LayoutParams(0, Pal.dp(this, 48), 1));
 
-        shieldBtn = new FrameLayout(this);
-        ImageView sh = pal.icon(this, R.drawable.ic_shield, pal.onPc, 38);
-        sh.setBackground(Pal.round(this, pal.pc, 19));
-        sh.setTag("shield");
-        shieldBtn.addView(sh, new FrameLayout.LayoutParams(Pal.dp(this, 38), Pal.dp(this, 38), Gravity.CENTER));
-        badge = pal.text(this, "", 10.5f, pal.onPri, true);
-        badge.setGravity(Gravity.CENTER);
-        badge.setBackground(Pal.round(this, pal.pri, 9));
-        badge.setPadding(Pal.dp(this, 4), 0, Pal.dp(this, 4), 0);
-        badge.setMinWidth(Pal.dp(this, 18));
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, Pal.dp(this, 17), Gravity.TOP | Gravity.END);
-        badge.setVisibility(View.GONE);
-        shieldBtn.addView(badge, blp);
-        shieldBtn.setContentDescription(getString(R.string.shield_title));
-        shieldBtn.setOnClickListener(v -> ShieldPopup.show(this, shieldBtn, cur));
-        pill.addView(shieldBtn, new LinearLayout.LayoutParams(Pal.dp(this, 46), Pal.dp(this, 44)));
+        // cip Perisai: ikon + kiraan, hijau bila aktif
+        shieldChip = new LinearLayout(this);
+        shieldChip.setGravity(Gravity.CENTER);
+        shieldChip.setPadding(Pal.dp(this, 10), 0, Pal.dp(this, 10), 0);
+        shieldIcon = pal.icon(this, R.drawable.ic_shield, pal.onGreenC, 18);
+        shieldIcon.setLayoutParams(new LinearLayout.LayoutParams(Pal.dp(this, 18), Pal.dp(this, 18)));
+        shieldChip.addView(shieldIcon);
+        badge = pal.text(this, "", 13, pal.onGreenC, true);
+        badge.setPadding(Pal.dp(this, 6), 0, 0, 0);
+        shieldChip.addView(badge);
+        shieldChip.setContentDescription(getString(R.string.shield_title));
+        shieldChip.setOnClickListener(v -> ShieldPopup.show(this, cur));
+        pill.addView(shieldChip, new LinearLayout.LayoutParams(-2, Pal.dp(this, 36)));
         bar.addView(pill, new LinearLayout.LayoutParams(0, Pal.dp(this, 48), 1));
 
-        FrameLayout tb = new FrameLayout(this);
-        tabCount = pal.text(this, "1", 12, pal.onv, true);
-        tabCount.setGravity(Gravity.CENTER);
-        tabCount.setBackground(Pal.stroke(this, 0, pal.onv, 7));
-        tb.addView(tabCount, new FrameLayout.LayoutParams(Pal.dp(this, 24), Pal.dp(this, 24), Gravity.CENTER));
-        tb.setBackground(pal.press(this, 0, 22));
-        tb.setContentDescription(getString(R.string.tabs));
-        tb.setOnClickListener(v -> tabSheet());
-        bar.addView(tb, new LinearLayout.LayoutParams(Pal.dp(this, 46), Pal.dp(this, 46)));
-        ImageView more = pal.icon(this, R.drawable.ic_more, pal.onv, 46);
-        more.setBackground(pal.press(this, 0, 22));
-        more.setContentDescription(getString(R.string.menu));
-        more.setOnClickListener(v -> menu());
-        bar.addView(more);
+        if (land) {
+            navHome = navBtn(R.drawable.ic_home, R.string.home, this::goHome);
+            bar.addView(navHome, new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
+            bar.addView(tabsBtn(), new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
+            bar.addView(navBtn(R.drawable.ic_menu, R.string.menu, this::menu), new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
+        }
         colm.addView(bar);
-
-        findBar = new LinearLayout(this);
-        findBar.setVisibility(View.GONE);
-        colm.addView(findBar, new LinearLayout.LayoutParams(-1, -2));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
@@ -330,12 +347,72 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         colm.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         homeView = new HomeView(this, pal, store, this);
 
+        findBar = new LinearLayout(this);
+        findBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, Pal.dp(this, 56));
+        fl.setMargins(Pal.dp(this, 12), Pal.dp(this, 6), Pal.dp(this, 12), Pal.dp(this, 8));
+        colm.addView(findBar, fl);
+
+        // bar navigasi bawah (potret sahaja; landskap: butang dalam bar atas)
+        nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setPadding(Pal.dp(this, 8), Pal.dp(this, 6), Pal.dp(this, 8), Pal.dp(this, 6));
+        nav.setBackgroundColor(pal.sc);
+        if (!land) {
+            navBack = navBtn(R.drawable.ic_back, R.string.back, this::back);
+            navFwd = navBtn(R.drawable.ic_forward, R.string.forward, this::forward);
+            navHome = navBtn(R.drawable.ic_home, R.string.home, this::goHome);
+            nav.addView(navBack, navLp());
+            nav.addView(navFwd, navLp());
+            nav.addView(navHome, navLp());
+            nav.addView(tabsBtn(), navLp());
+            nav.addView(navBtn(R.drawable.ic_menu, R.string.menu, this::menu), navLp());
+            colm.addView(nav, new LinearLayout.LayoutParams(-1, Pal.dp(this, 64)));
+        }
+
         full = new FrameLayout(this);
         full.setBackgroundColor(Color.BLACK);
         full.setVisibility(View.GONE);
         root.addView(full, new FrameLayout.LayoutParams(-1, -1));
+        tabsView = null;
         setContentView(root);
     }
+
+    private LinearLayout.LayoutParams navLp() { return new LinearLayout.LayoutParams(0, Pal.dp(this, 48), 1); }
+
+    private ImageView navBtn(int icon, int desc, Runnable r) {
+        ImageView v = pal.icon(this, icon, pal.onv, 48);
+        v.setBackground(pal.press(this, 0, 24));
+        v.setContentDescription(getString(desc));
+        v.setOnClickListener(x -> r.run());
+        return v;
+    }
+
+    private View tabsBtn() {
+        FrameLayout tb = new FrameLayout(this);
+        tabCount = pal.text(this, "1", 12, pal.onv, true);
+        tabCount.setGravity(Gravity.CENTER);
+        tabCount.setBackground(Pal.stroke(this, 0, pal.onv, 6));
+        tb.addView(tabCount, new FrameLayout.LayoutParams(Pal.dp(this, 24), Pal.dp(this, 24), Gravity.CENTER));
+        tb.setBackground(pal.press(this, 0, 24));
+        tb.setContentDescription(getString(R.string.tabs));
+        tb.setOnClickListener(v -> showTabs(cur != null && cur.incog));
+        return tb;
+    }
+
+    private void forward() {
+        if (cur != null && cur.live() && cur.wv.canGoForward()) cur.wv.goForward();
+    }
+
+    /** Pil carian laman utama: tunjuk bar alamat dan buka papan kekunci. */
+    @Override
+    public void search() {
+        bar.setVisibility(View.VISIBLE);
+        urlField.requestFocus();
+        getSystemService(InputMethodManager.class).showSoftInput(urlField, 0);
+    }
+
+    @Override public boolean incognito() { return cur != null && cur.incog; }
 
     private final Runnable preconnectTyped = () -> {
         String s = urlField.getText().toString().trim();
@@ -377,8 +454,10 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     }
 
     // ------------------------------------------------------------------ tab
-    Tab newTab(String url, Tab parent) {
-        Tab t = new Tab(this, url);
+    Tab newTab(String url, Tab parent) { return newTab(url, parent, parent != null && parent.incog); }
+
+    Tab newTab(String url, Tab parent, boolean incog) {
+        Tab t = new Tab(this, url, incog && Glue.incognitoSupported());
         t.parent = parent;
         int at = parent == null ? tabs.size() : tabs.indexOf(parent) + 1;
         tabs.add(Math.max(0, Math.min(tabs.size(), at)), t);
@@ -388,6 +467,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     void select(Tab t) {
         if (cur != null && cur != t) {
+            if (cur.live() && !cur.home) cur.snapshot();
             cur.flushStats();
             cur.foreground(false);
         }
@@ -437,6 +517,11 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         t.flushStats();
         tabs.remove(i);
         t.destroy();
+        if (t.incog) {
+            boolean more = false;
+            for (Tab k : tabs) if (k.incog) more = true;
+            if (!more) Glue.wipeIncognito();     // tab penyamaran terakhir: buang semua jejak
+        }
         if (tabs.isEmpty()) { newTab(null, null); return; }
         if (cur == t) {
             Tab next = t.parent != null && tabs.contains(t.parent) ? t.parent : tabs.get(Math.max(0, i - 1));
@@ -448,7 +533,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     }
 
     private void goHome() {
-        if (cur == null) return;
+        if (cur == null || cur.home) return;
         cur.flushStats();
         cur.destroy();
         cur.home = true;
@@ -459,18 +544,30 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     void refreshBar() {
         if (urlField == null) return;
-        tabCount.setText(String.valueOf(tabs.size()));
+        boolean land = builtLand;
+        boolean incog = cur != null && cur.incog;
+        int n = 0;
+        for (Tab t : tabs) if (t.incog == incog) n++;
+        tabCount.setText(String.valueOf(n));
         if (!urlField.hasFocus()) {
             String u = cur == null ? "" : cur.displayUrl();
             urlField.setText(shortUrl(u));
         }
-        boolean secure = cur != null && !cur.home && cur.url != null && cur.url.startsWith("https://");
-        lead.setImageResource(cur == null || cur.home ? R.drawable.ic_search : secure ? R.drawable.ic_lock : R.drawable.ic_info);
+        boolean home = cur == null || cur.home;
+        // potret: laman utama ada pil cariannya sendiri, bar alamat hanya bila sedang menaip
+        bar.setVisibility(land || !home || urlField.hasFocus() ? View.VISIBLE : View.GONE);
+        boolean finding = findBar.getVisibility() == View.VISIBLE;
+        if (!land) nav.setVisibility(imeUp || finding ? View.GONE : View.VISIBLE);
+        pill.setBackground(Pal.round(this, incog ? pal.schh : pal.sch, 24));
+        boolean secure = !home && cur.url != null && cur.url.startsWith("https://");
+        lead.setImageResource(incog ? R.drawable.ic_incognito : home ? R.drawable.ic_search
+                : secure ? R.drawable.ic_lock : R.drawable.ic_info);
+        boolean page = cur != null && !home && cur.live();
+        navBack.setAlpha(page || (cur != null && !home) ? 1f : 0.38f);
+        navFwd.setAlpha(page && cur.wv.canGoForward() ? 1f : 0.38f);
+        navHome.setBackground(home ? Pal.round(this, pal.pc, 24) : pal.press(this, 0, 24));
+        navHome.setImageTintList(android.content.res.ColorStateList.valueOf(home ? pal.onPc : pal.onv));
         updateBadge();
-        boolean on = store.on(Store.SHIELD) && (cur == null || !Shield.siteOff(store, cur.pageHost));
-        View sh = shieldBtn.findViewWithTag("shield");
-        sh.setBackground(on ? Pal.round(this, pal.pc, 19) : null);
-        ((ImageView) sh).setImageTintList(android.content.res.ColorStateList.valueOf(on ? pal.onPc : pal.onv));
     }
 
     private static String shortUrl(String u) {
@@ -479,9 +576,12 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     }
 
     private void updateBadge() {
+        boolean on = store.on(Store.SHIELD) && (cur == null || cur.home || !cur.siteOff());
         int n = cur == null || cur.home ? 0 : cur.blocked.get();
-        badge.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
-        badge.setText(n > 99 ? "99+" : String.valueOf(n));
+        badge.setVisibility(on && n > 0 ? View.VISIBLE : View.GONE);
+        badge.setText(n > 999 ? "999+" : String.valueOf(n));
+        shieldChip.setBackground(on ? pal.press(this, pal.greenC, 18) : pal.press(this, 0, 18));
+        shieldIcon.setImageTintList(android.content.res.ColorStateList.valueOf(on ? pal.onGreenC : pal.onv));
     }
 
     // ------------------------------------------------------------------ panggilan dari Tab
@@ -507,6 +607,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     @Override public void open(String url) { if (cur != null) { cur.load(url); show(cur); } }
 
+    // ------------------------------------------------------------------ tekan lama
     boolean onLongPress(Tab t, WebView.HitTestResult r) {
         if (r == null) return false;
         String extra = r.getExtra();
@@ -516,77 +617,150 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             return false;
         }
         boolean image = type == WebView.HitTestResult.IMAGE_TYPE;
+        boolean hasImage = image || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE;
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        TextView head = pal.text(this, extra, 13, pal.onv, false);
-        head.setMaxLines(2);
-        head.setPadding(0, 0, 0, Pal.dp(this, 8));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Pal.dp(this, 4), 0, 0, Pal.dp(this, 14));
+        ImageView hi = pal.icon(this, hasImage ? R.drawable.ic_image : R.drawable.ic_link, pal.onPc, 48);
+        hi.setBackground(Pal.round(this, pal.pc, 14));
+        head.addView(hi);
+        TextView ht = pal.text(this, extra, 13.5f, pal.onv, false);
+        ht.setMaxLines(2);
+        ht.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        ht.setPadding(Pal.dp(this, 14), 0, 0, 0);
+        head.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(head);
+        LinearLayout card = pal.card(this, true);
         Dialog[] d = new Dialog[1];
         if (!image) {
-            col.addView(item(R.drawable.ic_add, getString(R.string.open_new_tab), () -> {
+            card.addView(item(R.drawable.ic_open_new, getString(R.string.open_new_tab), () -> {
                 d[0].dismiss();
-                Tab nt = newTab(null, cur);
+                Tab nt = newTab(null, cur, t.incog);
                 nt.load(extra);
                 show(nt);
             }));
+            if (Glue.incognitoSupported() && !t.incog) {
+                card.addView(item(R.drawable.ic_incognito, getString(R.string.open_incognito), () -> {
+                    d[0].dismiss();
+                    Tab nt = newTab(null, null, true);
+                    nt.load(extra);
+                    show(nt);
+                }));
+            }
         }
-        col.addView(item(R.drawable.ic_copy, getString(R.string.copy_link), () -> {
+        card.addView(item(R.drawable.ic_copy, getString(R.string.copy_link), () -> {
             d[0].dismiss();
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("url", extra));
         }));
-        if (image || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
-            col.addView(item(R.drawable.ic_download, getString(R.string.save_image), () -> {
+        if (hasImage) {
+            card.addView(item(R.drawable.ic_download, getString(R.string.save_image), () -> {
                 d[0].dismiss();
                 download(t, extra, t.view().getSettings().getUserAgentString(), null, null);
             }));
         }
+        card.addView(item(R.drawable.ic_share, getString(R.string.share), () -> {
+            d[0].dismiss();
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, extra), null));
+        }));
+        col.addView(card);
         d[0] = pal.sheet(this, col);
         d[0].show();
         return true;
     }
 
-    // ------------------------------------------------------------------ menu
     private View item(int icon, String label, Runnable r) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Pal.dp(this, 6), 0, Pal.dp(this, 6), 0);
-        row.setBackground(pal.press(this, 0, 16));
+        row.setPadding(Pal.dp(this, 2), 0, Pal.dp(this, 4), 0);
+        row.setBackground(pal.press(this, 0, 14));
         row.addView(pal.icon(this, icon, pal.onv, 40));
         TextView t = pal.text(this, label, 15, pal.on, false);
-        t.setPadding(Pal.dp(this, 12), 0, 0, 0);
+        t.setPadding(Pal.dp(this, 14), 0, 0, 0);
         row.addView(t);
-        row.setLayoutParams(new LinearLayout.LayoutParams(-1, Pal.dp(this, 52)));
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1, Pal.dp(this, 54)));
         row.setOnClickListener(v -> r.run());
         return row;
     }
 
+    // ------------------------------------------------------------------ menu
     private void menu() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         Dialog[] d = new Dialog[1];
         Runnable dis = () -> d[0].dismiss();
-        // baris ikon atas: ke hadapan, muat semula, laman utama
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER);
-        top.addView(roundBtn(R.drawable.ic_back, getString(R.string.back), () -> { dis.run(); back(); }));
-        top.addView(roundBtn(R.drawable.ic_forward, getString(R.string.forward), () -> {
-            dis.run(); if (cur != null && cur.live() && cur.wv.canGoForward()) cur.wv.goForward(); }));
-        top.addView(roundBtn(R.drawable.ic_reload, getString(R.string.reload), () -> {
-            dis.run(); if (cur != null && cur.live()) cur.wv.reload(); }));
-        top.addView(roundBtn(R.drawable.ic_home, getString(R.string.home), () -> { dis.run(); goHome(); }));
-        col.addView(top, new LinearLayout.LayoutParams(-1, Pal.dp(this, 64)));
+        boolean land = Pal.land(this);
         boolean page = cur != null && !cur.home && cur.live();
-        col.addView(item(R.drawable.ic_add, getString(R.string.new_tab), () -> { dis.run(); newTab(null, null); }));
         if (page) {
-            col.addView(item(R.drawable.ic_find, getString(R.string.find_in_page), () -> { dis.run(); find(); }));
-            col.addView(item(R.drawable.ic_star, getString(R.string.add_to_dial), () -> {
-                dis.run();
-                if (homeView.dials().size() >= HomeView.MAX) { Toast.makeText(this, R.string.dial_full, Toast.LENGTH_SHORT).show(); return; }
-                homeView.editDialog(-1, cur.title, cur.url);
-            }));
-            col.addView(item(R.drawable.ic_share, getString(R.string.share), () -> { dis.run(); startActivity(cur.shareIntent()); }));
-            col.addView(item(R.drawable.ic_desktop, getString(cur.desktop ? R.string.mobile_site : R.string.desktop_site), () -> {
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.setPadding(Pal.dp(this, 2), 0, 0, Pal.dp(this, 16));
+            head.addView(siteTile(cur, 44));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(Pal.dp(this, 14), 0, Pal.dp(this, 8), 0);
+            TextView a = pal.text(this, cur.title == null || cur.title.isEmpty() ? shortUrl(cur.url) : cur.title, 16, pal.on, false);
+            a.setSingleLine(true);
+            a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tx.addView(a);
+            String host = cur.pageHost == null ? "" : cur.pageHost.replaceFirst("^www\\.", "");
+            TextView b = pal.text(this, host, 13, pal.onv, false);
+            b.setSingleLine(true);
+            tx.addView(b);
+            head.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            ImageView rl = pal.iconBtn(this, R.drawable.ic_reload, getString(R.string.reload), pal.sch, pal.on, 44);
+            rl.setOnClickListener(v -> { dis.run(); if (cur != null && cur.live()) cur.wv.reload(); });
+            head.addView(rl);
+            ImageView sh = pal.iconBtn(this, R.drawable.ic_share, getString(R.string.share), pal.sch, pal.on, 44);
+            sh.setOnClickListener(v -> { dis.run(); startActivity(cur.shareIntent()); });
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Pal.dp(this, 44), Pal.dp(this, 44));
+            sl.leftMargin = Pal.dp(this, 8);
+            head.addView(sh, sl);
+            col.addView(head);
+        }
+
+        // grid ikon
+        int cols = land ? 8 : 4;
+        List<View> cells = new ArrayList<>();
+        cells.add(gridItem(R.drawable.ic_add, getString(cur != null && cur.incog ? R.string.new_incognito_tab : R.string.new_tab),
+                true, true, 0, () -> { dis.run(); newTab(null, null, cur != null && cur.incog); }));
+        cells.add(gridItem(R.drawable.ic_dial_add, getString(R.string.add_to_dial), false, page, 0, () -> {
+            dis.run();
+            if (homeView.dials().size() >= HomeView.MAX) { Toast.makeText(this, R.string.dial_full, Toast.LENGTH_SHORT).show(); return; }
+            homeView.editDialog(-1, cur.title, cur.url);
+        }));
+        cells.add(gridItem(R.drawable.ic_find, getString(R.string.find), false, page, 0, () -> { dis.run(); find(); }));
+        boolean translated = page && Translate.isTranslated(cur.url);
+        cells.add(gridItem(R.drawable.ic_translate, getString(translated ? R.string.original : R.string.translate), false,
+                page && (translated || Translate.canTranslate(cur.url)), 0, () -> { dis.run(); translate(); }));
+        int running = 0;
+        for (DlService.Item it : DlService.snapshot()) if (it.state == DlService.RUN) running++;
+        cells.add(gridItem(R.drawable.ic_download, getString(R.string.downloads), false, true, running, () -> {
+            dis.run(); startActivity(new Intent(this, DownloadsActivity.class)); }));
+        cells.add(gridItem(R.drawable.ic_history, getString(R.string.history), false, true, 0, () -> {
+            dis.run(); startActivity(new Intent(this, HistoryActivity.class)); }));
+        cells.add(gridItem(R.drawable.ic_saver, getString(R.string.saver_short), false, true, 0, () -> {
+            dis.run(); ShieldPopup.saver(this); }));
+        cells.add(gridItem(R.drawable.ic_settings, getString(R.string.settings), false, true, 0, () -> {
+            dis.run(); openSettings(); }));
+        for (int i = 0; i < cells.size(); i += cols) {
+            LinearLayout row = new LinearLayout(this);
+            for (int k = i; k < i + cols; k++) {
+                if (k < cells.size()) row.addView(cells.get(k), new LinearLayout.LayoutParams(0, -2, 1));
+                else row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            }
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+            rl.bottomMargin = Pal.dp(this, 10);
+            col.addView(row, rl);
+        }
+
+        // cip pantas
+        LinearLayout chips = new LinearLayout(this);
+        chips.setPadding(0, Pal.dp(this, 4), 0, 0);
+        if (page) {
+            chips.addView(chip(R.drawable.ic_desktop, getString(R.string.desktop_site), cur.desktop, () -> {
                 dis.run();
                 cur.desktop = !cur.desktop;
                 android.webkit.WebSettings s = cur.wv.getSettings();
@@ -594,92 +768,357 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
                 cur.wv.reload();
             }));
             if (store.quality(Store.IMG) == Store.Q_NONE && !cur.allowImages) {
-                col.addView(item(R.drawable.ic_image, getString(R.string.load_images), () -> {
+                chips.addView(chip(R.drawable.ic_image, getString(R.string.load_images), false, () -> {
                     dis.run(); cur.allowImages = true; cur.applySettings(); cur.wv.reload(); }));
             }
             if (store.quality(Store.VID) == Store.Q_NONE && !cur.allowVideo) {
-                col.addView(item(R.drawable.ic_video, getString(R.string.load_video), () -> {
+                chips.addView(chip(R.drawable.ic_video, getString(R.string.load_video), false, () -> {
                     dis.run(); cur.allowVideo = true; cur.applySettings(); cur.wv.reload(); }));
             }
         }
-        col.addView(item(R.drawable.ic_saver, getString(R.string.saver_title), () -> { dis.run(); ShieldPopup.saver(this); }));
-        col.addView(item(R.drawable.ic_download, getString(R.string.downloads), () -> {
-            dis.run(); startActivity(new Intent(this, DownloadsActivity.class)); }));
-        col.addView(item(R.drawable.ic_settings, getString(R.string.settings), () -> {
-            dis.run(); fromSettings = true; startActivity(new Intent(this, SettingsActivity.class)); }));
-        d[0] = pal.sheet(this, col);
-        d[0].show();
-    }
-
-    private View roundBtn(int icon, String desc, Runnable r) {
-        ImageView v = pal.icon(this, icon, pal.on, 52);
-        v.setBackground(pal.press(this, 0, 26));
-        v.setContentDescription(desc);
-        v.setOnClickListener(x -> r.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Pal.dp(this, 52), 1);
-        v.setLayoutParams(lp);
-        return v;
-    }
-
-    private void tabSheet() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        Dialog[] d = new Dialog[1];
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(pal.text(this, getString(R.string.tabs_count, tabs.size()), 18, pal.on, true),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        TextView nt = pal.button(this, getString(R.string.new_tab), true);
-        nt.setOnClickListener(v -> { d[0].dismiss(); newTab(null, null); });
-        head.addView(nt);
-        head.setPadding(0, 0, 0, Pal.dp(this, 10));
-        col.addView(head);
-        for (Tab t : new ArrayList<>(tabs)) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Pal.dp(this, 14), Pal.dp(this, 8), Pal.dp(this, 4), Pal.dp(this, 8));
-            row.setBackground(pal.press(this, t == cur ? pal.pc : pal.bg, 18));
-            LinearLayout tx = new LinearLayout(this);
-            tx.setOrientation(LinearLayout.VERTICAL);
-            String title = t.home ? getString(R.string.home) : (t.title == null || t.title.isEmpty() ? shortUrl(t.url) : t.title);
-            TextView a = pal.text(this, title, 14.5f, t == cur ? pal.onPc : pal.on, true);
-            a.setSingleLine(true);
-            a.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tx.addView(a);
-            if (!t.home) {
-                TextView b = pal.text(this, shortUrl(t.url), 12, t == cur ? pal.onPc : pal.onv, false);
-                b.setSingleLine(true);
-                b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tx.addView(b);
-            }
-            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            ImageView x = pal.icon(this, R.drawable.ic_close, t == cur ? pal.onPc : pal.onv, 40);
-            x.setBackground(pal.press(this, 0, 20));
-            x.setContentDescription(getString(R.string.close_tab));
-            x.setOnClickListener(v -> { d[0].dismiss(); closeTab(t); });
-            row.addView(x);
-            row.setOnClickListener(v -> { d[0].dismiss(); select(t); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = Pal.dp(this, 8);
-            col.addView(row, lp);
+        if (Glue.incognitoSupported() && (cur == null || !cur.incog)) {
+            chips.addView(chip(R.drawable.ic_incognito, getString(R.string.new_incognito_tab), false, () -> {
+                dis.run(); newTab(null, null, true); }));
+        }
+        if (chips.getChildCount() > 0) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.addView(chips);
+            col.addView(hs);
         }
         d[0] = pal.sheet(this, col);
         d[0].show();
     }
 
+    /** Petak grid menu: ikon dalam segi empat tonal + label. Badge (n > 0) di penjuru. */
+    private View gridItem(int icon, String label, boolean primary, boolean enabled, int badgeN, Runnable r) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout f = new FrameLayout(this);
+        ImageView iv = pal.icon(this, icon, primary ? pal.onPc : pal.on, 56);
+        iv.setBackground(pal.press(this, primary ? pal.pc : pal.sch, 18));
+        f.addView(iv, new FrameLayout.LayoutParams(Pal.dp(this, 56), Pal.dp(this, 56)));
+        if (badgeN > 0) {
+            TextView b = pal.text(this, String.valueOf(badgeN), 10.5f, pal.onPri, true);
+            b.setGravity(Gravity.CENTER);
+            b.setMinWidth(Pal.dp(this, 18));
+            b.setPadding(Pal.dp(this, 4), 0, Pal.dp(this, 4), 0);
+            b.setBackground(Pal.round(this, pal.pri, 9));
+            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, Pal.dp(this, 18), Gravity.TOP | Gravity.END);
+            bl.topMargin = -Pal.dp(this, 4);
+            bl.rightMargin = -Pal.dp(this, 4);
+            f.setClipChildren(false);
+            f.addView(b, bl);
+        }
+        box.setClipChildren(false);
+        box.addView(f, new LinearLayout.LayoutParams(Pal.dp(this, 56), Pal.dp(this, 56)));
+        TextView t = pal.text(this, label, 12.5f, pal.on, false);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxLines(2);
+        t.setPadding(Pal.dp(this, 2), Pal.dp(this, 6), Pal.dp(this, 2), 0);
+        box.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        if (enabled) { iv.setOnClickListener(v -> r.run()); box.setOnClickListener(v -> r.run()); }
+        else box.setAlpha(0.38f);
+        iv.setContentDescription(label);
+        return box;
+    }
+
+    /** Cip penapis M3: terpilih = tonal + tanda; tidak = garis luar. */
+    private View chip(int icon, String label, boolean selected, Runnable r) {
+        LinearLayout c = new LinearLayout(this);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(Pal.dp(this, 10), 0, Pal.dp(this, 14), 0);
+        c.setBackground(selected ? pal.press(this, pal.pc, 10) : pal.press(this, 0, 10));
+        if (!selected) c.setForeground(Pal.stroke(this, 0, pal.outline, 10));
+        ImageView i = pal.icon(this, selected ? R.drawable.ic_check : icon, selected ? pal.onPc : pal.onv, 18);
+        i.setLayoutParams(new LinearLayout.LayoutParams(Pal.dp(this, 18), Pal.dp(this, 18)));
+        c.addView(i);
+        TextView t = pal.text(this, label, 13.5f, selected ? pal.onPc : pal.on, true);
+        t.setPadding(Pal.dp(this, 8), 0, 0, 0);
+        t.setSingleLine(true);
+        c.addView(t);
+        c.setOnClickListener(v -> r.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Pal.dp(this, 36));
+        lp.rightMargin = Pal.dp(this, 8);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    /** Ikon laman: favicon tersimpan atau huruf pertama. */
+    private View siteTile(Tab t, int size) {
+        android.graphics.Bitmap b = t.incog ? null : Icons.load(this, t.url);
+        if (b != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(b);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int pd = Pal.dp(this, size / 5f);
+            iv.setPadding(pd, pd, pd, pd);
+            iv.setBackground(Pal.round(this, pal.sch, size * 0.3f));
+            iv.setLayoutParams(new LinearLayout.LayoutParams(Pal.dp(this, size), Pal.dp(this, size)));
+            return iv;
+        }
+        if (t.incog) {
+            ImageView iv = pal.icon(this, R.drawable.ic_incognito, pal.on, size);
+            iv.setBackground(Pal.round(this, pal.schh, size * 0.3f));
+            return iv;
+        }
+        String h = t.pageHost == null ? "?" : t.pageHost.replaceFirst("^www\\.", "");
+        TextView tv = pal.text(this, h.isEmpty() ? "?" : h.substring(0, 1).toUpperCase(), size * 0.42f, pal.onPc, true);
+        tv.setGravity(Gravity.CENTER);
+        tv.setBackground(Pal.round(this, pal.pc, size * 0.3f));
+        tv.setLayoutParams(new LinearLayout.LayoutParams(Pal.dp(this, size), Pal.dp(this, size)));
+        return tv;
+    }
+
+    void openSettings() {
+        fromSettings = true;
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    private void translate() {
+        if (cur == null || !cur.live() || cur.url == null) return;
+        String u = Translate.isTranslated(cur.url) ? Translate.original(cur.url) : Translate.url(cur.url, Translate.lang(this));
+        if (u == null) { Toast.makeText(this, R.string.translate_fail, Toast.LENGTH_SHORT).show(); return; }
+        if (!Translate.isTranslated(cur.url)) Toast.makeText(this, R.string.translate_via, Toast.LENGTH_SHORT).show();
+        cur.load(u);
+        show(cur);
+    }
+
+    // ------------------------------------------------------------------ grid tab
+    private FrameLayout tabsView;
+    private boolean tabsIncog;
+
+    private void showTabs(boolean incog) {
+        if (cur != null && cur.live() && !cur.home) cur.snapshot();
+        tabsIncog = incog && Glue.incognitoSupported();
+        if (tabsView == null) {
+            tabsView = new FrameLayout(this);
+            tabsView.setBackgroundColor(pal.bg);
+            tabsView.setClickable(true);
+            root.addView(tabsView, root.indexOfChild(full), new FrameLayout.LayoutParams(-1, -1));
+        }
+        tabsView.setPadding(sysIns.left, sysIns.top, sysIns.right, sysIns.bottom);
+        tabsView.removeAllViews();
+        tabsView.setVisibility(View.VISIBLE);
+        boolean land = Pal.land(this);
+        int pad = Pal.dp(this, 12);
+        LinearLayout colm = new LinearLayout(this);
+        colm.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(pad, Pal.dp(this, 8), Pal.dp(this, 4), Pal.dp(this, 8));
+        int nNormal = 0, nIncog = 0;
+        for (Tab t : tabs) if (t.incog) nIncog++; else nNormal++;
+        head.addView(chip(R.drawable.ic_tab_count, getString(R.string.tabs_count, nNormal), !tabsIncog, () -> showTabs(false)));
+        if (Glue.incognitoSupported()) {
+            head.addView(chip(R.drawable.ic_incognito, nIncog > 0 ? getString(R.string.incognito_n, nIncog)
+                    : getString(R.string.incognito), tabsIncog, () -> showTabs(true)));
+        }
+        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        ImageView closeAll = pal.iconBtn(this, R.drawable.ic_delete_sweep, getString(R.string.close_all), 0, pal.onv, 44);
+        closeAll.setOnClickListener(v -> pal.dialog(this, R.drawable.ic_delete_sweep, getString(R.string.close_all), null,
+                getString(R.string.cancel), getString(R.string.close_all), null, () -> closeGroup(tabsIncog)).show());
+        head.addView(closeAll);
+        colm.addView(head);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(pad, Pal.dp(this, 4), pad, Pal.dp(this, 96));
+        int cols = land ? 4 : 2;
+        List<Tab> list = new ArrayList<>();
+        for (Tab t : tabs) if (t.incog == tabsIncog) list.add(t);
+        if (list.isEmpty()) {
+            TextView e = pal.text(this, getString(tabsIncog ? R.string.incognito_none : R.string.tabs_none), 14, pal.onv, false);
+            e.setGravity(Gravity.CENTER);
+            e.setPadding(0, Pal.dp(this, 48), 0, 0);
+            grid.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        }
+        int gap = Pal.dp(this, 10);
+        int thumbH = Pal.dp(this, land ? 120 : 190);
+        LinearLayout row = null;
+        for (int i = 0; i < list.size(); i++) {
+            if (i % cols == 0) {
+                row = new LinearLayout(this);
+                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+                rl.bottomMargin = gap;
+                grid.addView(row, rl);
+            }
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % cols != 0) cl.leftMargin = gap;
+            row.addView(tabCard(list.get(i), thumbH, sv), cl);
+        }
+        if (row != null) for (int k = list.size() % cols; k != 0 && k < cols; k++) {
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, 1, 1);
+            cl.leftMargin = gap;
+            row.addView(new View(this), cl);
+        }
+        sv.addView(grid);
+        colm.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        tabsView.addView(colm, new FrameLayout.LayoutParams(-1, -1));
+
+        // FAB lanjutan
+        LinearLayout fab = new LinearLayout(this);
+        fab.setGravity(Gravity.CENTER_VERTICAL);
+        fab.setPadding(Pal.dp(this, 16), 0, Pal.dp(this, 20), 0);
+        fab.setBackground(pal.press(this, pal.pc, 16));
+        fab.setElevation(Pal.dp(this, 3));
+        fab.addView(pal.icon(this, R.drawable.ic_add, pal.onPc, 24));
+        TextView ft = pal.text(this, getString(tabsIncog ? R.string.new_incognito_tab : R.string.new_tab), 15, pal.onPc, true);
+        ft.setPadding(Pal.dp(this, 10), 0, 0, 0);
+        fab.addView(ft);
+        fab.setOnClickListener(v -> { hideTabs(); newTab(null, null, tabsIncog); });
+        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-2, Pal.dp(this, 56), Gravity.BOTTOM | Gravity.END);
+        fl.setMargins(0, 0, Pal.dp(this, 16), Pal.dp(this, 16));
+        tabsView.addView(fab, fl);
+    }
+
+    private void hideTabs() {
+        if (tabsView != null) { tabsView.setVisibility(View.GONE); tabsView.removeAllViews(); }
+    }
+
+    private boolean tabsShown() { return tabsView != null && tabsView.getVisibility() == View.VISIBLE; }
+
+    private View tabCard(Tab t, int thumbH, ScrollView sv) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        boolean sel = t == cur;
+        card.setBackground(sel ? Pal.stroke(this, pal.sc, pal.pri, 18) : Pal.round(this, pal.sc, 18));
+        if (sel) ((android.graphics.drawable.GradientDrawable) card.getBackground()).setStroke(Pal.dp(this, 3), pal.pri);
+        card.setClipToOutline(true);
+        int inset = sel ? Pal.dp(this, 3) : 0;
+        card.setPadding(inset, inset, inset, inset);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Pal.dp(this, 12), 0, 0, 0);
+        String title = t.home ? getString(t.incog ? R.string.incognito : R.string.home)
+                : (t.title == null || t.title.isEmpty() ? shortUrl(t.url) : t.title);
+        TextView a = pal.text(this, title, 13.5f, pal.on, false);
+        a.setSingleLine(true);
+        a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView x = pal.iconBtn(this, R.drawable.ic_close, getString(R.string.close_tab), 0, pal.onv, 40);
+        head.addView(x);
+        card.addView(head, new LinearLayout.LayoutParams(-1, Pal.dp(this, 40)));
+        View thumb;
+        if (t.thumb != null && !t.home) {
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(t.thumb);
+            iv.setScaleType(ImageView.ScaleType.MATRIX);
+            iv.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
+                if (r - l <= 0) return;
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                float s = (r - l) / (float) t.thumb.getWidth();
+                m.setScale(s, s);
+                iv.setImageMatrix(m);
+            });
+            iv.setBackgroundColor(pal.bg);
+            thumb = iv;
+        } else {
+            FrameLayout ph = new FrameLayout(this);
+            ph.setBackgroundColor(pal.sch);
+            View tile = t.home && !t.incog ? brandTile() : siteTile(t, 56);
+            ph.addView(tile, new FrameLayout.LayoutParams(Pal.dp(this, 56), Pal.dp(this, 56), Gravity.CENTER));
+            thumb = ph;
+        }
+        card.addView(thumb, new LinearLayout.LayoutParams(-1, thumbH));
+        card.setOnClickListener(v -> { hideTabs(); select(t); });
+        x.setOnClickListener(v -> closeFromGrid(t));
+        card.setOnTouchListener(new Swipe(card, () -> closeFromGrid(t)));
+        return card;
+    }
+
+    private View brandTile() {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(R.drawable.ic_brand);
+        return iv;
+    }
+
+    private void closeFromGrid(Tab t) {
+        boolean wasCur = t == cur;
+        closeTab(t);
+        if (tabsShown()) {
+            boolean any = false;
+            for (Tab k : tabs) if (k.incog == tabsIncog) any = true;
+            if (!any && !tabsIncog) { hideTabs(); return; }
+            if (wasCur && cur != null && cur.incog != tabsIncog) { /* kekal dalam kumpulan yang dilihat */ }
+            showTabs(tabsIncog);
+        }
+    }
+
+    private void closeGroup(boolean incog) {
+        for (Tab t : new ArrayList<>(tabs)) if (t.incog == incog) closeTab(t);
+        hideTabs();
+    }
+
+    /** Leret kad tab ke tepi untuk tutup. */
+    private final class Swipe implements View.OnTouchListener {
+        final View v;
+        final Runnable done;
+        float x0, y0;
+        boolean drag;
+
+        Swipe(View v, Runnable done) { this.v = v; this.done = done; }
+
+        @Override
+        public boolean onTouch(View view, android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    x0 = e.getRawX();
+                    y0 = e.getRawY();
+                    drag = false;
+                    return false;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+                    if (!drag && Math.abs(dx) > Pal.dp(BrowserActivity.this, 12) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                        drag = true;
+                        view.getParent().requestDisallowInterceptTouchEvent(true);
+                        view.setPressed(false);
+                    }
+                    if (drag) {
+                        v.setTranslationX(dx);
+                        v.setAlpha(Math.max(0.2f, 1 - Math.abs(dx) / v.getWidth()));
+                        return true;
+                    }
+                    return false;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (!drag) return false;
+                    float dx = e.getRawX() - x0;
+                    if (Math.abs(dx) > v.getWidth() * 0.4f) {
+                        v.animate().translationX(Math.signum(dx) * v.getWidth() * 1.2f).alpha(0f).setDuration(150)
+                                .withEndAction(done).start();
+                    } else {
+                        v.animate().translationX(0).alpha(1f).setDuration(150).start();
+                    }
+                    drag = false;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ cari dalam halaman
     private void find() {
         if (cur == null || !cur.live()) return;
         findBar.removeAllViews();
         findBar.setGravity(Gravity.CENTER_VERTICAL);
-        findBar.setPadding(Pal.dp(this, 10), 0, Pal.dp(this, 4), Pal.dp(this, 4));
+        findBar.setPadding(Pal.dp(this, 18), 0, Pal.dp(this, 6), 0);
+        findBar.setBackground(Pal.round(this, pal.schh, 28));
         EditText q = new EditText(this);
         q.setSingleLine(true);
         q.setHint(R.string.find_in_page);
+        q.setTextSize(15);
         q.setTextColor(pal.on);
         q.setHintTextColor(pal.onv);
-        q.setBackground(Pal.round(this, pal.sch, 20));
-        q.setPadding(Pal.dp(this, 16), 0, Pal.dp(this, 16), 0);
-        TextView count = pal.text(this, "", 12.5f, pal.onv, false);
+        q.setBackground(null);
+        q.setPadding(0, 0, 0, 0);
+        TextView count = pal.text(this, "", 13, pal.onv, false);
         count.setPadding(Pal.dp(this, 8), 0, Pal.dp(this, 4), 0);
         WebView w = cur.wv;
         w.setFindListener((active, total, done) -> count.setText(total == 0 ? "0/0" : (active + 1) + "/" + total));
@@ -688,20 +1127,28 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             public void onTextChanged(CharSequence s, int a, int b, int c) { w.findAllAsync(s.toString()); }
             public void afterTextChanged(Editable e) { }
         });
-        findBar.addView(q, new LinearLayout.LayoutParams(0, Pal.dp(this, 40), 1));
+        findBar.addView(q, new LinearLayout.LayoutParams(0, -1, 1));
         findBar.addView(count);
-        ImageView up = pal.icon(this, R.drawable.ic_up, pal.onv, 40);
+        ImageView up = pal.iconBtn(this, R.drawable.ic_up, getString(R.string.previous), 0, pal.on, 44);
         up.setOnClickListener(v -> w.findNext(false));
-        ImageView dn = pal.icon(this, R.drawable.ic_down, pal.onv, 40);
+        ImageView dn = pal.iconBtn(this, R.drawable.ic_down, getString(R.string.next), 0, pal.on, 44);
         dn.setOnClickListener(v -> w.findNext(true));
-        ImageView x = pal.icon(this, R.drawable.ic_close, pal.onv, 40);
-        x.setOnClickListener(v -> { w.clearMatches(); findBar.setVisibility(View.GONE); hideKeyboard(); });
+        ImageView x = pal.iconBtn(this, R.drawable.ic_close, getString(R.string.close), 0, pal.on, 44);
+        x.setOnClickListener(v -> closeFind());
         findBar.addView(up);
         findBar.addView(dn);
         findBar.addView(x);
         findBar.setVisibility(View.VISIBLE);
+        refreshBar();
         q.requestFocus();
         getSystemService(InputMethodManager.class).showSoftInput(q, 0);
+    }
+
+    private void closeFind() {
+        if (cur != null && cur.live()) cur.wv.clearMatches();
+        findBar.setVisibility(View.GONE);
+        hideKeyboard();
+        refreshBar();
     }
 
     // ------------------------------------------------------------------ tetapan
@@ -772,29 +1219,21 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(s)) { res.add(s); perms.add(Manifest.permission.RECORD_AUDIO); }
         }
         if (res.isEmpty()) { r.deny(); return; }
-        String what = perms.contains(Manifest.permission.CAMERA) && perms.contains(Manifest.permission.RECORD_AUDIO)
-                ? getString(R.string.perm_cam_mic) : perms.contains(Manifest.permission.CAMERA)
-                ? getString(R.string.perm_cam) : getString(R.string.perm_mic);
-        new AlertDialog.Builder(this)
-                .setTitle(r.getOrigin().getHost())
-                .setMessage(getString(R.string.perm_ask, what))
-                .setNegativeButton(R.string.deny, (d, w) -> r.deny())
-                .setPositiveButton(R.string.allow, (d, w) -> withPerms(perms, () -> r.grant(res.toArray(new String[0])), r::deny))
-                .setOnCancelListener(d -> r.deny())
-                .show();
+        boolean cam = perms.contains(Manifest.permission.CAMERA);
+        String what = cam && perms.contains(Manifest.permission.RECORD_AUDIO)
+                ? getString(R.string.perm_cam_mic) : cam ? getString(R.string.perm_cam) : getString(R.string.perm_mic);
+        pal.dialog(this, cam ? R.drawable.ic_camera : R.drawable.ic_mic, getString(R.string.perm_ask, what),
+                r.getOrigin().getHost(), getString(R.string.deny), getString(R.string.allow),
+                r::deny, () -> withPerms(perms, () -> r.grant(res.toArray(new String[0])), r::deny)).show();
     }
 
     void askGeolocation(String origin, GeolocationPermissions.Callback cb) {
         List<String> perms = new ArrayList<>();
         perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        new AlertDialog.Builder(this)
-                .setTitle(Uri.parse(origin).getHost())
-                .setMessage(getString(R.string.perm_ask, getString(R.string.perm_loc)))
-                .setNegativeButton(R.string.deny, (d, w) -> cb.invoke(origin, false, false))
-                .setPositiveButton(R.string.allow, (d, w) -> withPerms(perms,
-                        () -> cb.invoke(origin, true, false), () -> cb.invoke(origin, false, false)))
-                .setOnCancelListener(d -> cb.invoke(origin, false, false))
-                .show();
+        pal.dialog(this, R.drawable.ic_location, getString(R.string.perm_ask, getString(R.string.perm_loc)),
+                Uri.parse(origin).getHost(), getString(R.string.deny), getString(R.string.allow),
+                () -> cb.invoke(origin, false, false),
+                () -> withPerms(perms, () -> cb.invoke(origin, true, false), () -> cb.invoke(origin, false, false))).show();
     }
 
     private void withPerms(List<String> perms, Runnable ok, Runnable no) {
@@ -864,11 +1303,8 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     /** Butang kembali (targetSdk 36: onBackPressed tidak lagi dipanggil, guna OnBackInvokedCallback). */
     void back() {
         if (fullView != null) { hideFullscreen(); return; }
-        if (findBar.getVisibility() == View.VISIBLE) {
-            if (cur != null && cur.live()) cur.wv.clearMatches();
-            findBar.setVisibility(View.GONE);
-            return;
-        }
+        if (tabsShown()) { hideTabs(); return; }
+        if (findBar.getVisibility() == View.VISIBLE) { closeFind(); return; }
         if (urlField.hasFocus()) { urlField.clearFocus(); hideKeyboard(); return; }
         if (cur != null && !cur.home && cur.live() && cur.wv.canGoBack()) { cur.wv.goBack(); return; }
         if (cur != null && cur.parent != null && tabs.contains(cur.parent)) { closeTab(cur); return; }
@@ -879,8 +1315,14 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     // ------------------------------------------------------------------ sesi
     private void saveSession() {
         JSONArray a = new JSONArray();
-        for (Tab t : tabs) a.put(t.home || t.url == null ? "" : t.url);
-        store.p.edit().putString("session", a.toString()).putInt("session_cur", Math.max(0, tabs.indexOf(cur))).apply();
+        int at = 0, i = 0;
+        for (Tab t : tabs) {
+            if (t.incog) continue;                     // tab penyamaran tidak pernah disimpan
+            if (t == cur) at = i;
+            a.put(t.home || t.url == null ? "" : t.url);
+            i++;
+        }
+        store.p.edit().putString("session", a.toString()).putInt("session_cur", at).apply();
     }
 
     private void restoreSession() {

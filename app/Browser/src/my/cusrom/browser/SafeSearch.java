@@ -30,8 +30,15 @@ final class SafeSearch {
     }
 
     /** Mod terhad YouTube melalui kuki PREF (f2=8000000). */
-    static void youtube(boolean on) {
-        CookieManager cm = CookieManager.getInstance();
+    static void youtube(boolean on) { set(on, CookieManager.getInstance()); }
+
+    /** Sama untuk profil penyamaran (kuki berasingan). */
+    static void youtube(boolean on, org.chromium.support_lib_boundary.ProfileBoundaryInterface pr) {
+        if (pr == null) return;
+        try { set(on, pr.getCookieManager()); } catch (Throwable ignored) { }
+    }
+
+    private static void set(boolean on, CookieManager cm) {
         String[] hosts = {"https://www.youtube.com", "https://m.youtube.com"};
         for (String h : hosts) {
             cm.setCookie(h, on ? "PREF=f2=8000000; domain=.youtube.com; path=/; Secure"

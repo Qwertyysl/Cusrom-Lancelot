@@ -78,7 +78,10 @@
     "Browser ad blocking: added uBlock Origin, uBlock Privacy, AdGuard Mobile Ads and ABPindo (Malaysian and Indonesian sites, including gambling banners) on top of EasyList and EasyPrivacy",
     "Browser ad blocking: lists are checked every time the Browser opens (at most once an hour) and every day; only changed lists are downloaded again",
     "Browser ad blocking: requests made by service workers are now filtered too, and uBlock rules with redirect and from= are understood",
-    "Browser: smoother scrolling. Costly hide rules are rewritten or left out, the hide CSS is built once per site, and visible tabs no longer pre-render off-screen"
+    "Browser: smoother scrolling. Costly hide rules are rewritten or left out, the hide CSS is built once per site, and visible tabs no longer pre-render off-screen",
+    "Browser: new Material 3 design. Address bar on top with a green Shield chip (count of blocked items), navigation bar at the bottom; in landscape everything sits in one top bar",
+    "Browser: the menu, Shield panel, link long-press and data saver are now bottom sheets; tabs open as a grid with page previews (swipe a card to close)",
+    "Browser: new Incognito tabs (separate cookies and site data, wiped when the last one closes), History page with search, and Translate page (via Google Translate)"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -158,6 +161,9 @@
     "Sekatan iklan Browser: ditambah uBlock Origin, uBlock Privacy, AdGuard Mobile Ads dan ABPindo (laman Malaysia dan Indonesia, termasuk sepanduk judi) selain EasyList dan EasyPrivacy",
     "Sekatan iklan Browser: senarai disemak setiap kali Browser dibuka (paling kerap sejam sekali) dan setiap hari; hanya senarai yang berubah dimuat turun semula",
     "Sekatan iklan Browser: permintaan dari service worker kini turut ditapis, dan peraturan uBlock dengan redirect dan from= difahami",
-    "Browser: skrol lebih lancar. Peraturan sembunyi yang berat ditulis semula atau ditinggalkan, CSS sembunyi dibina sekali bagi setiap laman, dan tab yang dilihat tidak lagi pra-render di luar skrin"
+    "Browser: skrol lebih lancar. Peraturan sembunyi yang berat ditulis semula atau ditinggalkan, CSS sembunyi dibina sekali bagi setiap laman, dan tab yang dilihat tidak lagi pra-render di luar skrin",
+    "Browser: reka bentuk Material 3 baharu. Bar alamat di atas dengan cip Perisai hijau (jumlah disekat), bar navigasi di bawah; dalam landskap semuanya dalam satu bar atas",
+    "Browser: menu, panel Perisai, tekan lama pautan dan penjimat data kini helaian bawah; tab dibuka sebagai grid dengan pratonton halaman (leret kad untuk tutup)",
+    "Browser: tab Penyamaran baharu (kuki dan data laman berasingan, dipadam bila tab terakhir ditutup), halaman Sejarah dengan carian, dan Terjemah halaman (melalui Google Translate)"
   ]
 }

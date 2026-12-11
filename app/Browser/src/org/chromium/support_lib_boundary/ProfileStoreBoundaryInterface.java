@@ -6,4 +6,6 @@ import java.lang.reflect.InvocationHandler;
 
 public interface ProfileStoreBoundaryInterface {
     InvocationHandler getOrCreateProfile(String name);
+    InvocationHandler getProfile(String name);
+    boolean deleteProfile(String name);
 }

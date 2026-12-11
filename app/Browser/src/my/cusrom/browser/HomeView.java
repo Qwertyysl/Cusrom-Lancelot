@@ -20,8 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Laman utama (gaya B): ikon, tajuk, dail laju kad 3 lajur (landskap: panel kiri + 5 lajur),
- * statistik minggu ini. Edit: tekan lama kad = ubah; mod Edit = buang (–) dan seret untuk susun.
+ * Laman utama: ikon jenama, pil carian, dail laju 4 lajur (landskap: panel kiri + 6 lajur),
+ * kad statistik tonal. Edit: tekan lama kad = ubah; mod Edit = buang (–) dan seret untuk susun.
  */
 @SuppressLint("ViewConstructor")
 final class HomeView extends ScrollView {
@@ -29,7 +29,13 @@ final class HomeView extends ScrollView {
     private static final int[] TILE = {0xFFD93025, 0xFF1A73E8, 0xFF0F9D58, 0xFF5865F2, 0xFF6F42C1,
             0xFFE37400, 0xFF00897B, 0xFFC2185B};
 
-    interface Host { void open(String url); }
+    interface Host {
+        void open(String url);
+        /** Ketik pil carian: fokus bar alamat. */
+        void search();
+        /** Tab semasa ialah tab penyamaran. */
+        boolean incognito();
+    }
 
     private final Pal p;
     private final Store st;
@@ -56,11 +62,12 @@ final class HomeView extends ScrollView {
         dials = st.dials();
         boolean land = Pal.land(c);
         int pad = Pal.dp(c, land ? 24 : 18);
+        if (host.incognito()) { buildIncognito(c, land, pad); return; }
         LinearLayout outer = new LinearLayout(c);
         outer.setOrientation(land ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         outer.setPadding(pad, Pal.dp(c, land ? 12 : 22), pad, Pal.dp(c, 16));
 
-        // jenama
+        // jenama (ikon CusRom Browser kekal seperti dahulu)
         LinearLayout brand = new LinearLayout(c);
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -75,27 +82,34 @@ final class HomeView extends ScrollView {
 
         LinearLayout stats = new LinearLayout(c);
         stats.setOrientation(land ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        stats.addView(stat(c, fmtCount(st.blockedWeek()), c.getString(R.string.stat_blocked)), statLp(land, true));
-        stats.addView(stat(c, DlService.fmtSize(st.savedMonth()), c.getString(R.string.stat_saved)), statLp(land, false));
+        stats.addView(stat(c, R.drawable.ic_shield_ok, fmtCount(st.blockedWeek()), c.getString(R.string.stat_blocked),
+                p.greenC, p.onGreenC), statLp(land, true));
+        stats.addView(stat(c, R.drawable.ic_saver, DlService.fmtSize(st.savedMonth()), c.getString(R.string.stat_saved),
+                p.pc, p.onPc), statLp(land, false));
 
         LinearLayout main = new LinearLayout(c);
         main.setOrientation(LinearLayout.VERTICAL);
+        if (!land) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Pal.dp(c, 56));
+            sl.bottomMargin = Pal.dp(c, 18);
+            main.addView(searchPill(c), sl);
+        }
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Pal.dp(c, 4), 0, 0, Pal.dp(c, 6));
-        TextView ht = p.text(c, c.getString(edit ? R.string.dial_drag : R.string.speed_dial), 14, p.onv, true);
+        head.setPadding(Pal.dp(c, 4), 0, 0, Pal.dp(c, 8));
+        TextView ht = p.text(c, c.getString(edit ? R.string.dial_drag : R.string.speed_dial), 14, p.pri, true);
         head.addView(ht, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView ed = p.text(c, c.getString(edit ? R.string.done : R.string.edit), 14, p.pri, true);
-        ed.setPadding(Pal.dp(c, 12), Pal.dp(c, 8), Pal.dp(c, 4), Pal.dp(c, 8));
+        ImageView ed = p.iconBtn(c, edit ? R.drawable.ic_check : R.drawable.ic_edit,
+                c.getString(edit ? R.string.done : R.string.edit), edit ? p.pc : p.sch, edit ? p.onPc : p.onv, 40);
         ed.setOnClickListener(v -> { edit = !edit; build(); });
         head.addView(ed);
         main.addView(head);
 
-        cols = land ? 5 : 3;
-        gap = Pal.dp(c, 12);
-        int avail = c.getResources().getDisplayMetrics().widthPixels - 2 * pad - (land ? Pal.dp(c, 200) + pad : 0);
+        cols = land ? 6 : 4;
+        gap = Pal.dp(c, 8);
+        int avail = c.getResources().getDisplayMetrics().widthPixels - 2 * pad - (land ? Pal.dp(c, 220) + pad : 0);
         cellW = (avail - gap * (cols - 1)) / cols;
-        cellH = Pal.dp(c, 104);
+        cellH = Pal.dp(c, 92);
         grid = new FrameLayout(c);
         grid.setClipChildren(false);
         cells.clear();
@@ -118,7 +132,7 @@ final class HomeView extends ScrollView {
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
             slp.topMargin = Pal.dp(c, 12);
             side.addView(stats, slp);
-            outer.addView(side, new LinearLayout.LayoutParams(Pal.dp(c, 200), -2));
+            outer.addView(side, new LinearLayout.LayoutParams(Pal.dp(c, 220), -2));
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, -2, 1);
             mlp.leftMargin = pad;
             outer.addView(main, mlp);
@@ -132,6 +146,47 @@ final class HomeView extends ScrollView {
         addView(outer, new LayoutParams(-1, -2));
     }
 
+    /** Pil carian laman utama: membuka bar alamat (papan kekunci terus keluar). */
+    private View searchPill(Context c) {
+        LinearLayout pill = new LinearLayout(c);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(Pal.dp(c, 18), 0, Pal.dp(c, 18), 0);
+        pill.setBackground(p.press(c, p.sch, 28));
+        pill.addView(p.icon(c, R.drawable.ic_search, p.onv, 24));
+        TextView hint = p.text(c, c.getString(R.string.url_hint), 16, p.onv, false);
+        hint.setPadding(Pal.dp(c, 14), 0, 0, 0);
+        pill.addView(hint);
+        pill.setOnClickListener(v -> host.search());
+        return pill;
+    }
+
+    /** Laman utama tab penyamaran: penerangan ringkas apa yang tidak disimpan. */
+    private void buildIncognito(Context c, boolean land, int pad) {
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(pad, Pal.dp(c, land ? 16 : 48), pad, pad);
+        ImageView ic = p.icon(c, R.drawable.ic_incognito, p.on, 72);
+        ic.setScaleX(1.6f);
+        ic.setScaleY(1.6f);
+        ic.setBackground(Pal.round(c, p.sch, 36));
+        col.addView(ic, new LinearLayout.LayoutParams(Pal.dp(c, 72), Pal.dp(c, 72)));
+        TextView t = p.text(c, c.getString(R.string.incognito_title), 24, p.on, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, Pal.dp(c, 18), 0, Pal.dp(c, 8));
+        col.addView(t);
+        TextView s = p.text(c, c.getString(R.string.incognito_sub), 14, p.onv, false);
+        s.setGravity(Gravity.CENTER);
+        s.setMaxWidth(Pal.dp(c, 420));
+        col.addView(s);
+        if (!land) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Pal.dp(c, 56));
+            sl.topMargin = Pal.dp(c, 28);
+            col.addView(searchPill(c), sl);
+        }
+        addView(col, new LayoutParams(-1, -2));
+    }
+
     private LinearLayout.LayoutParams statLp(boolean land, boolean first) {
         LinearLayout.LayoutParams lp = land ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
         if (!first) {
@@ -140,13 +195,20 @@ final class HomeView extends ScrollView {
         return lp;
     }
 
-    private View stat(Context c, String big, String label) {
+    /** Kad statistik tonal: ikon, angka besar, label. */
+    private View stat(Context c, int icon, String big, String label, int bg, int fg) {
         LinearLayout s = new LinearLayout(c);
         s.setOrientation(LinearLayout.VERTICAL);
-        s.setPadding(Pal.dp(c, 14), Pal.dp(c, 12), Pal.dp(c, 14), Pal.dp(c, 12));
-        s.setBackground(Pal.round(c, p.sc, 20));
-        s.addView(p.text(c, big, 20, p.pri, true));
-        s.addView(p.text(c, label, 12, p.onv, false));
+        s.setPadding(Pal.dp(c, 16), Pal.dp(c, 14), Pal.dp(c, 16), Pal.dp(c, 14));
+        s.setBackground(Pal.round(c, bg, 24));
+        ImageView i = p.icon(c, icon, fg, 24);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Pal.dp(c, 24), Pal.dp(c, 24));
+        il.bottomMargin = Pal.dp(c, 10);
+        s.addView(i, il);
+        s.addView(p.text(c, big, 26, fg, false));
+        TextView l = p.text(c, label, 12.5f, fg, false);
+        l.setAlpha(0.85f);
+        s.addView(l);
         return s;
     }
 
@@ -165,24 +227,25 @@ final class HomeView extends ScrollView {
         f.setClipChildren(false);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setBackground(p.press(c, p.sc, 24));
-        box.addView(favicon(c, d), new LinearLayout.LayoutParams(Pal.dp(c, 48), Pal.dp(c, 48)));
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(0, Pal.dp(c, 4), 0, 0);
+        box.setBackground(p.press(c, 0, 18));
+        box.addView(favicon(c, d), new LinearLayout.LayoutParams(Pal.dp(c, 56), Pal.dp(c, 56)));
         TextView name = p.text(c, d.name, 12.5f, p.on, false);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setGravity(Gravity.CENTER);
-        name.setPadding(Pal.dp(c, 6), Pal.dp(c, 8), Pal.dp(c, 6), 0);
+        name.setPadding(Pal.dp(c, 4), Pal.dp(c, 8), Pal.dp(c, 4), 0);
         box.addView(name, new LinearLayout.LayoutParams(-1, -2));
         f.addView(box, new FrameLayout.LayoutParams(-1, -1));
         if (edit) {
-            TextView x = p.text(c, "–", 16, p.bg, true);
-            x.setGravity(Gravity.CENTER);
-            x.setBackground(Pal.round(c, p.on, 12));
+            ImageView x = p.icon(c, R.drawable.ic_close, p.bg, 22);
+            x.setScaleX(0.75f);
+            x.setScaleY(0.75f);
+            x.setBackground(Pal.round(c, p.on, 11));
             x.setContentDescription(c.getString(R.string.remove));
-            FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(Pal.dp(c, 24), Pal.dp(c, 24), Gravity.TOP | Gravity.END);
-            xl.topMargin = -Pal.dp(c, 6);
-            xl.rightMargin = -Pal.dp(c, 4);
+            FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(Pal.dp(c, 22), Pal.dp(c, 22), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            xl.leftMargin = Pal.dp(c, 28);
             f.addView(x, xl);
             x.setOnClickListener(v -> { dials.remove(i); st.saveDials(dials); build(); });
             box.setOnTouchListener(new Drag(f, i));
@@ -200,7 +263,8 @@ final class HomeView extends ScrollView {
             iv.setImageBitmap(b);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             iv.setPadding(Pal.dp(c, 6), Pal.dp(c, 6), Pal.dp(c, 6), Pal.dp(c, 6));
-            iv.setBackground(Pal.round(c, p.bg, 16));
+            iv.setPadding(Pal.dp(c, 12), Pal.dp(c, 12), Pal.dp(c, 12), Pal.dp(c, 12));
+            iv.setBackground(Pal.round(c, p.sch, 18));
             iv.setClipToOutline(true);
             return iv;
         }
@@ -209,20 +273,21 @@ final class HomeView extends ScrollView {
         t.setGravity(Gravity.CENTER);
         String h = Uri.parse(d.url).getHost();
         int col = TILE[Math.abs((h == null ? d.name : h).hashCode()) % TILE.length];
-        t.setBackground(Pal.round(c, col, 16));
+        t.setBackground(Pal.round(c, col, 18));
         return t;
     }
 
     private View addCard(Context c) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        GradientDrawable g = Pal.round(c, 0, 24);
-        g.setStroke(Pal.dp(c, 2), p.outline, Pal.dp(c, 6), Pal.dp(c, 4));
-        box.setBackground(g);
-        TextView plus = p.text(c, "+", 28, p.pri, false);
-        plus.setGravity(Gravity.CENTER);
-        box.addView(plus, new LinearLayout.LayoutParams(Pal.dp(c, 48), Pal.dp(c, 48)));
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(0, Pal.dp(c, 4), 0, 0);
+        box.setBackground(p.press(c, 0, 18));
+        ImageView plus = p.icon(c, R.drawable.ic_add, p.onv, 56);
+        GradientDrawable g = Pal.round(c, 0, 18);
+        g.setStroke(Pal.dp(c, 1.5f), p.outline, Pal.dp(c, 5), Pal.dp(c, 4));
+        plus.setBackground(g);
+        box.addView(plus);
         TextView t = p.text(c, c.getString(R.string.add), 12.5f, p.on, false);
         t.setPadding(0, Pal.dp(c, 8), 0, 0);
         box.addView(t);

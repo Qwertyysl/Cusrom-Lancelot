@@ -25,7 +25,7 @@ public final class DownloadsActivity extends Activity {
     private Pal p;
     private LinearLayout list;
     private final Runnable refresh = this::render;
-    private TextView clearBtn;
+    private View clearBtn;
     private DlService.Item pendingDelete;
     private static final int RQ_DELETE = 7;
 
@@ -46,23 +46,10 @@ public final class DownloadsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(p.bg);
         root.setFitsSystemWindows(true);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(Pal.dp(this, 6), 0, Pal.dp(this, 16), 0);
-        android.widget.ImageView back = p.icon(this, R.drawable.ic_back, p.on, 48);
-        back.setBackground(p.press(this, 0, 24));
-        back.setOnClickListener(v -> finish());
-        bar.addView(back);
-        TextView title = p.text(this, getString(R.string.downloads), 22, p.on, false);
-        title.setPadding(Pal.dp(this, 8), 0, 0, 0);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView clear = p.text(this, getString(R.string.dl_clear), 14, p.pri, true);
-        clear.setPadding(Pal.dp(this, 12), Pal.dp(this, 8), Pal.dp(this, 12), Pal.dp(this, 8));
-        clear.setBackground(p.press(this, 0, 20));
+        android.widget.ImageView clear = p.iconBtn(this, R.drawable.ic_delete_sweep, getString(R.string.dl_clear), 0, p.onv, 48);
         clear.setOnClickListener(v -> askClear());
-        bar.addView(clear);
         clearBtn = clear;
-        root.addView(bar, new LinearLayout.LayoutParams(-1, Pal.dp(this, 64)));
+        root.addView(p.pageHeader(this, getString(R.string.downloads), clear));
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -276,11 +263,8 @@ public final class DownloadsActivity extends Activity {
     }
 
     private void askClear() {
-        new android.app.AlertDialog.Builder(this)
-                .setMessage(R.string.dl_clear_ask)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.dl_clear, (d, w) -> DlService.clearFinished(this))
-                .show();
+        p.dialog(this, R.drawable.ic_delete_sweep, getString(R.string.dl_clear), getString(R.string.dl_clear_ask),
+                getString(R.string.cancel), getString(R.string.dl_clear), null, () -> DlService.clearFinished(this)).show();
     }
 
     /** Folder simpanan: Download (lalai), Download/CusRom Browser, atau subfolder lain (sedia ada atau baharu). */

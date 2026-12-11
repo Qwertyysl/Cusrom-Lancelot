@@ -64,6 +64,11 @@
             android:label="@string/downloads"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
+        <activity android:name=".HistoryActivity"
+            android:exported="false"
+            android:label="@string/history"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+
         <activity android:name=".SettingsActivity"
             android:exported="false"
             android:label="@string/settings"

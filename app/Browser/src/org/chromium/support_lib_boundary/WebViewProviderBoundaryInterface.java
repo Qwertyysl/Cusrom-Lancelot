@@ -7,5 +7,6 @@ import java.lang.reflect.InvocationHandler;
 public interface WebViewProviderBoundaryInterface {
     InvocationHandler addDocumentStartJavaScript(String script, String[] allowedOriginRules);
     InvocationHandler getProfile();
+    void setProfile(String profileName);
     void setAudioMuted(boolean muted);
 }

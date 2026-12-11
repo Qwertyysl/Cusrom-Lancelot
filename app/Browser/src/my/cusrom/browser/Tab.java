@@ -39,6 +39,11 @@ final class Tab {
     boolean home = true;
     volatile String pageHost;
     volatile boolean allowImages, allowVideo, desktop;
+    /** Tab penyamaran: profil WebView berasingan, tiada sejarah/sesi/favicon. */
+    final boolean incog;
+    /** Perisai dimatikan untuk tab penyamaran ini sahaja (tidak disimpan). */
+    volatile boolean shieldOff;
+    Bitmap thumb;
     final AtomicInteger blocked = new AtomicInteger();
     final AtomicInteger trackers = new AtomicInteger();
     final AtomicLong saved = new AtomicLong();
@@ -48,7 +53,10 @@ final class Tab {
     private Bundle frozen;
     long lastUsed = System.currentTimeMillis();
 
-    Tab(BrowserActivity a, String url) {
+    Tab(BrowserActivity a, String url) { this(a, url, false); }
+
+    Tab(BrowserActivity a, String url, boolean incog) {
+        this.incog = incog;
         act = a;
         st = a.store;
         this.url = url;
@@ -82,11 +90,22 @@ final class Tab {
      * Permintaan dari service worker (YouTube, laman berita, PWA) tidak melalui WebViewClient;
      * tanpa ini iklan yang diambil oleh service worker terlepas dari penapis.
      */
-    private static void serviceWorkers(Store st) {
-        if (swClient) return;
-        swClient = true;
+    private static boolean swIncog;
+
+    private static void serviceWorkers(Store st, boolean incog) {
+        if (incog ? swIncog : swClient) return;
+        android.webkit.ServiceWorkerController ctl;
+        if (incog) {
+            org.chromium.support_lib_boundary.ProfileBoundaryInterface pr = Glue.incognito();
+            if (pr == null) return;
+            try { ctl = pr.getServiceWorkerController(); } catch (Throwable t) { return; }
+            swIncog = true;
+        } else {
+            ctl = android.webkit.ServiceWorkerController.getInstance();
+            swClient = true;
+        }
         try {
-            android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(
+            ctl.setServiceWorkerClient(
                     new android.webkit.ServiceWorkerClient() {
                         @Override
                         public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
@@ -106,8 +125,13 @@ final class Tab {
 
     @SuppressLint("SetJavaScriptEnabled")
     private void create() {
-        serviceWorkers(st);
         wv = new WebView(act);
+        if (incog && !Glue.useIncognito(wv)) {
+            // tanpa profil berasingan, penyamaran tidak dapat dijamin: jangan muat apa-apa
+            Log.w(Glue.TAG, "penyamaran tidak disokong WebView ini");
+        }
+        serviceWorkers(st, incog);
+        if (incog) SafeSearch.youtube(st.on(Store.ADULT), Glue.incognito());
         wv.setBackgroundColor(act.pal.bg);
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(st.on(Store.JS));
@@ -127,7 +151,7 @@ final class Tab {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setAlgorithmicDarkeningAllowed(true);              // laman gelap ikut tema sistem
         if (desktop) s.setUserAgentString(desktopUa(s.getUserAgentString()));
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !st.on(Store.COOKIES3P));
+        cookies().setAcceptThirdPartyCookies(wv, !st.on(Store.COOKIES3P));
         Glue.tune(wv);
         applySettings();
         wv.setWebViewClient(new Client());
@@ -148,9 +172,37 @@ final class Tab {
         int img = st.quality(Store.IMG);
         wv.getSettings().setBlockNetworkImage(img == Store.Q_NONE && !allowImages);
         wv.getSettings().setJavaScriptEnabled(st.on(Store.JS));
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !st.on(Store.COOKIES3P));
+        cookies().setAcceptThirdPartyCookies(wv, !st.on(Store.COOKIES3P));
         if (startScript != null) { Glue.removeStartScript(startScript); startScript = null; }
         startScript = Glue.addStartScript(wv, script());
+    }
+
+    private CookieManager cookies() {
+        if (incog) {
+            org.chromium.support_lib_boundary.ProfileBoundaryInterface pr = Glue.incognito();
+            if (pr != null) try { return pr.getCookieManager(); } catch (Throwable ignored) { }
+        }
+        return CookieManager.getInstance();
+    }
+
+    /** Perisai mati untuk laman/tab ini? */
+    boolean siteOff() { return incog ? shieldOff : Shield.siteOff(st, pageHost); }
+
+    /** Gambar kecil tab untuk grid tab (RGB_565, 1/4 saiz). */
+    void snapshot() {
+        if (wv == null || wv.getWidth() == 0 || wv.getHeight() == 0) return;
+        try {
+            int w = wv.getWidth() / 4, h = wv.getHeight() / 4;
+            Bitmap b = thumb != null && thumb.getWidth() == w && thumb.getHeight() == h ? thumb
+                    : Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+            android.graphics.Canvas c = new android.graphics.Canvas(b);
+            c.scale(0.25f, 0.25f);
+            c.translate(-wv.getScrollX(), -wv.getScrollY());
+            wv.draw(c);
+            thumb = b;
+        } catch (Throwable t) {
+            Log.w(Glue.TAG, "gambar tab: " + t);
+        }
     }
 
     private String script() {
@@ -255,12 +307,13 @@ final class Tab {
             url = u;
             cosmetic(v);
             flushStats();
+            if (!incog) History.add(act, u, title);
             act.onTabChanged(Tab.this);
         }
 
         private void cosmetic(WebView v) {
             String h = pageHost;
-            if (h == null || !st.on(Store.SHIELD) || !st.on(Store.COSMETIC) || Shield.siteOff(st, h)) return;
+            if (h == null || !st.on(Store.SHIELD) || !st.on(Store.COSMETIC) || siteOff()) return;
             String js = cosmeticJs(h);
             if (js != null) v.evaluateJavascript(js, null);
         }
@@ -286,7 +339,7 @@ final class Tab {
             Shield.awaitReady();
             if (adultOn && Shield.adult.hostListed(host)) return Saver.empty();
             String page = pageHost;
-            if (st.on(Store.SHIELD) && !Shield.siteOff(st, page)) {
+            if (st.on(Store.SHIELD) && !(incog ? shieldOff : Shield.siteOff(st, page))) {
                 if (Shield.ads.blocks(s, host, page)) {
                     int n = blocked.incrementAndGet();
                     if (s.contains("track") || s.contains("analytic") || s.contains("pixel") || s.contains("collect")
@@ -346,9 +399,14 @@ final class Tab {
     private final class Chrome extends WebChromeClient {
         @Override public void onProgressChanged(WebView v, int p) { act.onProgress(Tab.this, p); }
 
-        @Override public void onReceivedTitle(WebView v, String t) { title = t; act.onTabChanged(Tab.this); }
+        @Override
+        public void onReceivedTitle(WebView v, String t) {
+            title = t;
+            if (!incog && t != null) History.add(act, v.getUrl(), t);
+            act.onTabChanged(Tab.this);
+        }
 
-        @Override public void onReceivedIcon(WebView v, Bitmap icon) { Icons.save(act, v.getUrl(), icon); }
+        @Override public void onReceivedIcon(WebView v, Bitmap icon) { if (!incog) Icons.save(act, v.getUrl(), icon); }
 
         @Override public void onShowCustomView(View view, CustomViewCallback cb) { act.showFullscreen(view, cb); }
 

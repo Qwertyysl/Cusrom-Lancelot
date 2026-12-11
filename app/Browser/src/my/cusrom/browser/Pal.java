@@ -27,6 +27,8 @@ import android.widget.TextView;
 final class Pal {
     boolean dark;
     int bg, sc, sch, schh, on, onv, outline, pri, onPri, pc, onPc, orange;
+    /** Hijau perisai (bekas + teks) dan tertiari (penjejak). */
+    int green, greenC, onGreenC, ter;
 
     static Pal of(Context c) {
         Pal p = new Pal();
@@ -45,6 +47,10 @@ final class Pal {
             p.pc = col(c, android.R.color.system_accent1_100);
             p.onPc = col(c, android.R.color.system_accent1_900);
             p.orange = 0xFFC25E00;
+            p.green = 0xFF2A6A2B;
+            p.greenC = 0xFFB7F0B1;
+            p.onGreenC = 0xFF002204;
+            p.ter = col(c, android.R.color.system_accent3_600);
         } else {
             p.bg = col(c, android.R.color.system_neutral1_900);
             p.sc = col(c, android.R.color.system_neutral1_800);
@@ -58,6 +64,10 @@ final class Pal {
             p.pc = col(c, android.R.color.system_accent1_700);
             p.onPc = col(c, android.R.color.system_accent1_100);
             p.orange = 0xFFFFA54A;
+            p.green = 0xFF9DD49A;
+            p.greenC = 0xFF1F4D22;
+            p.onGreenC = 0xFFB7F0B1;
+            p.ter = col(c, android.R.color.system_accent3_200);
         }
         return p;
     }
@@ -140,6 +150,111 @@ final class Pal {
         r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         if (end != null) r.addView(end);
         return r;
+    }
+
+    /** Baris senarai dengan ikon di kiri. */
+    LinearLayout row(Context c, int icon, String title, String sub, View end) {
+        LinearLayout r = row(c, title, sub, end);
+        ImageView i = icon(c, icon, onv, 24);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24));
+        lp.rightMargin = dp(c, 16);
+        r.addView(i, 0, lp);
+        return r;
+    }
+
+    /** Butang ikon bulat (tonal jika bg != 0). */
+    ImageView iconBtn(Context c, int res, String desc, int bg, int tint, int sizeDp) {
+        ImageView v = icon(c, res, tint, sizeDp);
+        v.setBackground(press(c, bg, sizeDp / 2f));
+        v.setContentDescription(desc);
+        return v;
+    }
+
+    /** Tajuk besar halaman penuh (M3 large top app bar). */
+    TextView largeTitle(Context c, String s) {
+        TextView t = text(c, s, land(c) ? 24 : 28, on, false);
+        t.setPadding(dp(c, 20), dp(c, land(c) ? 0 : 8), dp(c, 20), dp(c, land(c) ? 6 : 14));
+        return t;
+    }
+
+    /** Bar atas halaman: kembali + tindakan di kanan, kemudian tajuk besar. */
+    LinearLayout pageHeader(android.app.Activity a, String title, View... actions) {
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(a);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(a, 4), 0, dp(a, 4), 0);
+        bar.addView(iconBtn(a, R.drawable.ic_back, a.getString(R.string.back), 0, on, 48));
+        bar.getChildAt(0).setOnClickListener(v -> a.finish());
+        View sp = new View(a);
+        bar.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
+        for (View x : actions) if (x != null) bar.addView(x);
+        col.addView(bar, new LinearLayout.LayoutParams(-1, dp(a, 56)));
+        col.addView(largeTitle(a, title));
+        return col;
+    }
+
+    /**
+     * Dialog M3: ikon, tajuk di tengah, mesej, butang teks. Tepat satu panggilan balik dipanggil
+     * (batal/luar = negatif).
+     */
+    android.app.Dialog dialog(Context c, int icon, String title, String msg, String neg, String pos,
+            Runnable onNeg, Runnable onPos) {
+        android.app.Dialog d = new android.app.Dialog(c);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(c, 24), dp(c, 24), dp(c, 24), dp(c, 18));
+        box.setBackground(round(c, sch, 28));
+        if (icon != 0) {
+            ImageView i = icon(c, icon, pri, 24);
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24));
+            il.gravity = Gravity.CENTER_HORIZONTAL;
+            il.bottomMargin = dp(c, 16);
+            box.addView(i, il);
+        }
+        TextView t = text(c, title, 22, on, false);
+        t.setGravity(icon != 0 ? Gravity.CENTER : Gravity.START);
+        box.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        if (msg != null) {
+            TextView m = text(c, msg, 14, onv, false);
+            m.setGravity(icon != 0 ? Gravity.CENTER : Gravity.START);
+            m.setPadding(0, dp(c, 14), 0, 0);
+            box.addView(m, new LinearLayout.LayoutParams(-1, -2));
+        }
+        LinearLayout btns = new LinearLayout(c);
+        btns.setGravity(Gravity.END);
+        btns.setPadding(0, dp(c, 22), 0, 0);
+        boolean[] done = new boolean[1];
+        if (neg != null) {
+            TextView n = button(c, neg, false);
+            n.setOnClickListener(v -> { if (!done[0]) { done[0] = true; if (onNeg != null) onNeg.run(); } d.dismiss(); });
+            btns.addView(n);
+        }
+        TextView p = button(c, pos, false);
+        p.setOnClickListener(v -> { if (!done[0]) { done[0] = true; if (onPos != null) onPos.run(); } d.dismiss(); });
+        btns.addView(p);
+        box.addView(btns);
+        d.setOnDismissListener(x -> { if (!done[0]) { done[0] = true; if (onNeg != null) onNeg.run(); } });
+        d.setContentView(box);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            int width = Math.min(dp(c, 340), c.getResources().getDisplayMetrics().widthPixels - dp(c, 48));
+            w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.32f);
+        }
+        return d;
+    }
+
+    /** Kad kumpulan (sudut 20dp, permukaan bekas). */
+    LinearLayout card(Context c, boolean inSheet) {
+        LinearLayout k = new LinearLayout(c);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setPadding(dp(c, 16), dp(c, 4), dp(c, 16), dp(c, 4));
+        k.setBackground(round(c, inSheet ? sch : sc, 20));
+        return k;
     }
 
     TextView chip(Context c, String s) {

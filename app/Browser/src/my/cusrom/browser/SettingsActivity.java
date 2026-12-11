@@ -44,17 +44,11 @@ public final class SettingsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(p.bg);
         root.setFitsSystemWindows(true);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(Pal.dp(this, 6), 0, 0, 0);
-        ImageView back = p.icon(this, R.drawable.ic_back, p.on, 48);
-        back.setBackground(p.press(this, 0, 24));
-        back.setOnClickListener(v -> finish());
-        bar.addView(back);
-        TextView t = p.text(this, getString(R.string.settings), 22, p.on, false);
-        t.setPadding(Pal.dp(this, 8), 0, 0, 0);
-        bar.addView(t);
-        root.addView(bar, new LinearLayout.LayoutParams(-1, Pal.dp(this, 64)));
+        getWindow().setStatusBarColor(p.bg);
+        getWindow().setNavigationBarColor(p.bg);
+        getWindow().getDecorView().setSystemUiVisibility(p.dark ? 0
+                : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        root.addView(p.pageHeader(this, getString(R.string.settings)));
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -69,63 +63,63 @@ public final class SettingsActivity extends Activity {
             LinearLayout c0 = card(col, null);
             TextView set = p.button(this, getString(R.string.set_default), true);
             set.setOnClickListener(v -> askDefault());
-            c0.addView(p.row(this, getString(R.string.default_browser), getString(R.string.default_browser_sub), set));
+            c0.addView(p.row(this, R.drawable.ic_globe, getString(R.string.default_browser), getString(R.string.default_browser_sub), set));
         }
 
         // ---- carian
         LinearLayout c1 = card(col, getString(R.string.search));
         TextView eng = p.chip(this, Store.ENGINES[Math.min(Store.ENGINES.length - 1, st.num(Store.ENGINE, 0))][0]);
         eng.setOnClickListener(v -> engines());
-        c1.addView(p.row(this, getString(R.string.search_engine), null, eng));
+        c1.addView(p.row(this, R.drawable.ic_search, getString(R.string.search_engine), null, eng));
 
         // ---- privasi
         LinearLayout c2 = card(col, getString(R.string.privacy));
-        toggle(c2, Store.SHIELD, R.string.shield_title, R.string.set_shield_sub);
-        toggle(c2, Store.COSMETIC, R.string.set_cosmetic, R.string.set_cosmetic_sub);
-        toggle(c2, Store.YT, R.string.shield_yt, R.string.shield_yt_sub);
+        toggle(c2, R.drawable.ic_shield, Store.SHIELD, R.string.shield_title, R.string.set_shield_sub);
+        toggle(c2, R.drawable.ic_filter, Store.COSMETIC, R.string.set_cosmetic, R.string.set_cosmetic_sub);
+        toggle(c2, R.drawable.ic_yt, Store.YT, R.string.shield_yt, R.string.shield_yt_sub);
         Switch ad = p.sw(this, st.on(Store.ADULT));
         ad.setOnCheckedChangeListener((v, on) -> {
             st.set(Store.ADULT, on);
             SafeSearch.youtube(on);
             if (on && !Shield.adultLoaded) Shield.IO.execute(() -> Shield.loadAdult(getApplicationContext(), true));
         });
-        c2.addView(p.row(this, getString(R.string.shield_adult), getString(R.string.set_adult_sub), ad));
-        toggle(c2, Store.COOKIES3P, R.string.set_3p, R.string.set_3p_sub);
-        toggle(c2, Store.GPC, R.string.set_gpc, R.string.set_gpc_sub);
-        toggle(c2, Store.JS, R.string.set_js, R.string.set_js_sub);
+        c2.addView(p.row(this, R.drawable.ic_family, getString(R.string.shield_adult), getString(R.string.set_adult_sub), ad));
+        toggle(c2, R.drawable.ic_cookie, Store.COOKIES3P, R.string.set_3p, R.string.set_3p_sub);
+        toggle(c2, R.drawable.ic_lock, Store.GPC, R.string.set_gpc, R.string.set_gpc_sub);
+        toggle(c2, R.drawable.ic_js, Store.JS, R.string.set_js, R.string.set_js_sub);
         TextView dns = p.chip(this, getString(R.string.change));
         dns.setOnClickListener(v -> ShieldPopup.openDns(this));
-        c2.addView(p.row(this, getString(R.string.private_dns), ShieldPopup.dnsLabel(this), dns));
+        c2.addView(p.row(this, R.drawable.ic_dns, getString(R.string.private_dns), ShieldPopup.dnsLabel(this), dns));
 
         // ---- penapis
         LinearLayout c3 = card(col, getString(R.string.filter_lists));
-        long up = Shield.updated(this);
-        String when = up == 0 ? getString(R.string.never) : DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(up));
         TextView upd = p.chip(this, getString(R.string.update_now));
         upd.setOnClickListener(v -> {
             Shield.refresh(this);
             Toast.makeText(this, R.string.updating, Toast.LENGTH_SHORT).show();
         });
-        c3.addView(p.row(this, "EasyList + EasyPrivacy", getString(R.string.updated_on, when)
-                + " · " + getString(R.string.rules_count, Shield.ads.ruleCount), upd));
+        c3.addView(p.row(this, R.drawable.ic_filter, getString(R.string.shield_lists), ShieldPopup.listsLabel(this), upd));
 
         // ---- data & muat turun
         LinearLayout c4 = card(col, getString(R.string.data));
         TextView sv2 = p.chip(this, getString(R.string.open));
         sv2.setOnClickListener(v -> startActivity(new Intent(this, BrowserActivity.class).setAction("cusrom.SAVER")));
-        c4.addView(p.row(this, getString(R.string.saver_title), ShieldPopup.saverLabel(this, st), sv2));
+        c4.addView(p.row(this, R.drawable.ic_saver, getString(R.string.saver_title), ShieldPopup.saverLabel(this, st), sv2));
         TextView dl = p.chip(this, getString(R.string.open));
         dl.setOnClickListener(v -> startActivity(new Intent(this, DownloadsActivity.class)));
-        c4.addView(p.row(this, getString(R.string.booster), getString(R.string.booster_sub), dl));
+        c4.addView(p.row(this, R.drawable.ic_bolt, getString(R.string.booster), getString(R.string.booster_sub), dl));
+        TextView hs = p.chip(this, getString(R.string.open));
+        hs.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
+        c4.addView(p.row(this, R.drawable.ic_history, getString(R.string.history), null, hs));
         TextView clr = p.chip(this, getString(R.string.clear));
         clr.setOnClickListener(v -> clearData());
-        c4.addView(p.row(this, getString(R.string.clear_data), getString(R.string.clear_data_sub), clr));
+        c4.addView(p.row(this, R.drawable.ic_delete, getString(R.string.clear_data), getString(R.string.clear_data_sub), clr));
 
         // ---- tentang
         LinearLayout c5 = card(col, getString(R.string.about));
         String wv = "";
         try { wv = WebView.getCurrentWebViewPackage().versionName; } catch (Exception ignored) { }
-        c5.addView(p.row(this, getString(R.string.app_name) + " 1.0", "WebView " + wv, null));
+        c5.addView(p.row(this, R.drawable.ic_info, getString(R.string.app_name) + " 1.0", "WebView " + wv, null));
         setContentView(root);
     }
 
@@ -145,10 +139,10 @@ public final class SettingsActivity extends Activity {
         return c;
     }
 
-    private void toggle(LinearLayout c, String key, int title, int sub) {
+    private void toggle(LinearLayout c, int icon, String key, int title, int sub) {
         Switch s = p.sw(this, st.on(key));
         s.setOnCheckedChangeListener((v, on) -> st.set(key, on));
-        c.addView(p.row(this, getString(title), getString(sub), s));
+        c.addView(p.row(this, icon, getString(title), getString(sub), s));
     }
 
     private void engines() {
@@ -183,6 +177,7 @@ public final class SettingsActivity extends Activity {
             } catch (Exception ignored) { }
         });
         st.p.edit().remove("session").apply();
+        History.IO.execute(() -> History.of(this).clear());
         Toast.makeText(this, R.string.cleared, Toast.LENGTH_SHORT).show();
     }
 

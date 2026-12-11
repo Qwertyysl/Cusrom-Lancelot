@@ -67,6 +67,52 @@ timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d https://exa
 sleep 25
 check "buka URL"
 
+echo "== UI: menu, Perisai, tab, penyamaran, sejarah (potret + landskap)"
+# ketik nod mengikut content-desc atau teks (uiautomator dump)
+tap() {
+  timeout 30 "$ADB" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  timeout 20 "$ADB" pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
+  local xy
+  xy=$(python3 -I - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+for n in re.finditer(r'<node [^>]*>', open('/tmp/ui.xml', encoding='utf-8').read()):
+    s = n.group(0)
+    if f'content-desc="{want}"' in s or f'text="{want}"' in s:
+        b = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', s).group(1))))
+        print((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); break
+PY
+)
+  [ -n "$xy" ] || { echo "tiada nod: $1"; return 1; }
+  "$ADB" shell input tap $xy; sleep 2
+}
+seen() { timeout 30 "$ADB" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; "$ADB" shell cat /sdcard/ui.xml | grep -q "$1"; }
+ui_round() {
+  local tag="$1"
+  tap "Menu" && { seen "History" && seen "Translate" && echo "OK: menu ($tag)" || { echo "GAGAL: menu ($tag)"; FAIL=1; }; }
+  "$ADB" shell input keyevent BACK; sleep 1
+  tap "Shield" && { seen "Shield on\|Shield off" && echo "OK: Perisai ($tag)" || { echo "GAGAL: Perisai ($tag)"; FAIL=1; }; }
+  "$ADB" shell input keyevent BACK; sleep 1
+  tap "Tabs" && { seen "New tab" && echo "OK: grid tab ($tag)" || { echo "GAGAL: grid tab ($tag)"; FAIL=1; }; }
+  "$ADB" shell input keyevent BACK; sleep 1
+  check "UI $tag"
+}
+"$ADB" shell settings put system accelerometer_rotation 0
+"$ADB" shell settings put system user_rotation 0; sleep 3
+ui_round potret
+# tab penyamaran: grid tab -> cip Penyamaran -> FAB
+tap "Tabs" && tap "Incognito" && tap "New incognito tab" && sleep 5
+if seen "Incognito tab"; then echo "OK: tab penyamaran"; else echo "MAKLUMAN: tab penyamaran tidak dibuka (WebView tanpa MULTI_PROFILE?)"; fi
+check "penyamaran"
+timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d https://example.com "$PKG"; sleep 15
+tap "Menu" && tap "History" && sleep 3 && { seen "example" && echo "OK: sejarah" || { echo "GAGAL: sejarah kosong"; FAIL=1; }; }
+"$ADB" shell input keyevent BACK; sleep 2
+check "sejarah"
+"$ADB" shell settings put system user_rotation 1; sleep 5
+ui_round landskap
+"$ADB" shell settings put system user_rotation 0; sleep 3
+check "putar semula"
+
 echo "== muat turun: pemberitahuan semasa + akhir"
 # Pelayan Range setempat (emulator: 10.0.2.2), ~1 MB/s setiap sambungan supaya muat turun sempat dilihat.
 head -c 40000000 /dev/urandom > /tmp/dltest.bin
