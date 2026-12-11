@@ -97,6 +97,12 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private boolean resumed, granted;
     private boolean nightActive;
     private int darkTicks, brightTicks;
+    /** HDR+: adegan julat tinggi dikesan dari pratonton; burst sedang diproses (satu pada satu masa). */
+    private boolean hdrSceneOn;
+    private int hdrSceneTicks;
+    private volatile boolean hdrBusy;
+    private final java.util.List<byte[]> hdrFrames = new java.util.ArrayList<>();
+    private Cam.Shot hdrShot;
     private boolean capturing;
     private Size previewSize = new Size(1440, 1080);
     private volatile Night night;
@@ -162,6 +168,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         saver = new Saver(this, main);
         recorder = new Recorder(this);
         gl = new GlRender(this, main);
+        gl.scene(this::onScene);
         gl.start();
         sound = new MediaActionSound();
         sound.load(MediaActionSound.SHUTTER_CLICK);
@@ -605,6 +612,114 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             Cam.Shot ls = lastShot;
             main.post(() -> { countdown(null); capturing = false; if (ls != null) saver.discard(ls.slot); Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); });
         }
+    }
+
+    /**
+     * Statistik pratonton (thread utama): adegan HDR bila banyak piksel terbakar, atau sebahagian
+     * terbakar dengan kawasan gelap yang luas (cahaya belakang). Dua bacaan berturut sebelum tukar.
+     */
+    private void onScene(float clip, float dark) {
+        boolean want = clip >= 0.025f || (clip >= 0.008f && dark >= 0.15f);
+        boolean calm = clip < 0.012f && !(clip >= 0.004f && dark >= 0.2f);
+        boolean flip = hdrSceneOn ? calm : want;
+        hdrSceneTicks = flip ? hdrSceneTicks + 1 : 0;
+        if (hdrSceneTicks >= 2) {
+            hdrSceneTicks = 0;
+            hdrSceneOn = !hdrSceneOn;
+            Log.i(TAG, "HDR+ adegan: " + (hdrSceneOn ? "hidup" : "mati") + String.format(java.util.Locale.ROOT,
+                    " terbakar=%.3f gelap=%.3f", clip, dark));
+            cam.setHdrScene(hdrSceneOn && !hdrBusy);
+        }
+    }
+
+    /** Thread imej: bingkai HDR+ disimpan (JPEG), digabung bila lengkap atau tamat masa. */
+    @Override public void onHdrFrame(byte[] jpeg, int index, int count, Cam.Shot shot) {
+        boolean done;
+        synchronized (hdrFrames) {
+            if (index == 0) { hdrFrames.clear(); hdrShot = shot; }
+            hdrFrames.add(jpeg);
+            done = hdrFrames.size() >= count;
+        }
+        if (index == 0) main.post(() -> {
+            main.removeCallbacks(photoTimeout);
+            main.removeCallbacks(hdrTimeout);
+            main.postDelayed(hdrTimeout, 4000);
+        });
+        if (done) main.post(() -> { main.removeCallbacks(hdrTimeout); hdrProcess(); });
+    }
+
+    private final Runnable hdrTimeout = () -> {
+        Log.w(TAG, "HDR+: burst tidak lengkap, siapkan dengan bingkai yang ada");
+        hdrProcess();
+    };
+
+    /** Thread utama: gabung bingkai di thread latar; tangkapan seterusnya biasa sehingga siap. */
+    private void hdrProcess() {
+        final java.util.List<byte[]> frames;
+        final Cam.Shot shot;
+        synchronized (hdrFrames) {
+            if (hdrFrames.isEmpty()) return;
+            frames = new java.util.ArrayList<>(hdrFrames);
+            hdrFrames.clear();
+            shot = hdrShot;
+        }
+        hdrBusy = true;
+        cam.setHdrScene(false);
+        capturing = false;
+        refreshUi();
+        new Thread(() -> {
+            Bitmap out = null;
+            long t0 = System.currentTimeMillis();
+            try {
+                out = hdrMerge(frames);
+            } catch (Throwable t) {
+                Log.e(TAG, "HDR+: gabungan gagal", t);
+            }
+            final Bitmap res = out;
+            Log.i(TAG, "HDR+: " + frames.size() + " bingkai diproses dalam " + (System.currentTimeMillis() - t0) + " ms");
+            main.post(() -> {
+                hdrBusy = false;
+                cam.setHdrScene(hdrSceneOn);
+                if (res == null) {
+                    if (shot != null) saver.discard(shot.slot);
+                    Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                    return;
+                }
+                Saver.Job j = baseJob(shot);
+                j.bitmap = res;
+                submit(j);
+            });
+        }, "hdrplus").start();
+    }
+
+    /** JPEG bingkai -> YUV -> HdrPlus. Bitmap hasil dalam orientasi sensor (seperti mod malam). */
+    private static Bitmap hdrMerge(java.util.List<byte[]> frames) {
+        HdrPlus hp = null;
+        byte[] Y = null, U = null, V = null;
+        int w = 0, h = 0;
+        for (byte[] jpg : frames) {
+            Bitmap b = android.graphics.BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
+            if (b == null) continue;
+            if (hp == null) {
+                w = b.getWidth() & ~1; h = b.getHeight() & ~1;
+                hp = new HdrPlus(w, h);
+                Y = new byte[w * h]; U = new byte[(w / 2) * (h / 2)]; V = new byte[(w / 2) * (h / 2)];
+            } else if (b.getWidth() < w || b.getHeight() < h) { b.recycle(); continue; }
+            int[] row = new int[w], acc = new int[w];
+            for (int y = 0; y < h; y++) {
+                b.getPixels(row, 0, w, 0, y, w, 1);
+                HdrPlus.toYuv(row, w, y, Y, U, V, acc);
+            }
+            b.recycle();
+            hp.add(Y, U, V);
+        }
+        if (hp == null || hp.frames() == 0) return null;
+        Bitmap out = Bitmap.createBitmap(hp.w, hp.h, Bitmap.Config.ARGB_8888);
+        final int ow = hp.w;
+        hp.finish(Cam.HDR_EV, (y, line) -> out.setPixels(line, 0, ow, 0, y, ow, 1));
+        Log.i(TAG, "HDR+:" + hp.note);
+        return out;
     }
 
     /** Bingkai burst hilang: siapkan dengan bingkai yang sudah diterima. */
@@ -1387,8 +1502,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         int n = prefs.night();
         tile(R.drawable.ic_moon, R.string.ctl_night, getString(n == Prefs.NIGHT_ON ? R.string.on : n == Prefs.NIGHT_AUTO ? R.string.auto : R.string.off),
                 n != Prefs.NIGHT_OFF, mode == M_PHOTO, () -> { prefs.i("night", (n + 1) % 3); nightActive = false; reopen(); });
-        boolean hdrOk = mode == M_PHOTO && cur != null && cur.vendorHdr() && sessionKind == Cam.S_PHOTO;
-        boolean hdrOn = prefs.hdr() && hdrOk && cam.vendorActive();
+        boolean hdrOk = mode == M_PHOTO && cur != null && (cur.vendorHdr() || cam.hdrPlusPossible()) && sessionKind == Cam.S_PHOTO;
+        boolean hdrOn = prefs.hdr() && hdrOk && (cam.vendorActive() || cam.hdrPlusPossible());
         tile(R.drawable.ic_hdr, R.string.ctl_hdr, getString(hdrOn ? R.string.auto : R.string.off), hdrOn, hdrOk,
                 () -> { prefs.b("hdr", !prefs.hdr()); reopen(); });
         int t = prefs.timer();

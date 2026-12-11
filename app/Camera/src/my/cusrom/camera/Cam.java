@@ -48,6 +48,8 @@ final class Cam {
         void onStats(int iso, long exposureNs);
         void onJpeg(byte[] jpeg, Shot shot);
         void onNightFrame(Image yuv, int index, int count, Shot shot);
+        /** Bingkai burst HDR+ (JPEG, EV negatif). Thread imej; imej sudah ditutup. */
+        void onHdrFrame(byte[] jpeg, int index, int count, Shot shot);
         void onShutter();
         /** HAL gagal dengan tag HDR vendor pada kamera ini (simpan supaya tidak diulang). */
         void onVendorBad(String id);
@@ -60,6 +62,7 @@ final class Cam {
         Size[] jpeg = new Size[0], yuv = new Size[0], priv = new Size[0], hsSizes = new Size[0];
         Size[] jpegStd = new Size[0];   // saiz JPEG biasa sahaja (tanpa senarai resolusi tinggi)
         int isoMax = 0;
+        Range<Integer> isoRange; Range<Long> expRange;
         boolean flash, hs, manual;
         Range<Integer>[] fps;
         Range<Float> zoomRange; float maxDigital = 1;
@@ -165,6 +168,12 @@ final class Cam {
     private volatile long lastExp;
     private Shot pending;
     private int nightLeft, nightCount;
+    /** HDR+ gaya Pixel: adegan julat dinamik tinggi (dari pratonton), bingkai burst yang tinggal. */
+    private volatile boolean hdrScene;
+    private volatile int hdrLeft, hdrCount;
+    private static final java.util.Set<String> hdrBad = Collections.synchronizedSet(new java.util.HashSet<>());
+    static final int HDR_FRAMES = 4;
+    static final double HDR_EV = 1.0;
     private boolean precapture;
     private long precaptureStart;
     private int openGen;
@@ -247,6 +256,8 @@ final class Cam {
                 }
                 Range<Integer> sr = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
                 if (sr != null) i.isoMax = sr.getUpper();
+                i.isoRange = sr;
+                i.expRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
                 i.fps = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
                 i.zoomRange = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                 Float md = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
@@ -463,6 +474,10 @@ final class Cam {
                 vendorOff = true;
             }
         }
+        applyZoom(b);
+    }
+
+    private void applyZoom(CaptureRequest.Builder b) {
         if (zoomRatioApi()) {
             b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
         } else if (info.active != null) {
@@ -607,9 +622,70 @@ final class Cam {
         });
     }
 
+    void setHdrScene(boolean on) { hdrScene = on; }
+
+    /** HDR+ perisian boleh digunakan pada kamera semasa (kawalan sensor manual). */
+    boolean hdrPlusPossible() { Info i = info; return i != null && i.manual && !hdrBad.contains(i.id); }
+
+    private boolean hdrPlusNow() {
+        return hdr && hdrScene && kind == S_PHOTO && hdrPlusPossible() && !flashFires()
+                && lastExp > 0 && lastIso > 0 && jpegReader != null;
+    }
+
+    /**
+     * Burst HDR+: dedahan manual 1 stop lebih gelap dari AE pratonton (langit/lampu tidak terbakar),
+     * ISO sama; tiada tag HDR/MFNR vendor. Permintaan berulang pratonton tidak diubah, jadi tiada
+     * apa yang perlu dipulihkan selepas burst (berjaya atau gagal).
+     */
+    private void hdrBurst() throws CameraAccessException {
+        long exp = (long) (lastExp / Math.pow(2, HDR_EV));
+        int iso = lastIso;
+        if (info.expRange != null) exp = Math.max(info.expRange.getLower(), Math.min(info.expRange.getUpper(), exp));
+        if (info.isoRange != null) iso = Math.max(info.isoRange.getLower(), Math.min(info.isoRange.getUpper(), iso));
+        shotNow = pending;
+        hdrCount = HDR_FRAMES; hdrLeft = HDR_FRAMES;
+        lastShotVendor = false;
+        List<CaptureRequest> list = new ArrayList<>();
+        for (int i = 0; i < HDR_FRAMES; i++) {
+            CaptureRequest.Builder b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            b.addTarget(jpegReader.getSurface());
+            b.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+            b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exp);
+            b.set(CaptureRequest.SENSOR_SENSITIVITY, iso);
+            b.set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_OFF);
+            applyZoom(b);
+            b.set(CaptureRequest.JPEG_QUALITY, (byte) 95);
+            b.set(CaptureRequest.JPEG_ORIENTATION, 0);
+            b.set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY);
+            b.set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY);
+            list.add(b.build());
+        }
+        final String id = info.id;
+        Log.i(TAG, "HDR+: " + HDR_FRAMES + " bingkai, exp=" + exp / 1000 + "us (pratonton " + lastExp / 1000 + "us) iso=" + iso);
+        session.captureBurst(list, new CameraCaptureSession.CaptureCallback() {
+            boolean first = true;
+            @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest r, long ts, long fn) {
+                if (first) { first = false; main.post(l::onShutter); }
+            }
+            @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest r, TotalCaptureResult res) {
+                Shot p = shotNow; if (p != null) p.fill(res);
+            }
+            @Override public void onCaptureFailed(CameraCaptureSession s, CaptureRequest r, android.hardware.camera2.CaptureFailure f) {
+                // aktiviti siapkan dengan bingkai yang ada (tamat masa); tangkapan seterusnya biasa
+                Log.e(TAG, "HDR+: bingkai gagal sebab=" + f.getReason() + " -> HDR+ dimatikan untuk kamera " + id);
+                hdrBad.add(id);
+            }
+        }, h);
+    }
+
     private void stillNow() {
         try {
             if (kind == S_NIGHT) { nightBurst(); return; }
+            if (hdrPlusNow()) {
+                try { hdrBurst(); return; }
+                catch (Exception e) { Log.w(TAG, "HDR+ burst", e); hdrBad.add(info.id); hdrLeft = 0; }
+            }
             shotNow = pending;
             CaptureRequest.Builder b = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             b.addTarget(jpegReader.getSurface());
@@ -683,13 +759,18 @@ final class Cam {
     private void onJpeg(ImageReader r) {
         Image img = r.acquireNextImage();
         if (img == null) return;
+        byte[] out;
         try {
             ByteBuffer b = img.getPlanes()[0].getBuffer();
-            byte[] out = new byte[b.remaining()];
+            out = new byte[b.remaining()];
             b.get(out);
-            Shot s = pending;
-            l.onJpeg(out, s);
-        } finally { img.close(); }
+        } finally { img.close(); }   // ditutup dahulu: burst HDR+ hanya ada 2 penimbal pembaca
+        Shot s = pending;
+        if (hdrLeft > 0) {
+            int idx = hdrCount - hdrLeft;
+            hdrLeft--;
+            l.onHdrFrame(out, idx, hdrCount, s);
+        } else l.onJpeg(out, s);
     }
 
     private void onYuv(ImageReader r) {
@@ -706,6 +787,7 @@ final class Cam {
 
     private void closeNow() {
         precapture = false;
+        hdrLeft = 0;
         if (session != null) { try { session.close(); } catch (Exception ignored) { } session = null; }
         if (dev != null) { dev.close(); dev = null; }
         if (jpegReader != null) { jpegReader.close(); jpegReader = null; }

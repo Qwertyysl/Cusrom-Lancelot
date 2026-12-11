@@ -96,6 +96,39 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
     void snapshot(SnapSink s) { snap = s; }
     private ByteBuffer stripBuf;
 
+    /**
+     * Statistik adegan untuk HDR+: setiap bingkai satu baris pratonton (kawasan tengah) dibaca;
+     * selepas 12 baris, pecahan piksel terbakar (saluran maks >= 250) dan gelap (luma < 40).
+     */
+    interface SceneSink { void scene(float clipped, float dark); }
+    private volatile SceneSink sceneSink;
+    void scene(SceneSink s) { sceneSink = s; }
+    private ByteBuffer rowBuf;
+    private int sceneRow;
+    private long sClip, sDark, sN;
+
+    private void sampleScene(SceneSink ss) {
+        int k = sceneRow % 12;
+        int x0 = winW / 10, rw = winW - 2 * x0;
+        int y = winH / 5 + (winH * 3 / 5) * k / 11;
+        if (rw <= 0 || winH <= 0) return;
+        if (rowBuf == null || rowBuf.capacity() < rw * 4) rowBuf = ByteBuffer.allocateDirect(rw * 4).order(ByteOrder.nativeOrder());
+        rowBuf.position(0);
+        GLES30.glReadPixels(x0, y, rw, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, rowBuf);
+        for (int x = 0; x < rw; x += 4) {
+            int r = rowBuf.get(x * 4) & 255, g = rowBuf.get(x * 4 + 1) & 255, b = rowBuf.get(x * 4 + 2) & 255;
+            if (Math.max(r, Math.max(g, b)) >= 250) sClip++;
+            if (r * 77 + g * 150 + b * 29 < 40 * 256) sDark++;
+            sN++;
+        }
+        sceneRow++;
+        if (k == 11 && sN > 0) {
+            final float c = (float) sClip / sN, d = (float) sDark / sN;
+            sClip = sDark = sN = 0;
+            main.post(() -> ss.scene(c, d));
+        }
+    }
+
     GlRender(Host host, Handler main) { this.host = host; this.main = main; }
 
     void start() {
@@ -266,6 +299,10 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         if (win != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(dpy, win, win, ctx);
             draw(winW, winH, 0);
+            SceneSink ss = sceneSink;
+            if (ss != null) {
+                try { sampleScene(ss); } catch (RuntimeException e) { sceneSink = null; }
+            }
             StripSink sink = strips;
             if (sink != null) {
                 int w = sink.want();
