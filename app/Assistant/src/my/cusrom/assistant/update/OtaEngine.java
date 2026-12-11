@@ -39,6 +39,18 @@ public final class OtaEngine {
     static final class State {
         String state = "idle", file = "", msg = "";
         long done, total, datetime;
+        /** Semasa memuat turun: kelajuan (bait/s) dan sambungan aktif dari enjin; 0 jika enjin lama. */
+        long speed;
+        int conns;
+    }
+
+    /** Ralat rangkaian (DNS, putus, tamat masa) dipapar sebagai mesej mesra, bukan teks Java mentah. */
+    static boolean netError(String msg) {
+        if (msg == null) return false;
+        String m = msg.toLowerCase(java.util.Locale.ROOT);
+        return m.contains("resolve host") || m.contains("timeout") || m.contains("timed out")
+                || m.contains("network is unreachable") || m.contains("connection reset")
+                || m.contains("connection abort") || m.contains("failed to connect") || m.contains("unexpected end");
     }
 
     static State state(Context c) {
@@ -53,6 +65,12 @@ public final class OtaEngine {
         s.file = p[3];
         s.datetime = parse(p[4]);
         s.msg = p[5];
+        if ("downloading".equals(s.state) && s.msg.matches("\\d+,\\d+")) {
+            int k = s.msg.indexOf(',');
+            s.speed = parse(s.msg.substring(0, k));
+            s.conns = (int) parse(s.msg.substring(k + 1));
+            s.msg = "";
+        }
         return s;
     }
 

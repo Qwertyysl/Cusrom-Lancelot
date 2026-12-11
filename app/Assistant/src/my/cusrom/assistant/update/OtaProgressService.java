@@ -72,7 +72,7 @@ public final class OtaProgressService extends Service {
         nm.createNotificationChannel(done);
         started = SystemClock.elapsedRealtime();
         try {
-            startForeground(NID, build(getString(R.string.update_n_checking), null, 0, 0, true),
+            startForeground(NID, build(getString(R.string.update_n_checking), null, 0, 0, true, null),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } catch (Exception e) {
             Log.w(TAG, "foreground", e);
@@ -105,26 +105,34 @@ public final class OtaProgressService extends Service {
         switch (s.state) {
             case "checking":
                 seenActive = true;
-                nm.notify(NID, build(getString(R.string.update_n_checking), null, 0, 0, true));
+                nm.notify(NID, build(getString(R.string.update_n_checking), null, 0, 0, true, null));
                 return;
             case "downloading": {
                 seenActive = true;
                 long now = SystemClock.elapsedRealtime();
-                if (lastAt > 0 && now - lastAt >= 900 && s.done >= lastDone) {
-                    long inst = (s.done - lastDone) * 1000 / Math.max(1, now - lastAt);
-                    speed = speed == 0 ? inst : (speed * 3 + inst) / 4;
+                if (s.speed > 0 || s.conns > 0) {
+                    speed = s.speed;            // enjin baharu melapor kelajuan sendiri
+                } else {
+                    if (lastAt > 0 && now - lastAt >= 900 && s.done >= lastDone) {
+                        long inst = (s.done - lastDone) * 1000 / Math.max(1, now - lastAt);
+                        speed = speed == 0 ? inst : (speed * 3 + inst) / 4;
+                    }
+                    if (lastAt == 0 || now - lastAt >= 900) { lastAt = now; lastDone = s.done; }
                 }
-                if (lastAt == 0 || now - lastAt >= 900) { lastAt = now; lastDone = s.done; }
                 int pct = s.total > 0 ? (int) (s.done * 100 / s.total) : 0;
-                String text = Formatter.formatShortFileSize(this, s.done) + " / "
-                        + (s.total > 0 ? Formatter.formatShortFileSize(this, s.total) : "?")
-                        + (speed > 0 ? " · " + Formatter.formatShortFileSize(this, speed) + "/s" : "");
-                nm.notify(NID, build(getString(R.string.update_n_downloading, pct), text, 100, pct, s.total <= 0));
+                String sp = speed > 0 ? Formatter.formatShortFileSize(this, speed) + "/s" : "";
+                StringBuilder text = new StringBuilder(Formatter.formatShortFileSize(this, s.done) + " / "
+                        + (s.total > 0 ? Formatter.formatShortFileSize(this, s.total) : "?"));
+                if (speed > 0 && s.total > s.done) text.append(" · ").append(UpdateActivity.eta(this, (s.total - s.done) / speed));
+                if (s.conns > 1) text.append(" · ").append(getString(R.string.update_conns, s.conns));
+                // bar kemajuan menyembunyikan teks dalam paparan kecil: kelajuan diletak di subteks kepala
+                Notification n = build(getString(R.string.update_n_downloading, pct), text.toString(), 100, pct, s.total <= 0, sp);
+                nm.notify(NID, n);
                 return;
             }
             case "verifying":
                 seenActive = true;
-                nm.notify(NID, build(getString(R.string.update_n_verifying), null, 0, 0, true));
+                nm.notify(NID, build(getString(R.string.update_n_verifying), null, 0, 0, true, null));
                 return;
             default:
                 break;
@@ -140,14 +148,15 @@ public final class OtaProgressService extends Service {
                 finish(getString(R.string.update_n_ready), getString(R.string.update_n_ready_sub));
                 return;
             case "failed":
-                finish(getString(R.string.update_n_failed), s.msg.isEmpty() ? null : s.msg);
+                finish(getString(R.string.update_n_failed), s.msg.isEmpty() ? null
+                        : OtaEngine.netError(s.msg) ? getString(R.string.update_net_error) : s.msg);
                 return;
             default:
                 stop();   // dibatalkan / idle
         }
     }
 
-    private Notification build(String title, String text, int max, int progress, boolean indeterminate) {
+    private Notification build(String title, String text, int max, int progress, boolean indeterminate, String sub) {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, UpdateActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent cancel = PendingIntent.getService(this, 1,
@@ -163,6 +172,8 @@ public final class OtaProgressService extends Service {
                 .setProgress(indeterminate ? 0 : max, progress, indeterminate)
                 .addAction(new Notification.Action.Builder(null, getString(android.R.string.cancel), cancel).build());
         if (text != null) b.setContentText(text);
+        if (sub != null && !sub.isEmpty()) b.setSubText(sub);
+        b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
     }
 

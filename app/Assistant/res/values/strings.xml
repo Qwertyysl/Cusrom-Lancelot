@@ -534,6 +534,10 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="more_info">More info</string>
     <string name="update_get">Download</string>
     <string name="update_resume">Resume</string>
+    <string name="update_conns">%1$d connections</string>
+    <string name="update_sec_left">%1$d s left</string>
+    <string name="update_min_left">%1$d min left</string>
+    <string name="update_net_error">No internet connection. Tap Resume when you are back online.</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_verifying">Verifying…</string>
     <string name="update_ready">Ready to install</string>

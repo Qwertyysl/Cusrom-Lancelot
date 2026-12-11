@@ -518,6 +518,10 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="more_info">Maklumat lanjut</string>
     <string name="update_get">Muat turun</string>
     <string name="update_resume">Sambung</string>
+    <string name="update_conns">%1$d sambungan</string>
+    <string name="update_sec_left">%1$d s lagi</string>
+    <string name="update_min_left">%1$d min lagi</string>
+    <string name="update_net_error">Tiada sambungan internet. Tekan Sambung bila talian pulih.</string>
     <string name="update_downloading">Memuat turun…</string>
     <string name="update_verifying">Mengesahkan…</string>
     <string name="update_ready">Sedia untuk dipasang</string>

@@ -292,7 +292,18 @@ final class OtaDownloader {
 
     private void download(String url, File file, long size, String name, long dt) throws Exception {
         File tmp = part(file);
-        String[] r = resolve(url);
+        String[] r = null;
+        // rangkaian terputus/DNS gagal semasa mula: cuba semula sehingga ~5 min sebelum gagal
+        for (int i = 0; r == null; i++) {
+            try {
+                r = resolve(url);
+            } catch (java.io.IOException e) {
+                if (cancel) return;
+                if (i >= 12) throw e;
+                Slog.w(TAG, "mula: cuba semula " + e);
+                Thread.sleep(Math.min(30000L, 2000L << Math.min(i, 4)));
+            }
+        }
         long[][] seg = readParts(file, size);
         if (!"1".equals(r[1])) {
             // tiada Range: satu sambungan dari awal
@@ -335,14 +346,27 @@ final class OtaDownloader {
                 final int idx = i;
                 ts[i] = new Thread(() -> {
                     int fails = 0;
+                    long stuckSince = 0;
                     while (!cancel && pos.get(idx) <= sg[idx][1] && err[0] == null) {
+                        long before = pos.get(idx);
                         try {
                             fetch(cur, idx, sg[idx][1], pos, ch);
                             fails = 0;
+                            stuckSince = 0;
                         } catch (Throwable t) {
-                            if (++fails > 5) { synchronized (err) { if (err[0] == null) err[0] = t; } return; }
+                            if (pos.get(idx) > before) { fails = 0; stuckSince = 0; }   // ada kemajuan: bukan kegagalan berulang
+                            long now = SystemClock.elapsedRealtime();
+                            if (stuckSince == 0) stuckSince = now;
+                            // ralat rangkaian (DNS, putus, tamat masa): tunggu sehingga 10 min tanpa kemajuan;
+                            // ralat lain (HTTP 4xx dsb.): 6 cubaan
+                            boolean net = t instanceof java.io.IOException;
+                            if (net ? now - stuckSince > 10 * 60_000L : ++fails > 5) {
+                                synchronized (err) { if (err[0] == null) err[0] = t; }
+                                return;
+                            }
+                            if (net) fails++;
                             Slog.w(TAG, "bahagian " + idx + " cuba semula: " + t);
-                            try { Thread.sleep(1000L * fails); } catch (InterruptedException ignored) { }
+                            try { Thread.sleep(Math.min(30000L, 1000L << Math.min(fails, 5))); } catch (InterruptedException ignored) { }
                             // URL bertandatangan GitHub luput selepas beberapa minit: dapatkan semula
                             try { synchronized (cur) { cur[0] = resolve(url)[0]; } } catch (Throwable ignored) { }
                         }
@@ -351,12 +375,26 @@ final class OtaDownloader {
                 ts[i].start();
             }
             boolean alive = true;
+            long lastAt = SystemClock.elapsedRealtime(), lastDone = -1, speed = 0;
             while (alive) {
                 alive = false;
                 for (Thread t : ts) { t.join(1000); alive |= t.isAlive(); }
+                long have = 0;
+                int conns = 0;
+                for (int i = 0; i < sg.length; i++) {
+                    have += pos.get(i);
+                    if (ts[i].isAlive() && pos.get(i) <= sg[i][1]) conns++;
+                }
                 long done = 0;
                 for (int i = 0; i < sg.length; i++) done += pos.get(i) - sg[i][0];
-                state("downloading", done, size, name, dt, "", false);
+                // kelajuan (bait/s, purata bergerak) + sambungan aktif dalam medan mesej: "kelajuan,sambungan"
+                long now = SystemClock.elapsedRealtime();
+                if (lastDone >= 0 && now > lastAt) {
+                    long inst = Math.max(0, have - lastDone) * 1000 / (now - lastAt);
+                    speed = speed == 0 ? inst : (speed * 2 + inst) / 3;
+                }
+                if (lastDone < 0 || now - lastAt >= 900) { lastAt = now; lastDone = have; }
+                state("downloading", done, size, name, dt, speed + "," + conns, false);
                 writeParts(file, size, sg, pos);
             }
             if (cancel) return;

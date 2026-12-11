@@ -14,7 +14,7 @@ final class Store {
     static final String SHIELD = "shield", YT = "yt_ads", ADULT = "adult", COOKIES3P = "block_3p_cookies",
             ENGINE = "engine", IMG = "img_q", VID = "vid_q", SAVER_MOBILE = "saver_mobile_only",
             BOOST = "boost", BOOST_CONN = "boost_conn", BOOST_CELL = "boost_cell", GPC = "gpc",
-            JS = "javascript", COSMETIC = "cosmetic";
+            JS = "javascript", COSMETIC = "cosmetic", DL_DIR = "dl_dir";
 
     /** Kualiti: 0 tiada, 1 rendah, 2 sederhana, 3 tinggi. */
     static final int Q_NONE = 0, Q_LOW = 1, Q_MID = 2, Q_HIGH = 3;
@@ -43,6 +43,29 @@ final class Store {
     void set(String k, boolean v) { p.edit().putBoolean(k, v).apply(); }
     int num(String k, int def) { return p.getInt(k, def); }
     void set(String k, int v) { p.edit().putInt(k, v).apply(); }
+    String str(String k, String def) { return p.getString(k, def); }
+    void set(String k, String v) { p.edit().putString(k, v).apply(); }
+
+    /** Folder simpanan muat turun (laluan relatif MediaStore), cth. "Download" atau "Download/CusRom Browser". */
+    String dlDir() {
+        String d = cleanDir(str(DL_DIR, ""));
+        return d.isEmpty() ? "Download" : "Download/" + d;
+    }
+
+    /** Bersihkan nama subfolder: tiada "..", aksara terlarang atau garis miring berganda. */
+    static String cleanDir(String d) {
+        if (d == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String part : d.replace('\\', '/').split("/")) {
+            part = part.replaceAll("[:*?\"<>|\\x00-\\x1f]", "_").trim();
+            while (part.startsWith(".")) part = part.substring(1);
+            if (part.isEmpty()) continue;
+            if (out.length() == 0 && part.equalsIgnoreCase("download")) continue;   // "Download/x" -> "x"
+            if (out.length() > 0) out.append('/');
+            out.append(part.length() > 60 ? part.substring(0, 60) : part);
+        }
+        return out.toString();
+    }
 
     String searchUrl(String q) {
         int e = Math.max(0, Math.min(ENGINES.length - 1, num(ENGINE, 0)));

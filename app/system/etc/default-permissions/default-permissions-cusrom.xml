@@ -11,4 +11,8 @@
         <permission name="android.permission.CAMERA" fixed="false" />
         <permission name="android.permission.RECORD_AUDIO" fixed="false" />
     </exception>
+    <!-- CusRom Browser: pemberitahuan kemajuan muat turun terus kelihatan -->
+    <exception package="my.cusrom.browser">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
+    </exception>
 </exceptions>

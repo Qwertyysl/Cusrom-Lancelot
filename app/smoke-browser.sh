@@ -67,6 +67,54 @@ timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d https://exa
 sleep 25
 check "buka URL"
 
+echo "== muat turun: pemberitahuan semasa + akhir"
+# Pelayan Range setempat (emulator: 10.0.2.2), ~1 MB/s setiap sambungan supaya muat turun sempat dilihat.
+head -c 40000000 /dev/urandom > /tmp/dltest.bin
+cat > /tmp/dlsrv.py <<'PY'
+import http.server, re, sys, time
+data = open('/tmp/dltest.bin', 'rb').read()
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def do_GET(self):
+        r = self.headers.get('Range'); a, b, code = 0, len(data) - 1, 200
+        if r:
+            m = re.match(r'bytes=(\d+)-(\d*)', r); a = int(m.group(1)); b = int(m.group(2)) if m.group(2) else b; code = 206
+        body = data[a:b + 1]
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Disposition', 'attachment; filename="dltest.bin"')
+        self.send_header('Content-Length', str(len(body)))
+        if code == 206: self.send_header('Content-Range', f'bytes {a}-{b}/{len(data)}')
+        self.end_headers()
+        try:
+            for i in range(0, len(body), 65536):
+                self.wfile.write(body[i:i + 65536]); time.sleep(65536 / 1e6)
+        except Exception: pass
+http.server.ThreadingHTTPServer(('0.0.0.0', 8766), H).serve_forever()
+PY
+python3 /tmp/dlsrv.py & SRV=$!
+sleep 1
+notes() { timeout 20 "$ADB" shell dumpsys notification --noredact 2>/dev/null | tr -d '\r'; }
+timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8766/dltest.bin "$PKG"
+running=0
+for i in $(seq 20); do
+  sleep 1
+  N="$(notes | grep -A40 "pkg=$PKG" | grep "android.title=" || true)"
+  if echo "$N" | grep -q "% · dltest.bin"; then running=1; echo "semasa: $(echo "$N" | head -1)"; break; fi
+done
+if [ $running = 1 ]; then echo "OK: pemberitahuan semasa muat turun"; else echo "GAGAL: tiada pemberitahuan semasa muat turun"; FAIL=1; fi
+done_ok=0
+for i in $(seq 60); do
+  sleep 2
+  N="$(notes | grep -A40 "pkg=$PKG" | grep "android.title=" || true)"
+  if echo "$N" | grep -q "Downloaded dltest.bin"; then done_ok=1; echo "akhir: $(echo "$N" | grep -m1 Downloaded)"; break; fi
+done
+if [ $done_ok = 1 ]; then echo "OK: pemberitahuan siap"; else echo "GAGAL: tiada pemberitahuan siap"; notes | grep -A40 "pkg=$PKG" | head -60; FAIL=1; fi
+if notes | grep -A40 "pkg=$PKG" | grep -q "All downloads finished"; then echo "GAGAL: teks lama masih ada"; FAIL=1; fi
+kill $SRV 2>/dev/null
+check "muat turun"
+
 echo "== log CusBrowser"
 "$ADB" logcat -d -s CusBrowser:V AndroidRuntime:V | tail -200
 echo "== log ranap"

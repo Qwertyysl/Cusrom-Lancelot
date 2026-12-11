@@ -56,15 +56,23 @@ final class Scripts {
         "if(C.img===1||C.img===2){var SZ=C.img===1?'160px':'480px';",
         " var fix=function(n){if(n.tagName==='IMG'){if(n.srcset||n.getAttribute('srcset'))n.sizes=SZ;if(!n.getAttribute('loading'))n.loading='lazy';}",
         "  else if(n.tagName==='SOURCE'&&n.srcset){n.sizes=SZ;}};",
+        // hanya nod yang ditambah; carian dalam nod hanya jika ia ada anak (DOM berat seperti
+        // TodoMVC/Speedometer menambah ratusan nod sekali gus)
         " new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var a=ms[i].addedNodes;",
         "  for(var j=0;j<a.length;j++){var n=a[j];if(n.nodeType!==1)continue;fix(n);",
-        "   if(n.querySelectorAll){var l=n.querySelectorAll('img,source');for(var k=0;k<l.length;k++)fix(l[k]);}}}})",
+        "   if(n.firstElementChild){var l=n.getElementsByTagName('img');for(var k=0;k<l.length;k++)fix(l[k]);",
+        "    l=n.getElementsByTagName('source');for(k=0;k<l.length;k++)fix(l[k]);}}}})",
         " .observe(document.documentElement||document,{childList:true,subtree:true});}",
         // --- Video: Tiada = jangan pramuat/main automatik; Rendah/Sederhana = hadkan kualiti YouTube
         "if(C.vid===0){var stop=function(v){try{v.preload='none';v.autoplay=false;v.removeAttribute('autoplay');",
         "  if(!v.__cusok){v.pause();v.addEventListener('play',function(){v.__cusok=1;},{once:true});}}catch(e){}};",
-        " new MutationObserver(function(){var l=document.querySelectorAll('video');for(var i=0;i<l.length;i++)if(!l[i].__cusok)stop(l[i]);})",
-        " .observe(document.documentElement||document,{childList:true,subtree:true});}",
+        // dahulu: querySelectorAll('video') seluruh dokumen pada setiap perubahan DOM; kini hanya nod baharu
+        " var chk=function(n){if(n.tagName==='VIDEO'){if(!n.__cusok)stop(n);return;}",
+        "  if(n.firstElementChild){var l=n.getElementsByTagName('video');for(var k=0;k<l.length;k++)if(!l[k].__cusok)stop(l[k]);}};",
+        " new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var a=ms[i].addedNodes;",
+        "  for(var j=0;j<a.length;j++)if(a[j].nodeType===1)chk(a[j]);}})",
+        " .observe(document.documentElement||document,{childList:true,subtree:true});",
+        " if(document.documentElement)chk(document.documentElement);}",
         "if((C.vid===1||C.vid===2)&&isYT){var Q=C.vid===1?'large':'hd720';",
         " setInterval(function(){var p=document.getElementById('movie_player');",
         "  if(p&&p.setPlaybackQualityRange&&p.__cusq!==Q){try{p.setPlaybackQualityRange(Q,Q);p.__cusq=Q;}catch(e){}}},1000);}"

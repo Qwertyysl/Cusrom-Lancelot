@@ -25,6 +25,9 @@ public final class DownloadsActivity extends Activity {
     private Pal p;
     private LinearLayout list;
     private final Runnable refresh = this::render;
+    private TextView clearBtn;
+    private DlService.Item pendingDelete;
+    private static final int RQ_DELETE = 7;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -52,7 +55,13 @@ public final class DownloadsActivity extends Activity {
         bar.addView(back);
         TextView title = p.text(this, getString(R.string.downloads), 22, p.on, false);
         title.setPadding(Pal.dp(this, 8), 0, 0, 0);
-        bar.addView(title);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clear = p.text(this, getString(R.string.dl_clear), 14, p.pri, true);
+        clear.setPadding(Pal.dp(this, 12), Pal.dp(this, 8), Pal.dp(this, 12), Pal.dp(this, 8));
+        clear.setBackground(p.press(this, 0, 20));
+        clear.setOnClickListener(v -> askClear());
+        bar.addView(clear);
+        clearBtn = clear;
         root.addView(bar, new LinearLayout.LayoutParams(-1, Pal.dp(this, 64)));
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
@@ -62,6 +71,8 @@ public final class DownloadsActivity extends Activity {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         col.addView(list);
+        col.addView(section(getString(R.string.dl_save_to)));
+        col.addView(folderCard());
         col.addView(section(getString(R.string.booster)));
         col.addView(boosterCard());
         sv.addView(col);
@@ -93,7 +104,9 @@ public final class DownloadsActivity extends Activity {
         if (list == null) return;
         list.removeAllViews();
         List<DlService.Item> all = DlService.snapshot();
-        boolean doneHeader = false;
+        boolean doneHeader = false, anyDone = false;
+        for (DlService.Item it : all) if (it.state != DlService.RUN) anyDone = true;
+        if (clearBtn != null) clearBtn.setVisibility(anyDone ? View.VISIBLE : View.GONE);
         if (all.isEmpty()) {
             TextView e = p.text(this, getString(R.string.dl_empty), 14, p.onv, false);
             e.setPadding(Pal.dp(this, 4), Pal.dp(this, 24), 0, Pal.dp(this, 8));
@@ -139,6 +152,12 @@ public final class DownloadsActivity extends Activity {
             x.setContentDescription(getString(R.string.cancel));
             x.setOnClickListener(v -> { DlService.cancel(it); render(); });
             head.addView(x);
+        } else {
+            android.widget.ImageView more = p.icon(this, R.drawable.ic_more, p.onv, 40);
+            more.setBackground(p.press(this, 0, 20));
+            more.setContentDescription(getString(R.string.dl_delete_file));
+            more.setOnClickListener(v -> menu(it));
+            head.addView(more);
         }
         c.addView(head);
 
@@ -166,8 +185,8 @@ public final class DownloadsActivity extends Activity {
             c.addView(sp);
         } else if (it.state == DlService.DONE) {
             c.setOnClickListener(v -> openFile(it));
-            c.setOnLongClickListener(v -> { DlService.remove(this, it); return true; });
         }
+        if (it.state != DlService.RUN) c.setOnLongClickListener(v -> { menu(it); return true; });
         return c;
     }
 
@@ -187,6 +206,7 @@ public final class DownloadsActivity extends Activity {
                     s += " · " + getString(R.string.dl_avg, DlService.fmtSpeed(it.avgBps));
                     if (it.avgBoostBps > 0) s += " (boost " + DlService.fmtSpeed(it.avgBoostBps) + ")";
                 }
+                if (it.dir != null && !"Download".equals(it.dir)) s += " · " + it.dir;
                 return s;
             }
             case DlService.CANCELLED: return getString(R.string.dl_cancelled);
@@ -207,6 +227,107 @@ public final class DownloadsActivity extends Activity {
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, R.string.no_app, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** Pilihan untuk muat turun yang tamat: buang dari senarai sahaja, atau padam fail juga. */
+    private void menu(DlService.Item it) {
+        boolean file = it.state == DlService.DONE && it.uri != null;
+        String[] opts = file ? new String[]{getString(R.string.dl_remove), getString(R.string.dl_delete_file)}
+                : new String[]{getString(R.string.dl_remove)};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(it.name)
+                .setItems(opts, (d, w) -> {
+                    if (w == 0) DlService.remove(this, it);
+                    else confirmDelete(it);
+                })
+                .show();
+    }
+
+    private void confirmDelete(DlService.Item it) {
+        new android.app.AlertDialog.Builder(this)
+                .setMessage(getString(R.string.dl_delete_ask, it.name))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.dl_delete_file, (d, w) -> {
+                    android.content.IntentSender ask = DlService.deleteFile(this, it);
+                    if (ask == null) { deleted(it); return; }
+                    // fail bukan milik app ini lagi (cth. selepas pasang semula): sistem minta pengesahan
+                    pendingDelete = it;
+                    try {
+                        startIntentSenderForResult(ask, RQ_DELETE, null, 0, 0, 0);
+                    } catch (Exception e) {
+                        pendingDelete = null;
+                        Toast.makeText(this, e.toString(), Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void deleted(DlService.Item it) {
+        DlService.remove(this, it);
+        Toast.makeText(this, R.string.dl_deleted, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override protected void onActivityResult(int rq, int res, Intent data) {
+        super.onActivityResult(rq, res, data);
+        if (rq == RQ_DELETE && pendingDelete != null) {
+            if (res == RESULT_OK) deleted(pendingDelete);
+            pendingDelete = null;
+        }
+    }
+
+    private void askClear() {
+        new android.app.AlertDialog.Builder(this)
+                .setMessage(R.string.dl_clear_ask)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.dl_clear, (d, w) -> DlService.clearFinished(this))
+                .show();
+    }
+
+    /** Folder simpanan: Download (lalai), Download/CusRom Browser, atau subfolder lain (sedia ada atau baharu). */
+    private View folderCard() {
+        Store st = new Store(this);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(Pal.dp(this, 14), Pal.dp(this, 4), Pal.dp(this, 14), Pal.dp(this, 4));
+        c.setBackground(Pal.round(this, p.sc, 22));
+        TextView change = p.chip(this, getString(R.string.dl_change));
+        change.setOnClickListener(v -> pickFolder(st));
+        c.addView(p.row(this, st.dlDir(), getString(R.string.dl_save_sub), change));
+        return c;
+    }
+
+    private void pickFolder(Store st) {
+        String[] opts = {getString(R.string.dl_folder_default), getString(R.string.dl_folder_app),
+                getString(R.string.dl_folder_custom)};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.dl_save_to)
+                .setItems(opts, (d, w) -> {
+                    if (w == 0) { st.set(Store.DL_DIR, ""); build(); }
+                    else if (w == 1) { st.set(Store.DL_DIR, "CusRom Browser"); build(); }
+                    else customFolder(st);
+                })
+                .show();
+    }
+
+    private void customFolder(Store st) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setHint(R.string.dl_folder_hint);
+        e.setText(Store.cleanDir(st.str(Store.DL_DIR, "")));
+        e.setSelectAllOnFocus(true);
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        int pad = Pal.dp(this, 20);
+        f.setPadding(pad, Pal.dp(this, 8), pad, 0);
+        f.addView(e);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.dl_folder_custom)
+                .setView(f)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.save, (d, w) -> {
+                    st.set(Store.DL_DIR, Store.cleanDir(e.getText().toString()));
+                    build();
+                })
+                .show();
     }
 
     private View boosterCard() {

@@ -202,6 +202,11 @@ public class UpdateActivity extends Activity {
         otaObs = null;
     }
 
+    /** Baki masa: "40 s lagi" / "3 min lagi". */
+    static String eta(android.content.Context c, long secs) {
+        return secs >= 60 ? c.getString(R.string.update_min_left, (secs + 59) / 60) : c.getString(R.string.update_sec_left, Math.max(1, secs));
+    }
+
     private void render() {
         if (feedFile.isEmpty() || installing || isFinishing()) return;
         OtaEngine.State st = OtaEngine.state(this);
@@ -220,8 +225,17 @@ public class UpdateActivity extends Activity {
                 bar.setVisibility(android.view.View.VISIBLE);
                 bar.setIndeterminate(st.total <= 0);
                 bar.setProgress(pct);
-                detail.setText(st.total <= 0 ? feedLine : getString(R.string.update_dl_progress, pct / 10,
-                        Formatter.formatShortFileSize(this, st.done), Formatter.formatShortFileSize(this, st.total)));
+                if (st.total <= 0) detail.setText(feedLine);
+                else {
+                    StringBuilder d = new StringBuilder(getString(R.string.update_dl_progress, pct / 10,
+                            Formatter.formatShortFileSize(this, st.done), Formatter.formatShortFileSize(this, st.total)));
+                    if (st.speed > 0) {
+                        d.append("\n").append(Formatter.formatShortFileSize(this, st.speed)).append("/s");
+                        if (st.total > st.done) d.append(" · ").append(eta(this, (st.total - st.done) / st.speed));
+                        if (st.conns > 1) d.append(" · ").append(getString(R.string.update_conns, st.conns));
+                    }
+                    detail.setText(d);
+                }
                 action.setText(R.string.cancel);
                 action.setOnClickListener(v -> OtaEngine.send(this, "cancel"));
                 return;
@@ -254,7 +268,8 @@ public class UpdateActivity extends Activity {
                 bar.setProgress(pct);
                 status.setText(R.string.update_available);
                 String extra = "";
-                if ("failed".equals(s)) extra = "\n" + getString(R.string.update_dl_failed, st.msg);
+                if ("failed".equals(s)) extra = "\n" + (OtaEngine.netError(st.msg)
+                        ? getString(R.string.update_net_error) : getString(R.string.update_dl_failed, st.msg));
                 else if ("paused".equals(s) && st.total > 0) extra = "\n" + getString(R.string.update_dl_progress,
                         pct / 10, Formatter.formatShortFileSize(this, st.done), Formatter.formatShortFileSize(this, st.total));
                 detail.setText(feedLine + extra);
