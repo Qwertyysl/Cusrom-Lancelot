@@ -123,7 +123,7 @@ final class CcHead {
         bt.leftMargin = dp(4);
         icons.addView(batTxt, bt);
         bat = new Battery(ctx);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(25), dp(12));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(10), dp(16));
         bl.leftMargin = dp(4);
         icons.addView(bat, bl);
         row.addView(icons);
@@ -332,49 +332,68 @@ final class CcHead {
         }
     }
 
-    /** Ikon bateri kecil: isi ikut peratus, kilat bila mengecas. */
+    /**
+     * Ikon bateri gaya asli Android (bentuk ThemedBatteryDrawable AOSP, kotak pandang 12x20):
+     * menegak dengan terminal di atas, isi dari bawah, rangka dwi-ton, kilat dipotong bila
+     * mengecas, merah bila rendah dan tidak mengecas.
+     */
     static final class Battery extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF r = new RectF();
+        private final android.graphics.Path frame = new android.graphics.Path();
         private final android.graphics.Path bolt = new android.graphics.Path();
+        private final android.graphics.Path unit = new android.graphics.Path();
+        private final android.graphics.Path unitBolt = new android.graphics.Path();
+        private final android.graphics.Matrix m = new android.graphics.Matrix();
         private int pct = -1;
         private boolean chg;
 
-        Battery(Context c) { super(c); }
+        Battery(Context c) {
+            super(c);
+            // M3.5,2 H1.33 C0.6,2 0,2.6 0,3.33 V18.67 C0,19.4 0.6,20 1.33,20 H10.67
+            // C11.4,20 12,19.4 12,18.67 V3.33 C12,2.6 11.4,2 10.67,2 H8.5 V0 H3.5 Z
+            unit.moveTo(3.5f, 2f); unit.lineTo(1.33f, 2f);
+            unit.cubicTo(0.6f, 2f, 0f, 2.6f, 0f, 3.33f); unit.lineTo(0f, 18.67f);
+            unit.cubicTo(0f, 19.4f, 0.6f, 20f, 1.33f, 20f); unit.lineTo(10.67f, 20f);
+            unit.cubicTo(11.4f, 20f, 12f, 19.4f, 12f, 18.67f); unit.lineTo(12f, 3.33f);
+            unit.cubicTo(12f, 2.6f, 11.4f, 2f, 10.67f, 2f); unit.lineTo(8.5f, 2f);
+            unit.lineTo(8.5f, 0f); unit.lineTo(3.5f, 0f); unit.close();
+            // M5,17.5 V12 H3 L7,4.5 V10 H9 Z
+            unitBolt.moveTo(5f, 17.5f); unitBolt.lineTo(5f, 12f); unitBolt.lineTo(3f, 12f);
+            unitBolt.lineTo(7f, 4.5f); unitBolt.lineTo(7f, 10f); unitBolt.lineTo(9f, 10f); unitBolt.close();
+        }
 
         void set(int pc, boolean ch) {
             if (pc != pct || ch != chg) { pct = pc; chg = ch; invalidate(); }
         }
 
         @Override protected void onDraw(Canvas c) {
-            float d = getResources().getDisplayMetrics().density;
-            float w = getWidth() - 2.5f * d, h = getHeight(), sw = 1.2f * d;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(sw);
-            p.setColor((Cc.FG & 0x00FFFFFF) | 0x99000000);
-            r.set(sw / 2, sw / 2, w - sw / 2, h - sw / 2);
-            c.drawRoundRect(r, 3 * d, 3 * d, p);
+            float sc = Math.min(getWidth() / 12f, getHeight() / 20f);
+            float ox = (getWidth() - 12f * sc) / 2f, oy = (getHeight() - 20f * sc) / 2f;
+            m.setScale(sc, sc);
+            m.postTranslate(ox, oy);
+            unit.transform(m, frame);
+            unitBolt.transform(m, bolt);
             p.setStyle(Paint.Style.FILL);
-            r.set(w + 0.5f * d, h * 0.32f, w + 2.5f * d, h * 0.68f);
-            c.drawRoundRect(r, d, d, p);
-            if (pct >= 0) {
-                p.setColor(chg ? 0xFF34C759 : pct <= 20 ? 0xFFFF453A : Cc.FG);
-                float in = sw + 0.8f * d;
-                r.set(in, in, in + (w - in * 2) * Math.max(0.08f, pct / 100f), h - in);
-                c.drawRoundRect(r, 1.5f * d, 1.5f * d, p);
-            }
+            int fg = pct >= 0 && pct <= 15 && !chg ? 0xFFFF453A : Cc.FG;
+            // rangka dwi-ton (latar 30%)
+            p.setColor((Cc.FG & 0x00FFFFFF) | 0x4D000000);
+            c.drawPath(frame, p);
+            if (pct < 0) return;
+            float top = oy + 20f * sc * (1f - Math.max(0f, Math.min(100, pct)) / 100f);
+            c.save();
+            c.clipPath(frame);
+            if (chg) c.clipOutPath(bolt);
+            c.clipRect(0, top, getWidth(), getHeight());
+            p.setColor(fg);
+            c.drawRect(0, top, getWidth(), getHeight(), p);
+            c.restore();
             if (chg) {
-                float cx = w / 2, cy = h / 2;
-                bolt.reset();
-                bolt.moveTo(cx + 1.2f * d, cy - 4.5f * d);
-                bolt.lineTo(cx - 2.6f * d, cy + 0.6f * d);
-                bolt.lineTo(cx - 0.2f * d, cy + 0.6f * d);
-                bolt.lineTo(cx - 1.2f * d, cy + 4.5f * d);
-                bolt.lineTo(cx + 2.6f * d, cy - 0.6f * d);
-                bolt.lineTo(cx + 0.2f * d, cy - 0.6f * d);
-                bolt.close();
-                p.setColor(Cc.BG);
+                // kilat di bahagian kosong (atas paras) dilukis penuh
+                c.save();
+                c.clipRect(0, 0, getWidth(), top);
+                p.setColor(Cc.FG);
                 c.drawPath(bolt, p);
+                c.restore();
             }
         }
     }

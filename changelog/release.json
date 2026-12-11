@@ -56,7 +56,9 @@
     "CusRom Browser: YouTube ad removal (beta) and an option to block adult sites with SafeSearch and YouTube restricted mode",
     "CusRom Browser data saver: images and video set separately to None, Low, Medium or High, optionally on mobile data only, with an estimated monthly saving",
     "CusRom Browser downloads: a booster splits a file over several connections (and optionally Wi-Fi plus mobile data) and shows normal speed plus the boosted part in orange",
-    "CusRom Browser speed: starts the engine and connects to your search engine and top sites in the background while the home page is shown, back/forward cache, preconnect while typing, and background tabs are frozen to save memory"
+    "CusRom Browser speed: starts the engine and connects to your search engine and top sites in the background while the home page is shown, back/forward cache, preconnect while typing, and background tabs are frozen to save memory",
+    "Control Centre: the battery icon in the status header now uses the native Android shape (upright, fills from the bottom, bolt when charging) instead of the iOS-style icon",
+    "Share log now also includes CusRom Browser lines and app crash details"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -114,6 +116,8 @@
     "CusRom Browser: buang iklan YouTube (beta) dan pilihan sekat laman dewasa dengan SafeSearch dan mod terhad YouTube",
     "Penjimat data CusRom Browser: imej dan video ditetapkan berasingan kepada Tiada, Rendah, Sederhana atau Tinggi, boleh untuk data mudah alih sahaja, dengan anggaran penjimatan bulanan",
     "Muat turun CusRom Browser: penggalak memecah fail kepada beberapa sambungan (dan pilihan Wi-Fi serta data mudah alih) dan tunjuk kelajuan biasa serta bahagian boost dalam warna oren",
-    "Kelajuan CusRom Browser: enjin dimulakan dan sambungan ke enjin carian serta laman teratas dibuka di latar semasa laman utama dipaparkan, cache kembali/ke depan, sambung awal semasa menaip, dan tab latar dibekukan untuk jimat memori"
+    "Kelajuan CusRom Browser: enjin dimulakan dan sambungan ke enjin carian serta laman teratas dibuka di latar semasa laman utama dipaparkan, cache kembali/ke depan, sambung awal semasa menaip, dan tab latar dibekukan untuk jimat memori",
+    "Pusat Kawalan: ikon bateri di kepala status kini guna bentuk asli Android (menegak, isi dari bawah, kilat bila mengecas) menggantikan ikon gaya iOS",
+    "Kongsi log kini turut memuatkan baris CusRom Browser dan butiran crash app"
   ]
 }

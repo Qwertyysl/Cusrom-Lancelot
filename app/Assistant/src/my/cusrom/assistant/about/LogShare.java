@@ -42,7 +42,10 @@ public final class LogShare {
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String l;
                 while ((l = r.readLine()) != null) {
-                    if (!(l.contains("CusRom") || l.contains("my.cusrom") || l.contains("server.cusrom"))) continue;
+                    // CusBrowser: tag pelayar + ralat pasang /product/app/CusBrowser; AndroidRuntime: baris "Caused by"
+                    // crash yang tidak menyebut nama pakej.
+                    if (!(l.contains("CusRom") || l.contains("my.cusrom") || l.contains("server.cusrom")
+                            || l.contains("CusBrowser") || l.contains("AndroidRuntime"))) continue;
                     keep.addLast(l);
                     if (keep.size() > MAX_LINES) keep.removeFirst();
                 }
