@@ -33,27 +33,46 @@ import my.cusrom.assistant.R;
 public final class LogShare {
     static final String AUTHORITY = "my.cusrom.assistant.logs";
 
+    /** Baris logcat dari proses lain; 0 = Android hanya memberi log Assistant sendiri (akses log ditolak). */
+    private static volatile int otherLines;
+
     public static void share(Activity a) {
         Toast.makeText(a, R.string.log_collecting, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             File f = collect(a.getApplicationContext());
+            boolean limited = otherLines == 0;
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
                 if (f == null) {
                     Toast.makeText(a, R.string.log_failed, Toast.LENGTH_LONG).show();
                     return;
                 }
-                Uri u = Uri.parse("content://" + AUTHORITY + "/" + f.getName());
-                Intent i = new Intent(Intent.ACTION_SEND).setType("application/zip")
-                        .putExtra(Intent.EXTRA_SUBJECT, "CusRom log " + f.getName())
-                        .putExtra(Intent.EXTRA_TEXT, header())
-                        .putExtra(Intent.EXTRA_STREAM, u)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                i.setClipData(ClipData.newRawUri(f.getName(), u));
-                a.startActivity(Intent.createChooser(i, a.getString(R.string.log_share))
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                if (limited) {
+                    // Android 13+: READ_LOGS perlu persetujuan pengguna setiap kali ("Benarkan akses
+                    // semua log peranti?"); tanpanya log sistem tiada dan log tidak berguna untuk diagnosis.
+                    new android.app.AlertDialog.Builder(a)
+                            .setTitle(R.string.log_limited_title)
+                            .setMessage(R.string.log_limited_msg)
+                            .setPositiveButton(R.string.log_retry, (d, w) -> share(a))
+                            .setNegativeButton(R.string.log_share_anyway, (d, w) -> send(a, f))
+                            .show();
+                    return;
+                }
+                send(a, f);
             });
         }, "CusRomLogShare").start();
+    }
+
+    private static void send(Activity a, File f) {
+        Uri u = Uri.parse("content://" + AUTHORITY + "/" + f.getName());
+        Intent i = new Intent(Intent.ACTION_SEND).setType("application/zip")
+                .putExtra(Intent.EXTRA_SUBJECT, "CusRom log " + f.getName())
+                .putExtra(Intent.EXTRA_TEXT, header())
+                .putExtra(Intent.EXTRA_STREAM, u)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        i.setClipData(ClipData.newRawUri(f.getName(), u));
+        a.startActivity(Intent.createChooser(i, a.getString(R.string.log_share))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
     }
 
     static File dir(Context c) {
@@ -76,8 +95,9 @@ public final class LogShare {
             z.putNextEntry(new ZipEntry("info.txt"));
             z.write((header() + "\n" + torchInfo(c) + "\n").getBytes(StandardCharsets.UTF_8));
             z.closeEntry();
-            boolean got = cmd(z, "logcat.txt", "logcat", "-d", "-b", "all", "-v", "threadtime");
-            if (!got) got = cmd(z, "logcat.txt", "logcat", "-d", "-b", "main,system,crash,events,radio", "-v", "threadtime");
+            otherLines = 0;
+            boolean got = logcat(z, "logcat.txt", "all");
+            if (!got) got = logcat(z, "logcat.txt", "main,system,crash,events,radio");
             cmd(z, "logcat-kernel.txt", "logcat", "-d", "-b", "kernel", "-v", "threadtime");
             cmd(z, "dmesg.txt", "dmesg");
             cmd(z, "getprop.txt", "getprop");
@@ -153,6 +173,38 @@ public final class LogShare {
             z.write(sum.toString().getBytes(StandardCharsets.UTF_8));
             z.closeEntry();
         } catch (Exception ignored) { }
+    }
+
+    /** logcat ke zip, sambil mengira baris dari proses lain (semak sama ada akses log penuh diberi). */
+    private static boolean logcat(ZipOutputStream z, String name, String buffers) {
+        String me = " " + android.os.Process.myPid() + " ";
+        try {
+            Process p = new ProcessBuilder("logcat", "-d", "-b", buffers, "-v", "threadtime")
+                    .redirectErrorStream(true).start();
+            z.putNextEntry(new ZipEntry(name));
+            long n = 0;
+            int other = 0;
+            try (java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    byte[] b = (line + "\n").getBytes(StandardCharsets.UTF_8);
+                    z.write(b);
+                    n += b.length;
+                    // threadtime: "MM-DD HH:MM:SS.mmm  PID  TID P TAG: ..."
+                    if (line.length() > 24 && Character.isDigit(line.charAt(0))) {
+                        String head = line.substring(18, Math.min(line.length(), 32)).replaceAll("\\s+", " ");
+                        if (!head.startsWith(me) && !head.startsWith(me.substring(1))) other++;
+                    }
+                }
+            }
+            z.closeEntry();
+            p.waitFor();
+            otherLines += other;
+            return n > 0 && p.exitValue() == 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** Jalankan arahan dan tulis keluarannya ke satu entri zip. false jika tiada keluaran. */

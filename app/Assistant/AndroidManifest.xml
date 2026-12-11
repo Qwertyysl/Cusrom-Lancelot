@@ -50,6 +50,8 @@
     <!-- privileged: baca kapasiti dipelajari pengawal bateri (dump batterystats) -->
     <uses-permission android:name="android.permission.DUMP" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- signature|privileged: Kongsi log membaca DropBox (log kernel boot lalu, watchdog, ANR) -->
+    <uses-permission android:name="android.permission.READ_DROPBOX_DATA" />
     <!-- privileged: matikan awan penyumbang & easter egg LineageOS (diganti versi CusRom) -->
     <uses-permission android:name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
     <!-- privileged: mula semula selepas mod PC ditukar -->

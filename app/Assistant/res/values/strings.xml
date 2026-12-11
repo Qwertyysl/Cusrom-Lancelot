@@ -569,6 +569,10 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="mem_compact">Cached app compression</string>
     <string name="mem_compact_sub">Squeezes memory of apps left in the background. Off by default: on some phones apps reload more often.</string>
     <string name="mem_compact_fail">Could not change the setting</string>
+    <string name="log_limited_title">System log not included</string>
+    <string name="log_limited_msg">Android only gave the Assistant its own log. When it asks "Allow access to all device logs?", tap Allow. If you tapped Don\'t allow, wait one minute, then tap Try again.</string>
+    <string name="log_retry">Try again</string>
+    <string name="log_share_anyway">Share anyway</string>
     <string name="log_share">Share CusRom log</string>
     <string name="log_share_sub">For reporting a problem. Full system log as a zip file; it can include names of other apps and networks.</string>
     <string name="log_collecting">Collecting log…</string>
