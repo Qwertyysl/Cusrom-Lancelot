@@ -569,11 +569,6 @@ public final class Pill {
                 livePct.setText((int) (pv * 100L / max) + "%");
             } else livePct.setText("");
         } else row.setVisibility(View.GONE);
-        // aktiviti berterusan: kad kekal selagi disentuh/dikemas kini
-        if (islandCard && (chrono || max > 0 || ind)) {
-            h.removeCallbacks(cardTimeout);
-            h.postDelayed(cardTimeout, CARD_MS);
-        }
     }
 
     private void onLiveTick() {

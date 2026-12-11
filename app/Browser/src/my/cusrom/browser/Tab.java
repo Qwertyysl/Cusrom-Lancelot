@@ -452,11 +452,14 @@ final class Tab {
      */
     String guessName(String u, String cd, String mime) {
         String n = DlService.nameFromDisposition(cd);
-        if (n == null) {
+        if (n != null) return n;
+        // MIME khusus (cth. application/pdf untuk download.php?id=5): guessFileName memberi sambungan betul
+        boolean generic = mime == null || mime.isEmpty() || mime.endsWith("octet-stream") || mime.startsWith("binary/");
+        if (generic) {
             String seg = DlService.lastSegment(u);
-            if (seg != null && DlService.hasExt(seg)) n = seg;
+            if (seg != null && DlService.hasExt(seg)) return seg;
         }
-        return n != null ? n : URLUtil.guessFileName(u, cd, mime);
+        return URLUtil.guessFileName(u, cd, mime);
     }
 
     Intent shareIntent() {

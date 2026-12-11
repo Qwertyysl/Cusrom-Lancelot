@@ -143,9 +143,9 @@ final class ChunkDl {
 
     /**
      * Ikut lencongan dari URL asal (http/https). Pulang sambungan terbuka pada URL akhir
-     * (kod respons sudah dibaca), atau buang HttpError.
+     * (kod respons sudah dibaca; URL akhir dalam `at[0]`), atau buang HttpError.
      */
-    private HttpURLConnection follow(int w, String range) throws IOException {
+    private HttpURLConnection follow(int w, String range, String[] at) throws IOException {
         String u = url;
         for (int hop = 0; hop < 8; hop++) {
             HttpURLConnection h = connect(u, w, range);
@@ -159,7 +159,7 @@ final class ChunkDl {
                 u = next.toString();
                 continue;
             }
-            finalUrl = u;
+            at[0] = u;
             return h;
         }
         throw new IOException("terlalu banyak lencongan");
@@ -188,7 +188,9 @@ final class ChunkDl {
             // respons pertama: Range dari 0 (atau dari kepingan pertama yang belum siap)
             for (int tryNo = 0; ; tryNo++) {
                 try {
-                    h = follow(0, "bytes=0-");
+                    String[] at = new String[1];
+                    h = follow(0, "bytes=0-", at);
+                    finalUrl = at[0];
                     int code = h.getResponseCode();
                     if (code == 206 || code == 200) break;
                     h.disconnect();
@@ -221,7 +223,12 @@ final class ChunkDl {
             if (m != null) m.run();
             if (cancelled) return false;
             if (!ranges) {
-                if (code != 200) { h.disconnect(); h = follow(0, null); if (h.getResponseCode() != 200) throw new HttpError(h.getResponseCode()); }
+                if (code != 200) {
+                    h.disconnect();
+                    String[] at = new String[1];
+                    h = follow(0, null, at);
+                    if (h.getResponseCode() != 200) throw new HttpError(h.getResponseCode());
+                }
                 return single(h);
             }
             h.disconnect();
@@ -273,6 +280,8 @@ final class ChunkDl {
         }
         n = got.length();
         busy = new boolean[n];
+        // fail di pelayan berubah (mungkin lebih kecil): ekor lama tidak boleh kekal
+        if (out.size() > length) out.truncate(length);
         long have = 0;
         for (int i = 0; i < n; i++) {
             have += got.get(i);
@@ -383,10 +392,12 @@ final class ChunkDl {
     private void relink(int w) {
         HttpURLConnection h = null;
         try {
-            h = follow(w, "bytes=0-0");
+            String[] at = new String[1];
+            h = follow(w, "bytes=0-0", at);
+            // hanya pekerja ini memakai pautan baharu, dan hanya jika fail yang sama
             if (h.getResponseCode() == 206 && same(h, total(h))) {
-                if (!finalUrl.equals(wUrl[w])) relinks.incrementAndGet();
-                wUrl[w] = finalUrl;
+                if (!at[0].equals(wUrl[w] != null ? wUrl[w] : finalUrl)) relinks.incrementAndGet();
+                wUrl[w] = at[0];
             }
         } catch (Exception ignored) {
             // kekal dengan pautan lama
