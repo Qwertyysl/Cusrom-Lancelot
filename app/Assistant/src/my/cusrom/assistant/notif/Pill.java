@@ -201,7 +201,8 @@ public final class Pill {
             n = child;
             transferred = true;
         } else if (pendGroup != null && pendGroup.equals(groupId(n))
-                && SystemClock.uptimeMillis() - pendAt < PEND_MS) {
+                && SystemClock.uptimeMillis() - pendAt < PEND_MS
+                && Math.abs(System.currentTimeMillis() - n.getNotification().when) < 10_000) {   // mesej baharu, bukan anak lama dihantar semula
             pendGroup = null;
             transferred = true;   // anak mewarisi alert summary
             Log.i(TAG, "pil: alert summary dipindah ke mesej baharu " + n.getPackageName());

@@ -109,7 +109,7 @@
     "lancelot-tool 2.1.5: Diagnostics also save the kernel log and a KernelSU summary",
     "KernelSU-Next: added the missing boot integration (KernelSU's boot service, its SELinux rules and manager detection now start at boot), which is why the manager did not see root. Not yet confirmed on a phone",
     "Live Activity: Android's red screen recording chip in the status bar is hidden, so a screen recording only shows on the island. The phone may feel slower for a few minutes after the first boot while System UI is optimised again. Not yet confirmed on a phone",
-    "Live Activity: when WhatsApp or Telegram posts the chat group before the message itself (the first message of a new chat), the alert now waits for that message and shows it on the island, as Android does. Not yet confirmed on a phone",
+    "Live Activity: when WhatsApp or Telegram updates the chat group before posting the new message itself, the alert now waits briefly for that message and shows it on the island, as Android does. Not yet confirmed on a phone",
     "Camera: Pixel-style HDR+. When the preview shows a bright sky or backlight, the camera takes 4 darker frames (so the bright parts are not blown out), merges them to remove noise and then lifts the shadows with local tone mapping, without halos around edges. Other scenes use the normal photo path. Not yet confirmed on a phone"
   ],
   "ms": [
@@ -221,7 +221,7 @@
     "lancelot-tool 2.1.5: Diagnostik turut menyimpan log kernel dan ringkasan KernelSU",
     "KernelSU-Next: integrasi boot yang hilang ditambah (servis boot KernelSU, peraturan SELinux dan pengesanan manager kini bermula semasa boot), punca manager tidak nampak root. Belum disahkan pada telefon",
     "Live Activity: cip merah rakam skrin Android di status bar disembunyikan, jadi rakaman skrin hanya dipaparkan pada island. Phone mungkin terasa perlahan beberapa minit selepas boot pertama semasa System UI dioptimumkan semula. Belum disahkan pada phone",
-    "Live Activity: bila WhatsApp atau Telegram menghantar kumpulan chat sebelum mesej itu sendiri (mesej pertama chat baharu), alert kini menunggu mesej itu dan memaparkannya pada island, seperti Android. Belum disahkan pada phone",
+    "Live Activity: bila WhatsApp atau Telegram mengemas kini kumpulan chat sebelum menghantar mesej baharu itu sendiri, alert kini menunggu sebentar untuk mesej itu dan memaparkannya pada island, seperti Android. Belum disahkan pada phone",
     "Kamera: HDR+ gaya Pixel. Bila pratonton menunjukkan langit terang atau cahaya dari belakang, kamera mengambil 4 bingkai yang lebih gelap (supaya bahagian terang tidak terbakar), menggabungkannya untuk membuang hingar, kemudian mengangkat bayang dengan pemetaan nada setempat tanpa halo di tepi objek. Adegan lain guna laluan foto biasa. Belum disahkan pada phone"
   ]
 }

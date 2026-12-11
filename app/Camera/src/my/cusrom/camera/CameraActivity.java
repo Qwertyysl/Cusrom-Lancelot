@@ -103,6 +103,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private volatile boolean hdrBusy;
     private final java.util.List<byte[]> hdrFrames = new java.util.ArrayList<>();
     private Cam.Shot hdrShot;
+    private int hdrExpect, hdrLostN;
     private boolean capturing;
     private Size previewSize = new Size(1440, 1080);
     private volatile Night night;
@@ -565,6 +566,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private final Runnable photoTimeout = () -> {
         if (!capturing) return;
         Log.e(TAG, "foto tamat masa, vendor=" + cam.lastShotVendor);
+        cam.hdrReset();
         capturing = false;
         if (lastShot != null) saver.discard(lastShot.slot);
         if (cam.lastShotVendor && cur != null) { onVendorBad(cur.id); return; }
@@ -634,22 +636,53 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     /** Thread imej: bingkai HDR+ disimpan (JPEG), digabung bila lengkap atau tamat masa. */
     @Override public void onHdrFrame(byte[] jpeg, int index, int count, Cam.Shot shot) {
-        boolean done;
         synchronized (hdrFrames) {
-            if (index == 0) { hdrFrames.clear(); hdrShot = shot; }
+            boolean first = hdrBegin(shot, count);
             hdrFrames.add(jpeg);
-            done = hdrFrames.size() >= count;
+            if (first) main.post(() -> {
+                main.removeCallbacks(photoTimeout);
+                main.removeCallbacks(hdrTimeout);
+                main.postDelayed(hdrTimeout, 4000);
+            });
+            hdrCheckDone();
         }
-        if (index == 0) main.post(() -> {
-            main.removeCallbacks(photoTimeout);
-            main.removeCallbacks(hdrTimeout);
-            main.postDelayed(hdrTimeout, 4000);
-        });
-        if (done) main.post(() -> { main.removeCallbacks(hdrTimeout); hdrProcess(); });
+    }
+
+    @Override public void onHdrLost(Cam.Shot shot, int count) {
+        synchronized (hdrFrames) {
+            hdrBegin(shot, count);
+            hdrLostN++;
+            hdrCheckDone();
+        }
+    }
+
+    /** Dalam kunci hdrFrames: keadaan baharu bila burst untuk tangkapan lain. */
+    private boolean hdrBegin(Cam.Shot shot, int count) {
+        if (hdrShot == shot && hdrExpect > 0) return false;
+        hdrFrames.clear();
+        hdrShot = shot; hdrExpect = count; hdrLostN = 0;
+        return true;
+    }
+
+    /** Dalam kunci hdrFrames: semua bingkai sampai atau hilang. */
+    private void hdrCheckDone() {
+        if (hdrExpect <= 0 || hdrFrames.size() + hdrLostN < hdrExpect) return;
+        hdrExpect = 0;
+        if (hdrFrames.isEmpty()) {
+            Log.w(TAG, "HDR+: semua bingkai hilang, ambil foto biasa");
+            main.post(() -> {
+                main.removeCallbacks(hdrTimeout);
+                main.removeCallbacks(photoTimeout);
+                main.postDelayed(photoTimeout, 8000);
+                cam.retakeNormal();
+            });
+        } else main.post(() -> { main.removeCallbacks(hdrTimeout); hdrProcess(); });
     }
 
     private final Runnable hdrTimeout = () -> {
         Log.w(TAG, "HDR+: burst tidak lengkap, siapkan dengan bingkai yang ada");
+        cam.hdrReset();
+        synchronized (hdrFrames) { hdrExpect = 0; }
         hdrProcess();
     };
 
@@ -662,6 +695,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             frames = new java.util.ArrayList<>(hdrFrames);
             hdrFrames.clear();
             shot = hdrShot;
+            hdrExpect = 0;
         }
         hdrBusy = true;
         cam.setHdrScene(false);

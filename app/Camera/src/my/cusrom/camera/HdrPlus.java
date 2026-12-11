@@ -45,7 +45,15 @@ final class HdrPlus {
     private byte[] small(byte[] y) {
         int sw = w / 8, sh = h / 8;
         byte[] s = new byte[sw * sh];
-        for (int yy = 0; yy < sh; yy++) for (int x = 0; x < sw; x++) s[yy * sw + x] = y[(yy * 8 + 4) * w + x * 8 + 4];
+        // purata blok 8x8 (bukan sampel titik: tiada aliasing, anjakan kasar boleh dipercayai)
+        for (int yy = 0; yy < sh; yy++) for (int x = 0; x < sw; x++) {
+            int sum = 0;
+            for (int j = 0; j < 8; j++) {
+                int o = (yy * 8 + j) * w + x * 8;
+                for (int i = 0; i < 8; i++) sum += y[o + i] & 255;
+            }
+            s[yy * sw + x] = (byte) (sum >> 6);
+        }
         return s;
     }
 
@@ -96,15 +104,19 @@ final class HdrPlus {
     private int[] align(byte[] y) {
         int sw = w / 8, sh = h / 8;
         byte[] s = small(y);
-        long best = Long.MAX_VALUE;
+        // anjakan sifar dipilih melainkan anjakan lain jelas lebih baik (hingar sahaja tidak menggerakkan)
+        long best = -1;
         int bx = 0, by = 0;
+        long zero = 0;
         for (int oy = -4; oy <= 4; oy++) for (int ox = -4; ox <= 4; ox++) {
             long sad = 0;
             for (int yy = 8; yy < sh - 8; yy += 2) for (int x = 8; x < sw - 8; x += 2)
                 sad += Math.abs((refSmall[yy * sw + x] & 255) - (s[(yy + oy) * sw + x + ox] & 255));
-            if (sad < best) { best = sad; bx = ox * 8; by = oy * 8; }
+            if (ox == 0 && oy == 0) zero = sad;
+            if (best < 0 || sad < best) { best = sad; bx = ox * 8; by = oy * 8; }
         }
-        long fb = Long.MAX_VALUE;
+        if (best >= zero * 0.97) { bx = 0; by = 0; }
+        long fb = -1, fz = 0;
         int fx = bx, fy = by;
         for (int oy = by - 7; oy <= by + 7; oy++) for (int ox = bx - 7; ox <= bx + 7; ox++) {
             long sad = 0;
@@ -113,8 +125,10 @@ final class HdrPlus {
                 for (int x = 64; x < w - 64; x += 16)
                     sad += Math.abs((refY[yy * w + x] & 255) - (y[row + x + ox] & 255));
             }
-            if (sad < fb) { fb = sad; fx = ox; fy = oy; }
+            if (ox == bx && oy == by) fz = sad;
+            if (fb < 0 || sad < fb) { fb = sad; fx = ox; fy = oy; }
         }
+        if (fb >= fz * 0.97) { fx = bx; fy = by; }
         return new int[]{fx, fy};
     }
 

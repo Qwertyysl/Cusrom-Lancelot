@@ -104,7 +104,7 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
     private volatile SceneSink sceneSink;
     void scene(SceneSink s) { sceneSink = s; }
     private ByteBuffer rowBuf;
-    private int sceneRow;
+    private int sceneRow, sceneFrame;
     private long sClip, sDark, sN;
 
     private void sampleScene(SceneSink ss) {
@@ -300,7 +300,8 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
             EGL14.eglMakeCurrent(dpy, win, win, ctx);
             draw(winW, winH, 0);
             SceneSink ss = sceneSink;
-            if (ss != null) {
+            // tidak semasa merakam video; setiap bingkai kedua sahaja
+            if (ss != null && enc == EGL14.EGL_NO_SURFACE && (++sceneFrame & 1) == 0) {
                 try { sampleScene(ss); } catch (RuntimeException e) { sceneSink = null; }
             }
             StripSink sink = strips;
