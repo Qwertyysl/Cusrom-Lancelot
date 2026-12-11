@@ -62,10 +62,23 @@ final class ChunkDownloader {
     private volatile long lastProgressAt;
     private volatile Throwable fatal;
 
+    // ---- keadaan setiap sambungan (baca sahaja dari luar, untuk paparan butiran)
+    static final byte W_IDLE = 0, W_CONNECT = 1, W_RECV = 2, W_WAIT = 3, W_DONE = 4;
+    private final byte[] wState = new byte[WORKERS];
+    private final int[] wChunk = new int[WORKERS];
+    private final int[] wRetries = new int[WORKERS];
+    private final String[] wErr = new String[WORKERS];
+    private final java.util.concurrent.atomic.AtomicLongArray wBytes = new java.util.concurrent.atomic.AtomicLongArray(WORKERS);
+    private final long[] wSpeed = new long[WORKERS], wLast = new long[WORKERS];
+    private final boolean[] busy;
+    private final AtomicInteger retries = new AtomicInteger(), relinks = new AtomicInteger();
+
     ChunkDownloader(String url, File tmp, File parts, long size, Log log, Cancel cancel) {
         this.url = url; this.tmp = tmp; this.parts = parts; this.size = size; this.log = log; this.cancel = cancel;
         this.n = (int) ((size + CHUNK - 1) / CHUNK);
         this.got = new AtomicLongArray(n);
+        this.busy = new boolean[n];
+        java.util.Arrays.fill(wChunk, -1);
     }
 
     private long start(int i) { return (long) i * CHUNK; }
@@ -123,6 +136,7 @@ final class ChunkDownloader {
     /** Ikut lencongan (https sahaja) ke URL akhir; juga semak sokongan Range. */
     private String[] resolve() throws IOException {
         String u = url;
+        boolean probed200 = false;
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
             h.setConnectTimeout(20000);
@@ -140,6 +154,8 @@ final class ChunkDownloader {
                     continue;
                 }
                 if (code == 206) return new String[]{u, "1"};
+                // 200 untuk Range: semak sekali lagi sebelum jatuh ke satu aliran (pelayan/proksi sekali-sekala)
+                if (code == 200 && !probed200) { probed200 = true; hop--; continue; }
                 if (code == 200) return new String[]{u, "0"};
                 throw new HttpError(code);
             } finally {
@@ -155,6 +171,7 @@ final class ChunkDownloader {
             boolean old = System.currentTimeMillis() - signedAt > URL_TTL_MS;
             if (signed == null || old || signed.equals(stale)) {
                 String[] r = resolve();
+                if (signed != null) relinks.incrementAndGet();
                 signed = r[0];
                 signedAt = System.currentTimeMillis();
                 ranges = "1".equals(r[1]);
@@ -176,7 +193,20 @@ final class ChunkDownloader {
 
     /** Muat turun ke `tmp`; selesai = semua bait ditulis dan dipaksa ke storan. */
     void run(Progress progress) throws Exception {
-        signedUrl(null);
+        // permintaan pertama juga dicuba semula (rangkaian / 429 / 5xx), bukan terus gagal
+        for (int tryNo = 0; ; tryNo++) {
+            try {
+                signedUrl(null);
+                break;
+            } catch (IOException e) {
+                int code = e instanceof HttpError ? ((HttpError) e).code : 0;
+                boolean again = code == 0 || code == 408 || code == 429 || code >= 500;
+                if (!again || tryNo >= 5 || cancel.cancelled()) throw e;
+                log.w("pautan: " + e + ", cuba semula");
+                Thread.sleep(1000L << tryNo);
+            }
+        }
+        if (cancel.cancelled()) return;
         long[] have = ranges ? read(tmp, parts, size) : null;
         if (have == null) {
             tmp.delete();
@@ -199,9 +229,10 @@ final class ChunkDownloader {
             save();
             Thread[] ts = new Thread[WORKERS];
             for (int w = 0; w < WORKERS; w++) {
+                final int wi = w;
                 ts[w] = new Thread(() -> {
                     try {
-                        work(ch);
+                        work(ch, wi);
                     } catch (Throwable t) {   // jangan biar pengecualian keluar dari thread system_server
                         synchronized (this) { if (fatal == null) fatal = t; }
                     }
@@ -217,6 +248,12 @@ final class ChunkDownloader {
                 if (now - lastAt >= 900) {
                     long inst = Math.max(0, done - lastDone) * 1000 / (now - lastAt);
                     speed = speed == 0 ? inst : (speed * 2 + inst) / 3;
+                    for (int w = 0; w < WORKERS; w++) {
+                        long b = wBytes.get(w);
+                        long ws = Math.max(0, b - wLast[w]) * 1000 / (now - lastAt);
+                        wSpeed[w] = wState[w] == W_RECV ? (wSpeed[w] == 0 ? ws : (wSpeed[w] + ws) / 2) : 0;
+                        wLast[w] = b;
+                    }
                     lastAt = now; lastDone = done;
                     // data dahulu, kemudian kemajuan: kuasa terputus tidak meninggalkan cebisan "siap" yang kosong
                     try { ch.force(false); } catch (IOException ignored) { }
@@ -244,47 +281,100 @@ final class ChunkDownloader {
         return s;
     }
 
-    private void work(FileChannel ch) throws Exception {
-        int backoff = 0;
-        while (!cancel.cancelled() && fatal == null) {
-            Integer idx = queue.poll();
-            if (idx == null) {
-                // baris gilir kosong: tunggu jika pekerja lain masih ada cebisan (mungkin dipulangkan)
-                if (active.get() == 0) return;
-                Thread.sleep(200);
-                continue;
-            }
-            active.incrementAndGet();
-            String u = null;
-            try {
-                u = signedUrl(null);
-                fetch(u, idx, ch);
-                backoff = 0;
-                hardFails.set(0);
-            } catch (Throwable t) {
-                queue.add(idx);   // cebisan dipulangkan; kemajuan separa kekal
-                if (t instanceof Slow) {
-                    log.i(t.getMessage());
+    private void work(FileChannel ch, int w) throws Exception {
+        int backoff = 0, netFails = 0;
+        try {
+            while (!cancel.cancelled() && fatal == null) {
+                Integer idx = queue.poll();
+                if (idx == null) {
+                    // baris gilir kosong: tunggu jika pekerja lain masih ada cebisan (mungkin dipulangkan)
+                    if (active.get() == 0) return;
+                    wState[w] = W_IDLE;
+                    wChunk[w] = -1;
+                    Thread.sleep(200);
                     continue;
                 }
-                long now = System.currentTimeMillis();
-                int code = t instanceof HttpError ? ((HttpError) t).code : 0;
-                if (code == 401 || code == 403 || code == 410) {
-                    try { signedUrl(u); } catch (Throwable ignored) { }   // pautan luput
-                } else if (code == 429 || code == 503) {
-                    backoff = Math.min(backoff + 1, 5);                    // pelayan minta perlahan
-                } else if (code != 0 && hardFails.incrementAndGet() > HARD_FAILS) {
-                    throw rethrow(t);
-                } else {
-                    backoff = Math.min(backoff + 1, 5);
+                active.incrementAndGet();
+                busy[idx] = true;
+                wChunk[w] = idx;
+                wState[w] = W_CONNECT;
+                String u = null;
+                try {
+                    u = signedUrl(null);
+                    fetch(u, idx, ch, w);
+                    backoff = 0;
+                    netFails = 0;
+                    hardFails.set(0);
+                    wErr[w] = null;
+                } catch (Throwable t) {
+                    busy[idx] = false;
+                    wChunk[w] = -1;
+                    queue.add(idx);   // cebisan dipulangkan; kemajuan separa kekal
+                    retries.incrementAndGet();
+                    wRetries[w]++;
+                    if (t instanceof Slow) {
+                        wErr[w] = "slow";
+                        log.i(t.getMessage());
+                        continue;
+                    }
+                    long now = System.currentTimeMillis();
+                    int code = t instanceof HttpError ? ((HttpError) t).code : 0;
+                    wErr[w] = code != 0 ? String.valueOf(code) : "net";
+                    wState[w] = W_WAIT;
+                    if (code == 401 || code == 403 || code == 410) {
+                        try { signedUrl(u); } catch (Throwable ignored) { }   // pautan luput
+                    } else if (code == 429 || code == 503) {
+                        backoff = Math.min(backoff + 1, 5);                    // pelayan minta perlahan
+                    } else if (code != 0 && hardFails.incrementAndGet() > HARD_FAILS) {
+                        throw rethrow(t);
+                    } else {
+                        backoff = Math.min(backoff + 1, 5);
+                        // sambungan ini gagal berulang: minta pautan baharu (pelayan/tepi CDN lain)
+                        if (code == 0 && ++netFails >= 2) {
+                            netFails = 0;
+                            try { signedUrl(u); } catch (Throwable ignored) { }
+                        }
+                    }
+                    if (now - lastProgressAt > STALL_FAIL_MS) throw rethrow(t);
+                    log.w("cebisan " + idx + " cuba semula: " + t);
+                    Thread.sleep(Math.min(30000L, 1000L << backoff));
+                } finally {
+                    busy[idx] = false;
+                    active.decrementAndGet();
                 }
-                if (now - lastProgressAt > STALL_FAIL_MS) throw rethrow(t);
-                log.w("cebisan " + idx + " cuba semula: " + t);
-                Thread.sleep(Math.min(30000L, 1000L << backoff));
-            } finally {
-                active.decrementAndGet();
             }
+        } finally {
+            wState[w] = W_DONE;
+            wChunk[w] = -1;
+            wSpeed[w] = 0;
         }
+    }
+
+    /**
+     * Gambaran keadaan untuk paparan (tiada '|'). Baris 1: "v1 siap jumlah cubaan pautanBaharu";
+     * baris 2: peta cebisan ('#' siap, '>' sedang dimuat, '-' separa, '.' belum); seterusnya satu
+     * baris setiap sambungan: "keadaan cebisan peratusCebisan bait/s cubaan ralat".
+     */
+    String snapshot() {
+        StringBuilder b = new StringBuilder();
+        int done = 0;
+        StringBuilder map = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            long g = got.get(i);
+            boolean full = g >= len(i);
+            if (full) done++;
+            map.append(full ? '#' : busy[i] ? '>' : g > 0 ? '-' : '.');
+        }
+        b.append("v1 ").append(done).append(' ').append(n).append(' ').append(retries.get())
+                .append(' ').append(relinks.get()).append('\n').append(map);
+        for (int w = 0; w < WORKERS; w++) {
+            int c = wChunk[w];
+            long pct = c >= 0 && c < n ? got.get(c) * 100 / Math.max(1, len(c)) : 0;
+            String e = wErr[w];
+            b.append('\n').append(wState[w]).append(' ').append(c).append(' ').append(pct).append(' ')
+                    .append(wSpeed[w]).append(' ').append(wRetries[w]).append(' ').append(e == null ? "-" : e);
+        }
+        return b.toString();
     }
 
     private static Exception rethrow(Throwable t) {
@@ -292,7 +382,7 @@ final class ChunkDownloader {
     }
 
     /** Satu permintaan Range untuk baki cebisan, dengan sambungan baharu. */
-    private void fetch(String u, int idx, FileChannel ch) throws IOException {
+    private void fetch(String u, int idx, FileChannel ch, int w) throws IOException {
         long p = start(idx) + got.get(idx), end = start(idx) + len(idx) - 1;
         if (p > end) return;
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
@@ -305,6 +395,12 @@ final class ChunkDownloader {
         try {
             int code = h.getResponseCode();
             if (code != 206) throw new HttpError(code);
+            // bahagian mesti dari fail yang sama (jumlah saiz) dan bermula di kedudukan diminta
+            String cr = h.getHeaderField("Content-Range");
+            if (cr == null || !cr.startsWith("bytes " + p + "-") || !cr.endsWith("/" + size)) {
+                throw new HttpError(416);
+            }
+            wState[w] = W_RECV;
             try (InputStream in = h.getInputStream()) {
                 byte[] buf = new byte[64 * 1024];
                 ByteBuffer bb = ByteBuffer.wrap(buf);
@@ -317,6 +413,7 @@ final class ChunkDownloader {
                     while (bb.hasRemaining()) at += ch.write(bb, at);
                     p += r;
                     got.set(idx, p - start(idx));
+                    wBytes.addAndGet(w, r);
                     long now = System.currentTimeMillis();
                     lastProgressAt = now;
                     if (now - winAt >= WINDOW_MS) {
@@ -327,6 +424,8 @@ final class ChunkDownloader {
                     }
                 }
             }
+            // aliran tamat sebelum hujung cebisan (sambungan diputus tanpa ralat): cuba semula
+            if (!cancel.cancelled() && p <= end) throw new IOException("sambungan tamat awal");
         } finally {
             h.disconnect();
         }

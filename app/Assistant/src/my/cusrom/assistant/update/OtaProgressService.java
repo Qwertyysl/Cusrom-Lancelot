@@ -87,8 +87,8 @@ public final class OtaProgressService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (i != null && ACT_CANCEL.equals(i.getAction())) {
-            Log.i(TAG, "batal dari pemberitahuan");
-            OtaEngine.send(this, "cancel");
+            Log.i(TAG, "jeda dari pemberitahuan");
+            OtaEngine.send(this, "pause");
         }
         return START_NOT_STICKY;
     }
@@ -170,7 +170,7 @@ public final class OtaProgressService extends Service {
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setContentIntent(open)
                 .setProgress(indeterminate ? 0 : max, progress, indeterminate)
-                .addAction(new Notification.Action.Builder(null, getString(android.R.string.cancel), cancel).build());
+                .addAction(new Notification.Action.Builder(null, getString(R.string.update_pause), cancel).build());
         if (text != null) b.setContentText(text);
         if (sub != null && !sub.isEmpty()) b.setSubText(sub);
         b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);

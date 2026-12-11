@@ -845,4 +845,23 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="recents_sec">Recents</string>
     <string name="recents_icons_title">Ikon dan nama app pada kad</string>
     <string name="recents_icons_sub">Percubaan. Berkesan selepas restart; mungkin tiada kesan pada asas ini.</string>
+    <string name="update_pause">Jeda</string>
+    <string name="update_pausing">Menjeda…</string>
+    <string name="update_paused">Muat turun dijeda</string>
+    <string name="update_keep">Simpan</string>
+    <string name="update_discard">Padam</string>
+    <string name="update_discard_ask">Padam bahagian yang sudah dimuat turun (%1$s)? Muat turun seterusnya bermula dari awal.</string>
+    <string name="update_conn_title">Sambungan</string>
+    <string name="update_conn_show">Tunjuk butiran sambungan</string>
+    <string name="update_conn_hide">Sorok butiran sambungan</string>
+    <string name="update_conn_sum">%1$d aktif · %2$d daripada %3$d kepingan · %4$d cuba semula · %5$d pautan baharu</string>
+    <string name="update_conn_legend">Setiap kepingan (4 MB) dimuat turun dengan sambungan baharu. Sambungan yang gagal atau perlahan dicuba semula sendiri, dan pautan yang luput atau bermasalah diganti dengan yang baharu.</string>
+    <string name="update_conn_connect">Menyambung · kepingan %1$d</string>
+    <string name="update_conn_recv">Kepingan %1$d · %2$d%% · %3$s</string>
+    <string name="update_conn_wait">Cuba semula · %1$s</string>
+    <string name="update_conn_done">Selesai</string>
+    <string name="update_conn_idle">Menunggu kepingan</string>
+    <string name="update_conn_retries">%1$d kali cuba semula</string>
+    <string name="update_conn_err_slow">terlalu perlahan, dibuka semula</string>
+    <string name="update_conn_err_net">sambungan terputus</string>
 </resources>

@@ -31,13 +31,16 @@ const SLOW_ABS: u64 = 256 << 10;
 /// answers a 1-byte Range request with 206, `None` when it does not support ranges.
 pub fn probe(url: &str) -> Result<Option<(String, u64)>, String> {
     let mut u = url.to_string();
+    let mut recheck = true;
     for _ in 0..6 {
         let resp = env::raw_agent().get(&u).header("Range", "bytes=0-0").header("Connection", "close")
             .call().map_err(|e| e.to_string())?;
         let code = resp.status().as_u16();
         if (300..400).contains(&code) {
             let loc = resp.headers().get("Location").and_then(|v| v.to_str().ok()).unwrap_or("");
-            if !loc.starts_with("https://") { return Err("invalid redirect".into()); }
+            if !loc.starts_with("https://") && !(cfg!(test) && loc.starts_with("http://127.0.0.1")) {
+                return Err("invalid redirect".into());
+            }
             u = loc.to_string();
             continue;
         }
@@ -47,6 +50,8 @@ pub fn probe(url: &str) -> Result<Option<(String, u64)>, String> {
                 .and_then(|v| v.rsplit('/').next()).and_then(|v| v.trim().parse::<u64>().ok());
             return Ok(total.map(|t| (u, t)));
         }
+        // a 200 to a Range request can be a one-off from a proxy/edge: ask once more first
+        if code == 200 && recheck { recheck = false; continue; }
         if code == 200 { return Ok(None); }
         return Err(format!("HTTP {code}"));
     }
@@ -236,6 +241,11 @@ fn fetch(sh: &Shared, file: &mut File, url: &str, idx: usize) -> Result<(), Fail
         .call().map_err(|e| Fail::Net(e.to_string()))?;
     let code = resp.status().as_u16();
     if code != 206 { return Err(Fail::Http(code)); }
+    // the piece must come from the same file (total size) and start where it was asked
+    let cr = resp.headers().get("Content-Range").and_then(|v| v.to_str().ok()).unwrap_or("");
+    if !cr.starts_with(&format!("bytes {p}-")) || !cr.ends_with(&format!("/{}", sh.size)) {
+        return Err(Fail::Http(416));
+    }
     let mut rd = resp.into_body().into_with_config().limit(u64::MAX).reader();
     file.seek(SeekFrom::Start(p)).map_err(|e| Fail::Net(e.to_string()))?;
     let mut buf = vec![0u8; 64 << 10];

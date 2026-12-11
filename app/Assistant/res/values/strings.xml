@@ -861,4 +861,23 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="recents_sec">Recents</string>
     <string name="recents_icons_title">App icon and name on cards</string>
     <string name="recents_icons_sub">Experimental. Takes effect after a restart; may do nothing on this base.</string>
+    <string name="update_pause">Pause</string>
+    <string name="update_pausing">Pausing…</string>
+    <string name="update_paused">Download paused</string>
+    <string name="update_keep">Keep</string>
+    <string name="update_discard">Delete</string>
+    <string name="update_discard_ask">Delete the downloaded part (%1$s)? The next download starts from the beginning.</string>
+    <string name="update_conn_title">Connections</string>
+    <string name="update_conn_show">Show connection details</string>
+    <string name="update_conn_hide">Hide connection details</string>
+    <string name="update_conn_sum">%1$d active · %2$d of %3$d pieces · %4$d retries · %5$d new links</string>
+    <string name="update_conn_legend">Each piece (4 MB) is downloaded on a fresh connection. A connection that fails or slows down is retried by itself, and an expired or failing link is replaced with a new one.</string>
+    <string name="update_conn_connect">Connecting · piece %1$d</string>
+    <string name="update_conn_recv">Piece %1$d · %2$d%% · %3$s</string>
+    <string name="update_conn_wait">Retrying · %1$s</string>
+    <string name="update_conn_done">Finished</string>
+    <string name="update_conn_idle">Waiting for a piece</string>
+    <string name="update_conn_retries">%1$d retries</string>
+    <string name="update_conn_err_slow">too slow, reopened</string>
+    <string name="update_conn_err_net">connection lost</string>
 </resources>

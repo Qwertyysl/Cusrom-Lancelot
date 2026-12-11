@@ -30,10 +30,12 @@ import org.json.JSONObject;
  * yang memuat turun ke /data/ota_package (bukan /data/lineageos_updates: Updater memadam fail yang
  * tak dikenalinya di situ), mengesahkan sha256 + tandatangan (otacerts CusRom), dan melapor keadaan.
  *
- * Arahan (Settings.Global cusrom_ota_cmd): "start:<masa>", "cancel:<masa>", "query:<masa>".
+ * Arahan (Settings.Global cusrom_ota_cmd): "start:<masa>", "pause:<masa>" (simpan kemajuan),
+ * "cancel:<masa>" (buang kemajuan), "query:<masa>".
  * Tiada URL/nama fail dalam arahan: feed dibaca sendiri dari lineage.updater.uri.
  * Keadaan (Settings.Global cusrom_ota_state): "<keadaan>|<bait>|<jumlah>|<fail>|<datetime>|<mesej>"
- * keadaan = idle, checking, downloading, verifying, ready, failed, cancelled.
+ * keadaan = idle, checking, downloading, paused, verifying, ready, failed, cancelled.
+ * Butiran sambungan semasa memuat turun: Settings.Global cusrom_ota_conns (ChunkDownloader.snapshot).
  * Semua ralat ditangkap (Throwable): ralat di sini tidak boleh menjatuhkan system_server.
  */
 final class OtaDownloader {
@@ -41,6 +43,7 @@ final class OtaDownloader {
     static final String KEY_CMD = "cusrom_ota_cmd";
     static final String KEY_STATE = "cusrom_ota_state";
     static final String KEY_READY = "cusrom_ota_service";
+    static final String KEY_CONNS = "cusrom_ota_conns";
     /**
      * 1 = sorok Updater LineageOS (Assistant menulis ini hanya selepas satu OTA yang dimuat turun
      * enjin ini berjaya dipasang); 0 = pulihkan. Boleh diterbalikkan bila-bila masa.
@@ -56,6 +59,10 @@ final class OtaDownloader {
     private final Handler handler;
     private volatile Thread worker;
     private volatile boolean cancel;
+    /** Berhenti kerana Jeda (kemajuan disimpan) dan bukan Batal. */
+    private volatile boolean pause;
+    /** Mula/Sambung ditekan semasa pekerja lama masih berhenti: mula semula bila ia tamat. */
+    private volatile boolean restart;
     private long lastWrite;
 
     OtaDownloader(Context c, Handler h) {
@@ -89,7 +96,13 @@ final class OtaDownloader {
             String v = Settings.Global.getString(ctx.getContentResolver(), KEY_CMD);
             if (v == null) return;
             if (v.startsWith("start:")) startDownload();
-            else if (v.startsWith("cancel:")) cancel = true;
+            else if (v.startsWith("pause:")) { restart = false; pause = true; cancel = true; }
+            else if (v.startsWith("cancel:")) {
+                restart = false;
+                pause = false;
+                cancel = true;
+                if (worker == null) discardPartial();
+            }
             else if (v.startsWith("query:")) { if (worker == null) revalidate(false); }
             // Pasang ditekan: zip mungkin diubah uncrypt -> bukan lagi "ready" sehingga disemak semula
             else if (v.startsWith("consume:")) { if (worker == null) mark("used"); }
@@ -101,8 +114,13 @@ final class OtaDownloader {
     }
 
     private synchronized void startDownload() {
-        if (worker != null && worker.isAlive()) return;   // satu muat turun sahaja
+        if (worker != null && worker.isAlive()) {        // satu muat turun sahaja
+            if (cancel) restart = true;                   // sedang berhenti (Jeda): sambung selepas itu
+            return;
+        }
         cancel = false;
+        pause = false;
+        restart = false;
         worker = new Thread(this::run, "cusrom-ota");
         worker.start();
     }
@@ -184,7 +202,7 @@ final class OtaDownloader {
                     throw new IllegalStateException("ruang storan tidak cukup");
                 }
                 download(url, file, size, name, datetime);
-                if (cancel) { state("cancelled", partial(file, size), size, name, datetime, "", true); return; }
+                if (cancel) { stopped(file, size, name, datetime); return; }
             }
             if (file.length() != size) throw new IllegalStateException("saiz tidak sepadan");
 
@@ -202,13 +220,53 @@ final class OtaDownloader {
                         || t instanceof java.security.GeneralSecurityException)) file.delete();
             } catch (Throwable ignored) { }
             String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-            if (cancel) state("cancelled", 0, 0, name, datetime, "", true);
-            else state("failed", 0, 0, name, datetime, msg.replace('|', '/'), true);
+            if (cancel) {
+                try { stopped(file, 0, name, datetime); } catch (Throwable ignored) { }
+            } else state("failed", 0, 0, name, datetime, msg.replace('|', '/'), true);
         } finally {
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) { }
             try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (Throwable ignored) { }
-            worker = null;
+            conns("");
+            synchronized (this) {
+                worker = null;
+                if (restart) handler.post(this::startDownload);
+            }
         }
+    }
+
+    /** Pekerja berhenti kerana arahan: Jeda simpan kemajuan, Batal buang fail separa. */
+    private void stopped(File file, long size, String name, long dt) {
+        if (pause && file != null) {
+            if (size <= 0) {   // saiz dari keadaan terakhir (pengecualian sebelum saiz diketahui)
+                String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);
+                String[] p = v == null ? new String[0] : v.split("\\|", -1);
+                if (p.length >= 6) size = parse(p[2]);
+            }
+            state("paused", partial(file, size), size, name, dt, "", true);
+            Slog.i(TAG, "dijeda: " + name);
+        } else {
+            if (file != null) { file.delete(); part(file).delete(); parts(file).delete(); }
+            state("cancelled", 0, 0, name, dt, "", true);
+            Slog.i(TAG, "dibatalkan: " + name);
+        }
+    }
+
+    /** Batal ketika tiada pekerja (keadaan dijeda/gagal): buang fail separa build dalam keadaan. */
+    private void discardPartial() {
+        String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);
+        if (v == null) return;
+        String[] p = v.split("\\|", -1);
+        if (p.length < 6) return;
+        if ("ready".equals(p[0]) || "used".equals(p[0])) return;   // fail penuh disahkan: bukan untuk Batal
+        if (!p[3].isEmpty()) {
+            File f = new File(DIR, new File(p[3]).getName());
+            if (f.getName().startsWith(PREFIX)) { f.delete(); part(f).delete(); parts(f).delete(); }
+        }
+        state("cancelled", 0, 0, p[3], parse(p[4]), "", true);
+    }
+
+    private void conns(String v) {
+        try { Settings.Global.putString(ctx.getContentResolver(), KEY_CONNS, v); } catch (Throwable ignored) { }
     }
 
     // ------------------------------------------------------------------ muat turun cebisan
@@ -234,7 +292,9 @@ final class OtaDownloader {
                     @Override public void w(String m) { Slog.w(TAG, m); }
                 }, () -> cancel);
         // kelajuan (bait/s) + sambungan aktif dalam medan mesej: "kelajuan,sambungan"
-        d.run((done, speed, conns) -> state("downloading", done, size, name, dt, speed + "," + conns, false));
+        d.run((done, speed, nc) -> {
+            if (state("downloading", done, size, name, dt, speed + "," + nc, false)) conns(d.snapshot());
+        });
         if (cancel) return;
         if (!tmp.renameTo(file)) throw new IllegalStateException("simpan fail gagal");
         parts(file).delete();
@@ -294,9 +354,9 @@ final class OtaDownloader {
     }
 
     // ---------------------------------------------------------------------- keadaan & kemas
-    private void state(String s, long done, long total, String file, long dt, String msg, boolean force) {
+    private boolean state(String s, long done, long total, String file, long dt, String msg, boolean force) {
         long now = SystemClock.elapsedRealtime();
-        if (!force && now - lastWrite < 1000) return;
+        if (!force && now - lastWrite < 1000) return false;
         lastWrite = now;
         try {
             Settings.Global.putString(ctx.getContentResolver(), KEY_STATE,
@@ -304,6 +364,7 @@ final class OtaDownloader {
         } catch (Throwable t) {
             Slog.w(TAG, "keadaan", t);
         }
+        return true;
     }
 
     private void mark(String s) {

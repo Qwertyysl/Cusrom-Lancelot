@@ -42,6 +42,12 @@ public class UpdateActivity extends Activity {
     /** datetime build feed: nama fail sama untuk build pada hari yang sama, jadi dipadan sekali. */
     private long feedDt;
     private android.database.ContentObserver otaObs;
+    /** Butiran sambungan (enjin OTA): tajuk, kumpulan, baris ringkasan, panel peta + sambungan. */
+    private TextView connSec;
+    private LinearLayout connBox;
+    private Ui.Row connRow;
+    private ConnView connView;
+    private static boolean connOpen;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -74,6 +80,17 @@ public class UpdateActivity extends Activity {
         bl.setMargins(Ui.dp(this, 24), Ui.dp(this, 12), Ui.dp(this, 24), 0);
         hero.addView(bar, 3, bl);
         bar.setVisibility(android.view.View.GONE);
+
+        // Butiran sambungan: hanya semasa memuat turun / dijeda
+        connSec = Ui.section(root, getString(R.string.update_conn_title));
+        connBox = Ui.group(root);
+        connRow = Ui.row(connBox, R.drawable.ic_m_speed, getString(R.string.update_conn_show), "", () -> {
+            connOpen = !connOpen;
+            renderConns();
+        });
+        connView = new ConnView(this);
+        connBox.addView(connView, new LinearLayout.LayoutParams(-1, -2));
+        showConns(false);
 
         // Changelog terus dari feed OTA (medan "changelog"), tanpa perlu ke GitHub
         Ui.section(root, getString(R.string.update_whats_new));
@@ -178,6 +195,7 @@ public class UpdateActivity extends Activity {
         action.setOnClickListener(v -> openUpdater());
         if (!fname.isEmpty()) {
             install.setVisibility(android.view.View.VISIBLE);
+            install.setText(R.string.update_install);
             install.setOnClickListener(v -> confirmInstall(fname));
         }
     }
@@ -191,6 +209,8 @@ public class UpdateActivity extends Activity {
         };
         getContentResolver().registerContentObserver(
                 android.provider.Settings.Global.getUriFor(OtaEngine.KEY_STATE), false, otaObs);
+        getContentResolver().registerContentObserver(
+                android.provider.Settings.Global.getUriFor(OtaEngine.KEY_CONNS), false, otaObs);
         OtaProgressService.resumeIfActive(this);
         render();
     }
@@ -236,10 +256,17 @@ public class UpdateActivity extends Activity {
                     }
                     detail.setText(d);
                 }
-                action.setText(R.string.cancel);
-                action.setOnClickListener(v -> OtaEngine.send(this, "cancel"));
+                action.setText(R.string.update_pause);
+                action.setOnClickListener(v -> {
+                    action.setEnabled(false);
+                    action.setText(R.string.update_pausing);
+                    OtaEngine.send(this, "pause");
+                });
+                discardButton(st);
+                showConns("downloading".equals(s));
                 return;
             case "verifying":
+                showConns(false);
                 status.setText(R.string.update_verifying);
                 bar.setVisibility(android.view.View.VISIBLE);
                 bar.setIndeterminate(true);
@@ -248,6 +275,7 @@ public class UpdateActivity extends Activity {
                 action.setEnabled(false);
                 return;
             case "used":   // Pasang sedang berjalan (aktiviti dibina semula semasa penyediaan)
+                showConns(false);
                 bar.setVisibility(android.view.View.GONE);
                 status.setText(R.string.update_preparing);
                 detail.setText(feedLine);
@@ -255,6 +283,7 @@ public class UpdateActivity extends Activity {
                 action.setEnabled(false);
                 return;
             case "ready":
+                showConns(false);
                 bar.setVisibility(android.view.View.GONE);
                 status.setText(R.string.update_ready);
                 detail.setText(feedLine);
@@ -266,7 +295,9 @@ public class UpdateActivity extends Activity {
                 bar.setVisibility("paused".equals(s) && st.total > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
                 bar.setIndeterminate(false);
                 bar.setProgress(pct);
-                status.setText(R.string.update_available);
+                status.setText("paused".equals(s) ? R.string.update_paused : R.string.update_available);
+                if (("paused".equals(s) || "failed".equals(s)) && st.done > 0) discardButton(st);
+                showConns(false);
                 String extra = "";
                 if ("failed".equals(s)) extra = "\n" + (OtaEngine.netError(st.msg)
                         ? getString(R.string.update_net_error) : getString(R.string.update_dl_failed, st.msg));
@@ -277,6 +308,33 @@ public class UpdateActivity extends Activity {
                         ? R.string.update_resume : R.string.update_get);
                 action.setOnClickListener(v -> startDownload());
         }
+    }
+
+    /** Batal = buang bahagian yang sudah dimuat turun (Jeda menyimpannya). */
+    private void discardButton(OtaEngine.State st) {
+        install.setVisibility(android.view.View.VISIBLE);
+        install.setText(R.string.cancel);
+        install.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.update_discard_ask, Formatter.formatShortFileSize(this, st.done)))
+                .setNegativeButton(R.string.update_keep, null)
+                .setPositiveButton(R.string.update_discard, (d, w) -> OtaEngine.send(this, "cancel"))
+                .show());
+    }
+
+    private void showConns(boolean on) {
+        int v = on ? android.view.View.VISIBLE : android.view.View.GONE;
+        if (connSec == null || connSec.getVisibility() == v && !on) return;
+        connSec.setVisibility(v);
+        connBox.setVisibility(v);
+        if (on) renderConns();
+    }
+
+    private void renderConns() {
+        ConnView.Snap sn = ConnView.parse(android.provider.Settings.Global.getString(getContentResolver(), OtaEngine.KEY_CONNS));
+        connRow.title.setText(connOpen ? R.string.update_conn_hide : R.string.update_conn_show);
+        connRow.setSub(sn == null ? "" : ConnView.summary(this, sn));
+        connView.setVisibility(connOpen && sn != null ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (connOpen) connView.set(sn);
     }
 
     private void startDownload() {

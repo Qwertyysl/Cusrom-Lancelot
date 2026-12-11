@@ -90,7 +90,9 @@
     "Kernel: KernelSU-Next build fixed (kernel source changes are applied before compile)",
     "Updater: a connection that the server slows down is reopened automatically, and Wi-Fi stays in full-speed mode while downloading",
     "Updater: downloads are split into 4 MB pieces, each on a fresh connection over 8 connections, so the server's per-connection slowdown no longer drags the speed down; an expired download link is renewed automatically and progress is kept across interruptions",
-    "lancelot-tool 2.1.4: ROM and image downloads use the same piece-by-piece engine and can resume after the tool is closed"
+    "lancelot-tool 2.1.4: ROM and image downloads use the same piece-by-piece engine and can resume after the tool is closed",
+    "Updater: downloads can be paused and resumed (Pause button in the app and the notification); Cancel deletes the downloaded part. A new Connections panel shows every connection, the piece it is on, its speed and retries, plus a map of finished pieces",
+    "Updater and lancelot-tool: a connection that ends early, a reply without the requested range, or a busy server at the start is now retried instead of failing the download"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -182,6 +184,8 @@
     "Kernel: binaan KernelSU-Next dibaiki (perubahan source kernel dikenakan sebelum compile)",
     "Updater: sambungan yang diperlahankan pelayan dibuka semula secara automatik, dan Wi-Fi kekal laju penuh semasa muat turun",
     "Updater: muat turun dipecah kepada kepingan 4 MB, setiap satu atas sambungan baharu melalui 8 sambungan, jadi had kelajuan pelayan per sambungan tidak lagi melambatkan muat turun; pautan yang tamat tempoh diperbaharui sendiri dan kemajuan dikekalkan bila terputus",
-    "lancelot-tool 2.1.4: muat turun ROM dan imej guna enjin kepingan yang sama dan boleh disambung semula selepas tool ditutup"
+    "lancelot-tool 2.1.4: muat turun ROM dan imej guna enjin kepingan yang sama dan boleh disambung semula selepas tool ditutup",
+    "Updater: muat turun boleh dijeda dan disambung (butang Jeda dalam app dan pemberitahuan); Batal memadam bahagian yang sudah dimuat turun. Panel Sambungan baharu menunjukkan setiap sambungan, kepingan yang sedang dimuat, kelajuan dan cubaan semula, serta peta kepingan yang siap",
+    "Updater dan lancelot-tool: sambungan yang tamat awal, balasan tanpa julat diminta, atau pelayan sibuk di permulaan kini dicuba semula, bukan menggagalkan muat turun"
   ]
 }

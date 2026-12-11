@@ -13,6 +13,8 @@ public final class OtaEngine {
     static final String KEY_CMD = "cusrom_ota_cmd";
     static final String KEY_STATE = "cusrom_ota_state";
     static final String KEY_READY = "cusrom_ota_service";
+    /** Butiran sambungan semasa memuat turun (ChunkDownloader.snapshot dalam enjin). */
+    static final String KEY_CONNS = "cusrom_ota_conns";
     static final String KEY_HIDE = "cusrom_updater_hidden";
     static final String DIR = "/data/ota_package";
     static final String PREF_PENDING = "ota_pending_from";
