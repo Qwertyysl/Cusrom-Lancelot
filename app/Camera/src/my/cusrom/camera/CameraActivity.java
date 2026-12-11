@@ -38,6 +38,7 @@ import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.ScaleGestureDetector;
 import android.view.SurfaceHolder;
+import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -102,6 +103,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private volatile Night night;
     private Cam.Shot lastShot;
     private Uri lastUri;
+    /** Shot yang menunggu shutter (untuk salinan pratonton ke galeri). */
+    private Cam.Shot pendingShot;
     private int lookIdx;
     private final byte[][] luts = new byte[Looks.ALL_LOOKS.length][];
 
@@ -479,9 +482,43 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     }
 
     @Override public void onShutter() {
+        previewToGallery();
         sound.play(MediaActionSound.SHUTTER_CLICK);
         shutter.flash();
         vf.animate().alpha(0.3f).setDuration(60).withEndAction(() -> vf.animate().alpha(1).setDuration(160).start()).start();
+    }
+
+    /**
+     * Foto terus masuk galeri: salinan pratonton skrin disimpan sebaik shutter, dan foto penuh
+     * (HDR vendor, malam, gaya) menulis ganti entri yang sama bila pemprosesan selesai.
+     */
+    private void previewToGallery() {
+        Cam.Shot shot = pendingShot;
+        pendingShot = null;
+        if (shot == null || intentKind != I_NONE || sv == null || sv.getWidth() <= 0 || sv.getHeight() <= 0) return;
+        if (sessionKind != Cam.S_PHOTO && sessionKind != Cam.S_NIGHT) return;
+        Saver.Slot sl = new Saver.Slot();
+        shot.slot = sl;
+        int w = sv.getWidth() / 2, hh = sv.getHeight() / 2;
+        Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(sv, b, r -> {
+                if (r != PixelCopy.SUCCESS || sl.closed) { b.recycle(); return; }
+                Bitmap up = b;
+                int rot = (360 - shot.deviceOrient) % 360;   // sama seperti ikon: tegak ikut pegangan telefon
+                if (rot != 0) {
+                    android.graphics.Matrix m = new android.graphics.Matrix();
+                    m.postRotate(rot);
+                    up = Bitmap.createBitmap(b, 0, 0, w, hh, m, true);
+                    if (up != b) b.recycle();
+                }
+                thumb.setImageBitmap(Bitmap.createScaledBitmap(up, 240, Math.max(1, up.getHeight() * 240 / up.getWidth()), true));
+                saver.placeholder(sl, up, shot, u -> { if (!sl.closed || lastUri == null) lastUri = u; });
+            }, main);
+        } catch (Exception e) {
+            Log.w(TAG, "salin pratonton", e);
+            b.recycle();
+        }
     }
 
     /** Thread imej: JPEG penuh. */
@@ -490,6 +527,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (!capturing) return;
         Log.e(TAG, "foto tamat masa, vendor=" + cam.lastShotVendor);
         capturing = false;
+        if (lastShot != null) saver.discard(lastShot.slot);
         if (cam.lastShotVendor && cur != null) { onVendorBad(cur.id); return; }
         Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
         refreshUi();
@@ -561,6 +599,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         j.portrait = mode == M_PORTRAIT;
         j.output = intentKind == I_IMAGE ? intentOutput : null;
         j.location = location();
+        if (shot != null) j.slot = shot.slot;
         return j;
     }
 
@@ -645,6 +684,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         }
         Cam.Shot s = new Cam.Shot();
         s.deviceOrient = deviceOrient;
+        pendingShot = s;
+        lastShot = s;
         cam.takePhoto(s);
         refreshUi();
     }

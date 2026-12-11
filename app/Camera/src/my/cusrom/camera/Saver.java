@@ -45,6 +45,67 @@ final class Saver {
         boolean square, mirror, portrait;
         Uri output;           // EXTRA_OUTPUT (app lain), null = galeri
         Location location;
+        Slot slot;            // entri galeri awal (pratonton) yang diganti dengan foto penuh
+    }
+
+    /** Entri galeri yang dicipta sebaik shutter; uri diisi bila tulisan pratonton selesai. */
+    static final class Slot {
+        volatile Uri uri;
+        /** Foto penuh sudah mula disimpan (atau tangkapan gagal): pratonton tidak lagi ditulis. */
+        volatile boolean closed;
+    }
+
+    interface Placed { void placed(Uri uri); }
+
+    /**
+     * Foto masuk galeri serta-merta: pratonton skrin ditulis sebagai JPEG biasa (tidak pending),
+     * kemudian foto penuh (HDR/malam/gaya) menulis ganti fail yang sama bila pemprosesan selesai.
+     */
+    void placeholder(Slot sl, Bitmap preview, Cam.Shot shot, Placed cb) {
+        synchronized (this) { busy++; }
+        one.execute(() -> {
+            try {
+                if (sl.closed) return;   // foto penuh sudah siap dahulu: tiada pratonton diperlukan
+                ContentResolver cr = c.getContentResolver();
+                Job j = new Job();
+                j.shot = shot;
+                Uri u = insert(cr, j);
+                try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rwt");
+                     FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
+                    preview.compress(Bitmap.CompressFormat.JPEG, 90, os);
+                    os.flush();
+                }
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.IS_PENDING, 0);
+                cr.update(u, v, null, null);
+                sl.uri = u;
+                Log.i(TAG, "pratonton dalam galeri " + u);
+                main.post(() -> cb.placed(u));
+            } catch (Throwable e) {
+                Log.w(TAG, "pratonton galeri", e);
+            } finally {
+                preview.recycle();
+                synchronized (this) { busy--; }
+            }
+        });
+    }
+
+    /** Tangkapan gagal: buang entri pratonton (dijalankan selepas tulisan pratonton). */
+    void discard(Slot sl) {
+        if (sl == null) return;
+        one.execute(() -> {
+            sl.closed = true;
+            Uri u = sl.uri;
+            if (u == null) return;
+            try { c.getContentResolver().delete(u, null, null); Log.i(TAG, "pratonton dibuang " + u); }
+            catch (Exception e) { Log.w(TAG, "buang pratonton", e); }
+        });
+    }
+
+    /** Uri sasaran: entri pratonton jika ada, jika tidak entri baharu (pending). */
+    private static Uri target(ContentResolver cr, Job j) {
+        Uri u = j.slot != null ? j.slot.uri : null;
+        return u != null ? u : insert(cr, j);
     }
 
     private final Context c;
@@ -60,6 +121,7 @@ final class Saver {
     void submit(Job j, Done d) {
         synchronized (this) { busy++; }
         one.execute(() -> {
+            if (j.slot != null) j.slot.closed = true;
             Uri u = null; Bitmap thumb = null;
             long t0 = System.currentTimeMillis();
             try {
@@ -91,6 +153,9 @@ final class Saver {
                 Log.i(TAG, "disimpan " + u + " dalam " + (System.currentTimeMillis() - t0) + " ms");
             } catch (Throwable e) {
                 Log.e(TAG, "simpan foto", e);
+            }
+            if (u == null && j.slot != null && j.slot.uri != null) {
+                try { c.getContentResolver().delete(j.slot.uri, null, null); } catch (Exception e) { Log.w(TAG, "buang pratonton", e); }
             }
             final Uri fu = u; final Bitmap ft = thumb;
             synchronized (this) { busy--; }
@@ -132,8 +197,8 @@ final class Saver {
             } catch (Exception e) { Log.w(TAG, "exif", e); }
             return j.output;
         }
-        Uri u = insert(cr, j);
-        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw");
+        Uri u = target(cr, j);
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rwt");
              FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
             os.write(j.jpeg);
             os.flush();
@@ -402,9 +467,9 @@ final class Saver {
             }
             return j.output;
         }
-        Uri u = insert(cr, j);
+        Uri u = target(cr, j);
         ContentValues v = new ContentValues();
-        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw");
+        try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rwt");
              FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
             b.compress(Bitmap.CompressFormat.JPEG, 97, os);
             os.flush();

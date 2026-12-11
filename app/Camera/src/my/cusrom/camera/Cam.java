@@ -119,6 +119,8 @@ final class Cam {
         int deviceOrient; boolean front; int sensorOrient;
         Rect faceSpace; Rect[] faces = new Rect[0];
         long time = System.currentTimeMillis();
+        /** Entri galeri pratonton (dicipta semasa shutter), diganti foto penuh. */
+        volatile Saver.Slot slot;
         /** Dari TotalCaptureResult tangkapan (untuk EXIF bila JPEG HAL tiada/tidak digunakan). */
         volatile Long exposureNs; volatile Integer iso; volatile Float focal, aperture;
 

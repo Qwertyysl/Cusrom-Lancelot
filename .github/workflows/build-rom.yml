@@ -76,12 +76,20 @@ jobs:
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
             make -C kernel-src $ARGS -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
-          ok=0
+          ok=0; ksufail=0
           for round in 1 2 3 4; do
             if build; then ok=1; break; fi
+            # ralat dalam KernelSU bukan salah CIP: jangan terbalikkan CIP, bina semula tanpa KernelSU
+            if grep -qE "^>>> referenced by .*drivers/kernelsu/|drivers/kernelsu/.*: error:" make.log; then ksufail=1; break; fi
             # tampalan CIP yang bergantung pada tampalan konflik -> terbalikkan & cuba lagi
             bash kernel/cip-revert.sh kernel-src make.log || break
           done
+          if [ "$ok" != 1 ] && [ "$ksufail" = 1 ]; then
+            echo "::warning::Compile gagal dalam KernelSU-Next — kernel dibina tanpa KernelSU (CIP dikekalkan)"
+            grep -E "^>>> referenced by .*drivers/kernelsu/|drivers/kernelsu/.*: error:|undefined symbol" make.log | head -5 || true
+            printf '# CONFIG_KSU is not set\n' > kernel-src/.cusrom-ksu.config
+            build && ok=1
+          fi
           if [ "$ok" != 1 ]; then
             echo "::warning::Compile dengan tampalan CIP gagal — guna kernel tanpa tampalan baharu"
             reset_src() {

@@ -29,6 +29,21 @@ ln -sfn "$KSU_DIR/kernel" "$D/kernelsu"
 grep -q "kernelsu/" "$D/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$D/Makefile"
 grep -q 'drivers/kernelsu/Kconfig' "$D/Kconfig" || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' "$D/Kconfig"
 
+# Kbuild KernelSU menyunting source kernel (path_umount dalam fs/namespace.c, struct seccomp)
+# ketika make menurun ke drivers/kernelsu, iaitu selepas fs/ dan kernel/ sudah dicompil: simbol
+# path_umount hilang semasa link dan susun atur task_struct berbeza antara objek. Jalankan
+# bahagian Kbuild itu sekarang, sebelum compile, supaya semua objek nampak source yang sama.
+PREP=$(mktemp)
+printf 'ksu-prep:\n\t@:\n' > "$PREP"
+( cd "$SRC" && make -s -f "$PREP" -f "$KSU_DIR/kernel/Kbuild" srctree="$SRC" objtree="$SRC" \
+    src="$KSU_DIR/kernel" obj=drivers/kernelsu CONFIG_KSU=y CONFIG_KSU_SYSCALL_TABLE_HOOK=y ksu-prep ) |
+  grep "KSU_NEXT" || true
+rm -f "$PREP"
+if ! grep -q "^int path_umount" "$SRC/fs/namespace.c" || ! grep -q "atomic_t filter_count;" "$SRC/include/linux/seccomp.h"; then
+  echo "::warning::suntingan source KernelSU tidak berlaku sebelum compile"
+  exit 1
+fi
+
 # fragment config: digabung oleh langkah compile (sama seperti .cusrom-gpu.config)
 cat > "$SRC/.cusrom-ksu.config" <<'CFG'
 CONFIG_KSU=y

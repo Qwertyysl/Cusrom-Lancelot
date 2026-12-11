@@ -85,7 +85,9 @@
     "Kernel: KernelSU-Next is now built in (legacy driver for non-GKI kernels). Install the KernelSU-Next manager app to manage root; without the manager nothing changes",
     "Battery: new Slow charging after 80% switch (Assistant > Battery). Full speed up to 80%, then the battery current is limited to 1 A until full, for less heat and better battery health",
     "Live Activity Island (new default notification style): the media island around the camera notch now also shows calls, timers and stopwatches, downloads and charging. New notifications appear briefly as app icons with a count; tap the island to expand, swipe it to switch between two activities, long-press to open the app. Choose Island, CusRom pill or Android in Assistant > UI/UX",
-    "Recents (experimental): option to show the app icon and name above each card, in Gestures (takes effect after a restart; may have no effect on this base)"
+    "Recents (experimental): option to show the app icon and name above each card, in Gestures (takes effect after a restart; may have no effect on this base)",
+    "Camera: photos appear in the gallery right after the shutter; the full HDR/night photo replaces it once processing finishes",
+    "Kernel: KernelSU-Next build fixed (kernel source changes are applied before compile)"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -172,6 +174,8 @@
     "Kernel: KernelSU-Next kini terbina dalam (pemacu legacy untuk kernel non-GKI). Pasang app manager KernelSU-Next untuk mengurus root; tanpa manager tiada apa berubah",
     "Bateri: suis baharu Cas perlahan selepas 80% (Assistant > Bateri). Laju penuh sehingga 80%, kemudian arus bateri dihadkan 1 A sehingga penuh, kurang haba dan lebih baik untuk kesihatan bateri",
     "Pulau Live Activity (gaya notifikasi lalai baharu): pulau media di sekeliling notch kini turut memapar panggilan, pemasa dan jam randik, muat turun dan pengecasan. Notifikasi baharu muncul seketika sebagai ikon app dengan kiraan; tekan pulau untuk kembangkan, leret untuk tukar antara dua aktiviti, tekan lama untuk buka app. Pilih Pulau, pil CusRom atau Android di Assistant > UI/UX",
-    "Recents (percubaan): pilihan ikon dan nama app di atas setiap kad, dalam Gerak isyarat (berkesan selepas restart; mungkin tiada kesan pada asas ini)"
+    "Recents (percubaan): pilihan ikon dan nama app di atas setiap kad, dalam Gerak isyarat (berkesan selepas restart; mungkin tiada kesan pada asas ini)",
+    "Kamera: foto terus masuk galeri sebaik shutter; foto penuh HDR/malam menggantikannya bila pemprosesan selesai",
+    "Kernel: binaan KernelSU-Next dibaiki (perubahan source kernel dikenakan sebelum compile)"
   ]
 }
