@@ -60,7 +60,7 @@ import my.cusrom.assistant.ui.Ui;
  */
 public final class CallUi {
     static final String TAG = "CusRomCall";
-    private static final int M_NONE = 0, M_RING = 1, M_PILL = 2, M_CARD = 3, M_ENDED = 4;
+    private static final int M_NONE = 0, M_RING = 1, M_PILL = 2, M_CARD = 3, M_ENDED = 4, M_ISLAND = 5;
     private static final long ENDED_MS = 1800, CARD_MS = 10_000;
     private static final int GREEN = 0xFF1E7D32, RED = 0xFFB3261E, RED_DARK = 0xFF8C1D18;
     private static CallUi sInst;
@@ -109,6 +109,30 @@ public final class CallUi {
     public static void refresh() {
         CallUi u = sInst;
         if (u != null) u.h.post(u::render);
+    }
+
+    /** Panggilan berjalan yang dipapar dalam pulau (MediaPill), atau null. */
+    static Call islandCall() {
+        CallUi u = sInst;
+        return u != null && u.mode == M_ISLAND ? u.shown : null;
+    }
+
+    /** Teks status panggilan pulau (masa, ditahan, mendail). */
+    static String islandStatus() {
+        CallUi u = sInst;
+        Call c = islandCall();
+        return c == null ? "" : u.status(c);
+    }
+
+    /** Tekan pulau panggilan: kad kawalan yang sama seperti pil lama. */
+    static void openCard() {
+        CallUi u = sInst;
+        if (u != null) u.h.post(() -> { u.cardOpen = true; u.render(); });
+    }
+
+    /** Pil panggilan dipapar dalam pulau (gaya pulau, jenis panggilan hidup, pulau boleh dipapar). */
+    private boolean islandWanted() {
+        return HeadsUpGate.islandStyle(svc) && HeadsUpGate.islandType(svc, "call") && MediaPill.islandReady();
     }
 
     /** Ruang menegak yang diduduki (pil pemberitahuan diletak di bawahnya). */
@@ -217,7 +241,7 @@ public final class CallUi {
             digits = "";
         }
         // panggilan yang dipapar sebagai pil baru tamat: pil merah seketika (hanya jika pernah bersambung)
-        if (ring == null && act == null && shown != null && (mode == M_PILL || mode == M_CARD)) {
+        if (ring == null && act == null && shown != null && (mode == M_PILL || mode == M_CARD || mode == M_ISLAND)) {
             long ct = shown.getDetails().getConnectTimeMillis();
             if (ct > 0) {
                 endedText = svc.getString(R.string.call_ended_fmt, fmt((System.currentTimeMillis() - ct) / 1000));
@@ -236,6 +260,7 @@ public final class CallUi {
             if (!g.equals(lastGate)) { Log.i(TAG, g.isEmpty() ? "dipapar" : "tidak dipapar: " + g); lastGate = g; }
             if (!g.isEmpty()) want = M_NONE;
         }
+        if (want == M_PILL && islandWanted()) want = M_ISLAND;
         apply(want, target);
     }
 
@@ -288,8 +313,10 @@ public final class CallUi {
         h.removeCallbacks(cardTimeout);
         if (win != null) try { wm.removeViewImmediate(win); } catch (Exception ignored) { }
         win = null;
+        boolean wasIsland = mode == M_ISLAND;
         mode = M_NONE;
         shown = null;
+        if (wasIsland) MediaPill.refresh();
         timerView = subView = null;
         muteTile = spkTile = keyTile = null;
         avatarView = null;
@@ -301,9 +328,21 @@ public final class CallUi {
     }
 
     private void apply(int want, Call target) {
-        if (want == M_NONE) { if (win != null) removeWindow(); return; }
+        if (want == M_NONE) { if (win != null || mode == M_ISLAND) removeWindow(); return; }
+        if (want == M_ISLAND) {
+            // pil panggilan dalam pulau: tiada tetingkap sendiri, pulau membaca keadaan dari sini
+            if (mode != M_ISLAND || target != shown) {
+                if (win != null) removeWindow();
+                if (target != null && dialerKey != null) Pill.removed(dialerKey);
+                mode = M_ISLAND;
+                shown = target;
+                MediaPill.refresh();
+            }
+            return;
+        }
         if (want == mode && target == shown) { update(); return; }
         int from = mode;
+        if (from == M_ISLAND) MediaPill.refresh();   // pulau melepaskan panggilan (kad/berdering)
         if (!ensureWindow()) return;
         if (target != null && dialerKey != null) Pill.removed(dialerKey);   // kad segera Pill tidak diperlukan
         Ui.Pal p = Ui.pal(svc);   // ikut tema semasa

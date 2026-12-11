@@ -631,6 +631,14 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pill_entry_sub">CusRom pill or Android style</string>
     <string name="pill_page_sub">How new notifications appear at the top of the screen</string>
     <string name="pill_style">Style</string>
+    <string name="pill_style_island">Live Activity Island</string>
+    <string name="pill_style_island_sub">Notifications, calls, timers and downloads appear around the camera notch. Tap the island to expand it, swipe it to switch between two activities.</string>
+    <string name="island_types">Island activities</string>
+    <string name="island_call">Calls</string>
+    <string name="island_timer">Timers and stopwatch</string>
+    <string name="island_download">Downloads</string>
+    <string name="island_charge">Charging (3 seconds when plugged in)</string>
+    <string name="island_swap">Switch activity</string>
     <string name="pill_style_cusrom">CusRom pill</string>
     <string name="pill_style_cusrom_sub">A small animated pill under the camera. Tap it for the full notification.</string>
     <string name="pill_style_android">Android default</string>

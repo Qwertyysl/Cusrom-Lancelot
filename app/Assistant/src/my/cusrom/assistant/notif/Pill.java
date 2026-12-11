@@ -67,6 +67,11 @@ public final class Pill {
     private WindowManager.LayoutParams lp;
     private int bg, fg, fgDim, accent, onAccent;
     private final Runnable next = this::advance, cardTimeout = this::closeCard;
+    /** Kad dibuka dari pulau: tutup kad = tamat (tiada pil seterusnya). */
+    private boolean islandCard;
+    /** Intaian pulau tamat: notifikasi tidak dipapar sebagai pil selepas itu. */
+    private final Runnable peekEnd = () -> { if (state == ST_GONE) queue.clear(); };
+    static final long PEEK_MS = 2600;
 
     private Pill(AccessibilityService s) {
         svc = s;
@@ -89,6 +94,31 @@ public final class Pill {
     public static void posted(StatusBarNotification n, NotificationListenerService.Ranking r) {
         Pill p = sInst;
         if (p != null) p.h.post(() -> p.onPosted(n, r));
+    }
+
+    /** Tekan pulau semasa intaian notifikasi: kad penuh notifikasi terkini. */
+    public static void islandCardNow() {
+        Pill p = sInst;
+        if (p != null) p.h.post(() -> {
+            if (p.queue.isEmpty() || p.state != ST_GONE) return;
+            p.h.removeCallbacks(p.peekEnd);
+            p.queue.add(0, p.queue.remove(p.queue.size() - 1));   // terkini dahulu
+            p.islandCard = true;
+            p.start(true);
+        });
+    }
+
+    /** Kad untuk satu notifikasi berterusan (pemasa, muat turun) yang ditekan dalam pulau. */
+    public static void notifCard(StatusBarNotification n) {
+        Pill p = sInst;
+        if (p != null && n != null) p.h.post(() -> {
+            if (p.state != ST_GONE) return;
+            p.h.removeCallbacks(p.peekEnd);
+            p.queue.clear();
+            p.queue.add(n);
+            p.islandCard = true;
+            p.start(true);
+        });
     }
 
     public static void removed(String key) {
@@ -143,10 +173,23 @@ public final class Pill {
         else if (urgent(n)) queue.add(0, n);   // panggilan didahulukan
         else queue.add(n);
         Log.i(TAG, "pil: " + n.getPackageName() + (urgent(n) ? " (segera)" : "") + ", giliran " + queue.size());
-        if (state == ST_GONE) { start(); return; }
+        if (state == ST_GONE && !urgent(n) && HeadsUpGate.islandStyle(svc) && MediaPill.islandReady()) {
+            islandPeek();
+            return;
+        }
+        if (state == ST_GONE) { start(false); return; }
         if (urgent(n) && queue.get(0) == n) { showCard(true); return; }
         if (state == ST_OPEN && (at == 0)) bindCurrent(true);   // app semasa menghantar lagi: segar & lanjut masa
         else refreshIcons();
+    }
+
+    /** Gaya pulau: ikon app bertindan + kiraan di pulau notch selama ~2.5 s (tiada pil). */
+    private void islandPeek() {
+        List<String> pkgs = new ArrayList<>();
+        for (int i = queue.size() - 1; i >= 0 && pkgs.size() < 3; i--) pkgs.add(queue.get(i).getPackageName());
+        MediaPill.peek(pkgs, PEEK_MS);
+        h.removeCallbacks(peekEnd);
+        h.postDelayed(peekEnd, PEEK_MS + 100);
     }
 
     private int indexOfPkg(String pkg) {
@@ -197,7 +240,7 @@ public final class Pill {
         return g;
     }
 
-    private void start() {
+    private void start(boolean cardOnly) {
         if (queue.isEmpty()) return;
         loadColors();
         win = new FrameLayout(svc) {
@@ -244,14 +287,14 @@ public final class Pill {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = statusBarH() + dp(6) + CallUi.occupied();   // di bawah pil/tetingkap panggilan
+        lp.y = islandCard ? dp(8) : statusBarH() + dp(6) + CallUi.occupied();   // di bawah pil/tetingkap panggilan
         lp.setFitInsetsTypes(0);
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setTitle("CusRomPill");
         try { wm.addView(win, lp); } catch (Exception e) { Log.w(TAG, "tetingkap pil", e); win = null; return; }
         state = ST_ICON;
         refreshIcons();
-        if (urgent(queue.get(0))) { showCard(true); return; }
+        if (cardOnly || urgent(queue.get(0))) { showCard(urgent(queue.get(0))); return; }
         // 1. ikon muncul di tengah
         pill.setScaleX(0f);
         pill.setScaleY(0f);
@@ -311,7 +354,7 @@ public final class Pill {
         animateWidth(pill.getLayoutParams().width, dp(44), 380, new DecelerateInterpolator(), () ->
                 pill.animate().scaleX(0f).scaleY(0f).setDuration(250).withEndAction(() -> {
                     removeWindow();
-                    if (!queue.isEmpty()) start();   // notifikasi tiba semasa menutup
+                    if (!queue.isEmpty()) start(false);   // notifikasi tiba semasa menutup
                 }).start());
     }
 
@@ -489,6 +532,7 @@ public final class Pill {
         if (state != ST_CARD || win == null) return;
         h.removeCallbacks(cardTimeout);
         if (!queue.isEmpty()) queue.remove(0);
+        if (islandCard) { queue.clear(); removeWindow(); return; }
         View c = card;
         card = null;
         if (c != null) win.removeView(c);
@@ -514,5 +558,6 @@ public final class Pill {
         icons = null;
         card = null;
         state = ST_GONE;
+        islandCard = false;
     }
 }

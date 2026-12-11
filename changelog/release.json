@@ -83,7 +83,9 @@
     "Browser: the menu, Shield panel, link long-press and data saver are now bottom sheets; tabs open as a grid with page previews (swipe a card to close)",
     "Browser: new Incognito tabs (separate cookies and site data, wiped when the last one closes), History page with search, and Translate page (via Google Translate)",
     "Kernel: KernelSU-Next is now built in (legacy driver for non-GKI kernels). Install the KernelSU-Next manager app to manage root; without the manager nothing changes",
-    "Battery: new Slow charging after 80% switch (Assistant > Battery). Full speed up to 80%, then the battery current is limited to 1 A until full, for less heat and better battery health"
+    "Battery: new Slow charging after 80% switch (Assistant > Battery). Full speed up to 80%, then the battery current is limited to 1 A until full, for less heat and better battery health",
+    "Live Activity Island (new default notification style): the media island around the camera notch now also shows calls, timers and stopwatches, downloads and charging. New notifications appear briefly as app icons with a count; tap the island to expand, swipe it to switch between two activities, long-press to open the app. Choose Island, CusRom pill or Android in Assistant > UI/UX",
+    "Recents: turns on the launcher option that shows the app icon and name above each card (takes effect after the second restart)"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -168,6 +170,8 @@
     "Browser: menu, panel Perisai, tekan lama pautan dan penjimat data kini helaian bawah; tab dibuka sebagai grid dengan pratonton halaman (leret kad untuk tutup)",
     "Browser: tab Penyamaran baharu (kuki dan data laman berasingan, dipadam bila tab terakhir ditutup), halaman Sejarah dengan carian, dan Terjemah halaman (melalui Google Translate)",
     "Kernel: KernelSU-Next kini terbina dalam (pemacu legacy untuk kernel non-GKI). Pasang app manager KernelSU-Next untuk mengurus root; tanpa manager tiada apa berubah",
-    "Bateri: suis baharu Cas perlahan selepas 80% (Assistant > Bateri). Laju penuh sehingga 80%, kemudian arus bateri dihadkan 1 A sehingga penuh, kurang haba dan lebih baik untuk kesihatan bateri"
+    "Bateri: suis baharu Cas perlahan selepas 80% (Assistant > Bateri). Laju penuh sehingga 80%, kemudian arus bateri dihadkan 1 A sehingga penuh, kurang haba dan lebih baik untuk kesihatan bateri",
+    "Pulau Live Activity (gaya notifikasi lalai baharu): pulau media di sekeliling notch kini turut memapar panggilan, pemasa dan jam randik, muat turun dan pengecasan. Notifikasi baharu muncul seketika sebagai ikon app dengan kiraan; tekan pulau untuk kembangkan, leret untuk tukar antara dua aktiviti, tekan lama untuk buka app. Pilih Pulau, pil CusRom atau Android di Assistant > UI/UX",
+    "Recents: hidupkan pilihan launcher yang memapar ikon dan nama app di atas setiap kad (berkesan selepas restart kedua)"
   ]
 }

@@ -18,7 +18,8 @@ import my.cusrom.assistant.ui.Ui;
  * Bertukar serta-merta.
  */
 public class NotifStyleActivity extends Activity {
-    private Ui.Row pill, android, ccCusrom, ccAndroid;
+    private Ui.Row island, pill, android, ccCusrom, ccAndroid;
+    private LinearLayout islandTypes;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -41,9 +42,18 @@ public class NotifStyleActivity extends Activity {
 
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
+        island = Ui.choice(g, getString(R.string.pill_style_island), getString(R.string.pill_style_island_sub), () -> set("island"));
         pill = Ui.choice(g, getString(R.string.pill_style_cusrom), getString(R.string.pill_style_cusrom_sub), () -> set("cusrom"));
         android = Ui.choice(g, getString(R.string.pill_style_android), getString(R.string.pill_style_android_sub), () -> set("android"));
         Ui.note(root, getString(R.string.pill_note));
+
+        // jenis aktiviti pulau (media sentiasa; notifikasi ikut gaya di atas)
+        Ui.section(root, getString(R.string.island_types));
+        islandTypes = Ui.group(root);
+        typeToggle(R.drawable.ic_m_call, R.string.island_call, "call");
+        typeToggle(R.drawable.ic_m_timer, R.string.island_timer, "timer");
+        typeToggle(R.drawable.ic_m_download, R.string.island_download, "download");
+        typeToggle(R.drawable.ic_m_bolt, R.string.island_charge, "charge");
 
         Ui.section(root, getString(R.string.sb_title));
         LinearLayout s = Ui.group(root);
@@ -63,6 +73,14 @@ public class NotifStyleActivity extends Activity {
         refresh();
     }
 
+    private void typeToggle(int icon, int title, String type) {
+        Ui.toggle(islandTypes, icon, getString(title), null, HeadsUpGate.islandType(this, type), on -> {
+            Features.prefs(this).edit().putBoolean("island_" + type, on).apply();
+            MediaPill.refresh();
+            CallUi.refresh();
+        });
+    }
+
     private void setCc(boolean on) {
         Cc.setEnabled(this, on);
         refresh();
@@ -70,16 +88,20 @@ public class NotifStyleActivity extends Activity {
 
     private void set(String v) {
         Features.prefs(this).edit().putString(HeadsUpGate.KEY_STYLE, v).apply();
-        if ("cusrom".equals(v)) NotifListener.ensureAccess(this);
-        else Pill.dropAll();
+        if (!"android".equals(v)) NotifListener.ensureAccess(this);
+        Pill.dropAll();
         HeadsUpGate.sync(this);
+        MediaPill.refresh();
+        CallUi.refresh();
         refresh();
     }
 
     private void refresh() {
-        boolean p = HeadsUpGate.pillStyle(this);
-        pill.mark(p);
+        boolean p = HeadsUpGate.pillStyle(this), isl = HeadsUpGate.islandStyle(this);
+        island.mark(isl);
+        pill.mark(p && !isl);
         android.mark(!p);
+        islandTypes.setAlpha(isl ? 1f : 0.5f);
         boolean cc = Cc.enabled(this);
         ccCusrom.mark(cc);
         ccAndroid.mark(!cc);

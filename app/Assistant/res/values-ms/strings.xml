@@ -615,6 +615,14 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pill_entry_sub">Pil CusRom atau gaya Android</string>
     <string name="pill_page_sub">Cara notifikasi baharu muncul di atas skrin</string>
     <string name="pill_style">Gaya</string>
+    <string name="pill_style_island">Pulau Live Activity</string>
+    <string name="pill_style_island_sub">Notifikasi, panggilan, pemasa dan muat turun dipapar di sekeliling notch kamera. Tekan pulau untuk kembangkan, leret untuk tukar antara dua aktiviti.</string>
+    <string name="island_types">Aktiviti pulau</string>
+    <string name="island_call">Panggilan</string>
+    <string name="island_timer">Pemasa dan jam randik</string>
+    <string name="island_download">Muat turun</string>
+    <string name="island_charge">Pengecasan (3 saat bila dicucuk)</string>
+    <string name="island_swap">Tukar aktiviti</string>
     <string name="pill_style_cusrom">Pil CusRom</string>
     <string name="pill_style_cusrom_sub">Pil kecil beranimasi di bawah kamera. Tekan untuk notifikasi penuh.</string>
     <string name="pill_style_android">Lalai Android</string>

@@ -185,6 +185,7 @@ public final class CusRomGestureService extends SystemService {
             try { new DnsStats(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "dns", t); }
             try { new TorchLevel(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "torch", t); }
             try { new SlowCharge(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "slowcharge", t); }
+            RecentsFlag.apply();
             try { new CameraAux(handler).start(); } catch (Throwable t) { Slog.e(TAG, "camaux", t); }
             try { new FourGIcon(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "4g", t); }
             try { new LiftWake(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "lift", t); }

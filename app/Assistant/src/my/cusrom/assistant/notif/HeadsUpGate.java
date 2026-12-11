@@ -15,13 +15,23 @@ import my.cusrom.assistant.pc.shell.NotifListener;
  */
 public final class HeadsUpGate {
     static final String TAG = "CusRomPill";
-    public static final String KEY_STYLE = "notif_style";   // "cusrom" (lalai) | "android"
+    public static final String KEY_STYLE = "notif_style";   // "island" (lalai) | "cusrom" (pil lama) | "android"
     private static final String GLOBAL = "heads_up_notifications_enabled";
 
     private HeadsUpGate() { }
 
     public static boolean pillStyle(Context c) {
-        return !"android".equals(Features.prefs(c).getString(KEY_STYLE, "cusrom"));
+        return !"android".equals(Features.prefs(c).getString(KEY_STYLE, "island"));
+    }
+
+    /** Live Activity Island: pulau di notch untuk notifikasi, panggilan, pemasa dan lain-lain. */
+    public static boolean islandStyle(Context c) {
+        return "island".equals(Features.prefs(c).getString(KEY_STYLE, "island"));
+    }
+
+    /** Jenis aktiviti pulau (lalai hidup): call, timer, download, charge. */
+    public static boolean islandType(Context c, String type) {
+        return Features.prefs(c).getBoolean("island_" + type, true);
     }
 
     /** Pil yang memaparkan pemberitahuan sekarang. */
