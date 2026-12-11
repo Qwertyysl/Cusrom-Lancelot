@@ -138,7 +138,6 @@
             android:name=".face.BouncerActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:noHistory="true"
             android:taskAffinity=""
             android:showWhenLocked="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
@@ -161,7 +160,6 @@
             android:exported="false"
             android:showWhenLocked="true"
             android:excludeFromRecents="true"
-            android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".dns.DnsActivity" android:label="@string/dns_settings_title" android:exported="true"

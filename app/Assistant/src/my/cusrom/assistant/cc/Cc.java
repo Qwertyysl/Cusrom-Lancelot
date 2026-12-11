@@ -1611,7 +1611,8 @@ public final class Cc {
             @Override public boolean on() { return s.on(); }
             @Override public void click() { if (!needUnlock(null)) s.click(); }
             @Override public void longClick() { if (!needUnlock(null)) s.longClick(); }
-            @Override public String sub(boolean on) { return s.sub(on); }
+            // berkunci: nama rangkaian/peranti (mungkin dari cache buka kunci terakhir) tidak dipapar
+            @Override public String sub(boolean on) { return secureLocked() ? null : s.sub(on); }
             @Override public int busy() { return s.busy(); }
             @Override public int dots() { return s.dots(); }
             @Override public int dotsOn() { return s.dotsOn(); }
