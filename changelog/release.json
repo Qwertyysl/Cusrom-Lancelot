@@ -88,7 +88,9 @@
     "Recents (experimental): option to show the app icon and name above each card, in Gestures (takes effect after a restart; may have no effect on this base)",
     "Camera: photos appear in the gallery right after the shutter; the full HDR/night photo replaces it once processing finishes",
     "Kernel: KernelSU-Next build fixed (kernel source changes are applied before compile)",
-    "Updater: a connection that the server slows down is reopened automatically, and Wi-Fi stays in full-speed mode while downloading"
+    "Updater: a connection that the server slows down is reopened automatically, and Wi-Fi stays in full-speed mode while downloading",
+    "Updater: downloads are split into 4 MB pieces, each on a fresh connection over 8 connections, so the server's per-connection slowdown no longer drags the speed down; an expired download link is renewed automatically and progress is kept across interruptions",
+    "lancelot-tool 2.1.4: ROM and image downloads use the same piece-by-piece engine and can resume after the tool is closed"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -178,6 +180,8 @@
     "Recents (percubaan): pilihan ikon dan nama app di atas setiap kad, dalam Gerak isyarat (berkesan selepas restart; mungkin tiada kesan pada asas ini)",
     "Kamera: foto terus masuk galeri sebaik shutter; foto penuh HDR/malam menggantikannya bila pemprosesan selesai",
     "Kernel: binaan KernelSU-Next dibaiki (perubahan source kernel dikenakan sebelum compile)",
-    "Updater: sambungan yang diperlahankan pelayan dibuka semula secara automatik, dan Wi-Fi kekal laju penuh semasa muat turun"
+    "Updater: sambungan yang diperlahankan pelayan dibuka semula secara automatik, dan Wi-Fi kekal laju penuh semasa muat turun",
+    "Updater: muat turun dipecah kepada kepingan 4 MB, setiap satu atas sambungan baharu melalui 8 sambungan, jadi had kelajuan pelayan per sambungan tidak lagi melambatkan muat turun; pautan yang tamat tempoh diperbaharui sendiri dan kemajuan dikekalkan bila terputus",
+    "lancelot-tool 2.1.4: muat turun ROM dan imej guna enjin kepingan yang sama dan boleh disambung semula selepas tool ditutup"
   ]
 }

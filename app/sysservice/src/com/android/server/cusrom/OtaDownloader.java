@@ -211,274 +211,33 @@ final class OtaDownloader {
         }
     }
 
-    // ------------------------------------------------------------------ muat turun berbilang sambungan
+    // ------------------------------------------------------------------ muat turun cebisan
     /**
-     * Pelayan fail GitHub menghadkan kelajuan setiap sambungan; satu sambungan sahaja sangat perlahan
-     * walaupun internet laju. Fail dipecah kepada beberapa bahagian (Range) yang dimuat turun serentak
-     * ke "<fail>.part"; kemajuan setiap bahagian disimpan dalam "<fail>.parts" supaya boleh disambung
-     * selepas batal/reboot. Fail akhir hanya wujud selepas semua bahagian siap (rename).
+     * Muat turun ke "<fail>.part" dengan ChunkDownloader (cebisan 4 MB, sambungan baharu setiap
+     * cebisan, 8 pekerja); kemajuan dalam "<fail>.parts" supaya boleh disambung selepas batal/reboot.
+     * Fail akhir hanya wujud selepas semua cebisan siap (rename).
      */
-    private static final int CONNS = 4;
-    private static final long MIN_SEG = 8L << 20;
-
-    /**
-     * Pelayan (CDN GitHub) kadang-kadang laju di awal lalu memperlahankan sambungan yang panjang.
-     * Setiap sambungan diukur setiap 5 s; jika dua kali berturut-turut kurang daripada 1/4 kelajuan
-     * terbaik yang dilihat (dan terbaik >= 512 KB/s), sambungan diputuskan dan dibuka semula dengan
-     * URL baharu. Kemajuan bahagian kekal. Nilai terbaik susut perlahan supaya jika semua sambungan
-     * memang perlahan (rangkaian sendiri), sambung semula berhenti selepas kira-kira seminit.
-     */
-    private static final long SLOW_WINDOW_MS = 5000, SLOW_MIN_BEST = 512L << 10;
-    private final java.util.concurrent.atomic.AtomicLong bestRate = new java.util.concurrent.atomic.AtomicLong();
-
-    private static final class SlowConnection extends java.io.IOException {
-        SlowConnection(long rate, long best) { super("sambungan perlahan " + rate / 1024 + " KB/s (terbaik " + best / 1024 + " KB/s)"); }
-    }
-
     static File part(File f) { return new File(f.getPath() + ".part"); }
     static File parts(File f) { return new File(f.getPath() + ".parts"); }
 
-    /** Bait yang sudah dimuat turun untuk fail ini (fail akhir, atau jumlah kemajuan bahagian). */
+    /** Bait yang sudah dimuat turun untuk fail ini (fail akhir, atau kemajuan cebisan). */
     static long partial(File f, long size) {
         if (f.exists()) return f.length();
-        long[][] seg = readParts(f, size);
-        if (seg == null) return 0;
-        long n = 0;
-        for (long[] x : seg) n += x[2] - x[0];
-        return n;
-    }
-
-    /** {mula, akhir (inklusif), kedudukan seterusnya} setiap bahagian; null jika tiada/tak sah. */
-    private static long[][] readParts(File f, long size) {
-        File pf = parts(f), tmp = part(f);
-        if (!tmp.exists()) return null;
-        if (!pf.exists()) {
-            // .part tanpa senarai = awalan berjujukan dari build lama
-            long have = Math.min(tmp.length(), size);
-            return new long[][]{{0, size - 1, have}};
-        }
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(pf))) {
-            if (Long.parseLong(r.readLine().trim()) != size) return null;
-            java.util.List<long[]> l = new java.util.ArrayList<>();
-            String line;
-            while ((line = r.readLine()) != null) {
-                String[] p = line.trim().split(" ");
-                if (p.length != 3) continue;
-                long a = Long.parseLong(p[0]), e = Long.parseLong(p[1]), pos = Long.parseLong(p[2]);
-                if (a < 0 || e >= size || pos < a || pos > e + 1) return null;
-                l.add(new long[]{a, e, pos});
-            }
-            return l.isEmpty() ? null : l.toArray(new long[0][]);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static void writeParts(File f, long size, long[][] seg, java.util.concurrent.atomic.AtomicLongArray pos) {
-        File pf = parts(f), tmp = new File(pf.getPath() + ".tmp");
-        StringBuilder b = new StringBuilder().append(size).append('\n');
-        for (int i = 0; i < seg.length; i++) {
-            b.append(seg[i][0]).append(' ').append(seg[i][1]).append(' ').append(pos.get(i)).append('\n');
-        }
-        try (FileOutputStream o = new FileOutputStream(tmp)) {
-            o.write(b.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-            o.getFD().sync();
-        } catch (Throwable t) {
-            return;
-        }
-        tmp.renameTo(pf);
-    }
-
-    /** Ikut lencongan (https sahaja) ke URL akhir; {url, "1" jika pelayan menyokong Range}. */
-    private static String[] resolve(String url) throws Exception {
-        for (int hop = 0; hop < 6; hop++) {
-            HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-            h.setConnectTimeout(20000);
-            h.setReadTimeout(30000);
-            h.setInstanceFollowRedirects(false);
-            h.setRequestProperty("User-Agent", "CusRom-OTA");
-            h.setRequestProperty("Range", "bytes=0-0");
-            try {
-                int code = h.getResponseCode();
-                if (code >= 300 && code < 400) {
-                    String loc = h.getHeaderField("Location");
-                    if (loc == null || !loc.startsWith("https://")) throw new IllegalStateException("lencongan tak sah");
-                    url = loc;
-                    continue;
-                }
-                if (code == 206) return new String[]{url, "1"};
-                if (code == 200) return new String[]{url, "0"};
-                throw new IllegalStateException("HTTP " + code);
-            } finally {
-                h.disconnect();
-            }
-        }
-        throw new IllegalStateException("terlalu banyak lencongan");
+        return ChunkDownloader.partial(part(f), parts(f), size);
     }
 
     private void download(String url, File file, long size, String name, long dt) throws Exception {
         File tmp = part(file);
-        bestRate.set(0);
-        String[] r = null;
-        // rangkaian terputus/DNS gagal semasa mula: cuba semula sehingga ~5 min sebelum gagal
-        for (int i = 0; r == null; i++) {
-            try {
-                r = resolve(url);
-            } catch (java.io.IOException e) {
-                if (cancel) return;
-                if (i >= 12) throw e;
-                Slog.w(TAG, "mula: cuba semula " + e);
-                Thread.sleep(Math.min(30000L, 2000L << Math.min(i, 4)));
-            }
-        }
-        long[][] seg = readParts(file, size);
-        if (!"1".equals(r[1])) {
-            // tiada Range: satu sambungan dari awal
-            seg = new long[][]{{0, size - 1, 0}};
-            tmp.delete();
-        } else if (seg == null) {
-            tmp.delete();
-            int k = (int) Math.max(1, Math.min(CONNS, size / MIN_SEG));
-            seg = new long[k][];
-            long step = size / k;
-            for (int i = 0; i < k; i++) {
-                long a = i * step, e = i == k - 1 ? size - 1 : (i + 1) * step - 1;
-                seg[i] = new long[]{a, e, a};
-            }
-        } else if (seg.length == 1 && seg[0][2] - seg[0][0] < size - MIN_SEG * 2) {
-            // awalan berjujukan lama: pecah baki kepada beberapa bahagian
-            long have = seg[0][2], rest = size - have;
-            int k = (int) Math.max(1, Math.min(CONNS, rest / MIN_SEG));
-            long[][] ns = new long[k + 1][];
-            ns[0] = new long[]{0, have - 1, have};
-            long step = rest / k;
-            for (int i = 0; i < k; i++) {
-                long a = have + i * step, e = i == k - 1 ? size - 1 : have + (i + 1) * step - 1;
-                ns[i + 1] = new long[]{a, e, a};
-            }
-            seg = have > 0 ? ns : java.util.Arrays.copyOfRange(ns, 1, ns.length);
-        }
-        final long[][] sg = seg;
-        final java.util.concurrent.atomic.AtomicLongArray pos = new java.util.concurrent.atomic.AtomicLongArray(sg.length);
-        for (int i = 0; i < sg.length; i++) pos.set(i, sg[i][2]);
-        final String[] cur = {r[0]};
-        final Throwable[] err = new Throwable[1];
-        Slog.i(TAG, "muat turun " + name + ": " + sg.length + " sambungan");
-        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(tmp, "rw")) {
-            if (raf.length() < size) raf.setLength(size);
-            java.nio.channels.FileChannel ch = raf.getChannel();
-            writeParts(file, size, sg, pos);
-            Thread[] ts = new Thread[sg.length];
-            for (int i = 0; i < sg.length; i++) {
-                final int idx = i;
-                ts[i] = new Thread(() -> {
-                    int fails = 0;
-                    long stuckSince = 0;
-                    while (!cancel && pos.get(idx) <= sg[idx][1] && err[0] == null) {
-                        long before = pos.get(idx);
-                        try {
-                            fetch(cur, idx, sg[idx][1], pos, ch);
-                            fails = 0;
-                            stuckSince = 0;
-                        } catch (Throwable t) {
-                            if (pos.get(idx) > before) { fails = 0; stuckSince = 0; }   // ada kemajuan: bukan kegagalan berulang
-                            long now = SystemClock.elapsedRealtime();
-                            if (stuckSince == 0) stuckSince = now;
-                            // ralat rangkaian (DNS, putus, tamat masa): tunggu sehingga 10 min tanpa kemajuan;
-                            // ralat lain (HTTP 4xx dsb.): 6 cubaan
-                            boolean net = t instanceof java.io.IOException;
-                            if (net ? now - stuckSince > 10 * 60_000L : ++fails > 5) {
-                                synchronized (err) { if (err[0] == null) err[0] = t; }
-                                return;
-                            }
-                            if (net) fails++;
-                            Slog.w(TAG, "bahagian " + idx + " cuba semula: " + t);
-                            try { Thread.sleep(Math.min(30000L, 1000L << Math.min(fails, 5))); } catch (InterruptedException ignored) { }
-                            // URL bertandatangan GitHub luput selepas beberapa minit: dapatkan semula
-                            try { synchronized (cur) { cur[0] = resolve(url)[0]; } } catch (Throwable ignored) { }
-                        }
-                    }
-                }, "cusrom-ota-" + i);
-                ts[i].start();
-            }
-            boolean alive = true;
-            long lastAt = SystemClock.elapsedRealtime(), lastDone = -1, speed = 0;
-            while (alive) {
-                alive = false;
-                for (Thread t : ts) { t.join(1000); alive |= t.isAlive(); }
-                long have = 0;
-                int conns = 0;
-                for (int i = 0; i < sg.length; i++) {
-                    have += pos.get(i);
-                    if (ts[i].isAlive() && pos.get(i) <= sg[i][1]) conns++;
-                }
-                long done = 0;
-                for (int i = 0; i < sg.length; i++) done += pos.get(i) - sg[i][0];
-                // kelajuan (bait/s, purata bergerak) + sambungan aktif dalam medan mesej: "kelajuan,sambungan"
-                long now = SystemClock.elapsedRealtime();
-                if (lastDone >= 0 && now > lastAt) {
-                    long inst = Math.max(0, have - lastDone) * 1000 / (now - lastAt);
-                    speed = speed == 0 ? inst : (speed * 2 + inst) / 3;
-                }
-                if (lastDone < 0 || now - lastAt >= 900) { lastAt = now; lastDone = have; }
-                state("downloading", done, size, name, dt, speed + "," + conns, false);
-                writeParts(file, size, sg, pos);
-            }
-            if (cancel) return;
-            if (err[0] != null) {
-                if (err[0] instanceof Exception) throw (Exception) err[0];
-                throw new IllegalStateException(String.valueOf(err[0]));
-            }
-            ch.force(true);
-        }
+        ChunkDownloader d = new ChunkDownloader(url, tmp, parts(file), size,
+                new ChunkDownloader.Log() {
+                    @Override public void i(String m) { Slog.i(TAG, m); }
+                    @Override public void w(String m) { Slog.w(TAG, m); }
+                }, () -> cancel);
+        // kelajuan (bait/s) + sambungan aktif dalam medan mesej: "kelajuan,sambungan"
+        d.run((done, speed, conns) -> state("downloading", done, size, name, dt, speed + "," + conns, false));
+        if (cancel) return;
         if (!tmp.renameTo(file)) throw new IllegalStateException("simpan fail gagal");
         parts(file).delete();
-    }
-
-    /** Satu permintaan Range untuk satu bahagian; menulis terus pada kedudukannya. */
-    private void fetch(String[] cur, int idx, long end, java.util.concurrent.atomic.AtomicLongArray pos,
-            java.nio.channels.FileChannel ch) throws Exception {
-        String u;
-        synchronized (cur) { u = cur[0]; }
-        long p = pos.get(idx);
-        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
-        h.setConnectTimeout(20000);
-        h.setReadTimeout(30000);
-        h.setInstanceFollowRedirects(false);
-        h.setRequestProperty("User-Agent", "CusRom-OTA");
-        h.setRequestProperty("Range", "bytes=" + p + "-" + end);
-        try {
-            int code = h.getResponseCode();
-            if (code != 206 && !(code == 200 && p == 0)) throw new IllegalStateException("HTTP " + code);
-            try (InputStream in = h.getInputStream()) {
-                byte[] buf = new byte[128 * 1024];
-                java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf);
-                int n, slowWins = 0;
-                long winAt = SystemClock.elapsedRealtime(), winFrom = p;
-                while (!cancel && p <= end && (n = in.read(buf, 0, (int) Math.min(buf.length, end - p + 1))) > 0) {
-                    bb.clear().limit(n);
-                    long at = p;
-                    while (bb.hasRemaining()) at += ch.write(bb, at);
-                    p += n;
-                    pos.set(idx, p);
-                    long now = SystemClock.elapsedRealtime();
-                    if (now - winAt >= SLOW_WINDOW_MS) {
-                        long rate = (p - winFrom) * 1000 / (now - winAt);
-                        long best;
-                        while (true) {   // terbaik = max(kadar ini, terbaik susut 5%)
-                            long old = bestRate.get();
-                            best = Math.max(rate, old - old / 20);
-                            if (bestRate.compareAndSet(old, best)) break;
-                        }
-                        slowWins = best >= SLOW_MIN_BEST && rate < best / 4 ? slowWins + 1 : 0;
-                        if (slowWins >= 2 && end - p > (4L << 20)) throw new SlowConnection(rate, best);
-                        winAt = now; winFrom = p;
-                    }
-                }
-            }
-        } finally {
-            h.disconnect();
-        }
     }
 
     /** Fail build terbaru dalam feed (sama seperti Updater): objek "files[0]" + "_datetime". */

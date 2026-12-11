@@ -9,6 +9,7 @@ mod cmd;
 mod compat;
 mod device;
 mod diag;
+mod dl;
 mod drivers;
 mod env;
 mod flash;

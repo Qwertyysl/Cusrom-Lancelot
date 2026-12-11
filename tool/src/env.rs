@@ -55,7 +55,11 @@ fn which(name: &str) -> Option<PathBuf> {
 /// Klien HTTP: sijil akar dari OS (sama seperti native-certs dahulu: rangkaian/antivirus yang
 /// memasang sijil sendiri pada Windows tetap berfungsi; jika tiada, guna senarai Mozilla).
 /// `timeout`: had masa keseluruhan.
-pub fn http(timeout: Option<std::time::Duration>) -> ureq::Agent {
+pub fn http(timeout: Option<std::time::Duration>) -> ureq::Agent { agent(timeout, false) }
+
+/// `raw`: tiada lencongan automatik dan status 4xx/5xx dipulangkan sebagai respons (muat turun
+/// cebisan mengendalikannya sendiri).
+fn agent(timeout: Option<std::time::Duration>, raw: bool) -> ureq::Agent {
     use std::sync::{Arc, OnceLock};
     use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
     static ROOTS: OnceLock<RootCerts> = OnceLock::new();
@@ -70,6 +74,8 @@ pub fn http(timeout: Option<std::time::Duration>) -> ureq::Agent {
             .root_certs(roots).build())
         .user_agent("lancelot-tool")
         .timeout_global(timeout)
+        .max_redirects(if raw { 0 } else { 10 })
+        .http_status_as_error(!raw)
         .build()
         .new_agent()
 }
@@ -86,8 +92,31 @@ pub fn get_json(url: &str, timeout: Option<std::time::Duration>) -> Result<serde
         .into_body().read_json().map_err(|e| e.to_string())
 }
 
+/// Muat turun ke `dest`. Fail besar dari pelayan yang menyokong Range dimuat turun dalam cebisan
+/// (lihat `chunked`); selainnya satu aliran.
 pub fn download(url: &str, dest: &Path, label: &str) -> Result<(), String> {
     ui::log(&format!("GET {url}"));
+    match crate::dl::probe(url) {
+        Ok(Some((signed, total))) if total >= 2 * crate::dl::CHUNK => {
+            return crate::dl::chunked(url, signed, total, dest, label);
+        }
+        Ok(_) => {}
+        Err(e) => ui::log(&format!("range probe failed, using one connection: {e}")),
+    }
+    single(url, dest, label)
+}
+
+pub(crate) fn raw_agent() -> ureq::Agent {
+    agent(Some(std::time::Duration::from_secs(60)), true)
+}
+
+/// Satu cebisan (4 MB): ejen baharu = sambungan TCP baharu. Had 2 minit; cebisan yang terhenti
+/// dicuba semula dari bait terakhir yang ditulis.
+pub(crate) fn raw_agent_chunk() -> ureq::Agent {
+    agent(Some(std::time::Duration::from_secs(120)), true)
+}
+
+fn single(url: &str, dest: &Path, label: &str) -> Result<(), String> {
     let resp = http(None).get(url)
         .call()
         .map_err(|e| format!("download failed ({url}): {e}"))?;
