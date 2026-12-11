@@ -1,0 +1,5 @@
+# CusRom - cas perlahan selepas paras bateri (kernel CusRom, tampalan 0007).
+# Hanya servis sistem CusRom menetapkan nilai ini (0 = mati, 80 = perlahan dari 80%).
+# Nod di bawah /sys/power supaya berlabel sysfs_power (init dibenarkan menulis).
+on property:sys.cusrom.slow_charge=*
+    write /sys/power/state_cusrom_charge ${sys.cusrom.slow_charge}

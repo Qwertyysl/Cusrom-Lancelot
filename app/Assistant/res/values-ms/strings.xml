@@ -779,6 +779,9 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="boost_title">Boost cas</string>
     <string name="boost_sub">Semasa dicucuk: tutup app latar setiap 15 minit dan matikan imbasan Wi-Fi/Bluetooth sentiasa, supaya telefon sedikit kurang panas dan cas kurang dihadkan oleh haba. Dipulihkan bila dicabut. Kesannya sederhana; kelajuan maksimum ikut pengecas dan kabel.</string>
     <string name="boost_active">Boost aktif</string>
+    <string name="slow_charge_title">Cas perlahan selepas 80%</string>
+    <string name="slow_charge_sub">Cas laju penuh sehingga 80%, kemudian arus bateri dihadkan 1 A sehingga penuh. Kurang haba di hujung cas, lebih baik untuk bateri. Masa cas penuh sedikit lebih lama.</string>
+    <string name="slow_charge_active">perlahan selepas 80%</string>
     <string name="cc_list_loading">Mencari…</string>
     <string name="cc_wifi_settings">Tetapan Wi-Fi…</string>
     <string name="cc_bt_settings">Tetapan Bluetooth…</string>

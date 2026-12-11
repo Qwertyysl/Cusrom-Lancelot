@@ -274,6 +274,8 @@ public final class LogShare {
         String[] leds = new java.io.File("/sys/class/leds").list();
         b.append(" · leds: ").append(leds == null ? "-" : String.join(",", leds));
         b.append(" · pwm: ").append(my.cusrom.assistant.about.ContributorsActivity.prop("ro.cusrom.torch_pwm"));
+        b.append(" · slowchg: ").append(my.cusrom.assistant.about.ContributorsActivity.prop("ro.cusrom.slow_charge"))
+                .append("/").append(android.provider.Settings.Global.getString(c.getContentResolver(), "cusrom_slow_charge"));
         String ks = android.provider.Settings.Global.getString(c.getContentResolver(), "cusrom_torch_kstate");
         b.append(" · kernel: ").append(ks == null ? "-" : ks);
         return b.toString();

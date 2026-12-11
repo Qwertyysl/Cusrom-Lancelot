@@ -82,7 +82,8 @@
     "Browser: new Material 3 design. Address bar on top with a green Shield chip (count of blocked items), navigation bar at the bottom; in landscape everything sits in one top bar",
     "Browser: the menu, Shield panel, link long-press and data saver are now bottom sheets; tabs open as a grid with page previews (swipe a card to close)",
     "Browser: new Incognito tabs (separate cookies and site data, wiped when the last one closes), History page with search, and Translate page (via Google Translate)",
-    "Kernel: KernelSU-Next is now built in (legacy driver for non-GKI kernels). Install the KernelSU-Next manager app to manage root; without the manager nothing changes"
+    "Kernel: KernelSU-Next is now built in (legacy driver for non-GKI kernels). Install the KernelSU-Next manager app to manage root; without the manager nothing changes",
+    "Battery: new Slow charging after 80% switch (Assistant > Charging). Full speed up to 80%, then the battery current is limited to 1 A until full, for less heat and better battery health"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -166,6 +167,7 @@
     "Browser: reka bentuk Material 3 baharu. Bar alamat di atas dengan cip Perisai hijau (jumlah disekat), bar navigasi di bawah; dalam landskap semuanya dalam satu bar atas",
     "Browser: menu, panel Perisai, tekan lama pautan dan penjimat data kini helaian bawah; tab dibuka sebagai grid dengan pratonton halaman (leret kad untuk tutup)",
     "Browser: tab Penyamaran baharu (kuki dan data laman berasingan, dipadam bila tab terakhir ditutup), halaman Sejarah dengan carian, dan Terjemah halaman (melalui Google Translate)",
-    "Kernel: KernelSU-Next kini terbina dalam (pemacu legacy untuk kernel non-GKI). Pasang app manager KernelSU-Next untuk mengurus root; tanpa manager tiada apa berubah"
+    "Kernel: KernelSU-Next kini terbina dalam (pemacu legacy untuk kernel non-GKI). Pasang app manager KernelSU-Next untuk mengurus root; tanpa manager tiada apa berubah",
+    "Bateri: suis baharu Cas perlahan selepas 80% (Assistant > Pengecasan). Laju penuh sehingga 80%, kemudian arus bateri dihadkan 1 A sehingga penuh, kurang haba dan lebih baik untuk kesihatan bateri"
   ]
 }

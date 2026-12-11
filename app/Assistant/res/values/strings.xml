@@ -795,6 +795,9 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="boost_title">Boost charging</string>
     <string name="boost_sub">While plugged in: closes background apps every 15 minutes and turns off always-on Wi-Fi/Bluetooth scanning, so the phone runs a little cooler and heat is less likely to throttle charging. Restored when you unplug. The effect is modest; top speed depends on the charger and cable.</string>
     <string name="boost_active">Boost on</string>
+    <string name="slow_charge_title">Slow charging after 80%</string>
+    <string name="slow_charge_sub">Charges at full speed up to 80%, then limits the battery current to 1 A until full. Less heat at the top end, which is easier on the battery. Full charge takes a little longer.</string>
+    <string name="slow_charge_active">slow after 80%</string>
     <string name="cc_list_loading">Searching…</string>
     <string name="cc_wifi_settings">Wi-Fi settings…</string>
     <string name="cc_bt_settings">Bluetooth settings…</string>
