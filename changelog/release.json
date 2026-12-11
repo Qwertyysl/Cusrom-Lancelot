@@ -107,7 +107,7 @@
     "Live Activity: sound recording (Recorder) and screen recording show on the island as a red recording timer",
     "Live Activity: further WhatsApp and Telegram messages in a chat that is already in the shade now show on the island again (before, only the first one did)",
     "lancelot-tool 2.1.5: Diagnostics also save the kernel log and a KernelSU summary",
-    "KernelSU-Next: fixed root not working. The kernel now starts KernelSU's boot service and applies its SELinux rules at boot, so the manager app is recognised"
+    "KernelSU-Next: added the missing boot integration (KernelSU's boot service, its SELinux rules and manager detection now start at boot), which is why the manager did not see root. Not yet confirmed on a phone"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -216,6 +216,6 @@
     "Live Activity: rakaman suara (Perakam) dan rakam skrin dipapar di pulau sebagai pemasa rakaman merah",
     "Live Activity: mesej seterusnya WhatsApp dan Telegram dalam chat yang sudah ada di panel kini naik semula di pulau (sebelum ini hanya mesej pertama)",
     "lancelot-tool 2.1.5: Diagnostik turut menyimpan log kernel dan ringkasan KernelSU",
-    "KernelSU-Next: root yang tidak berfungsi dibaiki. Kernel kini menjalankan servis boot KernelSU dan memasang peraturan SELinuxnya semasa boot, jadi app manager dikenali"
+    "KernelSU-Next: integrasi boot yang hilang ditambah (servis boot KernelSU, peraturan SELinux dan pengesanan manager kini bermula semasa boot), punca manager tidak nampak root. Belum disahkan pada telefon"
   ]
 }
