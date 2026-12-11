@@ -11,28 +11,32 @@ PKG=my.cusrom.browser
 ADB="$SDK/platform-tools/adb"
 
 yes | "$BIN/sdkmanager" --licenses >/dev/null 2>&1
-"$BIN/sdkmanager" emulator platform-tools "$IMG" >/dev/null
-echo no | "$BIN/avdmanager" create avd -n smoke -k "$IMG" -d pixel_5 --force >/dev/null
+"$BIN/sdkmanager" emulator platform-tools "$IMG" | tail -3
+ls -l /dev/kvm
+"$SDK/emulator/emulator" -accel-check || true
+echo no | "$BIN/avdmanager" create avd -n smoke -k "$IMG" -d pixel_5 --force || exit 1
 "$SDK/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -camera-back none -camera-front none >/tmp/emu.log 2>&1 &
-"$ADB" wait-for-device
-for i in $(seq 120); do
-  [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+    -gpu swiftshader_indirect -camera-back none -camera-front none -accel on >/tmp/emu.log 2>&1 &
+booted=0
+for i in $(seq 100); do
+  [ "$(timeout 10 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { booted=1; break; }
   sleep 5
 done
+if [ $booted != 1 ]; then echo "emulator tidak boot"; tail -60 /tmp/emu.log; exit 1; fi
+echo "boot selepas ~$((i * 5)) s"
 "$ADB" shell getprop ro.build.version.sdk
 "$ADB" shell dumpsys package com.google.android.webview | grep -m1 versionName
-"$ADB" install -r -g "$APK" || exit 1
+timeout 120 "$ADB" install -r -g "$APK" || exit 1
 "$ADB" logcat -c
 
 FAIL=0
-alive() { "$ADB" shell pidof "$PKG" >/dev/null 2>&1; }
+alive() { timeout 15 "$ADB" shell pidof "$PKG" >/dev/null 2>&1; }
 check() {
   if alive; then echo "OK: $1"; else echo "RANAP: $1"; FAIL=1; fi
 }
 
 echo "== buka pertama"
-"$ADB" shell am start -W -n "$PKG/.BrowserActivity"
+timeout 60 "$ADB" shell am start -W -n "$PKG/.BrowserActivity"
 # Tunggu muat turun senarai dan binaan penapis selepasnya (had ~150 s).
 for i in $(seq 30); do
   sleep 5
@@ -47,12 +51,12 @@ check "buka pertama + muat turun senarai"
 
 echo "== buka semula (keadaan tersimpan)"
 "$ADB" shell am force-stop "$PKG"
-"$ADB" shell am start -W -n "$PKG/.BrowserActivity"
+timeout 60 "$ADB" shell am start -W -n "$PKG/.BrowserActivity"
 sleep 20
 check "buka semula"
 
 echo "== buka URL"
-"$ADB" shell am start -W -a android.intent.action.VIEW -d https://example.com "$PKG"
+timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d https://example.com "$PKG"
 sleep 25
 check "buka URL"
 
