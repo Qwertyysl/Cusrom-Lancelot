@@ -61,13 +61,18 @@ pub fn run(dev: &Dev) -> Result<(), String> {
             fix: "Settings > Apps > [app] > Storage > Clear cache. If it is a system/Google app, send REPORT.txt.".into() });
     }
     // KernelSU: ringkaskan baris boot (pengenalan manager, hook sys_call_table) ke REPORT
-    let ksu: Vec<&str> = kern.lines()
+    let ksu_all: Vec<&str> = kern.lines()
         .filter(|l| { let x = l.to_ascii_lowercase(); x.contains("kernelsu") || x.contains("ksu") || x.contains("sth:") })
-        .take(40).collect();
-    if !ksu.is_empty() {
-        let _ = fs::write(dir.join("kernelsu.txt"), ksu.join("\n"));
-        let crowned = ksu.iter().any(|l| l.contains("Crowning manager") || l.contains("manager uid unchanged") || l.contains("install fd for manager"));
-        if !crowned {
+        .collect();
+    if !ksu_all.is_empty() {
+        // tulis baris penting dahulu (handle_setresuid berulang setiap app dibuka)
+        let mut keep: Vec<&str> = ksu_all.iter().copied().filter(|l| !l.contains("handle_setresuid")).collect();
+        keep.truncate(200);
+        let _ = fs::write(dir.join("kernelsu.txt"), keep.join("\n"));
+        let inited = ksu_all.iter().any(|l| l.contains("sth:") || l.contains("hook_manager") || l.contains("KernelSU"));
+        let crowned = ksu_all.iter().any(|l| l.contains("Crowning manager") || l.contains("manager uid unchanged")
+            || l.contains("install fd for manager"));
+        if inited && !crowned {
             f.push(Finding { level: 1, title: "KernelSU: manager app not recognised by the kernel".into(),
                 fix: "Open the KernelSU-Next manager once, reboot, then collect logs again and send kernelsu.txt.".into() });
         }

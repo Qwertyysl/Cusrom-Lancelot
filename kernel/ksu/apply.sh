@@ -13,6 +13,19 @@ if [ ! -d "$KSU_DIR/.git" ]; then
   git clone -q -b legacy https://github.com/KernelSU-Next/KernelSU-Next "$KSU_DIR"
 fi
 git -C "$KSU_DIR" checkout -q -f "$KSU_REF"
+# Tampalan CusRom atas KernelSU (bukan kernel): mod sys_call_table asalnya untuk late-load sahaja.
+# Kernel builtin perlu integrasi boot ksud (read/fstat init.rc, execve init & zygote) dan supercall
+# reboot melalui jadual yang sama; tanpanya manager tidak pernah dikenali (lihat tampalan).
+PDIR=$(cd "$(dirname "$0")" && pwd)
+for p in "$PDIR"/0*.patch; do
+  [ -e "$p" ] || continue
+  git -C "$KSU_DIR" apply --whitespace=nowarn "$p" || {
+    echo "::error::tampalan KernelSU $(basename "$p") gagal"
+    printf '# CONFIG_KSU is not set\n' > "$SRC/.cusrom-ksu.config"
+    exit 1
+  }
+  echo "tampalan KernelSU: $(basename "$p")"
+done
 echo "KernelSU-Next legacy @ $(git -C "$KSU_DIR" rev-parse --short HEAD), $(git -C "$KSU_DIR" rev-list --count HEAD) komit"
 
 # Kernel lancelot (CIP 4.19) sudah backport copy_to_kernel_nofault(): makro serasi 4.19 dalam

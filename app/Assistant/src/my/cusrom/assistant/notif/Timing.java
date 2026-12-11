@@ -25,9 +25,13 @@ final class Timing {
     final boolean down;
     /** Teks siap (bentuk app sendiri); null jika dikira dari zero/paused. */
     final String text;
+    /** Kronometer klasik mengira turun dibundarkan ke atas; MetricStyle Clock sudah menambah 1 s sendiri. */
+    private final boolean ceil;
 
-    private Timing(Long zero, Long paused, boolean down, String text) {
-        this.zero = zero; this.paused = paused; this.down = down; this.text = text;
+    private Timing(Long zero, Long paused, boolean down, String text) { this(zero, paused, down, text, false); }
+
+    private Timing(Long zero, Long paused, boolean down, String text, boolean ceil) {
+        this.zero = zero; this.paused = paused; this.down = down; this.text = text; this.ceil = ceil;
     }
 
     static boolean recorder(String pkg) { return RECORDER.equals(pkg); }
@@ -37,7 +41,7 @@ final class Timing {
         Bundle e = x == null ? null : x.extras;
         if (e == null) return null;
         if (e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && x.when > 0)
-            return new Timing(x.when, null, e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN), null);
+            return new Timing(x.when, null, e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN), null, true);
         Timing m = metric(e);
         if (m != null) return m;
         if (recorder(pkg)) {
@@ -79,7 +83,7 @@ final class Timing {
     long millis() {
         if (zero == null) return Math.max(0, paused == null ? 0 : paused);
         long now = System.currentTimeMillis();
-        return Math.max(0, down ? zero - now + 999 : now - zero);
+        return Math.max(0, down ? zero - now + (ceil ? 999 : 0) : now - zero);
     }
 
     /** Teks m:ss atau j:mm:ss. */

@@ -105,8 +105,9 @@
     "Browser: choose the new tab page (CusRom home or your own address), and pick what happens when the browser opens again: continue where you left off, start new, or ask",
     "Live Activity: Clock timers and the stopwatch now show on the island with a live countdown, and Android's own status bar chip for Clock is turned off while the island style is chosen (turned back on when you switch style)",
     "Live Activity: sound recording (Recorder) and screen recording show on the island as a red recording timer",
-    "Live Activity: new WhatsApp and Telegram messages now show on the island every time, not only the first message of each chat",
-    "lancelot-tool 2.1.5: Diagnostics also save the kernel log and a KernelSU summary"
+    "Live Activity: further WhatsApp and Telegram messages in a chat that is already in the shade now show on the island again (before, only the first one did)",
+    "lancelot-tool 2.1.5: Diagnostics also save the kernel log and a KernelSU summary",
+    "KernelSU-Next: fixed root not working. The kernel now starts KernelSU's boot service and applies its SELinux rules at boot, so the manager app is recognised"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -213,7 +214,8 @@
     "Pelayar: pilih halaman tab baharu (laman utama CusRom atau alamat sendiri), dan pilih apa berlaku bila pelayar dibuka semula: sambung dari sesi lalu, mula baharu atau tanya",
     "Live Activity: pemasa dan jam randik Clock kini dipapar di pulau dengan kiraan langsung, dan cip bar status Android untuk Clock dimatikan semasa gaya pulau dipilih (dihidupkan semula bila tukar gaya)",
     "Live Activity: rakaman suara (Perakam) dan rakam skrin dipapar di pulau sebagai pemasa rakaman merah",
-    "Live Activity: mesej baharu WhatsApp dan Telegram kini naik di pulau setiap kali, bukan hanya mesej pertama setiap chat",
-    "lancelot-tool 2.1.5: Diagnostik turut menyimpan log kernel dan ringkasan KernelSU"
+    "Live Activity: mesej seterusnya WhatsApp dan Telegram dalam chat yang sudah ada di panel kini naik semula di pulau (sebelum ini hanya mesej pertama)",
+    "lancelot-tool 2.1.5: Diagnostik turut menyimpan log kernel dan ringkasan KernelSU",
+    "KernelSU-Next: root yang tidak berfungsi dibaiki. Kernel kini menjalankan servis boot KernelSU dan memasang peraturan SELinuxnya semasa boot, jadi app manager dikenali"
   ]
 }

@@ -43,7 +43,14 @@ public class NotifListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
         my.cusrom.assistant.notif.MediaPill.notifsChanged();   // kiraan kapsul bar status
-        if (!my.cusrom.assistant.notif.HeadsUpGate.pillOwns(this)) return;
+        if (!my.cusrom.assistant.notif.HeadsUpGate.pillOwns(this)) {
+            // diagnosis: mesej tidak naik kerana pil/pulau tidak memegang heads-up (gaya, pembantu sistem)
+            if (android.app.Notification.CATEGORY_MESSAGE.equals(sbn.getNotification().category))
+                android.util.Log.i("CusRomPill", "pil tidak aktif: " + sbn.getPackageName()
+                        + " gaya=" + my.cusrom.assistant.notif.HeadsUpGate.pillStyle(this)
+                        + " pembantu=" + (my.cusrom.assistant.helper.SystemHelperService.get() != null));
+            return;
+        }
         Ranking pr = new Ranking();
         my.cusrom.assistant.notif.Pill.posted(sbn, map != null && map.getRanking(sbn.getKey(), pr) ? pr : null);
     }

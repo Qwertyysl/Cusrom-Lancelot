@@ -1,0 +1,93 @@
+diff --git a/kernel/hook/syscall_table_hook.c b/kernel/hook/syscall_table_hook.c
+index 6aa55e71..3ca0c887 100644
+--- a/kernel/hook/syscall_table_hook.c
++++ b/kernel/hook/syscall_table_hook.c
+@@ -31,6 +31,19 @@
+ #include "feature/adb_root.h"
+ #include "runtime/ksud.h"
+ 
++/*
++ * CusRom: kernel builtin (bukan late-load). Mod jadual ini asalnya hanya memasang hook sucompat;
++ * integrasi boot ksud (suntikan init.rc melalui read/fstat, execve init & zygote) dan supercall
++ * reboot hanya wujud dalam mod kprobes/manual. Tanpanya ksud tidak pernah dijalankan semasa boot,
++ * boot-completed tidak pernah dihantar dan manager tidak pernah dikenali.
++ */
++#include <linux/stat.h>
++extern int ksu_handle_execve_ksud(const char __user *filename_user,
++				  const char __user *const __user *__argv);
++extern void ksu_handle_sys_read(unsigned int fd);
++extern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);
++extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);
++
+ // The pt_regs-based syscall ABI (__arm64_sys_*/__x64_sys_*) exists since 4.17
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 17, 0)
+ #error "syscall table hook requires kernel >= 4.17 (pt_regs syscall ABI)"
+@@ -146,6 +159,10 @@ static long ksu_sth_execve(const struct pt_regs *regs)
+ 		(const char __user **)&PT_REGS_PARM1(regs);
+ 	long adb_ret = 0;
+ 
++	// CusRom: init peringkat kedua & zygote pertama (post-fs-data, boot ksud)
++	ksu_handle_execve_ksud(*filename_user,
++			       (const char __user *const __user *)PT_REGS_PARM2(regs));
++
+ 	if (current->pid != 1 && is_init(current_cred())) {
+ 		ksu_sth_init_exec_tracker(*filename_user);
+ 		adb_ret = ksu_adb_root_handle_execve((struct pt_regs *)regs);
+@@ -185,6 +202,41 @@ static long ksu_sth_execveat(const struct pt_regs *regs)
+ }
+ #endif
+ 
++#ifdef __NR_read
++static long ksu_sth_read(const struct pt_regs *regs)
++{
++	ksu_handle_sys_read((unsigned int)PT_REGS_PARM1(regs));
++	return ksu_sth_call_orig(__NR_read, regs);
++}
++#endif
++
++#ifdef __NR_fstat
++static long ksu_sth_fstat(const struct pt_regs *regs)
++{
++	unsigned int fd = (unsigned int)PT_REGS_PARM1(regs);
++	struct stat __user *statbuf = (struct stat __user *)PT_REGS_PARM2(regs);
++	long ret = ksu_sth_call_orig(__NR_fstat, regs);
++
++	if (!ret)
++		ksu_handle_newfstat_ret(&fd, &statbuf);
++	return ret;
++}
++#endif
++
++#ifdef __NR_reboot
++static long ksu_sth_reboot(const struct pt_regs *regs)
++{
++	int magic1 = (int)PT_REGS_PARM1(regs);
++	int magic2 = (int)PT_REGS_PARM2(regs);
++	unsigned int cmd = (unsigned int)PT_REGS_PARM3(regs);
++	void __user *arg = (void __user *)PT_REGS_SYSCALL_PARM4(regs);
++
++	// sama seperti kprobe: pengendali dahulu, kemudian reboot asal (magic salah -> -EINVAL)
++	ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++	return ksu_sth_call_orig(__NR_reboot, regs);
++}
++#endif
++
+ #ifdef __NR_faccessat
+ static long ksu_sth_faccessat(const struct pt_regs *regs)
+ {
+@@ -230,6 +282,15 @@ void __init ksu_syscall_table_hook_init(void)
+ #endif
+ #ifdef __NR_newfstatat
+ 		{ __NR_newfstatat, ksu_sth_newfstatat },
++#endif
++#ifdef __NR_read
++		{ __NR_read, ksu_sth_read },
++#endif
++#ifdef __NR_fstat
++		{ __NR_fstat, ksu_sth_fstat },
++#endif
++#ifdef __NR_reboot
++		{ __NR_reboot, ksu_sth_reboot },
+ #endif
+ 	};
+ 	int i, patched = 0;

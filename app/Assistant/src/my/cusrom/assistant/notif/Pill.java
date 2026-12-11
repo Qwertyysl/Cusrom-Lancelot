@@ -182,6 +182,8 @@ public final class Pill {
         Notification sx = n.getNotification();
         if ((sx.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
             if ((sx.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return;
+            // GROUP_ALERT_CHILDREN: anak berbunyi sendiri, summary senyap
+            if (sx.getGroupAlertBehavior() == Notification.GROUP_ALERT_CHILDREN) return;
             StatusBarNotification child = latestChild(n);
             // hanya bila anak baru sahaja dikemas kini (mesej baharu), bukan summary disegarkan
             // selepas chat dibaca
