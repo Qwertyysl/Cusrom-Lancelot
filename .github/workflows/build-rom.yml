@@ -54,6 +54,9 @@ jobs:
           echo "$OPTIONAL" > cusrom-optional.txt
           bash kernel/apply-patches.sh kernel-src cusrom-patches.txt $OPTIONAL
 
+      - name: KernelSU-Next (pemacu legacy, hook sys_call_table)
+        run: bash kernel/ksu/apply.sh kernel-src || echo "::warning::KernelSU-Next tidak dapat disediakan"
+
       - name: UJIAN driver GPU Mali r49p1 (kernel sahaja)
         if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
         run: bash kernel/r49p1/apply.sh kernel-src
@@ -68,7 +71,7 @@ jobs:
           build() {
             # nama bersih: buang akhiran -cipNNN-stNN (versi CIP direkod dalam kout/cip.txt)
             rm -f kernel-src/localversion-cip kernel-src/localversion-st
-            cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
+            cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config kernel-src/.cusrom-ksu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
             make -C kernel-src $ARGS -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
@@ -81,11 +84,26 @@ jobs:
           done
           if [ "$ok" != 1 ]; then
             echo "::warning::Compile dengan tampalan CIP gagal — guna kernel tanpa tampalan baharu"
-            git -C kernel-src checkout -q . && git -C kernel-src clean -qfd -e .cip-update.txt
-            # kenakan semula tampalan CusRom atas source asal
-            bash kernel/apply-patches.sh kernel-src cusrom-patches.txt $(cat cusrom-optional.txt)
+            reset_src() {
+              git -C kernel-src checkout -q . && git -C kernel-src clean -qfd -e .cip-update.txt
+              # kenakan semula tampalan CusRom atas source asal
+              bash kernel/apply-patches.sh kernel-src cusrom-patches.txt $(cat cusrom-optional.txt)
+            }
+            reset_src
+            bash kernel/ksu/apply.sh kernel-src || true
             CIPV=$(cipver)
-            build
+            if ! build; then
+              # punca mungkin KernelSU sendiri: kernel tetap dibina, tanpa KernelSU
+              echo "::warning::Compile gagal dengan KernelSU-Next — kernel dibina tanpa KernelSU"
+              reset_src
+              CIPV=$(cipver)
+              build
+            fi
+          fi
+          if grep -q '^CONFIG_KSU=y' kout/.config && grep -q '^CONFIG_KSU_SYSCALL_TABLE_HOOK=y' kout/.config; then
+            echo "KernelSU-Next legacy (sys_call_table)" > kout/ksu.txt
+          else
+            echo "::warning::KernelSU-Next tiada dalam kernel ini"
           fi
           [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
           cp cusrom-patches.txt kout/
@@ -116,6 +134,7 @@ jobs:
             kout/.config
             kout/cip.txt
             kout/cusrom-patches.txt
+            kout/ksu.txt
 
   gapps:
     name: GApps minimum

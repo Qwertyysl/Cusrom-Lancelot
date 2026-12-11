@@ -81,7 +81,8 @@
     "Browser: smoother scrolling. Costly hide rules are rewritten or left out, the hide CSS is built once per site, and visible tabs no longer pre-render off-screen",
     "Browser: new Material 3 design. Address bar on top with a green Shield chip (count of blocked items), navigation bar at the bottom; in landscape everything sits in one top bar",
     "Browser: the menu, Shield panel, link long-press and data saver are now bottom sheets; tabs open as a grid with page previews (swipe a card to close)",
-    "Browser: new Incognito tabs (separate cookies and site data, wiped when the last one closes), History page with search, and Translate page (via Google Translate)"
+    "Browser: new Incognito tabs (separate cookies and site data, wiped when the last one closes), History page with search, and Translate page (via Google Translate)",
+    "Kernel: KernelSU-Next is now built in (legacy driver for non-GKI kernels). Install the KernelSU-Next manager app to manage root; without the manager nothing changes"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -164,6 +165,7 @@
     "Browser: skrol lebih lancar. Peraturan sembunyi yang berat ditulis semula atau ditinggalkan, CSS sembunyi dibina sekali bagi setiap laman, dan tab yang dilihat tidak lagi pra-render di luar skrin",
     "Browser: reka bentuk Material 3 baharu. Bar alamat di atas dengan cip Perisai hijau (jumlah disekat), bar navigasi di bawah; dalam landskap semuanya dalam satu bar atas",
     "Browser: menu, panel Perisai, tekan lama pautan dan penjimat data kini helaian bawah; tab dibuka sebagai grid dengan pratonton halaman (leret kad untuk tutup)",
-    "Browser: tab Penyamaran baharu (kuki dan data laman berasingan, dipadam bila tab terakhir ditutup), halaman Sejarah dengan carian, dan Terjemah halaman (melalui Google Translate)"
+    "Browser: tab Penyamaran baharu (kuki dan data laman berasingan, dipadam bila tab terakhir ditutup), halaman Sejarah dengan carian, dan Terjemah halaman (melalui Google Translate)",
+    "Kernel: KernelSU-Next kini terbina dalam (pemacu legacy untuk kernel non-GKI). Pasang app manager KernelSU-Next untuk mengurus root; tanpa manager tiada apa berubah"
   ]
 }
