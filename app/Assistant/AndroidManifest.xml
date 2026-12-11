@@ -218,6 +218,10 @@
             <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_cusrom" />
         </activity-alias>
 
+        <!-- Fail zip "Kongsi log" (baca sahaja, hanya melalui geran URI) -->
+        <provider android:name=".about.LogShare$Provider" android:authorities="my.cusrom.assistant.logs"
+            android:exported="false" android:grantUriPermissions="true" />
+
         <!-- Carian Settings: indeks semua ciri CusRom (SettingsIntelligence) -->
         <provider android:name=".SearchProvider" android:authorities="my.cusrom.assistant.search"
             android:exported="true" android:grantUriPermissions="true" android:multiprocess="false"

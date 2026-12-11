@@ -546,7 +546,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="mem_compact_sub">Memampatkan memori app yang ditinggal di latar. Mati secara lalai: pada sesetengah telefon app lebih kerap dimuat semula.</string>
     <string name="mem_compact_fail">Tetapan tidak dapat diubah</string>
     <string name="log_share">Kongsi log CusRom</string>
-    <string name="log_share_sub">Untuk melaporkan masalah. Hanya baris CusRom, tiada data app lain.</string>
+    <string name="log_share_sub">Untuk melaporkan masalah. Log sistem penuh dalam fail zip; boleh mengandungi nama app dan rangkaian lain.</string>
     <string name="log_collecting">Mengumpul log…</string>
     <string name="log_failed">Log tidak dapat dibaca</string>
     <!-- Game Space: nilai jubin, jalur perubahan, perakam skrin -->

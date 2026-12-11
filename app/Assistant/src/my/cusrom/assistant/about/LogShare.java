@@ -1,66 +1,142 @@
 package my.cusrom.assistant.about;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 import android.widget.Toast;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.util.ArrayDeque;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import my.cusrom.assistant.R;
 
 /**
- * Kongsi log CusRom tanpa komputer: hanya baris bertag CusRom (app, servis system_server, crash
- * berkaitan) dari logcat. Perlu READ_LOGS (priv-app); Android mungkin bertanya sekali untuk izin.
+ * Kongsi log penuh tanpa komputer: semua penimbal logcat (main, system, crash, events, radio,
+ * kernel jika dibenarkan), sifat sistem dan maklumat peranti, dalam satu fail zip. Dihantar
+ * sebagai lampiran (log penuh terlalu besar untuk teks Intent). Perlu READ_LOGS (priv-app).
  */
 public final class LogShare {
-    private static final int MAX_LINES = 2500, MAX_CHARS = 180_000;
+    static final String AUTHORITY = "my.cusrom.assistant.logs";
 
     public static void share(Activity a) {
         Toast.makeText(a, R.string.log_collecting, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String text = collect(a.getApplicationContext());
+            File f = collect(a.getApplicationContext());
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
-                if (text == null) {
+                if (f == null) {
                     Toast.makeText(a, R.string.log_failed, Toast.LENGTH_LONG).show();
                     return;
                 }
-                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, "CusRom log")
-                        .putExtra(Intent.EXTRA_TEXT, text);
-                a.startActivity(Intent.createChooser(i, a.getString(R.string.log_share)));
+                Uri u = Uri.parse("content://" + AUTHORITY + "/" + f.getName());
+                Intent i = new Intent(Intent.ACTION_SEND).setType("application/zip")
+                        .putExtra(Intent.EXTRA_SUBJECT, "CusRom log " + f.getName())
+                        .putExtra(Intent.EXTRA_TEXT, header())
+                        .putExtra(Intent.EXTRA_STREAM, u)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(ClipData.newRawUri(f.getName(), u));
+                a.startActivity(Intent.createChooser(i, a.getString(R.string.log_share))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             });
         }, "CusRomLogShare").start();
     }
 
-    private static String collect(android.content.Context c) {
-        ArrayDeque<String> keep = new ArrayDeque<>();
-        try {
-            Process p = new ProcessBuilder("logcat", "-d", "-b", "main,system,crash", "-v", "time")
-                    .redirectErrorStream(true).start();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String l;
-                while ((l = r.readLine()) != null) {
-                    // CusBrowser: tag pelayar + ralat pasang /product/app/CusBrowser; AndroidRuntime: baris "Caused by"
-                    // crash yang tidak menyebut nama pakej.
-                    if (!(l.contains("CusRom") || l.contains("my.cusrom") || l.contains("server.cusrom")
-                            || l.contains("CusBrowser") || l.contains("AndroidRuntime"))) continue;
-                    keep.addLast(l);
-                    if (keep.size() > MAX_LINES) keep.removeFirst();
-                }
-            }
-            p.waitFor();
+    static File dir(Context c) {
+        File d = new File(c.getCacheDir(), "logs");
+        d.mkdirs();
+        return d;
+    }
+
+    private static String header() {
+        return ContributorsActivity.prop("ro.cusrom.release") + " · " + Build.DISPLAY
+                + " · kernel " + System.getProperty("os.version", "");
+    }
+
+    private static File collect(Context c) {
+        File[] old = dir(c).listFiles();
+        if (old != null) for (File o : old) o.delete();   // simpan satu sahaja
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        File f = new File(dir(c), "cusrom-log-" + stamp + ".zip");
+        try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(f))) {
+            z.putNextEntry(new ZipEntry("info.txt"));
+            z.write((header() + "\n" + torchInfo(c) + "\n").getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
+            boolean got = cmd(z, "logcat.txt", "logcat", "-d", "-b", "all", "-v", "threadtime");
+            if (!got) got = cmd(z, "logcat.txt", "logcat", "-d", "-b", "main,system,crash,events,radio", "-v", "threadtime");
+            cmd(z, "logcat-kernel.txt", "logcat", "-d", "-b", "kernel", "-v", "threadtime");
+            cmd(z, "dmesg.txt", "dmesg");
+            cmd(z, "getprop.txt", "getprop");
+            if (!got) { f.delete(); return null; }
         } catch (Exception e) {
+            f.delete();
             return null;
         }
-        StringBuilder b = new StringBuilder();
-        b.append(ContributorsActivity.prop("ro.cusrom.release")).append(" · ").append(Build.DISPLAY)
-                .append(" · kernel ").append(System.getProperty("os.version", "")).append('\n');
-        b.append(torchInfo(c)).append('\n');
-        for (String l : keep) b.append(l).append('\n');
-        if (b.length() > MAX_CHARS) b.delete(0, b.length() - MAX_CHARS);
-        return b.toString();
+        return f;
+    }
+
+    /** Jalankan arahan dan tulis keluarannya ke satu entri zip. false jika tiada keluaran. */
+    private static boolean cmd(ZipOutputStream z, String name, String... argv) {
+        try {
+            Process p = new ProcessBuilder(argv).redirectErrorStream(true).start();
+            z.putNextEntry(new ZipEntry(name));
+            long n = 0;
+            try (InputStream in = p.getInputStream()) {
+                byte[] b = new byte[65536];
+                int r;
+                while ((r = in.read(b)) > 0) { z.write(b, 0, r); n += r; }
+            }
+            z.closeEntry();
+            p.waitFor();
+            return n > 0 && p.exitValue() == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Penyedia fail baca-sahaja untuk zip log (tidak dieksport; capaian melalui geran URI). */
+    public static final class Provider extends ContentProvider {
+        @Override public boolean onCreate() { return true; }
+
+        private File file(Uri u) throws FileNotFoundException {
+            String n = u.getLastPathSegment();
+            if (n == null || n.contains("/") || !n.endsWith(".zip")) throw new FileNotFoundException();
+            File f = new File(dir(getContext()), n);
+            if (!f.isFile()) throw new FileNotFoundException();
+            return f;
+        }
+
+        @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
+            return ParcelFileDescriptor.open(file(u), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+
+        @Override public String getType(Uri u) { return "application/zip"; }
+
+        @Override public Cursor query(Uri u, String[] proj, String sel, String[] args, String order) {
+            File f;
+            try { f = file(u); } catch (FileNotFoundException e) { return null; }
+            MatrixCursor m = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
+            m.addRow(new Object[]{f.getName(), f.length()});
+            return m;
+        }
+
+        @Override public Uri insert(Uri u, ContentValues v) { return null; }
+        @Override public int delete(Uri u, String s, String[] a) { return 0; }
+        @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
     }
 
     /** Sokongan kecerahan lampu suluh (HAL kamera & LED kernel) untuk menilai ciri lampu suluh boleh laras. */

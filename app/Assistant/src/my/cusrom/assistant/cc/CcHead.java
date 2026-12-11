@@ -118,13 +118,11 @@ final class CcHead {
         icAlarm = icon(R.drawable.ic_m_alarm);
         icRot = icon(R.drawable.ic_m_rotate_lock);
         icDnd = icon(R.drawable.ic_m_moon);
+        // Peratus dilukis di dalam ikon (gaya Android 17); teks berasingan tidak dipaparkan.
         batTxt = Tile.text(ctx, "", 13, Cc.FG, true);
-        LinearLayout.LayoutParams bt = new LinearLayout.LayoutParams(-2, -2);
-        bt.leftMargin = dp(4);
-        icons.addView(batTxt, bt);
         bat = new Battery(ctx);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(10), dp(16));
-        bl.leftMargin = dp(4);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(Battery.widthFor(dp(13)), dp(13));
+        bl.leftMargin = dp(6);
         icons.addView(bat, bl);
         row.addView(icons);
         status.addView(row, new FrameLayout.LayoutParams(-1, -1));
@@ -247,7 +245,8 @@ final class CcHead {
             int st = b.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
             boolean chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL;
             batTxt.setText(pct < 0 ? "" : pct + "%");
-            bat.set(pct, chg);
+            android.os.PowerManager pm = ctx.getSystemService(android.os.PowerManager.class);
+            bat.set(pct, chg, pm != null && pm.isPowerSaveMode());
         }
     }
 
@@ -333,68 +332,104 @@ final class CcHead {
     }
 
     /**
-     * Ikon bateri gaya asli Android (bentuk ThemedBatteryDrawable AOSP, kotak pandang 12x20):
-     * menegak dengan terminal di atas, isi dari bawah, rangka dwi-ton, kilat dipotong bila
-     * mengecas, merah bila rendah dan tidak mengecas.
+     * Ikon bateri Android 16 QPR2 / 17 (SystemUI UnifiedBattery): badan melintang 24x13 bucu 4,
+     * isi ikut paras, peratus di dalam guna glif rasmi, atribusi (kilat bila mengecas, + bila jimat
+     * bateri) di kanan bertindih 20% dengan potongan; tanpa atribusi, terminal kecil. Warna ikut
+     * BatteryColors: hijau mengecas, merah <= 20%, kuning jimat bateri.
      */
     static final class Battery extends View {
+        private static final float BODY_W = 24f, BODY_H = 13f, GLYPH_GAP = 0.8f;
+        private static final android.graphics.Path CAP = BatteryGlyphs.parse(
+                "M0.3333,-0.0037L0,-0.0037L0,6.0234L0.3333,6.0234C0.9777,6.0234 1.5,5.5011 1.5,4.8567L1.5,1.163C1.5,0.5187 0.9777,-0.0037 0.3333,-0.0037Z");
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Path frame = new android.graphics.Path();
-        private final android.graphics.Path bolt = new android.graphics.Path();
-        private final android.graphics.Path unit = new android.graphics.Path();
-        private final android.graphics.Path unitBolt = new android.graphics.Path();
-        private final android.graphics.Matrix m = new android.graphics.Matrix();
+        private final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
         private int pct = -1;
-        private boolean chg;
+        private boolean chg, saver;
 
         Battery(Context c) {
             super(c);
-            // M3.5,2 H1.33 C0.6,2 0,2.6 0,3.33 V18.67 C0,19.4 0.6,20 1.33,20 H10.67
-            // C11.4,20 12,19.4 12,18.67 V3.33 C12,2.6 11.4,2 10.67,2 H8.5 V0 H3.5 Z
-            unit.moveTo(3.5f, 2f); unit.lineTo(1.33f, 2f);
-            unit.cubicTo(0.6f, 2f, 0f, 2.6f, 0f, 3.33f); unit.lineTo(0f, 18.67f);
-            unit.cubicTo(0f, 19.4f, 0.6f, 20f, 1.33f, 20f); unit.lineTo(10.67f, 20f);
-            unit.cubicTo(11.4f, 20f, 12f, 19.4f, 12f, 18.67f); unit.lineTo(12f, 3.33f);
-            unit.cubicTo(12f, 2.6f, 11.4f, 2f, 10.67f, 2f); unit.lineTo(8.5f, 2f);
-            unit.lineTo(8.5f, 0f); unit.lineTo(3.5f, 0f); unit.close();
-            // M5,17.5 V12 H3 L7,4.5 V10 H9 Z
-            unitBolt.moveTo(5f, 17.5f); unitBolt.lineTo(5f, 12f); unitBolt.lineTo(3f, 12f);
-            unitBolt.lineTo(7f, 4.5f); unitBolt.lineTo(7f, 10f); unitBolt.lineTo(9f, 10f); unitBolt.close();
+            clear.setStyle(Paint.Style.STROKE);
+            clear.setStrokeWidth(2f);
+            clear.setStrokeJoin(Paint.Join.ROUND);
+            clear.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
         }
 
-        void set(int pc, boolean ch) {
-            if (pc != pct || ch != chg) { pct = pc; chg = ch; invalidate(); }
+        void set(int pc, boolean ch, boolean sv) {
+            if (pc != pct || ch != chg || sv != saver) { pct = pc; chg = ch; saver = sv; invalidate(); }
         }
+
+        /** Lebar keseluruhan (badan + atribusi/terminal) bagi tinggi h piksel. */
+        static int widthFor(int h) {
+            float s = h / BODY_H;
+            return (int) Math.ceil((BODY_W + BatteryGlyphs.width(BatteryGlyphs.BOLT) * 0.8f) * s);
+        }
+
+        private static int alpha(int c, float a) { return (c & 0x00FFFFFF) | (Math.round(a * 255) << 24); }
 
         @Override protected void onDraw(Canvas c) {
-            float sc = Math.min(getWidth() / 12f, getHeight() / 20f);
-            float ox = (getWidth() - 12f * sc) / 2f, oy = (getHeight() - 20f * sc) / 2f;
-            m.setScale(sc, sc);
-            m.postTranslate(ox, oy);
-            unit.transform(m, frame);
-            unitBolt.transform(m, bolt);
+            float s = getHeight() / BODY_H;
+            // Tema: FG cerah = latar gelap (DarkTheme), FG gelap = LightTheme
+            int fg = Cc.FG;
+            boolean darkTheme = (0.299 * ((fg >> 16) & 0xFF) + 0.587 * ((fg >> 8) & 0xFF) + 0.114 * (fg & 0xFF)) > 128;
+            int base = darkTheme ? 0xFFFFFFFF : 0xFF000000;
+            boolean special = chg || saver || (pct >= 0 && pct <= 20);
+            int fill = chg ? 0xFF18CC47 : saver ? 0xFFFFC917 : special ? 0xFFFF0E01 : base;
+            boolean full = pct >= 100;
+            boolean glyphs = pct >= 0;
+            int bg;
+            if (darkTheme) bg = alpha(0xFFFFFFFF, glyphs ? 0.55f : 0.45f);
+            else bg = alpha(0xFF000000, !special && glyphs ? 0.55f : 0.20f);
+            int glyph = !darkTheme && !special ? alpha(0xFFFFFFFF, 0.9f) : alpha(0xFF000000, 0.75f);
+            int attr = chg ? BatteryGlyphs.BOLT : saver ? BatteryGlyphs.PLUS : -1;
+
+            int layer = c.saveLayer(0, 0, getWidth(), getHeight(), null);
+            c.scale(s, s);
+            // badan
             p.setStyle(Paint.Style.FILL);
-            int fg = pct >= 0 && pct <= 15 && !chg ? 0xFFFF453A : Cc.FG;
-            // rangka dwi-ton (latar 30%)
-            p.setColor((Cc.FG & 0x00FFFFFF) | 0x4D000000);
-            c.drawPath(frame, p);
-            if (pct < 0) return;
-            float top = oy + 20f * sc * (1f - Math.max(0f, Math.min(100, pct)) / 100f);
-            c.save();
-            c.clipPath(frame);
-            if (chg) c.clipOutPath(bolt);
-            c.clipRect(0, top, getWidth(), getHeight());
-            p.setColor(fg);
-            c.drawRect(0, top, getWidth(), getHeight(), p);
-            c.restore();
-            if (chg) {
-                // kilat di bahagian kosong (atas paras) dilukis penuh
+            r.set(0, 0, BODY_W, BODY_H);
+            p.setColor(full ? fill : bg);
+            c.drawRoundRect(r, 4f, 4f, p);
+            if (!full && pct > 0) {
                 c.save();
-                c.clipRect(0, 0, getWidth(), top);
-                p.setColor(Cc.FG);
-                c.drawPath(bolt, p);
+                c.clipRect(0, 0, (float) Math.ceil(pct / 100f * BODY_W), BODY_H);
+                p.setColor(fill);
+                c.drawRoundRect(r, 2f, 2f, p);
                 c.restore();
             }
+            // peratus di dalam
+            if (glyphs) {
+                String t = String.valueOf(Math.min(100, pct));
+                float total = 0;
+                for (int k = 0; k < t.length(); k++) total += BatteryGlyphs.width(t.charAt(k) - '0') + (k > 0 ? GLYPH_GAP : 0);
+                float x = (BODY_W - total) / 2f;
+                p.setColor(glyph);
+                for (int k = 0; k < t.length(); k++) {
+                    int g = t.charAt(k) - '0';
+                    c.save();
+                    c.translate(x, (BODY_H - BatteryGlyphs.height(g)) / 2f);
+                    c.drawPath(BatteryGlyphs.path(g), p);
+                    c.restore();
+                    x += BatteryGlyphs.width(g) + GLYPH_GAP;
+                }
+            }
+            if (attr >= 0) {
+                // atribusi bertindih 20%, dengan potongan sekeliling (BlendMode.Clear)
+                c.save();
+                c.translate(BODY_W - 0.2f * BatteryGlyphs.width(attr), (BODY_H - BatteryGlyphs.height(attr)) / 2f);
+                c.drawPath(BatteryGlyphs.path(attr), clear);
+                p.setColor(base);
+                c.drawPath(BatteryGlyphs.path(attr), p);
+                c.restore();
+            } else {
+                // terminal: 1 unit selepas badan, tengah menegak
+                c.save();
+                c.translate(BODY_W + 1f, (BODY_H - 6.03f) / 2f);
+                p.setColor(full ? fill : bg);
+                c.drawPath(CAP, p);
+                c.restore();
+            }
+            c.restoreToCount(layer);
         }
     }
 }
