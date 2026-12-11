@@ -58,6 +58,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     Pal pal;
     private boolean askPending;
+    private Tab startTab;
     Store store;
     final List<Tab> tabs = new ArrayList<>();
     Tab cur;
@@ -94,11 +95,13 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         Intent in = getIntent();
         String start = urlFromIntent(in);
-        int mode = store.num(Store.ON_START, Store.START_CONTINUE);
+        // b != null: sistem mencipta semula tugas yang pengguna tidak tutup (proses dibunuh di latar),
+        // jadi sentiasa sambung senyap. b == null: pelancaran baharu, ikut tetapan.
+        int mode = b != null ? Store.START_CONTINUE : store.num(Store.ON_START, Store.START_CONTINUE);
         if (mode == Store.START_CONTINUE || (mode == Store.START_ASK && start != null)) restoreSession();
         else if (mode == Store.START_ASK && savedTabs() > 0) askPending = true;
         if (start != null) newTab(start, null);
-        else if (tabs.isEmpty()) blankTab(null, false);
+        else if (tabs.isEmpty()) startTab = blankTab(null, false);
         else select(tabs.get(Math.min(tabs.size() - 1, store.p.getInt("session_cur", 0))));
         // Panaskan enjin selepas laman utama dilukis: muat WebView, mulakan renderer, buka sambungan
         // awal ke enjin carian + dail laju teratas. Laman utama tidak menunggu WebView.
@@ -1365,8 +1368,16 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         go.setOnClickListener(v -> {
             askPending = false;
             d[0].dismiss();
-            Tab blank = cur;
-            if (blank != null && blank.home && !blank.live() && tabs.size() == 1) { tabs.remove(blank); cur = null; }
+            Tab blank = startTab;
+            String hp = store.homepage();
+            boolean untouched = blank != null && tabs.size() == 1 && tabs.get(0) == blank
+                    && (blank.home || (hp != null && blank.url != null && java.util.Objects.equals(Uri.parse(hp).getHost(), Uri.parse(blank.url).getHost())));
+            if (untouched) {
+                if (blank.live()) blank.destroy();
+                tabs.remove(blank);
+                cur = null;
+                content.removeAllViews();
+            }
             int base = tabs.size();
             restoreSession();
             if (tabs.size() > base) select(tabs.get(Math.min(tabs.size() - 1, base + store.p.getInt("session_cur", 0))));
