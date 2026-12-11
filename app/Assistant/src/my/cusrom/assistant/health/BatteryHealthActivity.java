@@ -70,6 +70,16 @@ public class BatteryHealthActivity extends Activity {
         liveTv.setPadding(0, Ui.dp(this, 8), 0, 0);
         hero.addView(liveTv);
 
+        // Cas perlahan selepas 80% (kernel CusRom, tampalan 0007); tersorok jika kernel tiada
+        if (my.cusrom.assistant.charge.ChargingActivity.slowSupported()) {
+            Ui.section(root, getString(R.string.slow_charge_sec));
+            LinearLayout sc = Ui.group(root);
+            Ui.toggle(sc, R.drawable.ic_m_battery, getString(R.string.slow_charge_title),
+                    getString(R.string.slow_charge_sub),
+                    my.cusrom.assistant.charge.ChargingActivity.slowOn(this),
+                    on -> my.cusrom.assistant.charge.ChargingActivity.setSlow(this, on));
+        }
+
         Ui.section(root, getString(R.string.health_sec_sources));
         LinearLayout g = Ui.group(root);
         Ui.value(g, getString(R.string.health_assistant_meas), measured > 0 ? measured + " mAh" : getString(R.string.health_none_yet));

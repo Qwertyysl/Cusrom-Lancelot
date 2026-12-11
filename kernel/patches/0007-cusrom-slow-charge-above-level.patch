@@ -2,10 +2,10 @@ From: CusRom
 Subject: [PATCH] charger: optional slow charge above a battery level
 
 diff --git a/drivers/power/supply/mediatek/charger/mtk_switch_charging.c b/drivers/power/supply/mediatek/charger/mtk_switch_charging.c
-index 46c4595c9..0a0d50f07 100644
+index 46c4595c9..8bb18912e 100644
 --- a/drivers/power/supply/mediatek/charger/mtk_switch_charging.c
 +++ b/drivers/power/supply/mediatek/charger/mtk_switch_charging.c
-@@ -60,6 +60,67 @@
+@@ -60,6 +60,68 @@
  #include "mtk_charger_intf.h"
  #include "mtk_switch_charging.h"
  
@@ -25,6 +25,7 @@ index 46c4595c9..0a0d50f07 100644
 +extern signed int battery_get_uisoc(void);
 +static int cusrom_slow_level;
 +static bool cusrom_slow_active;
++static bool cusrom_slow_node;
 +
 +static ssize_t state_cusrom_charge_show(struct kobject *kobj,
 +		struct kobj_attribute *attr, char *buf)
@@ -73,7 +74,7 @@ index 46c4595c9..0a0d50f07 100644
  struct tag_bootmode {
  	u32 size;
  	u32 tag;
-@@ -312,6 +373,8 @@ static void swchg_select_charging_current_limit(struct charger_manager *info)
+@@ -312,6 +374,8 @@ static void swchg_select_charging_current_limit(struct charger_manager *info)
  		pr_err("dhx---jeita_cc : %d\n", info->sw_jeita.cc);
  	}
  
@@ -82,13 +83,17 @@ index 46c4595c9..0a0d50f07 100644
  	// if (pdata->thermal_charging_current_limit != -1) {
  	// 	if (pdata->thermal_charging_current_limit <
  	// 	    pdata->charging_current_limit)
-@@ -788,6 +851,10 @@ int mtk_switch_charging_init(struct charger_manager *info)
+@@ -788,6 +852,14 @@ int mtk_switch_charging_init(struct charger_manager *info)
  {
  	struct switch_charging_alg_data *swch_alg;
  
-+	if (!power_kobj ||
-+	    sysfs_create_file(power_kobj, &state_cusrom_charge_attr.attr))
-+		chr_err("cusrom: state_cusrom_charge not created\n");
++	if (!cusrom_slow_node) {
++		if (!power_kobj ||
++		    sysfs_create_file(power_kobj, &state_cusrom_charge_attr.attr))
++			chr_err("cusrom: state_cusrom_charge not created\n");
++		else
++			cusrom_slow_node = true;
++	}
 +
  	swch_alg = devm_kzalloc(&info->pdev->dev,
  				sizeof(*swch_alg), GFP_KERNEL);
