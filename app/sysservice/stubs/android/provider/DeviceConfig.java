@@ -6,4 +6,5 @@ public final class DeviceConfig {
     public static boolean setProperty(String namespace, String name, String value, boolean makeDefault) {
         return false;
     }
+    public static String getProperty(String namespace, String name) { return null; }
 }
