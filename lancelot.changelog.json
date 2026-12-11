@@ -1,21 +1,51 @@
 {
   "version": "20261211",
-  "name": "CusRom 20261211 R3",
-  "datetime": 1796977389,
-  "tag": "rom-20261211-50",
+  "name": "CusRom 20261211 R4",
+  "datetime": 1796982878,
+  "tag": "rom-20261211-51",
   "changelog": [
-    "Updater: when a newer build comes out before you update, the newest build is downloaded; an older skipped build that was already downloaded is no longer offered or installed",
-    "Builds are now named by date and build number of the day, for example CusRom 20261211 R1, R2 and so on; shown in Settings, Updater and the zip file name",
-    "Control Centre: Android's own quick settings no longer appear after unlocking, on the lock screen or in games; only the CusRom Control Centre is used",
-    "Control Centre on the lock screen: swipe down from the top right while locked. Torch, brightness, volume, media, rotation, Focus and camera work straight away; Wi-Fi, Bluetooth, airplane mode, mobile data, hotspot, DNS, screen recording, editing and opening apps ask you to unlock first"
+    "Updater: download speed, time left and number of connections are shown in the notification and on the Updater page",
+    "Updater: a short loss of internet (DNS errors, Wi-Fi switching) no longer stops the download; it waits up to 10 minutes and continues by itself",
+    "Browser downloads: the notification shows the file, percent, speed with boost and connections, plus a Cancel button; when done it shows the file and average speed and opens it on tap",
+    "Browser downloads: cancelling no longer says all downloads finished; a cancelled download leaves no notification",
+    "Browser downloads: choose where files are saved (Download, Download/CusRom Browser or any folder name inside Download, existing or new)",
+    "Browser downloads: delete the file or only remove it from the list, and clear the whole history",
+    "Browser: data saver scripts do less work when pages change a lot, so heavy pages and benchmarks run faster"
   ],
   "changelog_ms": [
-    "Updater: bila build lebih baharu keluar sebelum anda kemas kini, build terbaharu yang dimuat turun; build lama yang dilangkau dan sudah dimuat turun tidak lagi ditawarkan atau dipasang",
-    "Build kini dinamakan ikut tarikh dan nombor build hari itu, contohnya CusRom 20261211 R1, R2 dan seterusnya; dipapar di Tetapan, Updater dan nama fail zip",
-    "Pusat Kawalan: Tetapan Pantas Android tidak lagi muncul selepas buka kunci, di skrin kunci atau dalam game; hanya Pusat Kawalan CusRom digunakan",
-    "Pusat Kawalan di skrin kunci: leret ke bawah dari kanan atas semasa berkunci. Lampu suluh, kecerahan, kelantangan, media, autoputar, Fokus dan kamera terus berfungsi; Wi-Fi, Bluetooth, mod pesawat, data mudah alih, hotspot, DNS, rakam skrin, suai dan buka app meminta buka kunci dahulu"
+    "Updater: kelajuan muat turun, baki masa dan bilangan sambungan dipapar dalam pemberitahuan dan halaman Updater",
+    "Updater: internet terputus seketika (ralat DNS, tukar Wi-Fi) tidak lagi menghentikan muat turun; ia menunggu sehingga 10 minit dan sambung sendiri",
+    "Muat turun Browser: pemberitahuan memapar fail, peratus, kelajuan dengan boost dan sambungan, serta butang Batal; bila siap ia memapar fail dan purata kelajuan, ketik untuk buka",
+    "Muat turun Browser: batal tidak lagi berkata semua muat turun selesai; muat turun yang dibatal tidak meninggalkan pemberitahuan",
+    "Muat turun Browser: pilih tempat simpan (Download, Download/CusRom Browser atau mana-mana nama folder dalam Download, sedia ada atau baharu)",
+    "Muat turun Browser: padam fail atau buang dari senarai sahaja, dan kosongkan semua sejarah",
+    "Browser: skrip penjimat data kurang bekerja bila halaman banyak berubah, jadi laman berat dan benchmark lebih laju"
   ],
   "history": [
+    {
+      "version": "20261211",
+      "name": "CusRom 20261211 R4",
+      "datetime": 1796982878,
+      "tag": "rom-20261211-51",
+      "changelog": [
+        "Updater: download speed, time left and number of connections are shown in the notification and on the Updater page",
+        "Updater: a short loss of internet (DNS errors, Wi-Fi switching) no longer stops the download; it waits up to 10 minutes and continues by itself",
+        "Browser downloads: the notification shows the file, percent, speed with boost and connections, plus a Cancel button; when done it shows the file and average speed and opens it on tap",
+        "Browser downloads: cancelling no longer says all downloads finished; a cancelled download leaves no notification",
+        "Browser downloads: choose where files are saved (Download, Download/CusRom Browser or any folder name inside Download, existing or new)",
+        "Browser downloads: delete the file or only remove it from the list, and clear the whole history",
+        "Browser: data saver scripts do less work when pages change a lot, so heavy pages and benchmarks run faster"
+      ],
+      "changelog_ms": [
+        "Updater: kelajuan muat turun, baki masa dan bilangan sambungan dipapar dalam pemberitahuan dan halaman Updater",
+        "Updater: internet terputus seketika (ralat DNS, tukar Wi-Fi) tidak lagi menghentikan muat turun; ia menunggu sehingga 10 minit dan sambung sendiri",
+        "Muat turun Browser: pemberitahuan memapar fail, peratus, kelajuan dengan boost dan sambungan, serta butang Batal; bila siap ia memapar fail dan purata kelajuan, ketik untuk buka",
+        "Muat turun Browser: batal tidak lagi berkata semua muat turun selesai; muat turun yang dibatal tidak meninggalkan pemberitahuan",
+        "Muat turun Browser: pilih tempat simpan (Download, Download/CusRom Browser atau mana-mana nama folder dalam Download, sedia ada atau baharu)",
+        "Muat turun Browser: padam fail atau buang dari senarai sahaja, dan kosongkan semua sejarah",
+        "Browser: skrip penjimat data kurang bekerja bila halaman banyak berubah, jadi laman berat dan benchmark lebih laju"
+      ]
+    },
     {
       "version": "20261211",
       "name": "CusRom 20261211 R3",
