@@ -50,4 +50,48 @@ public final class HeadsUpGate {
             }
         } catch (Exception e) { Log.w(TAG, "heads-up", e); }
     }
+
+    // ------------------------------------------------------------------ peratus bateri
+    private static final String PCT = "status_bar_show_battery_percent";
+    /** Nilai peratus bateri pengguna sebelum gaya pulau (dipulihkan bila tukar gaya); -1 = tiada. */
+    private static final String KEY_PCT_SAVED = "cusrom_pct_before_island";
+
+    /**
+     * Gaya pulau (Live Activity): peratus bateri DALAM ikon (status bar sempit di sebelah pulau).
+     * Gaya lain: nilai pengguna sebelum itu dipulihkan. LineageOS: 0 sembunyi, 1 dalam ikon, 2 sebelah.
+     */
+    public static void syncBatteryPct(Context c) {
+        android.content.ContentResolver cr = c.getContentResolver();
+        try {
+            int cur = linPct(cr);
+            int saved = Settings.Global.getInt(cr, KEY_PCT_SAVED, -1);
+            if (islandStyle(c)) {
+                if (cur == 1) return;
+                if (saved < 0) Settings.Global.putInt(cr, KEY_PCT_SAVED, cur < 0 ? 2 : cur);
+                setLinPct(cr, 1);
+                Log.i(TAG, "pulau: peratus bateri dalam ikon");
+            } else if (saved >= 0) {
+                setLinPct(cr, saved);
+                Settings.Global.putInt(cr, KEY_PCT_SAVED, -1);
+                Log.i(TAG, "peratus bateri dipulihkan: " + saved);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "peratus bateri", e);
+        }
+    }
+
+    private static int linPct(android.content.ContentResolver cr) {
+        try (android.database.Cursor q = cr.query(android.net.Uri.parse("content://lineagesettings/system"),
+                new String[]{"value"}, "name=?", new String[]{PCT}, null)) {
+            if (q != null && q.moveToFirst()) return Integer.parseInt(q.getString(0));
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
+    private static void setLinPct(android.content.ContentResolver cr, int v) {
+        android.content.ContentValues cv = new android.content.ContentValues();
+        cv.put("name", PCT);
+        cv.put("value", String.valueOf(v));
+        cr.insert(android.net.Uri.parse("content://lineagesettings/system"), cv);
+    }
 }

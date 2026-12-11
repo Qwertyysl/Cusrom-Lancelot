@@ -36,6 +36,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)) {
             applyAnimationOnce(ctx);
             applyBatteryPercentOnce(ctx);
+            my.cusrom.assistant.notif.HeadsUpGate.syncBatteryPct(ctx);   // gaya pulau: peratus dalam ikon
             androidPanelsOnce(ctx);
             my.cusrom.assistant.helper.Features.sync(ctx);   // pembantu Game Space/Kunci app/Mod poket
             my.cusrom.assistant.update.OtaEngine.onBoot(ctx);   // sorok Updater selepas OTA pertama berjaya

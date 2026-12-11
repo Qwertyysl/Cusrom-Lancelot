@@ -87,7 +87,8 @@ public class NotifStyleActivity extends Activity {
     }
 
     private void set(String v) {
-        Features.prefs(this).edit().putString(HeadsUpGate.KEY_STYLE, v).apply();
+        Features.prefs(this).edit().putString(HeadsUpGate.KEY_STYLE, v).commit();
+        HeadsUpGate.syncBatteryPct(this);
         if (!"android".equals(v)) NotifListener.ensureAccess(this);
         Pill.dropAll();
         HeadsUpGate.sync(this);
