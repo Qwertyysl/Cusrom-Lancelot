@@ -182,6 +182,7 @@ public final class CusRomGestureService extends SystemService {
             // Enjin OTA (try sendiri: ralat di sini tidak menghalang ciri lain)
             try { new OtaDownloader(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "ota", t); }
             try { new MemDiag(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "mem", t); }
+            try { new LogDump(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "logdump", t); }
             try { new DnsStats(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "dns", t); }
             try { new TorchLevel(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "torch", t); }
             try { new SlowCharge(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "slowcharge", t); }

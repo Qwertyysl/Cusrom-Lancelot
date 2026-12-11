@@ -96,10 +96,15 @@ public final class LogShare {
             z.write((header() + "\n" + torchInfo(c) + "\n").getBytes(StandardCharsets.UTF_8));
             z.closeEntry();
             otherLines = 0;
-            boolean got = logcat(z, "logcat.txt", "all");
-            if (!got) got = logcat(z, "logcat.txt", "main,system,crash,events,radio");
-            cmd(z, "logcat-kernel.txt", "logcat", "-d", "-b", "kernel", "-v", "threadtime");
-            cmd(z, "dmesg.txt", "dmesg");
+            // Log penuh melalui servis sistem CusRom (tanpa dialog persetujuan Android); jika tiada
+            // (ROM lama) atau gagal, guna logcat app sendiri seperti sebelum ini.
+            boolean got = systemDump(c, z);
+            if (!got) {
+                got = logcat(z, "logcat.txt", "all");
+                if (!got) got = logcat(z, "logcat.txt", "main,system,crash,events,radio");
+                cmd(z, "logcat-kernel.txt", "logcat", "-d", "-b", "kernel", "-v", "threadtime");
+                cmd(z, "dmesg.txt", "dmesg");
+            }
             cmd(z, "getprop.txt", "getprop");
             dropbox(c, z);
             if (!got) { f.delete(); return null; }
@@ -127,7 +132,7 @@ public final class LogShare {
             long t = since;
             while ((e = db.getNextEntry(null, t)) != null) {
                 t = e.getTimeMillis();
-                all.add(new Object[]{e.getTag(), t});
+                if (!DUMP_TAG.equals(e.getTag())) all.add(new Object[]{e.getTag(), t});
                 e.close();
             }
             java.util.List<String> key = java.util.Arrays.asList("SYSTEM_LAST_KMSG", "SYSTEM_BOOT",
@@ -174,6 +179,58 @@ public final class LogShare {
             z.closeEntry();
         } catch (Exception ignored) { }
     }
+
+    /**
+     * Minta servis sistem (LogDump dalam system_server) menyimpan logcat penuh + kernel ke DropBox,
+     * kemudian salin ke zip sebagai logcat-full.txt. false jika servis tiada, gagal atau tamat masa.
+     */
+    private static boolean systemDump(Context c, ZipOutputStream z) {
+        android.content.ContentResolver cr = c.getContentResolver();
+        try {
+            if (android.provider.Settings.Global.getInt(cr, "cusrom_logdump_ready", 0) != 1) return false;
+            long t0 = System.currentTimeMillis();
+            String nonce = Long.toString(t0);
+            android.provider.Settings.Global.putString(cr, "cusrom_logdump_req", nonce);
+            boolean ok = false;
+            for (int i = 0; i < 150 && !ok; i++) {      // had ~45 s
+                Thread.sleep(300);
+                String d = android.provider.Settings.Global.getString(cr, "cusrom_logdump_done");
+                if ((nonce + ":fail").equals(d)) return false;
+                ok = nonce.equals(d);
+            }
+            if (!ok) return false;
+            android.os.DropBoxManager db = c.getSystemService(android.os.DropBoxManager.class);
+            android.os.DropBoxManager.Entry e = db.getNextEntry(DUMP_TAG, t0 - 1000), last = null;
+            while (e != null) {           // entri terbaharu
+                if (last != null) last.close();
+                last = e;
+                e = db.getNextEntry(DUMP_TAG, e.getTimeMillis());
+            }
+            if (last == null) return false;
+            long n = 0;
+            int lines = 0;
+            try (InputStream in = last.getInputStream()) {
+                if (in == null) return false;
+                z.putNextEntry(new ZipEntry("logcat-full.txt"));
+                byte[] b = new byte[65536];
+                int r;
+                while ((r = in.read(b)) > 0) {
+                    z.write(b, 0, r);
+                    n += r;
+                    for (int k = 0; k < r; k++) if (b[k] == '\n') lines++;
+                }
+                z.closeEntry();
+            } finally {
+                last.close();
+            }
+            otherLines += lines;
+            return n > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static final String DUMP_TAG = "cusrom_logdump";
 
     /** logcat ke zip, sambil mengira baris dari proses lain (semak sama ada akses log penuh diberi). */
     private static boolean logcat(ZipOutputStream z, String name, String buffers) {

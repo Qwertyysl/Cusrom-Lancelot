@@ -106,4 +106,5 @@
     <string name="gallery_auto">Automatik</string>
     <string name="gallery_auto_long">Automatik (galeri telefon)</string>
     <string name="processing">Memproses…</string>
+    <string name="review_done">Siap · ketik untuk buka dalam galeri</string>
 </resources>

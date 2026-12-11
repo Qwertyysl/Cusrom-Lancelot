@@ -122,6 +122,17 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private Views.Focus focusV;
     private TextView resChip, recTime, nightBadge, vfLabel, hint, countdown, panoGuide;
     private ImageView flashBtn, moreBtn, thumb, flipBtn;
+    /** Foto yang masih diproses (slot -> salinan kecil pratonton untuk paparan semakan). */
+    private final java.util.Map<Saver.Slot, Bitmap> processing = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
+    /** Cincin putar di sekeliling butang foto terakhir semasa ada foto diproses. */
+    private ProgressBar thumbRing;
+    /** Paparan semakan: foto sementara + bar proses, diganti foto siap secara automatik. */
+    private FrameLayout review;
+    private ImageView reviewImg;
+    private ProgressBar reviewBar;
+    private TextView reviewText;
+    private Saver.Slot reviewSlot;
+    private Uri reviewUri;
     private Views.Shutter shutter;
     private LinearLayout zoomRow, modeRow;
     private FrameLayout modeBox;
@@ -442,7 +453,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     @Override public void onFirstFrame() { }
 
     @Override public void onReady(Cam.Info info, Size preview) {
-        if (capturing && lastShot != null) saver.discard(lastShot.slot);   // tangkapan terputus oleh buka semula
+        if (capturing && lastShot != null) discard(lastShot.slot);   // tangkapan terputus oleh buka semula
         capturing = false;
         if (info.hiBad && !prefs.gb(Prefs.hiBadKey(info.id), false)) {
             // HAL tolak saiz resolusi tinggi: ingat, supaya cip/auto malam guna saiz sebenar
@@ -455,7 +466,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onError(String why) {
         Log.e(TAG, "ralat kamera: " + why);
-        if (capturing && lastShot != null) saver.discard(lastShot.slot);
+        if (capturing && lastShot != null) discard(lastShot.slot);
         capturing = false;
         if (sessionKind == Cam.S_NIGHT && !nightFailed) {
             // sesi YUV penuh tidak disokong: matikan malam untuk sesi ini, buka semula sebagai foto biasa
@@ -528,8 +539,143 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         }
         if (!up.isMutable()) { Bitmap mu = up.copy(Bitmap.Config.ARGB_8888, true); up.recycle(); up = mu; }
         label(up, getString(R.string.processing));
+        int big = Math.max(up.getWidth(), up.getHeight());
+        float sc = big > 1280 ? 1280f / big : 1f;
+        processing.put(sl, Bitmap.createScaledBitmap(up, Math.max(1, Math.round(up.getWidth() * sc)),
+                Math.max(1, Math.round(up.getHeight() * sc)), true));
+        updateRing();
         thumb.setImageBitmap(Bitmap.createScaledBitmap(up, 240, Math.max(1, up.getHeight() * 240 / up.getWidth()), true));
         saver.placeholder(sl, up, shot, u -> { if (!sl.closed || lastUri == null) lastUri = u; });
+    }
+
+    private void discard(Saver.Slot sl) {
+        saver.discard(sl);
+        main.post(() -> finished(sl, null));
+    }
+
+    /** Foto siap (uri) atau gagal (null): buang dari senarai proses, kemas kini cincin & paparan semakan. */
+    private void finished(Saver.Slot sl, Uri uri) {
+        if (sl == null) return;
+        Bitmap b = processing.remove(sl);
+        updateRing();
+        if (review != null && reviewSlot == sl) {
+            if (uri == null) { closeReview(); Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); }
+            else showFinal(uri);
+        }
+        if (b != null && (review == null || reviewSlot != sl)) b.recycle();
+    }
+
+    private void updateRing() {
+        if (thumbRing != null) thumbRing.setVisibility(processing.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** Slot yang masih diproses untuk uri galeri ini (entri pratonton), atau yang terbaharu. */
+    private Saver.Slot pendingFor(Uri u) {
+        Saver.Slot last = null;
+        synchronized (processing) {
+            for (Saver.Slot sl : processing.keySet()) {
+                if (u != null && u.equals(sl.uri)) return sl;
+                last = sl;
+            }
+        }
+        return last;
+    }
+
+    /**
+     * Semakan foto yang sedang diproses: gambar sementara + bar proses. Foto siap menggantinya
+     * secara automatik; ketik untuk buka dalam galeri. Diputar ikut cara telefon dipegang
+     * (aktiviti dikunci potret), sama seperti ikon.
+     */
+    private void showReview(Saver.Slot sl) {
+        closeReview();
+        reviewSlot = sl;
+        reviewUri = null;
+        review = new FrameLayout(this);
+        review.setBackgroundColor(0xFF000000);
+        review.setClickable(true);
+        int rot = deviceOrient;
+        boolean side = rot == 90 || rot == 270;
+        int rw = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int rh = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        FrameLayout box = new FrameLayout(this);
+        box.setRotation(-rot);
+        review.addView(box, new FrameLayout.LayoutParams(side ? rh : rw, side ? rw : rh, Gravity.CENTER));
+        reviewImg = new ImageView(this);
+        reviewImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap b = processing.get(sl);
+        if (b != null && !b.isRecycled()) reviewImg.setImageBitmap(b);
+        reviewImg.setOnClickListener(v -> { if (reviewUri != null) { Uri u = reviewUri; closeReview(); lastUri = u; viewUri(); } });
+        box.addView(reviewImg, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setPadding(dp(32), dp(12), dp(32), (side ? 0 : insetBottom) + dp(28));
+        reviewText = new TextView(this);
+        reviewText.setTextColor(0xFFFFFFFF);
+        reviewText.setTextSize(14);
+        reviewText.setGravity(Gravity.CENTER);
+        reviewText.setText(R.string.processing);
+        bottom.addView(reviewText, new LinearLayout.LayoutParams(-2, -2));
+        reviewBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        reviewBar.setIndeterminate(true);
+        reviewBar.setIndeterminateTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
+        bl.topMargin = dp(10);
+        bottom.addView(reviewBar, bl);
+        box.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        ImageView close = new ImageView(this);
+        close.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
+        close.setColorFilter(0xFFFFFFFF);
+        close.setPadding(dp(12), dp(12), dp(12), dp(12));
+        close.setContentDescription(getString(android.R.string.cancel));
+        close.setOnClickListener(v -> closeReview());
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
+        cl.topMargin = (side ? 0 : insetTop) + dp(8);
+        cl.leftMargin = dp(8);
+        box.addView(close, cl);
+        root.addView(review, new FrameLayout.LayoutParams(-1, -1));
+        review.setAlpha(0f);
+        review.animate().alpha(1f).setDuration(180).start();
+    }
+
+    /** Foto siap: muat versi diproses ke paparan semakan dan sembunyikan bar. */
+    private void showFinal(Uri uri) {
+        reviewUri = uri;
+        final FrameLayout r = review;
+        int max = Math.max(root.getWidth(), root.getHeight());
+        new Thread(() -> {
+            Bitmap b = null;
+            try {
+                b = android.graphics.ImageDecoder.decodeBitmap(
+                        android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
+                        (dec, info, src) -> {
+                            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                            int k = 1;
+                            while (Math.max(w, h) / (k * 2) >= Math.max(1, max)) k *= 2;
+                            dec.setTargetSampleSize(k);
+                        });
+            } catch (Exception e) { Log.w(TAG, "semakan " + uri, e); }
+            final Bitmap fb = b;
+            main.post(() -> {
+                if (review != r || r == null) { if (fb != null) fb.recycle(); return; }
+                if (fb != null) {
+                    reviewImg.setAlpha(0.4f);
+                    reviewImg.setImageBitmap(fb);
+                    reviewImg.animate().alpha(1f).setDuration(250).start();
+                }
+                reviewBar.setVisibility(View.GONE);
+                reviewText.setText(R.string.review_done);
+            });
+        }, "CusRomReview").start();
+    }
+
+    private void closeReview() {
+        if (review == null) return;
+        root.removeView(review);
+        review = null;
+        reviewImg = null;
+        reviewSlot = null;
+        reviewUri = null;
     }
 
     /** Bingkai hampir hitam (salinan gagal / pratonton belum dilukis). */
@@ -568,7 +714,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         Log.e(TAG, "foto tamat masa, vendor=" + cam.lastShotVendor);
         cam.hdrReset();
         capturing = false;
-        if (lastShot != null) saver.discard(lastShot.slot);
+        if (lastShot != null) discard(lastShot.slot);
         if (cam.lastShotVendor && cur != null) { onVendorBad(cur.id); return; }
         Toast.makeText(this, R.string.err_camera, Toast.LENGTH_SHORT).show();
         refreshUi();
@@ -612,7 +758,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             Log.e(TAG, "malam: memori tidak cukup", e);
             night = null;
             Cam.Shot ls = lastShot;
-            main.post(() -> { countdown(null); capturing = false; if (ls != null) saver.discard(ls.slot); Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); });
+            main.post(() -> { countdown(null); capturing = false; if (ls != null) discard(ls.slot); Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); });
         }
     }
 
@@ -715,7 +861,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 hdrBusy = false;
                 cam.setHdrScene(hdrSceneOn);
                 if (res == null) {
-                    if (shot != null) saver.discard(shot.slot);
+                    if (shot != null) discard(shot.slot);
                     Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show();
                     refreshUi();
                     return;
@@ -791,6 +937,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 capturing = false;
                 lastUri = uri;
                 if (t != null) thumb.setImageBitmap(t);
+                finished(j.slot, uri);
                 if (intentKind == I_IMAGE) {
                     Intent r = new Intent();
                     if (intentOutput == null && t != null) r.putExtra("data", t);
@@ -802,6 +949,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             }
             @Override public void failed() {
                 capturing = false;
+                finished(j.slot, null);
                 Toast.makeText(CameraActivity.this, R.string.err_save, Toast.LENGTH_SHORT).show();
                 refreshUi();
             }
@@ -1170,6 +1318,12 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         thumb.setContentDescription(getString(R.string.a11y_gallery));
         thumb.setOnClickListener(v -> openGallery());
         root.addView(thumb, at(dp(50), dp(50), Gravity.BOTTOM | Gravity.START, dp(28), 0, 0, 0));
+        thumbRing = new ProgressBar(this);
+        thumbRing.setIndeterminate(true);
+        thumbRing.setIndeterminateTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        thumbRing.setClickable(false);
+        thumbRing.setVisibility(processing.isEmpty() ? View.GONE : View.VISIBLE);
+        root.addView(thumbRing, at(dp(62), dp(62), Gravity.BOTTOM | Gravity.START, dp(22), 0, 0, 0));
         shutter = new Views.Shutter(this);
         shutter.setOnClickListener(v -> onShutterPressed());
         root.addView(shutter, at(dp(78), dp(78), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 0));
@@ -1218,6 +1372,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         int shutterBottom = insetBottom + dp(40);
         ((FrameLayout.LayoutParams) shutter.getLayoutParams()).bottomMargin = shutterBottom;
         ((FrameLayout.LayoutParams) thumb.getLayoutParams()).bottomMargin = shutterBottom + dp(14);
+        if (thumbRing != null) ((FrameLayout.LayoutParams) thumbRing.getLayoutParams()).bottomMargin = shutterBottom + dp(8);
         ((FrameLayout.LayoutParams) flipBtn.getLayoutParams()).bottomMargin = shutterBottom + dp(15);
         ((FrameLayout.LayoutParams) hint.getLayoutParams()).bottomMargin = insetBottom + dp(14);
         ((FrameLayout.LayoutParams) modeBox.getLayoutParams()).bottomMargin = shutterBottom + dp(90);
@@ -1742,6 +1897,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     }
 
     private void viewUri() {
+        Saver.Slot pend = pendingFor(lastUri);
+        if (pend != null) { showReview(pend); return; }
         String type = getContentResolver().getType(lastUri);
         Gallery.open(this, prefs, lastUri, type);
     }
@@ -1762,6 +1919,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     }
 
     @Override public void onBackPressed() {
+        if (review != null) { closeReview(); return; }
         if (closeSheets()) return;
         super.onBackPressed();
     }

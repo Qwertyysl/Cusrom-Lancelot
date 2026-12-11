@@ -114,7 +114,9 @@
     "Browser: the ad blocker now makes blocked requests fail like a network error instead of answering them with an empty page. Before, pages and ad-block tests saw the ad scripts as loaded, so blocking looked like it did nothing. The StevenBlack ad and tracker host list is also added. Not yet confirmed on a phone",
     "Browser: a download now asks for confirmation (file name, size and site) before it starts, and removing a download from the list, deleting its file or cancelling it also asks first",
     "Browser: the normal (non-boost) download speed is now the live speed of the fastest single connection instead of a value measured once at the start, so it moves with the real speed",
-    "Browser: the number on the Downloads icon in the menu is no longer cut off, and the address bar no longer keeps the old address after you close a tab or open a new one"
+    "Browser: the number on the Downloads icon in the menu is no longer cut off, and the address bar no longer keeps the old address after you close a tab or open a new one",
+    "Share logs (About) now collects the full system and kernel logs through the CusRom system service, so Android's \"Allow access to all device logs?\" prompt is no longer needed (it often did not appear, leaving only the Assistant's own log)",
+    "Camera: while a photo is still processing, a spinning ring shows around the last-photo button. Tapping it opens the photo with a progress bar, and the processed photo replaces it automatically when ready (tap it to open the gallery). Works in landscape too"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -230,6 +232,8 @@
     "Browser: penyekat iklan kini membuat permintaan yang disekat gagal seperti ralat rangkaian, bukan menjawabnya dengan halaman kosong. Sebelum ini laman dan ujian penyekat iklan melihat skrip iklan seolah-olah berjaya dimuat, jadi sekatan nampak tidak berfungsi. Senarai hos iklan dan penjejak StevenBlack juga ditambah. Belum disahkan pada telefon",
     "Browser: muat turun kini meminta pengesahan (nama fail, saiz dan laman) sebelum bermula, dan membuang muat turun dari senarai, memadam failnya atau membatalkannya juga bertanya dahulu",
     "Browser: kelajuan muat turun biasa (tanpa boost) kini ialah kelajuan langsung sambungan tunggal terpantas, bukan nilai yang diukur sekali di permulaan, jadi ia bergerak ikut kelajuan sebenar",
-    "Browser: nombor pada ikon Muat turun dalam menu tidak lagi terpotong, dan bar alamat tidak lagi menyimpan alamat lama selepas anda menutup tab atau membuka tab baharu"
+    "Browser: nombor pada ikon Muat turun dalam menu tidak lagi terpotong, dan bar alamat tidak lagi menyimpan alamat lama selepas anda menutup tab atau membuka tab baharu",
+    "Kongsi log (Perihal) kini mengumpul log sistem dan kernel penuh melalui servis sistem CusRom, jadi soalan Android \"Benarkan akses semua log peranti?\" tidak diperlukan lagi (ia sering tidak muncul dan hanya log Assistant sendiri yang didapati)",
+    "Kamera: semasa foto masih diproses, cincin berputar muncul di sekeliling butang foto terakhir. Tekan untuk buka foto dengan bar proses, dan foto yang siap diproses akan menggantinya secara automatik (tekan untuk buka galeri). Berfungsi dalam landskap juga"
   ]
 }
