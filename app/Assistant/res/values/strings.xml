@@ -858,4 +858,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dexopt_done">Apps optimised</string>
     <string name="dexopt_done_sub">%1$d apps ready to run faster</string>
     <string name="media_pill_desc">%1$s is playing. Tap for controls</string>
+    <string name="recents_sec">Recents</string>
+    <string name="recents_icons_title">App icon and name on cards</string>
+    <string name="recents_icons_sub">Experimental. Takes effect after a restart; may do nothing on this base.</string>
 </resources>

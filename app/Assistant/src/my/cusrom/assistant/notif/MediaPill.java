@@ -37,6 +37,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -132,6 +133,7 @@ public final class MediaPill {
     private String swapId;
     private String lastMainId = "", lastBubId = "";
     private int curWingL;
+    private String builtWing = "";
     /** Teks/cincin hidup dalam pulau (masa panggilan, pemasa, peratus muat turun). */
     private final List<Runnable> live = new ArrayList<>();
     private final Runnable islandTick = this::onIslandTick, peekR = this::render;
@@ -454,13 +456,17 @@ public final class MediaPill {
             boolean tm = HeadsUpGate.islandType(svc, "timer"), dl = HeadsUpGate.islandType(svc, "download");
             StatusBarNotification[] all = (tm || dl) ? NotifListener.active() : null;
             if (all != null) {
-                String top = topPkg(), me = svc.getPackageName();
+                String top = null, me = svc.getPackageName();
                 boolean haveC = false, haveD = false;
                 for (StatusBarNotification n : all) {
                     Notification x = n.getNotification();
                     android.os.Bundle e = x.extras;
                     if (e == null || (x.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) == 0) continue;
                     if (e.containsKey(Notification.EXTRA_MEDIA_SESSION) || Notification.CATEGORY_CALL.equals(x.category)) continue;
+                    boolean ch = tm && !haveC && e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
+                    boolean pr = dl && !haveD && e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0;
+                    if (!ch && !pr) continue;
+                    if (top == null) top = topPkg();   // dibaca hanya bila ada calon
                     if (n.getPackageName().equals(top)) continue;
                     if (tm && !haveC && e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && !n.getPackageName().equals(me)) {
                         boolean down = e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN);
@@ -686,7 +692,7 @@ public final class MediaPill {
                     .setInterpolator(new OvershootInterpolator(0.8f)).start();
         } else if (want == M_PILL && from == M_NONE) {
             // pulau keluar dari notch: melebar dari tengah
-            v.setPivotX(v.getLayoutParams().width / 2f);
+            v.setPivotX(islandPivot(v));
             v.setPivotY(0);
             v.setScaleX(0.45f);
             v.setAlpha(0f);
@@ -699,7 +705,7 @@ public final class MediaPill {
             main.setScaleX(0.82f);
             main.animate().scaleX(1f).setDuration(380).setInterpolator(new OvershootInterpolator(1.2f)).start();
         } else if (want == M_PILL && from == M_CARD) {
-            v.setPivotX(v.getLayoutParams().width / 2f);
+            v.setPivotX(islandPivot(v));
             v.setPivotY(0);
             v.setScaleX(1.6f);
             v.setScaleY(1.6f);
@@ -714,8 +720,15 @@ public final class MediaPill {
         if (!live.isEmpty()) h.postDelayed(islandTick, 1000);
     }
 
+    /** Pangsi tengah pulau utama (akar WRAP_CONTENT tidak mempunyai lebar tetap). */
+    private float islandPivot(View v) {
+        if (v instanceof IslandRoot && ((IslandRoot) v).main != null) return ((IslandRoot) v).main.getLayoutParams().width / 2f;
+        return v.getLayoutParams() != null && v.getLayoutParams().width > 0 ? v.getLayoutParams().width / 2f : 0;
+    }
+
     private void onIslandTick() {
         if (mode != M_PILL || live.isEmpty()) return;
+        if (!acts.isEmpty() && !wingKey(acts.get(0)).equals(builtWing)) { render(); return; }   // lebar sayap berubah
         for (Runnable r : live) r.run();
         h.postDelayed(islandTick, 1000);
     }
@@ -807,10 +820,16 @@ public final class MediaPill {
         return Math.max(n, peekPkgs.size());
     }
 
+    /** Masa panggilan sahaja; status perkataan (mendail, ditahan) terlalu lebar untuk sayap. */
+    private static String callTime() {
+        String s = CallUi.islandStatus();
+        return s != null && s.matches("\\d+:\\d{2}(:\\d{2})?") ? s : "";
+    }
+
     /** Teks sayap kanan sekarang (null = bukan teks). */
     private String rightText(Act a) {
         switch (a.type) {
-            case T_CALL: return CallUi.islandStatus();
+            case T_CALL: return callTime();
             case T_CHRONO: return chronoText(a.sbn);
             case T_CHG: return chargeLevel() + "%";
             case T_NOTIF: { int c = peekCount(); return c > 99 ? "99+" : String.valueOf(c); }
@@ -968,7 +987,7 @@ public final class MediaPill {
             StatusBarNotification[] ref = {a.sbn};
             live.add(() -> {
                 if (ref[0] != null) ref[0] = fresh(ref[0]);
-                t.setText(a.type == T_CALL ? CallUi.islandStatus() : chronoText(ref[0]));
+                t.setText(a.type == T_CALL ? callTime() : chronoText(ref[0]));
             });
         }
         t.setLayoutParams(new FrameLayout.LayoutParams(-2, -2));
@@ -1010,6 +1029,7 @@ public final class MediaPill {
         Act main = acts.get(0), bub = acts.size() > 1 ? acts.get(1) : null;
         int wl = wingL(main), wr = wingR(main), hgt = Math.max(n.bottom, dp(20)) + dp(2);
         curWingL = wl;
+        builtWing = wingKey(main);
         int box = hgt - dp(2);   // kawasan kandungan di atas lengkung bawah
 
         IslandRoot root = new IslandRoot(svc);
@@ -1027,7 +1047,8 @@ public final class MediaPill {
         isl.addView(l, ll);
         View r = rightView(main);
         r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.TOP);
+        ViewGroup.LayoutParams ro = r.getLayoutParams();
+        FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(ro != null ? ro.width : -2, ro != null ? ro.height : -2, Gravity.END | Gravity.TOP);
         rl.rightMargin = dp(8);
         rl.topMargin = Math.max(0, (box - (r.getLayoutParams().height > 0 ? r.getLayoutParams().height : r.getMeasuredHeight())) / 2);
         isl.addView(r, rl);

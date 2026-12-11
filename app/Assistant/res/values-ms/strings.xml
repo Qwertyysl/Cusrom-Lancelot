@@ -842,4 +842,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="dexopt_done">App sudah dioptimumkan</string>
     <string name="dexopt_done_sub">%1$d app sedia berjalan lebih laju</string>
     <string name="media_pill_desc">%1$s sedang dimainkan. Tekan untuk kawalan</string>
+    <string name="recents_sec">Recents</string>
+    <string name="recents_icons_title">Ikon dan nama app pada kad</string>
+    <string name="recents_icons_sub">Percubaan. Berkesan selepas restart; mungkin tiada kesan pada asas ini.</string>
 </resources>

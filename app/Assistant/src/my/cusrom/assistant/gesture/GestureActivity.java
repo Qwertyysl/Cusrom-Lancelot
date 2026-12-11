@@ -17,6 +17,8 @@ public class GestureActivity extends Activity {
     /** Angkat untuk bangunkan (LiftWake dalam system_server). */
     public static final String KEY_LIFT = "cusrom_lift_wake";
     public static final String KEY_LIFT_SENSOR = "cusrom_lift_sensor";
+    /** Ikon + nama di atas kad Recents (RecentsFlag dalam system_server). */
+    public static final String KEY_RECENTS = "cusrom_recents_icons";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -45,6 +47,16 @@ public class GestureActivity extends Activity {
         LinearLayout pg = Ui.group(root);
         Ui.toggle(pg, R.drawable.ic_m_phone, getString(R.string.pocket_title), getString(R.string.pocket_toggle_sub),
                 Features.on(this, "pocket", false), on -> Features.put(this, "pocket", on));
+
+        // Recents (percubaan): ditulis ke Global, servis sistem menetapkan flag launcher (berkesan selepas but semula).
+        Ui.section(root, getString(R.string.recents_sec));
+        LinearLayout rg = Ui.group(root);
+        Ui.toggle(rg, R.drawable.ic_m_gesture, getString(R.string.recents_icons_title), getString(R.string.recents_icons_sub),
+                Settings.Global.getInt(getContentResolver(), KEY_RECENTS, 1) == 1,
+                on -> {
+                    try { Settings.Global.putInt(getContentResolver(), KEY_RECENTS, on ? 1 : 0); }
+                    catch (Exception e) { android.util.Log.w("CusRomRecents", "tetapan", e); }
+                });
 
         Ui.note(root, getString(R.string.gesture_note));
     }
