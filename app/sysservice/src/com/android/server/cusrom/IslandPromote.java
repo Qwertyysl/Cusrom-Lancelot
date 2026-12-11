@@ -12,7 +12,9 @@ import java.lang.reflect.Method;
  * Bila gaya pulau Live Activity dipilih, pemasa dan jam randik Clock dipapar oleh pulau CusRom.
  * Clock meminta "promoted ongoing" (Live updates Android 16+), jadi SystemUI turut memapar cipnya
  * sendiri. Servis ini menutup kebenaran promosi untuk Clock semasa pulau aktif, dan memulihkannya
- * bila pengguna kembali ke gaya lain (hanya jika kita yang menutupnya).
+ * bila pengguna kembali ke gaya lain, hanya jika kita yang menutupnya: keadaan asal dibaca dengan
+ * appCanBePromoted dahulu, dan pakej yang memang sudah ditutup oleh pengguna tidak dicatat atau
+ * disentuh (jadi pilihan "Live updates" pengguna tidak ditukar).
  *
  * Panggilan INotificationManager.setCanBePromoted dibuat dari system_server (uid sistem),
  * fromUser=true: sama seperti suis "Live updates" dalam tetapan notifikasi app.
@@ -43,9 +45,10 @@ final class IslandPromote {
         try {
             Object nm = service();
             if (nm == null) return;
-            Method set = null;
+            Method set = null, can = null;
             for (Method m : nm.getClass().getMethods()) {
                 if (m.getName().equals("setCanBePromoted") && m.getParameterCount() == 4) set = m;
+                else if (m.getName().equals("appCanBePromoted") && m.getParameterCount() == 2) can = m;
             }
             if (set == null) { Slog.w(TAG, "setCanBePromoted tiada"); return; }
             StringBuilder now = new StringBuilder();
@@ -55,6 +58,11 @@ final class IslandPromote {
                 catch (Exception e) { continue; }
                 boolean ours = done != null && (("," + done + ",").contains("," + pkg + ","));
                 if (on && !ours) {
+                    // keadaan asal: jika pengguna sudah menutup Live updates, biarkan dan jangan catat
+                    if (can != null && !Boolean.TRUE.equals(can.invoke(nm, pkg, uid))) {
+                        Slog.i(TAG, "promosi sudah ditutup oleh pengguna: " + pkg);
+                        continue;
+                    }
                     set.invoke(nm, pkg, uid, false, true);
                     Slog.i(TAG, "promosi ditutup: " + pkg);
                     now.append(now.length() > 0 ? "," : "").append(pkg);
