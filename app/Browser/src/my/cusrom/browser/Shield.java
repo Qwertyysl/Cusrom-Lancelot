@@ -97,12 +97,18 @@ final class Shield {
                 // Dari storan dahulu supaya laman tidak menunggu muat turun.
                 ads = build(app, ADS, SEED_ADS, false);
                 if (st.on(Store.ADULT)) loadAdult(app, false);
+            } catch (Throwable t) {
+                Log.w(Glue.TAG, "muat senarai: " + t);
             } finally {
                 READY.countDown();
             }
-            if (download && stale(app, st)) {
-                ads = build(app, ADS, SEED_ADS, true);
-                if (st.on(Store.ADULT)) loadAdult(app, true);
+            try {
+                if (download && stale(app, st)) {
+                    ads = build(app, ADS, SEED_ADS, true);
+                    if (st.on(Store.ADULT)) loadAdult(app, true);
+                }
+            } catch (Throwable t) {
+                Log.w(Glue.TAG, "kemas kini senarai: " + t);
             }
         });
     }
@@ -111,11 +117,15 @@ final class Shield {
     static void refresh(Context c) {
         Context app = c.getApplicationContext();
         IO.execute(() -> {
-            for (String[] l : ADS) fetch(l[1], new File(dir(app), l[0] + ".txt"));
-            ads = build(app, ADS, SEED_ADS, false);
-            if (new Store(app).on(Store.ADULT)) {
-                for (String[] l : ADULT) fetch(l[1], new File(dir(app), l[0] + ".txt"));
-                loadAdult(app, false);
+            try {
+                for (String[] l : ADS) fetch(l[1], new File(dir(app), l[0] + ".txt"));
+                ads = build(app, ADS, SEED_ADS, false);
+                if (new Store(app).on(Store.ADULT)) {
+                    for (String[] l : ADULT) fetch(l[1], new File(dir(app), l[0] + ".txt"));
+                    loadAdult(app, false);
+                }
+            } catch (Throwable t) {
+                Log.w(Glue.TAG, "segar senarai: " + t);
             }
         });
     }
@@ -149,8 +159,10 @@ final class Shield {
             try (BufferedReader r = new BufferedReader(new InputStreamReader(
                     new FileInputStream(f), StandardCharsets.UTF_8))) {
                 b.addAll(r);
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                // Senarai rosak: buang supaya muat turun seterusnya mengganti, bukan gagal setiap kali.
                 Log.w(Glue.TAG, "senarai " + l[0] + ": " + e);
+                f.delete();
             }
         }
         Filters f = b.build();

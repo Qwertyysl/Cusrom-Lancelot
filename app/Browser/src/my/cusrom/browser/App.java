@@ -10,6 +10,13 @@ public final class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        // Ranap direkod dengan tag CusBrowser (kongsi log CusRom menapis tag ini), kemudian
+        // diserahkan kepada pengendali sistem seperti biasa.
+        Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            android.util.Log.e(Glue.TAG, "ranap di thread " + t.getName(), e);
+            if (prev != null) prev.uncaughtException(t, e);
+        });
         // Muat turun hanya kali pertama; selepas itu tugas mingguan (Wi-Fi) yang kemas kini.
         Shield.load(this, Shield.updated(this) == 0);
         // Cache HTTP untuk imej kecil yang diambil sendiri oleh penjimat data (shouldInterceptRequest

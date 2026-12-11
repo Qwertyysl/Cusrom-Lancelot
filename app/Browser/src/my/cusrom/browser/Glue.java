@@ -83,23 +83,36 @@ final class Glue {
         if (factory == null || !has(F_ASYNC_START)) { started = true; main.post(done); return; }
         final long t0 = android.os.SystemClock.uptimeMillis();
         final boolean[] fired = new boolean[1];
-        Runnable once = () -> { if (!fired[0]) { fired[0] = true; started = true; done.run(); } };
+        Runnable once = () -> {
+            if (fired[0]) return;
+            fired[0] = true;
+            started = true;
+            try { done.run(); } catch (Throwable t) { Log.w(TAG, "selepas permulaan: " + t); }
+        };
         try {
             factory.startUpWebView(
                     set -> { set.accept(0, bg); set.accept(1, Boolean.TRUE); },
                     res -> main.post(() -> {
                         long[] ui = new long[2];
-                        res.accept((k, v) -> {
-                            if (k == 0 && v instanceof Long) ui[0] = (Long) v;
-                            if (k == 1 && v instanceof Long) ui[1] = (Long) v;
-                        });
+                        try {
+                            res.accept((k, v) -> {
+                                if (Integer.valueOf(0).equals(k) && v instanceof Long) ui[0] = (Long) v;
+                                if (Integer.valueOf(1).equals(k) && v instanceof Long) ui[1] = (Long) v;
+                            });
+                        } catch (Throwable t) {
+                            Log.w(TAG, "keputusan async: " + t);
+                        }
                         Log.i(TAG, "enjin sedia " + (android.os.SystemClock.uptimeMillis() - t0)
                                 + " ms (thread UI " + ui[0] + " ms, tugas terpanjang " + ui[1] + " ms)");
                         once.run();
                     }),
                     err -> main.post(() -> {
                         Object[] msg = new Object[1];
-                        err.accept((k, v) -> { if (k == 1) msg[0] = v; });
+                        try {
+                            err.accept((k, v) -> { if (Integer.valueOf(1).equals(k)) msg[0] = v; });
+                        } catch (Throwable t) {
+                            msg[0] = t;
+                        }
                         Log.w(TAG, "permulaan async gagal: " + msg[0]);
                         once.run();
                     }));
