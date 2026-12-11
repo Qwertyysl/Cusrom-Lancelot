@@ -363,8 +363,7 @@ public final class Cc {
 
     /**
      * Panel aktif hanya bila ia benar-benar boleh dibuka: gaya CusRom, skrin tidak dikunci, bukan
-     * dalam game / Mod PC, dan servis sistem boleh merampas leretan. Di luar keadaan itu Tetapan
-     * Pantas Android dipulihkan, jadi pengguna tidak pernah tinggal tanpa kawalan pantas.
+     * dalam game / Mod PC, dan servis sistem boleh merampas leretan.
      */
     private void apply() {
         boolean style = enabled(ctx);
@@ -378,7 +377,11 @@ public final class Cc {
         boolean capable = Settings.Global.getInt(cr, KEY_CAPABLE, 0) == 1;
         boolean base = !locked && !game && !pc && capable;
         boolean now = style && base;
-        setQsHidden(now);
+        // Tetapan Pantas Android kekal tersorok juga di skrin kunci dan dalam game: dulu ia dipulihkan
+        // di situ, jadi sejurus selepas buka kunci (sebelum apply() berjalan) leretan membuka panel
+        // stock. Dipulihkan hanya bila panel CusRom tidak boleh digunakan langsung: gaya dimatikan,
+        // servis sistem tidak dapat merampas leretan, Mod PC (dulang desktop), atau tetingkap gagal.
+        setQsHidden(style && capable && !pc && !winFailed);
         try {
             if (Settings.Global.getInt(cr, KEY_READY, -1) != (now ? 1 : 0)) Settings.Global.putInt(cr, KEY_READY, now ? 1 : 0);
         } catch (Exception e) { Log.w(TAG, "ready", e); }
@@ -395,6 +398,9 @@ public final class Cc {
      * Sorok Tetapan Pantas dalam panel Android (kiri = pemberitahuan sahaja). Token disable terikat
      * pada objek StatusBarManager ini; proses mati = SystemUI pulih sendiri.
      */
+    /** Tetingkap panel gagal dipasang: Tetapan Pantas Android dipulihkan sehingga servis dimulakan semula. */
+    private boolean winFailed;
+
     private void setQsHidden(boolean hide) {
         if (hide == qsHidden) return;
         try {
@@ -739,6 +745,7 @@ public final class Cc {
             Log.w(TAG, "tetingkap", e);
             root = null;
             grid = null;
+            winFailed = true;
             setQsHidden(false);
             try { Settings.Global.putInt(cr, KEY_READY, 0); } catch (Exception ignored) { }
             return;
