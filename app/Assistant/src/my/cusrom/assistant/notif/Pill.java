@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -181,16 +182,29 @@ public final class Pill {
         boolean transferred = false;
         Notification sx = n.getNotification();
         if ((sx.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            if ((sx.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !alerted.add(n.getKey())) return;
+            boolean once = (sx.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0;
+            if (once && alerted.contains(n.getKey())) return;
             // GROUP_ALERT_CHILDREN: anak berbunyi sendiri, summary senyap
             if (sx.getGroupAlertBehavior() == Notification.GROUP_ALERT_CHILDREN) return;
+            if (once) alerted.add(n.getKey());
             StatusBarNotification child = latestChild(n);
             // hanya bila anak baru sahaja dikemas kini (mesej baharu), bukan summary disegarkan
             // selepas chat dibaca
-            if (child == null || child.getPostTime() < n.getPostTime() - 3000) return;
+            if (child == null || child.getPostTime() < n.getPostTime() - 3000) {
+                // summary tiba dahulu (chat baharu): seperti SystemUI, alert menunggu anak yang
+                // tiba sejurus selepas ini
+                pendGroup = groupId(n);
+                pendAt = SystemClock.uptimeMillis();
+                return;
+            }
             r = rankingOf(child.getKey());
             n = child;
             transferred = true;
+        } else if (pendGroup != null && pendGroup.equals(groupId(n))
+                && SystemClock.uptimeMillis() - pendAt < PEND_MS) {
+            pendGroup = null;
+            transferred = true;   // anak mewarisi alert summary
+            Log.i(TAG, "pil: alert summary dipindah ke mesej baharu " + n.getPackageName());
         }
         // kemas kini entri sedia ada (cth. panggilan bertukar keadaan) walaupun tidak "wanted" lagi
         int at = indexOfPkg(n.getPackageName());
@@ -222,6 +236,15 @@ public final class Pill {
     }
 
     /** Anak terkini (bukan summary) dalam kumpulan yang sama dengan summary ini. */
+    /** Summary kumpulan yang alertnya menunggu anak (pkg|user|groupKey) dan masa ia tiba. */
+    private String pendGroup;
+    private long pendAt;
+    private static final long PEND_MS = 1500;
+
+    private static String groupId(StatusBarNotification n) {
+        return n.getPackageName() + "|" + n.getUserId() + "|" + n.getGroupKey();
+    }
+
     private static StatusBarNotification latestChild(StatusBarNotification summary) {
         StatusBarNotification[] all = my.cusrom.assistant.pc.shell.NotifListener.active();
         if (all == null) return null;
