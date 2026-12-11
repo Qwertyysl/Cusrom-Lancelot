@@ -1,37 +1,35 @@
 {
   "version": "20261211",
-  "name": "CusRom 20261211 R5",
-  "datetime": 1796990117,
-  "tag": "rom-20261211-52",
+  "name": "CusRom 20261211 R6",
+  "datetime": 1796992639,
+  "tag": "rom-20261211-53",
   "changelog": [
-    "Share log: now includes DropBox records (kernel log of the previous boot, watchdog, ANR) and warns when Android only gave the Assistant its own log, with a Try again button",
-    "Browser ad blocking: added uBlock Origin, uBlock Privacy, AdGuard Mobile Ads and ABPindo (Malaysian and Indonesian sites, including gambling banners) on top of EasyList and EasyPrivacy",
-    "Browser ad blocking: lists are checked every time the Browser opens (at most once an hour) and every day; only changed lists are downloaded again",
-    "Browser ad blocking: requests made by service workers are now filtered too, and uBlock rules with redirect and from= are understood",
-    "Browser: smoother scrolling. Costly hide rules are rewritten or left out, the hide CSS is built once per site, and visible tabs no longer pre-render off-screen",
-    "Browser: new Material 3 design. Address bar on top with a green Shield chip (count of blocked items), navigation bar at the bottom; in landscape everything sits in one top bar",
-    "Browser: the menu, Shield panel, link long-press and data saver are now bottom sheets; tabs open as a grid with page previews (swipe a card to close)",
-    "Browser: new Incognito tabs (separate cookies and site data, wiped when the last one closes), History page with search, and Translate page (via Google Translate)",
-    "Kernel: KernelSU-Next is now built in (legacy driver for non-GKI kernels). Install the KernelSU-Next manager app to manage root; without the manager nothing changes",
-    "Battery: new Slow charging after 80% switch (Assistant > Battery). Full speed up to 80%, then the battery current is limited to 1 A until full, for less heat and better battery health",
-    "Live Activity Island (new default notification style): the media island around the camera notch now also shows calls, timers and stopwatches, downloads and charging. New notifications appear briefly as app icons with a count; tap the island to expand, swipe it to switch between two activities, long-press to open the app. Choose Island, CusRom pill or Android in Assistant > UI/UX",
-    "Recents (experimental): option to show the app icon and name above each card, in Gestures (takes effect after a restart; may have no effect on this base)"
+    "Camera: photos appear in the gallery right after the shutter; the full HDR/night photo replaces it once processing finishes",
+    "Kernel: KernelSU-Next build fixed (kernel source changes are applied before compile)",
+    "Updater: a connection that the server slows down is reopened automatically, and Wi-Fi stays in full-speed mode while downloading"
   ],
   "changelog_ms": [
-    "Kongsi log: kini termasuk rekod DropBox (log kernel boot sebelumnya, watchdog, ANR) dan memberi amaran bila Android hanya memberi log Assistant sendiri, dengan butang Cuba lagi",
-    "Sekatan iklan Browser: ditambah uBlock Origin, uBlock Privacy, AdGuard Mobile Ads dan ABPindo (laman Malaysia dan Indonesia, termasuk sepanduk judi) selain EasyList dan EasyPrivacy",
-    "Sekatan iklan Browser: senarai disemak setiap kali Browser dibuka (paling kerap sejam sekali) dan setiap hari; hanya senarai yang berubah dimuat turun semula",
-    "Sekatan iklan Browser: permintaan dari service worker kini turut ditapis, dan peraturan uBlock dengan redirect dan from= difahami",
-    "Browser: skrol lebih lancar. Peraturan sembunyi yang berat ditulis semula atau ditinggalkan, CSS sembunyi dibina sekali bagi setiap laman, dan tab yang dilihat tidak lagi pra-render di luar skrin",
-    "Browser: reka bentuk Material 3 baharu. Bar alamat di atas dengan cip Perisai hijau (jumlah disekat), bar navigasi di bawah; dalam landskap semuanya dalam satu bar atas",
-    "Browser: menu, panel Perisai, tekan lama pautan dan penjimat data kini helaian bawah; tab dibuka sebagai grid dengan pratonton halaman (leret kad untuk tutup)",
-    "Browser: tab Penyamaran baharu (kuki dan data laman berasingan, dipadam bila tab terakhir ditutup), halaman Sejarah dengan carian, dan Terjemah halaman (melalui Google Translate)",
-    "Kernel: KernelSU-Next kini terbina dalam (pemacu legacy untuk kernel non-GKI). Pasang app manager KernelSU-Next untuk mengurus root; tanpa manager tiada apa berubah",
-    "Bateri: suis baharu Cas perlahan selepas 80% (Assistant > Bateri). Laju penuh sehingga 80%, kemudian arus bateri dihadkan 1 A sehingga penuh, kurang haba dan lebih baik untuk kesihatan bateri",
-    "Pulau Live Activity (gaya notifikasi lalai baharu): pulau media di sekeliling notch kini turut memapar panggilan, pemasa dan jam randik, muat turun dan pengecasan. Notifikasi baharu muncul seketika sebagai ikon app dengan kiraan; tekan pulau untuk kembangkan, leret untuk tukar antara dua aktiviti, tekan lama untuk buka app. Pilih Pulau, pil CusRom atau Android di Assistant > UI/UX",
-    "Recents (percubaan): pilihan ikon dan nama app di atas setiap kad, dalam Gerak isyarat (berkesan selepas restart; mungkin tiada kesan pada asas ini)"
+    "Kamera: foto terus masuk galeri sebaik shutter; foto penuh HDR/malam menggantikannya bila pemprosesan selesai",
+    "Kernel: binaan KernelSU-Next dibaiki (perubahan source kernel dikenakan sebelum compile)",
+    "Updater: sambungan yang diperlahankan pelayan dibuka semula secara automatik, dan Wi-Fi kekal laju penuh semasa muat turun"
   ],
   "history": [
+    {
+      "version": "20261211",
+      "name": "CusRom 20261211 R6",
+      "datetime": 1796992639,
+      "tag": "rom-20261211-53",
+      "changelog": [
+        "Camera: photos appear in the gallery right after the shutter; the full HDR/night photo replaces it once processing finishes",
+        "Kernel: KernelSU-Next build fixed (kernel source changes are applied before compile)",
+        "Updater: a connection that the server slows down is reopened automatically, and Wi-Fi stays in full-speed mode while downloading"
+      ],
+      "changelog_ms": [
+        "Kamera: foto terus masuk galeri sebaik shutter; foto penuh HDR/malam menggantikannya bila pemprosesan selesai",
+        "Kernel: binaan KernelSU-Next dibaiki (perubahan source kernel dikenakan sebelum compile)",
+        "Updater: sambungan yang diperlahankan pelayan dibuka semula secara automatik, dan Wi-Fi kekal laju penuh semasa muat turun"
+      ]
+    },
     {
       "version": "20261211",
       "name": "CusRom 20261211 R5",
