@@ -435,6 +435,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     @Override public void onFirstFrame() { }
 
     @Override public void onReady(Cam.Info info, Size preview) {
+        if (capturing && lastShot != null) saver.discard(lastShot.slot);   // tangkapan terputus oleh buka semula
         capturing = false;
         if (info.hiBad && !prefs.gb(Prefs.hiBadKey(info.id), false)) {
             // HAL tolak saiz resolusi tinggi: ingat, supaya cip/auto malam guna saiz sebenar
@@ -447,6 +448,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onError(String why) {
         Log.e(TAG, "ralat kamera: " + why);
+        if (capturing && lastShot != null) saver.discard(lastShot.slot);
         capturing = false;
         if (sessionKind == Cam.S_NIGHT && !nightFailed) {
             // sesi YUV penuh tidak disokong: matikan malam untuk sesi ini, buka semula sebagai foto biasa
@@ -495,17 +497,15 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private void previewToGallery() {
         Cam.Shot shot = pendingShot;
         pendingShot = null;
-        if (shot == null || intentKind != I_NONE || sv == null || sv.getWidth() <= 0 || sv.getHeight() <= 0) return;
-        if (sessionKind != Cam.S_PHOTO && sessionKind != Cam.S_NIGHT) return;
-        Saver.Slot sl = new Saver.Slot();
-        shot.slot = sl;
-        int w = sv.getWidth() / 2, hh = sv.getHeight() / 2;
+        Saver.Slot sl = shot == null ? null : shot.slot;
+        if (sl == null || sv == null || sv.getWidth() <= 0 || sv.getHeight() <= 0) return;
+        int w = sv.getWidth(), hh = sv.getHeight();
         Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888);
         try {
             PixelCopy.request(sv, b, r -> {
                 if (r != PixelCopy.SUCCESS || sl.closed) { b.recycle(); return; }
                 Bitmap up = b;
-                int rot = (360 - shot.deviceOrient) % 360;   // sama seperti ikon: tegak ikut pegangan telefon
+                int rot = shot.deviceOrient;   // telefon diputar ikut jam: atas adegan di tepi kiri skrin
                 if (rot != 0) {
                     android.graphics.Matrix m = new android.graphics.Matrix();
                     m.postRotate(rot);
@@ -570,7 +570,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         } catch (OutOfMemoryError e) {
             Log.e(TAG, "malam: memori tidak cukup", e);
             night = null;
-            main.post(() -> { countdown(null); capturing = false; Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); });
+            Cam.Shot ls = lastShot;
+            main.post(() -> { countdown(null); capturing = false; if (ls != null) saver.discard(ls.slot); Toast.makeText(this, R.string.err_save, Toast.LENGTH_SHORT).show(); });
         }
     }
 
@@ -684,6 +685,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         }
         Cam.Shot s = new Cam.Shot();
         s.deviceOrient = deviceOrient;
+        // slot dicipta sebelum tangkapan: JPEG yang tiba sebelum salinan pratonton tetap guna slot ini
+        if (intentKind == I_NONE && (sessionKind == Cam.S_PHOTO || sessionKind == Cam.S_NIGHT)) s.slot = new Saver.Slot();
         pendingShot = s;
         lastShot = s;
         cam.takePhoto(s);

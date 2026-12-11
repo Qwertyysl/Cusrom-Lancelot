@@ -99,6 +99,7 @@ final class Saver {
             if (u == null) return;
             try { c.getContentResolver().delete(u, null, null); Log.i(TAG, "pratonton dibuang " + u); }
             catch (Exception e) { Log.w(TAG, "buang pratonton", e); }
+            sl.uri = null;   // JPEG yang tiba lewat dimasukkan sebagai entri baharu
         });
     }
 

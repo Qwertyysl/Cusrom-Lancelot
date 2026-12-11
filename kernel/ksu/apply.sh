@@ -41,6 +41,7 @@ printf 'ksu-prep:\n\t@:\n' > "$PREP"
 rm -f "$PREP"
 if ! grep -q "^int path_umount" "$SRC/fs/namespace.c" || ! grep -q "atomic_t filter_count;" "$SRC/include/linux/seccomp.h"; then
   echo "::warning::suntingan source KernelSU tidak berlaku sebelum compile"
+  printf '# CONFIG_KSU is not set\n' > "$SRC/.cusrom-ksu.config"   # Kconfig KSU lalai y: matikan jelas
   exit 1
 fi
 
