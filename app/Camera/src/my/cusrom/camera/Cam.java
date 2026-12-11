@@ -121,6 +121,9 @@ final class Cam {
         long time = System.currentTimeMillis();
         /** Entri galeri pratonton (dicipta semasa shutter), diganti foto penuh. */
         volatile Saver.Slot slot;
+        /** Bingkai pratonton untuk entri galeri sementara; shutter sudah berlaku; entri sudah diletak. */
+        android.graphics.Bitmap preview;
+        boolean shutterSeen, previewTried, placed;
         /** Dari TotalCaptureResult tangkapan (untuk EXIF bila JPEG HAL tiada/tidak digunakan). */
         volatile Long exposureNs; volatile Integer iso; volatile Float focal, aperture;
 

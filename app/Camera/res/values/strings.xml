@@ -105,4 +105,5 @@
     <string name="s_gallery_sub">Opens when you tap the last photo</string>
     <string name="gallery_auto">Automatic</string>
     <string name="gallery_auto_long">Automatic (phone gallery)</string>
+    <string name="processing">Processing…</string>
 </resources>

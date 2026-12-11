@@ -98,7 +98,9 @@
     "Browser: downloaded files keep their real name and type (no more .bin files), and APK files open the installer (allow CusRom Browser to install apps the first time)",
     "Browser: tap the save folder in Downloads to open it in Files; finished downloads also have Open folder",
     "Browser: icons no longer spill out of their boxes",
-    "Live Activity: the card opened by tapping a timer or download now updates live (running time, progress bar and text) instead of showing a frozen copy"
+    "Live Activity: the card opened by tapping a timer or download now updates live (running time, progress bar and text) instead of showing a frozen copy",
+    "Camera: the photo that appears in the gallery right after the shutter is now the preview frame with a Processing label (no more black image) until the finished photo replaces it",
+    "Camera: auto night mode turns on again in real darkness, and night photos are brightened Night Sight style: deep blacks kept, shadows lifted, bright lights rolled off softly and colour noise smoothed"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -198,6 +200,8 @@
     "Browser: fail yang dimuat turun kekal dengan nama dan jenis sebenar (tiada lagi fail .bin), dan fail APK membuka pemasang (benarkan CusRom Browser memasang app pada kali pertama)",
     "Browser: ketik folder simpanan dalam Muat turun untuk membukanya dalam Fail; muat turun yang siap juga ada Buka folder",
     "Browser: ikon tidak lagi melimpah keluar dari kotaknya",
-    "Live Activity: kad yang dibuka dengan menekan pemasa atau muat turun kini dikemas kini secara langsung (masa berjalan, bar kemajuan dan teks), bukan salinan beku"
+    "Live Activity: kad yang dibuka dengan menekan pemasa atau muat turun kini dikemas kini secara langsung (masa berjalan, bar kemajuan dan teks), bukan salinan beku",
+    "Kamera: foto yang muncul dalam galeri sebaik shutter kini bingkai pratonton berlabel Memproses (tiada lagi gambar hitam) sehingga foto siap menggantikannya",
+    "Kamera: mod malam auto hidup semula dalam gelap sebenar, dan foto malam dicerahkan gaya Night Sight: hitam pekat dikekalkan, bayang diangkat, lampu terang digulung lembut dan hingar warna dilicinkan"
   ]
 }

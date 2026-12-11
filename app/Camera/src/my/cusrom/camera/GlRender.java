@@ -90,6 +90,10 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
     private volatile float mix, grain, hal;
     private volatile byte[] pendingLut;
     private volatile StripSink strips;
+    /** Salinan satu bingkai pratonton (untuk entri galeri sementara semasa foto diproses). */
+    interface SnapSink { void frame(android.graphics.Bitmap b); }
+    private volatile SnapSink snap;
+    void snapshot(SnapSink s) { snap = s; }
     private ByteBuffer stripBuf;
 
     GlRender(Host host, Handler main) { this.host = host; this.main = main; }
@@ -273,6 +277,24 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
                     stripBuf.position(0);
                     GLES30.glReadPixels((winW - w) / 2, 0, w, winH, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, stripBuf);
                     sink.strip(stripBuf, w, winH);
+                }
+            }
+            SnapSink sn = snap;
+            if (sn != null) {
+                snap = null;
+                try {
+                    ByteBuffer bb = ByteBuffer.allocateDirect(winW * winH * 4).order(ByteOrder.nativeOrder());
+                    GLES30.glReadPixels(0, 0, winW, winH, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, bb);
+                    android.graphics.Bitmap raw = android.graphics.Bitmap.createBitmap(winW, winH, android.graphics.Bitmap.Config.ARGB_8888);
+                    bb.position(0);
+                    raw.copyPixelsFromBuffer(bb);   // RGBA bait = susunan ARGB_8888 dalam memori
+                    android.graphics.Matrix m = new android.graphics.Matrix();
+                    m.postScale(1, -1);              // baris GL dari bawah
+                    android.graphics.Bitmap up = android.graphics.Bitmap.createBitmap(raw, 0, 0, winW, winH, m, false);
+                    if (up != raw) raw.recycle();
+                    main.post(() -> sn.frame(up));
+                } catch (Throwable t) {
+                    main.post(() -> sn.frame(null));
                 }
             }
             EGL14.eglSwapBuffers(dpy, win);

@@ -38,7 +38,6 @@ import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.ScaleGestureDetector;
 import android.view.SurfaceHolder;
-import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -463,16 +462,11 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onStats(int iso, long exp) {
         if (nightFailed || mode != M_PHOTO || prefs.night() != Prefs.NIGHT_AUTO || capturing || recorder.active()) return;
-        // Auto malam hanya bila benar-benar gelap: dedahan di siling DAN ISO hampir maksimum.
-        // (Dedahan panjang sahaja = bilik biasa; satu bingkai HAL sudah cukup baik di situ.)
-        int isoTop = cur != null && cur.isoMax > 0 ? Math.max(1600, cur.isoMax * 7 / 10) : 3200;
-        boolean dark = iso >= isoTop && exp >= 55_000_000L;
-        if (!nightActive && dark && cur != null) {
-            // burst malam akan lebih kecil dari saiz foto: jangan hidupkan (JPEG penuh lebih baik)
-            float a = photoAspect();
-            Size nsz = nightSize(cur, a), psz = chosenPhotoSize(cur, a);
-            if ((long) nsz.getWidth() * nsz.getHeight() < (long) psz.getWidth() * psz.getHeight()) dark = false;
-        }
+        // Auto malam bila gelap: dedahan panjang DAN ISO tinggi (bilik bercahaya biasa tidak sampai
+        // kedua-duanya). Syarat lama "burst malam lebih kecil dari saiz foto" dibuang: ia hampir
+        // sentiasa benar pada telefon ini, jadi malam tidak pernah hidup dalam gelap sebenar.
+        int isoTop = cur != null && cur.isoMax > 0 ? Math.max(1200, cur.isoMax / 2) : 1600;
+        boolean dark = iso >= isoTop && exp >= 40_000_000L;
         boolean bright = iso < 800 && exp < 33_000_000L;
         if (!nightActive) {
             darkTicks = dark ? darkTicks + 1 : 0;
@@ -491,34 +485,72 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     }
 
     /**
-     * Foto terus masuk galeri: salinan pratonton skrin disimpan sebaik shutter, dan foto penuh
-     * (HDR vendor, malam, gaya) menulis ganti entri yang sama bila pemprosesan selesai.
+     * Foto terus masuk galeri: bingkai pratonton (GL) dengan label "Memproses…" disimpan sebaik
+     * shutter, dan foto penuh (HDR vendor, malam, gaya) menulis ganti entri yang sama bila siap.
      */
     private void previewToGallery() {
         Cam.Shot shot = pendingShot;
         pendingShot = null;
-        Saver.Slot sl = shot == null ? null : shot.slot;
-        if (sl == null || sv == null || sv.getWidth() <= 0 || sv.getHeight() <= 0) return;
-        int w = sv.getWidth(), hh = sv.getHeight();
-        Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888);
-        try {
-            PixelCopy.request(sv, b, r -> {
-                if (r != PixelCopy.SUCCESS || sl.closed) { b.recycle(); return; }
-                Bitmap up = b;
-                int rot = shot.deviceOrient;   // telefon diputar ikut jam: atas adegan di tepi kiri skrin
-                if (rot != 0) {
-                    android.graphics.Matrix m = new android.graphics.Matrix();
-                    m.postRotate(rot);
-                    up = Bitmap.createBitmap(b, 0, 0, w, hh, m, true);
-                    if (up != b) b.recycle();
-                }
-                thumb.setImageBitmap(Bitmap.createScaledBitmap(up, 240, Math.max(1, up.getHeight() * 240 / up.getWidth()), true));
-                saver.placeholder(sl, up, shot, u -> { if (!sl.closed || lastUri == null) lastUri = u; });
-            }, main);
-        } catch (Exception e) {
-            Log.w(TAG, "salin pratonton", e);
-            b.recycle();
+        if (shot == null || shot.slot == null) return;
+        shot.shutterSeen = true;
+        if (shot.previewTried) placePreview(shot);
+        // bingkai tidak sampai (pratonton dihentikan HAL semasa tangkapan): kad "Memproses…"
+        else main.postDelayed(() -> { shot.previewTried = true; placePreview(shot); }, 400);
+    }
+
+    private void placePreview(Cam.Shot shot) {
+        Saver.Slot sl = shot.slot;
+        if (shot.placed || sl == null || sl.closed) { if (shot.preview != null && !shot.placed) shot.preview.recycle(); return; }
+        shot.placed = true;
+        Bitmap b = shot.preview;
+        shot.preview = null;
+        if (b == null || dark(b)) {
+            if (b != null) b.recycle();
+            int w = sv != null && sv.getWidth() > 0 ? sv.getWidth() : 1080, hh = sv != null && sv.getHeight() > 0 ? sv.getHeight() : 1440;
+            b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888);
+            b.eraseColor(0xFF202124);
         }
+        Bitmap up = b;
+        int rot = shot.deviceOrient;   // telefon diputar ikut jam: atas adegan di tepi kiri skrin
+        if (rot != 0) {
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(rot);
+            up = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            if (up != b) b.recycle();
+        }
+        if (!up.isMutable()) { Bitmap mu = up.copy(Bitmap.Config.ARGB_8888, true); up.recycle(); up = mu; }
+        label(up, getString(R.string.processing));
+        thumb.setImageBitmap(Bitmap.createScaledBitmap(up, 240, Math.max(1, up.getHeight() * 240 / up.getWidth()), true));
+        saver.placeholder(sl, up, shot, u -> { if (!sl.closed || lastUri == null) lastUri = u; });
+    }
+
+    /** Bingkai hampir hitam (salinan gagal / pratonton belum dilukis). */
+    private static boolean dark(Bitmap b) {
+        long s = 0;
+        int n = 0;
+        for (int y = 1; y < 8; y++) for (int x = 1; x < 8; x++) {
+            int c = b.getPixel(b.getWidth() * x / 8, b.getHeight() * y / 8);
+            s += ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
+            n += 3;
+        }
+        return s / Math.max(1, n) < 6;
+    }
+
+    /** Pil "Memproses…" di tengah bawah gambar sementara. */
+    private static void label(Bitmap b, String text) {
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        float u = Math.min(b.getWidth(), b.getHeight()) / 100f;
+        android.graphics.Paint tp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        tp.setColor(0xFFFFFFFF);
+        tp.setTextSize(4.2f * u);
+        tp.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 500, false));
+        float tw = tp.measureText(text);
+        float pw = tw + 8 * u, ph = 9 * u;
+        float cx = b.getWidth() / 2f, cy = b.getHeight() - 14 * u;
+        android.graphics.Paint bg = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(0x99000000);
+        c.drawRoundRect(cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2, ph / 2, ph / 2, bg);
+        c.drawText(text, cx - tw / 2, cy - (tp.ascent() + tp.descent()) / 2, tp);
     }
 
     /** Thread imej: JPEG penuh. */
@@ -689,6 +721,14 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (intentKind == I_NONE && (sessionKind == Cam.S_PHOTO || sessionKind == Cam.S_NIGHT)) s.slot = new Saver.Slot();
         pendingShot = s;
         lastShot = s;
+        if (s.slot != null) {
+            // bingkai pratonton diambil sekarang (pratonton pasti berjalan), digunakan semasa shutter
+            gl.snapshot(b -> {
+                s.preview = b;
+                s.previewTried = true;
+                if (s.shutterSeen) placePreview(s);
+            });
+        }
         cam.takePhoto(s);
         refreshUi();
     }

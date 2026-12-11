@@ -105,4 +105,5 @@
     <string name="s_gallery_sub">Dibuka bila ketik foto terakhir</string>
     <string name="gallery_auto">Automatik</string>
     <string name="gallery_auto_long">Automatik (galeri telefon)</string>
+    <string name="processing">Memproses…</string>
 </resources>

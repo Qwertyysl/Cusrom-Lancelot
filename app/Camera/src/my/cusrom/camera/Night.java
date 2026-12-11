@@ -127,28 +127,92 @@ final class Night {
         return new int[]{fx, fy};
     }
 
-    /** Hasil ARGB. lift = angkat bayang (0..1) untuk pemandangan gelap. */
+    /**
+     * Hasil ARGB, gaya "Night Sight": bingkai yang dipuratakan kurang hingar, jadi boleh dicerahkan
+     * dengan kuat tanpa nampak seperti siang. Langkah:
+     * 1. ketepatan penuh: jumlah Y (bukan purata integer) supaya bayang tidak berjalur;
+     * 2. titik hitam dari persentil 0.5% (hitam kekal hitam, kabus hingar dibuang);
+     * 3. gandaan auto ke kecerahan purata sasaran ~0.30-0.36 (masih kelihatan malam), had 6x;
+     * 4. lengkung filmik: bahagian terang digulung lembut (lampu jalan tidak terbakar);
+     * 5. warna ikut gandaan setempat (tepu terkawal) dan kroma dilicinkan 3x3 (hingar warna).
+     * lift (0..1) = betapa gelap adegan: menentukan sasaran kecerahan.
+     */
     Bitmap finish(float lift) {
-        int[] tone = new int[256];
-        for (int i = 0; i < 256; i++) {
-            double v = i / 255.0;
-            v = Math.pow(v, 1 - 0.25 * lift);
-            tone[i] = (int) Math.round(v * 255);
+        int max = 255 * n;
+        // histogram Y (jumlah) untuk titik hitam & purata
+        int[] hist = new int[256];
+        long sum = 0;
+        int total = w * h;
+        for (int i = 0; i < total; i += 7) {
+            int v = accY[i] * 255 / max;
+            hist[v]++;
+            sum += v;
         }
+        int samples = (total + 6) / 7;
+        int black = 0;
+        for (int acc = 0, i = 0; i < 256; i++) { acc += hist[i]; if (acc > samples / 200) { black = i; break; } }
+        black = Math.min(black, 24);
+        double mean = Math.max(1, (double) sum / samples - black) / (255.0 - black);
+        double target = 0.30 + 0.06 * lift;
+        // gandaan dicari supaya kecerahan purata SELEPAS lengkung filmik mencapai sasaran (had 6x)
+        double lo = 1, hi = 6;
+        for (int it = 0; it < 30; it++) {
+            double g = (lo + hi) / 2, x = mean * g, W = g;
+            if (x * (1 + x / (W * W)) / (1 + x) < target) lo = g; else hi = g;
+        }
+        double gain = lo;
+        // LUT atas jumlah Y: ketepatan 8 + log2(n) bit
+        int[] tone = new int[max + 1];
+        float[] ratio = new float[max + 1];
+        double bl = black / 255.0, white = 1.0;
+        for (int i = 0; i <= max; i++) {
+            double v = Math.max(0, (double) i / max - bl) / (1 - bl);
+            double x = v * gain;
+            // filmik (Reinhard dengan titik putih): y = x(1 + x/W^2)/(1 + x)
+            double W = gain * white;
+            double y = x * (1 + x / (W * W)) / (1 + x);
+            // kontras S ringan di tengah supaya tidak pudar
+            y = y + 0.10 * y * (1 - y) * (2 * y - 1);
+            y = Math.max(0, Math.min(1, y));
+            tone[i] = (int) Math.round(y * 255);
+            double in = (double) i / max;
+            ratio[i] = (float) Math.min(1.6, in <= 0.004 ? 1 : y / in);
+        }
+        Log.i(TAG, "malam: bingkai=" + n + " hitam=" + black + " purata=" + String.format(java.util.Locale.ROOT, "%.3f", mean)
+                + " gandaan=" + String.format(java.util.Locale.ROOT, "%.2f", gain));
+        // kroma dilicinkan 3x3 (purata bingkai sudah membuang hingar luma; hingar warna masih kasar)
+        short[] su = blur(accU), sv = blur(accV);
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         int[] line = new int[w];
         for (int y = 0; y < h; y++) {
             int o = y * w, co = (y / 2) * cw;
             for (int x = 0; x < w; x++) {
-                int Y = tone[Math.min(255, accY[o + x] / n)];
+                int s = Math.min(max, accY[o + x]);
+                int Y = tone[s];
                 int ci = co + Math.min(cw - 1, x / 2);
-                int U = accU[ci] / n - 128, V = accV[ci] / n - 128;
+                // tepu ikut gandaan setempat, dikurangkan sedikit dalam bayang (hingar)
+                float k = ratio[s] * (Y < 40 ? 0.75f : 0.95f);
+                int U = (int) ((su[ci] / (float) n - 128) * k), V = (int) ((sv[ci] / (float) n - 128) * k);
                 int r = Y + (int) (1.402f * V), g = Y - (int) (0.344f * U + 0.714f * V), bb = Y + (int) (1.772f * U);
                 line[x] = 0xff000000 | (clamp(r) << 16) | (clamp(g) << 8) | clamp(bb);
             }
             out.setPixels(line, 0, w, 0, y, w, 1);
         }
         return out;
+    }
+
+    private short[] blur(short[] a) {
+        short[] o = new short[a.length];
+        for (int y = 0; y < ch; y++) {
+            int y0 = Math.max(0, y - 1), y1 = Math.min(ch - 1, y + 1);
+            for (int x = 0; x < cw; x++) {
+                int x0 = Math.max(0, x - 1), x1 = Math.min(cw - 1, x + 1);
+                int s = 0, c = 0;
+                for (int yy = y0; yy <= y1; yy++) for (int xx = x0; xx <= x1; xx++) { s += a[yy * cw + xx]; c++; }
+                o[y * cw + x] = (short) (s / c);
+            }
+        }
+        return o;
     }
 
     private static int clamp(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
