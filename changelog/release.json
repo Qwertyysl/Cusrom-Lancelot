@@ -107,7 +107,8 @@
     "Live Activity: sound recording (Recorder) and screen recording show on the island as a red recording timer",
     "Live Activity: further WhatsApp and Telegram messages in a chat that is already in the shade now show on the island again (before, only the first one did)",
     "lancelot-tool 2.1.5: Diagnostics also save the kernel log and a KernelSU summary",
-    "KernelSU-Next: added the missing boot integration (KernelSU's boot service, its SELinux rules and manager detection now start at boot), which is why the manager did not see root. Not yet confirmed on a phone"
+    "KernelSU-Next: added the missing boot integration (KernelSU's boot service, its SELinux rules and manager detection now start at boot), which is why the manager did not see root. Not yet confirmed on a phone",
+    "Live Activity: Android's red screen recording chip in the status bar is hidden, so a screen recording only shows on the island. The phone may feel slower for a few minutes after the first boot while System UI is optimised again. Not yet confirmed on a phone"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -216,6 +217,7 @@
     "Live Activity: rakaman suara (Perakam) dan rakam skrin dipapar di pulau sebagai pemasa rakaman merah",
     "Live Activity: mesej seterusnya WhatsApp dan Telegram dalam chat yang sudah ada di panel kini naik semula di pulau (sebelum ini hanya mesej pertama)",
     "lancelot-tool 2.1.5: Diagnostik turut menyimpan log kernel dan ringkasan KernelSU",
-    "KernelSU-Next: integrasi boot yang hilang ditambah (servis boot KernelSU, peraturan SELinux dan pengesanan manager kini bermula semasa boot), punca manager tidak nampak root. Belum disahkan pada telefon"
+    "KernelSU-Next: integrasi boot yang hilang ditambah (servis boot KernelSU, peraturan SELinux dan pengesanan manager kini bermula semasa boot), punca manager tidak nampak root. Belum disahkan pada telefon",
+    "Live Activity: cip merah rakam skrin Android di status bar disembunyikan, jadi rakaman skrin hanya dipaparkan pada island. Phone mungkin terasa perlahan beberapa minit selepas boot pertama semasa System UI dioptimumkan semula. Belum disahkan pada phone"
   ]
 }

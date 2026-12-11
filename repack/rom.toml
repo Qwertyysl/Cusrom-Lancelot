@@ -126,6 +126,9 @@ custom = true
 # Auto-confirm PIN untuk PIN 4 digit (asal Android: >= 6 digit). Patch 1 nombor dalam services.jar,
 # disahkan ketat — jika corak tak tepat, patch dilangkau dan ROM tetap dibina.
 pin4_autoconfirm = true
+# Sorok cip merah rakam skrin SystemUI (island CusRom yang paparkan rakaman). Patch 4 nilai dalam
+# SystemUI.apk (cip kekal 'Active' tetapi isHidden) — disahkan ketat, jika tak tepat dilangkau.
+hide_screenrecord_chip = true
 # Screenshot leret 3 jari: servis CusRomGestureService (dex berasingan) ditambah ke services.jar dan
 # dimulakan melalui overlay config_deviceSpecificSystemServices. Kod Android asal tidak diubah;
 # jika kelas gagal dimuat, SystemServer hanya log (reportWtf) dan boot diteruskan.

@@ -184,6 +184,7 @@ def main():
 
     profile = cfg.get("tuning", {}).get("profile", "asal")
     pin4 = cfg.get("framework", {}).get("pin4_autoconfirm", False)
+    hide_rec = cfg.get("framework", {}).get("hide_screenrecord_chip", False)
     EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ()) + ("system",)
     zin = zipfile.ZipFile(base_zip)
     names = zin.namelist()
@@ -607,6 +608,30 @@ def main():
             else:
                 print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
 
+    rec_note = "tidak"
+    if hide_rec:
+        # SystemUI: cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
+        log("Patch SystemUI (sorok cip rakam skrin)")
+        se = imgs["system_ext"]
+        udir = "/priv-app/SystemUI"
+        if "SystemUI.apk" in subprocess.run(["debugfs", "-R", f"ls -p {udir}", se],
+                                            capture_output=True, text=True).stdout:
+            ut = work / "suitree" / "priv-app" / "SystemUI"
+            ut.mkdir(parents=True, exist_ok=True)
+            uo = work / "SystemUI.orig.apk"
+            run("debugfs", "-R", f"dump {udir}/SystemUI.apk {uo}", se)
+            rc = subprocess.run([sys.executable, "-I", HERE / "sysuipatch.py", uo, ut / "SystemUI.apk"]).returncode
+            uo.unlink()
+            if rc == 0:
+                # odex/vdex lama tak sepadan -> buang; BootDexopt (sysservice) kompil semula selepas boot
+                stale = [f"{udir}/oat/{a}/SystemUI.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
+                run(sys.executable, "-I", HERE / "ext4inject.py", se, "--add", work / "suitree", "--remove", *stale)
+                rec_note = "ya"
+            else:
+                print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
+        else:
+            print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
+
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
         if f not in names_all:
@@ -696,6 +721,7 @@ def main():
         "android": 17, "kernel": kernel_note, "gapps": sorted(set(gapps_list)),
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
         "pin4_autoconfirm": pin4_note,
+        "hide_screenrecord_chip": rec_note,
         "three_finger_screenshot": gesture_note,
         "kernel_patches": KPATCHES.split() if KPATCHES else [],
         "bootanimation": bootanim_note,
