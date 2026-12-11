@@ -65,15 +65,51 @@ def pick_build(dev, want):
     sys.exit(f"build '{want}' untuk {dev} tak dijumpai")
 
 
+# Cache muat turun antara build (CI: actions/cache, folder dl-cache). Fail dinamakan ikut sha256,
+# jadi fail yang sama tidak dimuat turun semula; fail yang tidak digunakan build ini dibuang.
+DL_CACHE = Path(os.environ["CUSROM_DL_CACHE"]) if os.environ.get("CUSROM_DL_CACHE") else None
+DL_USED = set()
+
+
 def download(url, dest, want_sha):
     if dest.exists() and sha256(dest) == want_sha:
         print(f"   (guna semula {dest.name})")
         return
+    cached = None
+    if DL_CACHE is not None and want_sha:
+        DL_CACHE.mkdir(parents=True, exist_ok=True)
+        cached = DL_CACHE / f"{want_sha[:16]}-{dest.name}"
+        DL_USED.add(cached.name)
+        if cached.exists() and sha256(cached) == want_sha:
+            print(f"   (dari cache {dest.name})")
+            _link(cached, dest)
+            return
     run("curl", "-fL", "--retry", "5", "-o", dest, url)
     got = sha256(dest)
     if got != want_sha:
         sys.exit(f"SHA256 tak sepadan untuk {dest.name}: {got}")
     print(f"   SHA256 OK {got}")
+    if cached is not None:
+        cached.unlink(missing_ok=True)
+        _link(dest, cached)
+
+
+def _link(src, dst):
+    """Pautan keras (sistem fail sama, tiada salinan 1 GB); salin jika tidak boleh."""
+    dst.unlink(missing_ok=True)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy(src, dst)
+
+
+def prune_dl_cache():
+    if DL_CACHE is None or not DL_CACHE.is_dir():
+        return
+    for f in DL_CACHE.iterdir():
+        if f.name not in DL_USED:
+            print(f"   cache: buang {f.name} (tidak digunakan lagi)")
+            f.unlink(missing_ok=True)
 
 
 def build_rev(stamp):
@@ -677,3 +713,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    prune_dl_cache()
