@@ -1,32 +1,33 @@
 {
-  "version": "20261210",
-  "datetime": 1796937828,
-  "tag": "rom-20261210-47",
+  "version": "20261211",
+  "datetime": 1796957167,
+  "tag": "rom-20261211-48",
   "changelog": [
-    "Battery health: new way of measuring that suits short, irregular charging. Every charge between 10% and 90% counts, however short (e.g. 40% → 55%), measured exactly from the first to the last percent tick, with the current's direction kept so heavy use while plugged in is subtracted. Capacity comes from the total of the latest charges (longer charges weigh more), shown with a ± range once at least 60% of charging has been collected. Earlier measurements are cleared because their ends and current direction were not accurate",
-    "Updates: if you skipped releases, What's new now lists the changes of every release since your installed build, grouped by version, instead of only the newest one. Takes effect from the build after this one, since the list is read by the Assistant you have installed",
-    "Control Centre redesigned after iOS: the top now shows which app is using the camera, microphone or location (tap to open its permissions), signal and operator for each SIM with 4G/5G, a VPN badge, location, alarm, rotation lock and Do Not Disturb icons, and the battery. Toggling a tile shows a short note there, such as Auto-rotate: Off. New Hotspot and Screen cast tiles. Tiles pop in row by row when the panel opens, pulling further down stretches the panel like rubber, tiles grow slightly under your finger, long-press lists grow out of their tile, and long-pressing brightness or volume opens a large slider (Dark mode, Night Light, Extra dim / Ring, Vibrate, Silent). The background is now fully opaque in your system theme colours. Landscape gets the same changes in one header row. Your tile layout is reset once to the new default",
-    "Status bar: new 4G icon option in UI/UX (on by default). The mobile network label for LTE shows as 4G (LTE+ as 4G+) on every SIM; turning it off brings back the LTE label",
-    "New CusRom Browser, built on the system WebView: a home page with an editable speed dial, tabs, find in page, desktop site and set as default browser. It replaces Jelly as the only browser",
-    "CusRom Browser shield: blocks ads and trackers with EasyList and EasyPrivacy (updated weekly over Wi-Fi), hides empty ad spaces, can be turned off per site, and shows Private DNS for the whole phone with a shortcut to change it",
-    "CusRom Browser: YouTube ad removal (beta) and an option to block adult sites with SafeSearch and YouTube restricted mode",
-    "CusRom Browser data saver: images and video set separately to None, Low, Medium or High, optionally on mobile data only, with an estimated monthly saving",
-    "CusRom Browser downloads: a booster splits a file over several connections (and optionally Wi-Fi plus mobile data) and shows normal speed plus the boosted part in orange",
-    "CusRom Browser speed: starts the engine and connects to your search engine and top sites in the background while the home page is shown, back/forward cache, preconnect while typing, and background tabs are frozen to save memory"
+    "Control Centre: the battery icon in the status header now uses the Android 17 design: a horizontal icon with the percentage inside, a bolt beside it while charging and + in battery saver, green when charging, red at 20% or less, yellow in battery saver",
+    "Share log now collects the full system log (all logcat buffers, kernel log when allowed, system properties) and sends it as a zip file",
+    "CusRom Browser: fixed a crash every time it was opened; shown as \"Browser\" in the app drawer"
   ],
   "changelog_ms": [
-    "Kesihatan bateri: cara ukuran baharu yang sesuai untuk cas pendek dan tidak tetap. Setiap cas antara 10% dan 90% dikira, sependek mana pun (contoh 40% → 55%), diukur tepat dari detik peratus pertama hingga terakhir, dengan arah arus dikekalkan supaya penggunaan berat semasa dipalam ditolak. Kapasiti diambil dari jumlah cas terkini (cas lebih panjang diberi berat lebih), dipapar dengan julat ± selepas sekurang-kurangnya 60% cas terkumpul. Ukuran lama dikosongkan kerana hujung dan arah arusnya tidak tepat",
-    "Kemas kini: jika anda terlepas beberapa release, Apa yang baharu kini menyenaraikan perubahan setiap release sejak build yang dipasang, dikumpul ikut versi, bukan hanya yang terbaharu. Berkuat kuasa mulai build selepas ini, kerana senarai dibaca oleh Assistant yang sudah dipasang",
-    "Pusat Kawalan direka semula ikut iOS: bahagian atas kini menunjukkan app yang sedang guna kamera, mikrofon atau lokasi (ketik untuk buka kebenarannya), isyarat dan operator setiap SIM dengan 4G/5G, lencana VPN, ikon lokasi, penggera, kunci putaran dan Jangan Ganggu, serta bateri. Menukar jubin memaparkan nota ringkas di situ, contoh Autoputar: Mati. Jubin baharu Hotspot dan Cast skrin. Jubin timbul baris demi baris bila panel dibuka, tarik lebih ke bawah meregangkan panel seperti getah, jubin membesar sedikit di bawah jari, senarai tekan lama mengembang dari jubinnya, dan tekan lama kecerahan atau volum membuka gelangsar besar (Mod gelap, Cahaya malam, Malap ekstra / Dering, Getar, Senyap). Latar kini legap penuh ikut warna tema sistem. Landskap menerima perubahan yang sama dalam satu baris kepala. Susunan jubin anda ditetapkan semula sekali kepada susunan lalai baharu",
-    "Bar status: pilihan baharu Ikon 4G dalam UI/UX (hidup secara lalai). Label rangkaian mudah alih untuk LTE dipaparkan sebagai 4G (LTE+ sebagai 4G+) pada setiap SIM; mematikannya memulihkan label LTE",
-    "CusRom Browser baharu, dibina atas WebView sistem: laman utama dengan dail laju boleh diedit, tab, cari dalam halaman, laman desktop dan jadikan pelayar lalai. Ia menggantikan Jelly sebagai satu-satunya pelayar",
-    "Perisai CusRom Browser: sekat iklan dan penjejak dengan EasyList dan EasyPrivacy (dikemas kini mingguan melalui Wi-Fi), sorok ruang iklan kosong, boleh dimatikan ikut laman, dan tunjuk DNS Peribadi seluruh telefon dengan pintasan untuk menukarnya",
-    "CusRom Browser: buang iklan YouTube (beta) dan pilihan sekat laman dewasa dengan SafeSearch dan mod terhad YouTube",
-    "Penjimat data CusRom Browser: imej dan video ditetapkan berasingan kepada Tiada, Rendah, Sederhana atau Tinggi, boleh untuk data mudah alih sahaja, dengan anggaran penjimatan bulanan",
-    "Muat turun CusRom Browser: penggalak memecah fail kepada beberapa sambungan (dan pilihan Wi-Fi serta data mudah alih) dan tunjuk kelajuan biasa serta bahagian boost dalam warna oren",
-    "Kelajuan CusRom Browser: enjin dimulakan dan sambungan ke enjin carian serta laman teratas dibuka di latar semasa laman utama dipaparkan, cache kembali/ke depan, sambung awal semasa menaip, dan tab latar dibekukan untuk jimat memori"
+    "Pusat Kawalan: ikon bateri di kepala status kini guna reka bentuk Android 17: ikon melintang dengan peratus di dalam, kilat di sisi semasa mengecas dan + semasa jimat bateri, hijau semasa mengecas, merah pada 20% ke bawah, kuning semasa jimat bateri",
+    "Kongsi log kini mengumpul log sistem penuh (semua penimbal logcat, log kernel jika dibenarkan, sifat sistem) dan menghantarnya sebagai fail zip",
+    "CusRom Browser: baiki ranap setiap kali dibuka; dipaparkan sebagai \"Browser\" di laci app"
   ],
   "history": [
+    {
+      "version": "20261211",
+      "datetime": 1796957167,
+      "tag": "rom-20261211-48",
+      "changelog": [
+        "Control Centre: the battery icon in the status header now uses the Android 17 design: a horizontal icon with the percentage inside, a bolt beside it while charging and + in battery saver, green when charging, red at 20% or less, yellow in battery saver",
+        "Share log now collects the full system log (all logcat buffers, kernel log when allowed, system properties) and sends it as a zip file",
+        "CusRom Browser: fixed a crash every time it was opened; shown as \"Browser\" in the app drawer"
+      ],
+      "changelog_ms": [
+        "Pusat Kawalan: ikon bateri di kepala status kini guna reka bentuk Android 17: ikon melintang dengan peratus di dalam, kilat di sisi semasa mengecas dan + semasa jimat bateri, hijau semasa mengecas, merah pada 20% ke bawah, kuning semasa jimat bateri",
+        "Kongsi log kini mengumpul log sistem penuh (semua penimbal logcat, log kernel jika dibenarkan, sifat sistem) dan menghantarnya sebagai fail zip",
+        "CusRom Browser: baiki ranap setiap kali dibuka; dipaparkan sebagai \"Browser\" di laci app"
+      ]
+    },
     {
       "version": "20261210",
       "datetime": 1796937828,
