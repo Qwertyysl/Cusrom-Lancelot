@@ -9,6 +9,10 @@ public final class ListJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters p) {
+        // Tugas berkala berjalan serta-merta selepas dijadualkan (pasang baru, selepas force stop):
+        // jangan muat turun semula senarai yang baru sahaja diambil.
+        long age = System.currentTimeMillis() - Shield.updated(this);
+        if (age < Shield.WEEK - 24L * 3600 * 1000) return false;
         Shield.refresh(getApplicationContext());
         // refresh() beratur di executor IO; tamatkan kerja selepas ia siap.
         Shield.IO.execute(() -> jobFinished(p, false));
