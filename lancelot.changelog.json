@@ -1,21 +1,47 @@
 {
-  "version": "20261211",
-  "name": "CusRom 20261211 R8",
-  "datetime": 1797027483,
-  "tag": "rom-20261211-56",
+  "version": "20261212",
+  "name": "CusRom 20261212 R1",
+  "datetime": 1797033943,
+  "tag": "rom-20261212-57",
   "changelog": [
-    "Live Activity: Clock timers and the stopwatch now show on the island with a live countdown, and Android's own status bar chip for Clock is turned off while the island style is chosen (turned back on when you switch style, unless you had already turned off Live updates for Clock yourself)",
-    "Live Activity: Android's red screen recording chip in the status bar is hidden, so a screen recording only shows on the island. The phone may feel slower for a few minutes after the first boot while System UI is optimised again. Not yet confirmed on a phone",
-    "Live Activity: when WhatsApp or Telegram updates the chat group before posting the new message itself, the alert now waits briefly for that message and shows it on the island, as Android does. Not yet confirmed on a phone",
-    "Camera: Pixel-style HDR+. When the preview shows a bright sky or backlight, the camera takes 4 darker frames (so the bright parts are not blown out), merges them to remove noise and then lifts the shadows with local tone mapping, without halos around edges. Other scenes use the normal photo path. Not yet confirmed on a phone"
+    "Browser: the ad blocker now makes blocked requests fail like a network error instead of answering them with an empty page. Before, pages and ad-block tests saw the ad scripts as loaded, so blocking looked like it did nothing. The StevenBlack ad and tracker host list is also added. Not yet confirmed on a phone",
+    "Browser: a download now asks for confirmation (file name, size and site) before it starts, and removing a download from the list, deleting its file or cancelling it also asks first",
+    "Browser: the normal (non-boost) download speed is now the live speed of the fastest single connection instead of a value measured once at the start, so it moves with the real speed",
+    "Browser: the number on the Downloads icon in the menu is no longer cut off, and the address bar no longer keeps the old address after you close a tab or open a new one",
+    "Share logs (About) now collects the full system and kernel logs through the CusRom system service, so Android's \"Allow access to all device logs?\" prompt is no longer needed (it often did not appear, leaving only the Assistant's own log)",
+    "Camera: while a photo is still processing, a spinning ring shows around the last-photo button. Tapping it opens the photo with a progress bar, and the processed photo replaces it automatically when ready (tap it to open the gallery). Works in landscape too"
   ],
   "changelog_ms": [
-    "Live Activity: pemasa dan jam randik Clock kini dipapar di pulau dengan kiraan langsung, dan cip bar status Android untuk Clock dimatikan semasa gaya pulau dipilih (dihidupkan semula bila tukar gaya, kecuali jika anda sendiri sudah mematikan Live updates untuk Clock)",
-    "Live Activity: cip merah rakam skrin Android di status bar disembunyikan, jadi rakaman skrin hanya dipaparkan pada island. Phone mungkin terasa perlahan beberapa minit selepas boot pertama semasa System UI dioptimumkan semula. Belum disahkan pada phone",
-    "Live Activity: bila WhatsApp atau Telegram mengemas kini kumpulan chat sebelum menghantar mesej baharu itu sendiri, alert kini menunggu sebentar untuk mesej itu dan memaparkannya pada island, seperti Android. Belum disahkan pada phone",
-    "Kamera: HDR+ gaya Pixel. Bila pratonton menunjukkan langit terang atau cahaya dari belakang, kamera mengambil 4 bingkai yang lebih gelap (supaya bahagian terang tidak terbakar), menggabungkannya untuk membuang hingar, kemudian mengangkat bayang dengan pemetaan nada setempat tanpa halo di tepi objek. Adegan lain guna laluan foto biasa. Belum disahkan pada phone"
+    "Browser: penyekat iklan kini membuat permintaan yang disekat gagal seperti ralat rangkaian, bukan menjawabnya dengan halaman kosong. Sebelum ini laman dan ujian penyekat iklan melihat skrip iklan seolah-olah berjaya dimuat, jadi sekatan nampak tidak berfungsi. Senarai hos iklan dan penjejak StevenBlack juga ditambah. Belum disahkan pada telefon",
+    "Browser: muat turun kini meminta pengesahan (nama fail, saiz dan laman) sebelum bermula, dan membuang muat turun dari senarai, memadam failnya atau membatalkannya juga bertanya dahulu",
+    "Browser: kelajuan muat turun biasa (tanpa boost) kini ialah kelajuan langsung sambungan tunggal terpantas, bukan nilai yang diukur sekali di permulaan, jadi ia bergerak ikut kelajuan sebenar",
+    "Browser: nombor pada ikon Muat turun dalam menu tidak lagi terpotong, dan bar alamat tidak lagi menyimpan alamat lama selepas anda menutup tab atau membuka tab baharu",
+    "Kongsi log (Perihal) kini mengumpul log sistem dan kernel penuh melalui servis sistem CusRom, jadi soalan Android \"Benarkan akses semua log peranti?\" tidak diperlukan lagi (ia sering tidak muncul dan hanya log Assistant sendiri yang didapati)",
+    "Kamera: semasa foto masih diproses, cincin berputar muncul di sekeliling butang foto terakhir. Tekan untuk buka foto dengan bar proses, dan foto yang siap diproses akan menggantinya secara automatik (tekan untuk buka galeri). Berfungsi dalam landskap juga"
   ],
   "history": [
+    {
+      "version": "20261212",
+      "name": "CusRom 20261212 R1",
+      "datetime": 1797033943,
+      "tag": "rom-20261212-57",
+      "changelog": [
+        "Browser: the ad blocker now makes blocked requests fail like a network error instead of answering them with an empty page. Before, pages and ad-block tests saw the ad scripts as loaded, so blocking looked like it did nothing. The StevenBlack ad and tracker host list is also added. Not yet confirmed on a phone",
+        "Browser: a download now asks for confirmation (file name, size and site) before it starts, and removing a download from the list, deleting its file or cancelling it also asks first",
+        "Browser: the normal (non-boost) download speed is now the live speed of the fastest single connection instead of a value measured once at the start, so it moves with the real speed",
+        "Browser: the number on the Downloads icon in the menu is no longer cut off, and the address bar no longer keeps the old address after you close a tab or open a new one",
+        "Share logs (About) now collects the full system and kernel logs through the CusRom system service, so Android's \"Allow access to all device logs?\" prompt is no longer needed (it often did not appear, leaving only the Assistant's own log)",
+        "Camera: while a photo is still processing, a spinning ring shows around the last-photo button. Tapping it opens the photo with a progress bar, and the processed photo replaces it automatically when ready (tap it to open the gallery). Works in landscape too"
+      ],
+      "changelog_ms": [
+        "Browser: penyekat iklan kini membuat permintaan yang disekat gagal seperti ralat rangkaian, bukan menjawabnya dengan halaman kosong. Sebelum ini laman dan ujian penyekat iklan melihat skrip iklan seolah-olah berjaya dimuat, jadi sekatan nampak tidak berfungsi. Senarai hos iklan dan penjejak StevenBlack juga ditambah. Belum disahkan pada telefon",
+        "Browser: muat turun kini meminta pengesahan (nama fail, saiz dan laman) sebelum bermula, dan membuang muat turun dari senarai, memadam failnya atau membatalkannya juga bertanya dahulu",
+        "Browser: kelajuan muat turun biasa (tanpa boost) kini ialah kelajuan langsung sambungan tunggal terpantas, bukan nilai yang diukur sekali di permulaan, jadi ia bergerak ikut kelajuan sebenar",
+        "Browser: nombor pada ikon Muat turun dalam menu tidak lagi terpotong, dan bar alamat tidak lagi menyimpan alamat lama selepas anda menutup tab atau membuka tab baharu",
+        "Kongsi log (Perihal) kini mengumpul log sistem dan kernel penuh melalui servis sistem CusRom, jadi soalan Android \"Benarkan akses semua log peranti?\" tidak diperlukan lagi (ia sering tidak muncul dan hanya log Assistant sendiri yang didapati)",
+        "Kamera: semasa foto masih diproses, cincin berputar muncul di sekeliling butang foto terakhir. Tekan untuk buka foto dengan bar proses, dan foto yang siap diproses akan menggantinya secara automatik (tekan untuk buka galeri). Berfungsi dalam landskap juga"
+      ]
+    },
     {
       "version": "20261211",
       "name": "CusRom 20261211 R8",
