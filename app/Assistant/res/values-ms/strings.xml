@@ -451,6 +451,9 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="theme_icon_rounded">Bucu bulat</string>
     <string name="iconpack_nav">Pek ikon</string>
     <string name="iconpack_nav_sub">Ikon bertema skrin utama, import pek ikon</string>
+    <string name="iconpack_drawer">Ikon bertema dalam laci app</string>
+    <string name="iconpack_drawer_sub">Buka Tetapan Home pada suis laci app</string>
+    <string name="iconpack_drawer_fail">Tetapan Home tidak dapat dibuka</string>
     <string name="iconpack_title">Pek ikon</string>
     <string name="iconpack_sub">Ikon bertema skrin utama &amp; pek ikon untuk Mod PC</string>
     <string name="iconpack_sec_home">Ikon bertema (skrin utama)</string>

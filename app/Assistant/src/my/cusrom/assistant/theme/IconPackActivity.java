@@ -63,6 +63,14 @@ public class IconPackActivity extends Activity {
                     Boolean on = ThemedIcons.themedOn(this);
                     return ThemedIcons.refresh(this, on == null || on);
                 }));
+        // Launcher3 Lineage: ikon bertema dalam laci app ialah suis Tetapan Home sendiri (lalai mati,
+        // tiada API luar). Buka tetapan itu terus ke suis "Use themed icons in drawer".
+        Ui.nav(rg, R.drawable.ic_m_start, getString(R.string.iconpack_drawer), getString(R.string.iconpack_drawer_sub), () -> {
+            Intent i = new Intent("android.intent.action.APPLICATION_PREFERENCES")
+                    .setClassName(ThemedIcons.LAUNCHER, "com.android.launcher3.settings.SettingsActivity")
+                    .putExtra(":settings:fragment_args_key", "pref_allapps_themed_icons");
+            try { startActivity(i); } catch (Exception e) { toast(R.string.iconpack_drawer_fail); }
+        });
 
         // 2. Pek ikon luar (Mod PC)
         Ui.section(root, getString(R.string.iconpack_sec_pc));

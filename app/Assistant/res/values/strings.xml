@@ -467,6 +467,9 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="theme_icon_rounded">Rounded</string>
     <string name="iconpack_nav">Icon packs</string>
     <string name="iconpack_nav_sub">Themed home screen icons, import icon packs</string>
+    <string name="iconpack_drawer">Themed icons in app drawer</string>
+    <string name="iconpack_drawer_sub">Opens Home settings at the drawer switch</string>
+    <string name="iconpack_drawer_fail">Home settings could not be opened</string>
     <string name="iconpack_title">Icon packs</string>
     <string name="iconpack_sub">Home screen themed icons &amp; icon packs for PC mode</string>
     <string name="iconpack_sec_home">Themed icons (home screen)</string>
