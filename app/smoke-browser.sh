@@ -76,11 +76,12 @@ tap() {
   xy=$(python3 -I - "$1" <<'PY'
 import re, sys
 want = sys.argv[1]
-for n in re.finditer(r'<node [^>]*>', open('/tmp/ui.xml', encoding='utf-8').read()):
-    s = n.group(0)
-    if f'content-desc="{want}"' in s or f'text="{want}"' in s:
-        b = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', s).group(1))))
-        print((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); break
+nodes = [n.group(0) for n in re.finditer(r'<node [^>]*>', open('/tmp/ui.xml', encoding='utf-8').read())]
+# content-desc dahulu (butang), kemudian teks: label yang sama boleh muncul sebagai teks biasa
+hit = next((x for x in nodes if f'content-desc="{want}"' in x), None) or next((x for x in nodes if f'text="{want}"' in x), None)
+if hit:
+    b = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', hit).group(1))))
+    print((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
 PY
 )
   [ -n "$xy" ] || { echo "tiada nod: $1"; return 1; }

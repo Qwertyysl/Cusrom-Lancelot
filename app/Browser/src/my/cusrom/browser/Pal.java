@@ -353,6 +353,7 @@ final class Pal {
         n.setGravity(Gravity.CENTER);
         n.setBackground(new RippleDrawable(ColorStateList.valueOf((on & 0x00FFFFFF) | 0x22000000),
                 stroke(c, 0, outline, 24), round(c, Color.WHITE, 24)));
+        n.setContentDescription(neg);
         n.setOnClickListener(v -> onNeg.run());
         row.addView(n, new LinearLayout.LayoutParams(0, dp(c, 52), 1));
         LinearLayout p = new LinearLayout(c);
@@ -367,6 +368,7 @@ final class Pal {
             p.addView(i, il);
         }
         p.addView(text(c, pos, 15, fg, true));
+        p.setContentDescription(pos);
         p.setOnClickListener(v -> onPos.run());
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(0, dp(c, 52), 1);
         pl.leftMargin = dp(c, 10);
