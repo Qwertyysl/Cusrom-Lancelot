@@ -218,7 +218,7 @@ final class Tab {
     private String script() {
         boolean shieldOn = st.on(Store.SHIELD);
         return Scripts.start(shieldOn && st.on(Store.YT), allowImages ? Store.Q_HIGH : st.quality(Store.IMG),
-                allowVideo ? Store.Q_HIGH : st.quality(Store.VID), st.on(Store.GPC), st.on(Store.BG_PLAY));
+                allowVideo ? Store.Q_HIGH : st.quality(Store.VID), st.on(Store.GPC), st.on(Store.BG_PLAY), st.on(Store.VID_FS));
     }
 
     void load(String u) {
@@ -252,14 +252,17 @@ final class Tab {
     /** Media sedang bermain dalam tab ini (dari skrip CusBg), dan tajuknya. */
     volatile boolean playing;
     volatile String mediaTitle;
+    /** Video (bukan audio sahaja) sedang bermain dalam halaman ini. */
+    volatile boolean playingVideo;
     /** Tetingkap WebView dianggap kelihatan walaupun aktiviti di latar (main di latar). */
     volatile boolean keepVisible;
 
     final class BgBridge {
         @android.webkit.JavascriptInterface
-        public void state(boolean p, String title) {
+        public void media(boolean p, String title, boolean video) {
             act.runOnUiThread(() -> {
                 playing = p;
+                playingVideo = video;
                 mediaTitle = title;
                 act.onMediaState(Tab.this);
             });
@@ -340,9 +343,10 @@ final class Tab {
             url = u;
             Uri uri = Uri.parse(u);
             pageHost = uri.getHost();
-            playing = false;                     // dokumen baharu: media lama tidak lagi bermain
+            playing = playingVideo = false;                   // dokumen baharu: media lama tidak lagi bermain
             mediaTitle = null;
             if (!Glue.docStartSupported()) v.evaluateJavascript(script(), null);
+            act.pageStarted(Tab.this);
             act.onTabChanged(Tab.this);
         }
 
@@ -421,7 +425,7 @@ final class Tab {
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             // renderer mati (RAM rendah): jangan biar seluruh app tumbang; cipta semula bila dibuka
             Log.w(Glue.TAG, "renderer tamat, ranap=" + d.didCrash());
-            playing = false;
+            playing = playingVideo = false;
             act.onMediaState(Tab.this);
             if (wv == v) {
                 if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);

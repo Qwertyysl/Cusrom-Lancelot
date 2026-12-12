@@ -230,9 +230,17 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if (pseudoFull && !Pal.land(this)) exitPseudo();   // kembali potret: keluar skrin penuh landskap
         Pal np = Pal.of(this);
         boolean themeChanged = np.dark != pal.dark || np.bg != pal.bg;
         pal = np;
+        if (fullView != null && (themeChanged || Pal.land(this) != builtLand)) {
+            // skrin penuh video: jangan bina semula (paparan video akan tertinggal dalam bekas lama
+            // dan bar sistem kekal tersorok). Bina semula selepas keluar skrin penuh.
+            rebuildPending = true;
+            Log.i(Glue.TAG, "putaran semasa skrin penuh: bina semula ditangguh");
+            return;
+        }
         if (themeChanged || Pal.land(this) != builtLand) {
             // susun atur berbeza untuk landskap (navigasi dalam bar atas): bina semula
             boolean tabsWasShown = tabsShown();
@@ -246,6 +254,75 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         } else if (homeView != null) {
             homeView.build();
         }
+        if (Pal.land(this)) h.postDelayed(this::autoFull, 250);   // selepas susun atur landskap siap
+    }
+
+    // ------------------------------------------------------------------ skrin penuh video automatik
+    /** Skrin penuh "landskap": bar browser dan bar sistem disorok, pemain memenuhi WebView. */
+    private boolean pseudoFull;
+
+    /** Putar ke landskap semasa video bermain: terus skrin penuh. */
+    private void autoFull() {
+        Tab t = cur;
+        if (t == null || !t.live() || t.home || !t.playingVideo || fullView != null || pseudoFull
+                || !Pal.land(this) || !store.on(Store.VID_FS)) return;
+        // cuba skrin penuh sebenar dahulu; tanpa ketikan pengguna ia biasanya ditolak
+        t.wv.evaluateJavascript("window.__cusFs&&__cusFs()", null);
+        h.postDelayed(() -> {
+            if (t != cur || !t.live() || fullView != null || pseudoFull || !Pal.land(this)) return;
+            t.wv.evaluateJavascript("!!document.fullscreenElement||!(window.__cusPseudo&&__cusPseudo(true))", v -> {
+                if ("true".equals(v) || t != cur || fullView != null) return;
+                enterPseudo();
+            });
+        }, 450);
+    }
+
+    private void enterPseudo() {
+        pseudoFull = true;
+        Log.i(Glue.TAG, "skrin penuh landskap (pemain dibesarkan)");
+        bar.setVisibility(View.GONE);
+        if (nav != null) nav.setVisibility(View.GONE);
+        progress.setVisibility(View.INVISIBLE);
+        applyBars();
+        root.requestApplyInsets();
+    }
+
+    private void exitPseudo() {
+        if (!pseudoFull) return;
+        pseudoFull = false;
+        Log.i(Glue.TAG, "skrin penuh landskap: keluar");
+        if (cur != null && cur.live()) cur.wv.evaluateJavascript("window.__cusPseudo&&__cusPseudo(false)", null);
+        bar.setVisibility(View.VISIBLE);
+        if (nav != null) nav.setVisibility(View.VISIBLE);
+        applyBars();
+        root.requestApplyInsets();
+    }
+
+    /** Halaman baharu dalam tab: skrin penuh landskap tamat. */
+    void pageStarted(Tab t) {
+        if (t == cur) exitPseudo();
+    }
+
+    /** Skrin penuh sebenar: kunci orientasi ikut bentuk video (lebar = landskap, tegak = potret). */
+    private void fullOrientation() {
+        Tab t = cur;
+        if (t == null || !t.live() || !store.on(Store.VID_FS)) return;
+        t.wv.evaluateJavascript("(function(){var f=document.fullscreenElement;if(!f)return 'w';"
+                + "var v=f.tagName==='VIDEO'?f:f.querySelector('video');if(!v||!v.videoWidth)return 'w';"
+                + "return v.videoWidth>=v.videoHeight?'w':'t';})()", v -> {
+            if (fullView == null) return;
+            boolean tall = "\"t\"".equals(v);
+            setRequestedOrientation(tall ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            Log.i(Glue.TAG, "skrin penuh: orientasi " + (tall ? "potret" : "landskap"));
+        });
+    }
+
+    /** Penggalak video: bekukan tab lain supaya CPU, RAM dan rangkaian tertumpu pada video. */
+    private void boostVideo() {
+        int n = 0;
+        for (Tab k : tabs) if (k != cur && k != bgTab && k.live()) { k.freeze(); n++; }
+        if (n > 0) Log.i(Glue.TAG, "penggalak video: " + n + " tab lain dibekukan");
     }
 
     // ------------------------------------------------------------------ UI
@@ -272,7 +349,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         root.addView(colm, new FrameLayout.LayoutParams(-1, -1));
         // tepi-ke-tepi: pad untuk bar sistem + papan kekunci
         root.setOnApplyWindowInsetsListener((v, ins) -> {
-            if (fullView != null) { colm.setPadding(0, 0, 0, 0); return ins; }
+            if (fullView != null || pseudoFull) { colm.setPadding(0, 0, 0, 0); return ins; }
             android.graphics.Insets s = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             android.graphics.Insets ime = ins.getInsets(WindowInsets.Type.ime());
             sysIns = s;
@@ -400,6 +477,27 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         root.addView(full, new FrameLayout.LayoutParams(-1, -1));
         tabsView = null;
         setContentView(root);
+        applyBars();
+    }
+
+    private boolean rebuildPending;
+
+    /** Bar sistem ikut satu sumber: tersorok hanya semasa skrin penuh video. */
+    private void applyBars() {
+        WindowInsetsController ic = getWindow().getDecorView().getWindowInsetsController();
+        if (ic == null) return;
+        if (fullView != null || pseudoFull) {
+            ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            ic.hide(WindowInsets.Type.systemBars());
+        } else {
+            ic.show(WindowInsets.Type.systemBars());
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) applyBars();   // pulihkan selepas dialog/sistem mengubah keadaan bar
     }
 
     private LinearLayout.LayoutParams navLp() { return new LinearLayout.LayoutParams(0, Pal.dp(this, 48), 1); }
@@ -509,6 +607,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private Tab barTab;
 
     void select(Tab t) {
+        if (cur != t) { hideFullscreen(); exitPseudo(); }
         if (cur != null && cur != t) {
             if (cur.live() && !cur.home) cur.snapshot();
             cur.flushStats();
@@ -564,6 +663,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         int i = tabs.indexOf(t);
         if (i < 0) return;
         t.flushStats();
+        if (t == cur) { hideFullscreen(); exitPseudo(); }
         if (t == bgTab) endBackground(false);
         tabs.remove(i);
         t.destroy();
@@ -658,6 +758,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     /** Keadaan media tab berubah (dari skrip halaman). */
     void onMediaState(Tab t) {
+        if (t == cur && resumed && t.playingVideo && store.on(Store.VID_BOOST)) boostVideo();
         if (t != bgTab || resumed) return;
         MediaBg.update(this, bgTitle(t), t.pageHost, t.playing);
         h.removeCallbacks(bgIdle);
@@ -1396,28 +1497,31 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         fullCb = cb;
         full.addView(v, new FrameLayout.LayoutParams(-1, -1));
         full.setVisibility(View.VISIBLE);
-        WindowInsetsController ic = getWindow().getInsetsController();
-        if (ic != null) {
-            ic.hide(WindowInsets.Type.systemBars());
-            ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        }
+        Log.i(Glue.TAG, "skrin penuh: masuk");
+        applyBars();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+        fullOrientation();
     }
 
     void hideFullscreen() {
         if (fullView == null) return;
-        full.removeView(fullView);
+        if (fullView.getParent() instanceof ViewGroup) ((ViewGroup) fullView.getParent()).removeView(fullView);
         full.setVisibility(View.GONE);
         fullView = null;
-        WindowInsetsController ic = getWindow().getInsetsController();
-        if (ic != null) ic.show(WindowInsets.Type.systemBars());
+        Log.i(Glue.TAG, "skrin penuh: keluar");
+        applyBars();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         if (fullCb != null) { fullCb.onCustomViewHidden(); fullCb = null; }
+        if (rebuildPending || Pal.land(this) != builtLand) {
+            rebuildPending = false;
+            onConfigurationChanged(getResources().getConfiguration());
+        }
     }
 
     /** Butang kembali (targetSdk 36: onBackPressed tidak lagi dipanggil, guna OnBackInvokedCallback). */
     void back() {
         if (fullView != null) { hideFullscreen(); return; }
+        if (pseudoFull) { exitPseudo(); return; }
         if (tabsShown()) { hideTabs(); return; }
         if (findBar.getVisibility() == View.VISIBLE) { closeFind(); return; }
         if (urlField.hasFocus()) { urlField.clearFocus(); hideKeyboard(); return; }

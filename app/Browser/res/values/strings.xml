@@ -229,6 +229,10 @@
     <string name="bg_stop">Stop</string>
     <string name="set_is_default">Your default browser</string>
     <string name="set_media">Media</string>
+    <string name="vid_fs_title">Full screen in landscape</string>
+    <string name="vid_fs_sub">Turn the phone sideways while a video plays to fill the screen. Full screen video follows the video shape</string>
+    <string name="vid_boost_title">Video booster</string>
+    <string name="vid_boost_sub">While a video plays, other tabs are frozen so the CPU, memory and network go to the video</string>
     <plurals name="set_prot_on">
         <item quantity="one">%1$d of %2$d protections on</item>
         <item quantity="other">%1$d of %2$d protections on</item>

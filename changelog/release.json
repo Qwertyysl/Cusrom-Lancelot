@@ -132,7 +132,10 @@
     "Browser: redesigned Settings: overview with shield and saver stats, categories (Tabs & startup, Privacy, Data) on their own pages, grouped tiles",
     "Browser: the Shield panel now opens right under the shield button",
     "Updater: no button when the phone is already up to date",
-    "Island: animates out (shrinks back into the notch) instead of vanishing. Notification icons in the status bar now appear only after the island has finished animating out"
+    "Island: animates out (shrinks back into the notch) instead of vanishing. Notification icons in the status bar now appear only after the island has finished animating out",
+    "Browser: fixed the status bar staying hidden after rotating the phone during a full screen video",
+    "Browser: video goes full screen when you press play in landscape or turn the phone sideways while it plays. Full screen follows the video shape (wide = landscape, vertical = portrait)",
+    "Browser: video booster freezes other tabs while a video plays. Settings back gesture returns to the main settings page"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -266,6 +269,9 @@
     "Browser: Tetapan direka semula: ringkasan dengan statistik perisai dan penjimat, kategori (Tab & permulaan, Privasi, Data) di halaman sendiri, jubin berkumpulan",
     "Browser: panel Perisai kini keluar betul-betul di bawah butang perisai",
     "Updater: tiada butang bila telefon sudah terkini",
-    "Island: beranimasi keluar (mengecut kembali ke notch), bukan hilang serta-merta. Ikon pemberitahuan di bar status kini muncul hanya selepas island selesai beranimasi keluar"
+    "Island: beranimasi keluar (mengecut kembali ke notch), bukan hilang serta-merta. Ikon pemberitahuan di bar status kini muncul hanya selepas island selesai beranimasi keluar",
+    "Browser: baiki bar status kekal tersorok selepas memusing telefon semasa video skrin penuh",
+    "Browser: video terus skrin penuh bila tekan main dalam landskap atau pusing telefon semasa ia bermain. Skrin penuh ikut bentuk video (lebar = landskap, tegak = potret)",
+    "Browser: penggalak video membekukan tab lain semasa video bermain. Gerak isyarat kembali dalam Tetapan kembali ke halaman utama tetapan"
   ]
 }

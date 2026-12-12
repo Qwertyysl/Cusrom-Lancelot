@@ -10,10 +10,10 @@ final class Scripts {
     private Scripts() { }
 
     /** Skrip gabungan untuk tetapan semasa (dibina semula bila tetapan berubah). */
-    static String start(boolean yt, int img, int vid, boolean gpc, boolean bg) {
+    static String start(boolean yt, int img, int vid, boolean gpc, boolean bg, boolean fs) {
         JSONObject cfg = new JSONObject();
         try {
-            cfg.put("yt", yt).put("img", img).put("vid", vid).put("gpc", gpc).put("bg", bg);
+            cfg.put("yt", yt).put("img", img).put("vid", vid).put("gpc", gpc).put("bg", bg).put("fs", fs);
         } catch (Exception ignored) { }
         return "(function(C){if(window.__cusrom)return;window.__cusrom=1;\n" + BODY + "\n})(" + cfg + ");";
     }
@@ -29,13 +29,38 @@ final class Scripts {
         " Object.defineProperty(D,'webkitVisibilityState',{get:function(){return 'visible'},configurable:true});",
         " var blk=function(e){e.stopImmediatePropagation();};",
         " ['visibilitychange','webkitvisibilitychange'].forEach(function(n){window.addEventListener(n,blk,true);document.addEventListener(n,blk,true);});",
-        "}catch(e){}",
-        " if(window.CusBg&&window.top===window){var rq=0,rep=function(){rq=0;var ps=false;",
-        "  var ms=document.querySelectorAll('video,audio');for(var i=0;i<ms.length;i++){var m=ms[i];if(!m.paused&&!m.ended&&!m.muted&&m.volume>0)ps=true;}",
-        "  var t='';try{var md=navigator.mediaSession&&navigator.mediaSession.metadata;if(md)t=md.title||'';}catch(e){}",
-        "  try{CusBg.state(ps,t||document.title||'');}catch(e){}};",
-        "  ['play','playing','pause','ended','emptied','volumechange'].forEach(function(n){document.addEventListener(n,function(){if(!rq)rq=setTimeout(rep,50);},true);});}",
-        "}",
+        "}catch(e){}}",
+        // --- Keadaan media ke browser (main di latar, penggalak video, skrin penuh landskap)
+        "var bestV=function(){var b=null,ba=0,vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++){var v=vs[i];",
+        " if(v.paused||v.ended||!v.videoWidth)continue;var r=v.getBoundingClientRect(),a=r.width*r.height;if(a>ba){ba=a;b=v;}}return b;};",
+        "if(window.CusBg&&window.top===window){var rq=0,rep=function(){rq=0;var ps=false;",
+        " var ms=document.querySelectorAll('video,audio');for(var i=0;i<ms.length;i++){var m=ms[i];if(!m.paused&&!m.ended&&!m.muted&&m.volume>0)ps=true;}",
+        " var t='';try{var md=navigator.mediaSession&&navigator.mediaSession.metadata;if(md)t=md.title||'';}catch(e){}",
+        " try{CusBg.media(ps,t||document.title||'',!!bestV());}catch(e){}};",
+        " ['play','playing','pause','ended','emptied','volumechange'].forEach(function(n){document.addEventListener(n,function(){if(!rq)rq=setTimeout(rep,50);},true);});}",
+        // --- Skrin penuh video: pemain sebenar (YouTube) atau elemen video
+        "var fsEl=function(v){return v.closest('#movie_player,.html5-video-player,.video-js,.jwplayer,.plyr')||v;};",
+        "window.__cusFs=function(){var v=bestV();if(!v||document.fullscreenElement)return !!document.fullscreenElement;",
+        " try{var p=fsEl(v).requestFullscreen();if(p&&p.catch)p.catch(function(){});}catch(e){}return false;};",
+        // tekan main dalam landskap: terus skrin penuh (ada aktivasi pengguna dari ketikan)
+        "if(C.fs&&window.top===window){document.addEventListener('play',function(e){var v=e.target;",
+        " if(!v||v.tagName!=='VIDEO'||innerWidth<=innerHeight||document.fullscreenElement)return;",
+        " if(navigator.userActivation&&!navigator.userActivation.isActive)return;",
+        " var r=v.getBoundingClientRect();if(r.width*r.height<innerWidth*innerHeight*0.15)return;",
+        " try{var p=fsEl(v).requestFullscreen();if(p&&p.catch)p.catch(function(){});}catch(x){}},true);}",
+        // putar ke landskap tanpa ketikan: requestFullscreen ditolak, jadi pemain dibesarkan memenuhi skrin
+        "window.__cusPseudo=function(on){var st=document.getElementById('__cusfs_css');",
+        " if(!on){if(st)st.remove();var o=document.querySelectorAll('.__cusfs,.__cusfsa');for(var i=0;i<o.length;i++)o[i].classList.remove('__cusfs','__cusfsa');",
+        "  document.documentElement.classList.remove('__cusfsh');return false;}",
+        " var v=bestV();if(!v)return false;var el=fsEl(v);",
+        " if(!st){st=document.createElement('style');st.id='__cusfs_css';st.textContent=",
+        "  '.__cusfs{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;'+",
+        "  'max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;z-index:2147483647!important;background:#000!important;transform:none!important}'+",
+        "  '.__cusfs video,video.__cusfs{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important}'+",
+        "  '.__cusfsa{transform:none!important;filter:none!important;contain:none!important;will-change:auto!important;perspective:none!important}'+",
+        "  'html.__cusfsh,html.__cusfsh body{overflow:hidden!important}';(document.head||document.documentElement).appendChild(st);}",
+        " el.classList.add('__cusfs');for(var a=el.parentElement;a&&a!==document.documentElement;a=a.parentElement)a.classList.add('__cusfsa');",
+        " document.documentElement.classList.add('__cusfsh');try{window.dispatchEvent(new Event('resize'));}catch(e){}return true;};",
         // --- Global Privacy Control
         "if(C.gpc){try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});}catch(e){}}",
         // --- YouTube: buang data iklan dari respons pemain

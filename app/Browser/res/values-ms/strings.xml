@@ -227,6 +227,10 @@
     <string name="bg_stop">Henti</string>
     <string name="set_is_default">Browser lalai anda</string>
     <string name="set_media">Media</string>
+    <string name="vid_fs_title">Skrin penuh dalam landskap</string>
+    <string name="vid_fs_sub">Pusing telefon semasa video bermain untuk memenuhi skrin. Video skrin penuh ikut bentuk video</string>
+    <string name="vid_boost_title">Penggalak video</string>
+    <string name="vid_boost_sub">Semasa video bermain, tab lain dibekukan supaya CPU, memori dan rangkaian tertumpu pada video</string>
     <plurals name="set_prot_on">
         <item quantity="one">%1$d daripada %2$d perlindungan hidup</item>
         <item quantity="other">%1$d daripada %2$d perlindungan hidup</item>

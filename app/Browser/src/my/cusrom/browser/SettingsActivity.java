@@ -39,6 +39,9 @@ public final class SettingsActivity extends Activity {
         st = new Store(this);
         if (b != null) page = b.getString("page");
         build();
+        // targetSdk 36: onBackPressed tidak dipanggil lagi; gerak isyarat kembali melalui panggilan balik ini
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
     }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putString("page", page); }
@@ -53,7 +56,7 @@ public final class SettingsActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (page != null) { go(null); return; }
-        super.onBackPressed();
+        finish();
     }
 
     private void go(String to) {
@@ -191,6 +194,8 @@ public final class SettingsActivity extends Activity {
         seg(col, null, r);
         List<View> m = new ArrayList<>();
         m.add(toggle(R.drawable.ic_video, Store.BG_PLAY, R.string.bg_play_title, R.string.bg_play_sub));
+        m.add(toggle(R.drawable.ic_desktop, Store.VID_FS, R.string.vid_fs_title, R.string.vid_fs_sub));
+        m.add(toggle(R.drawable.ic_bolt, Store.VID_BOOST, R.string.vid_boost_title, R.string.vid_boost_sub));
         seg(col, getString(R.string.set_media), m);
     }
 
