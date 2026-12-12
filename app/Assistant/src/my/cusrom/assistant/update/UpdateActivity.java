@@ -27,7 +27,8 @@ import org.json.JSONObject;
  */
 public class UpdateActivity extends Activity {
     private TextView status, detail;
-    private TextView action, install;
+    private ProgressButton action;
+    private TextView install;
     private volatile boolean installing;
     private LinearLayout logBox;
     private String[] log = new String[0];   // baris rata (header versi + item), untuk dialog
@@ -69,7 +70,8 @@ public class UpdateActivity extends Activity {
         detail.setGravity(Gravity.CENTER);
         detail.setPadding(0, Ui.dp(this, 6), 0, 0);
         hero.addView(detail);
-        action = Ui.button(hero, getString(R.string.update_recheck), Ui.BTN_FILLED, this::check);
+        // Butang utama berubah bentuk: Muat turun -> kemajuan dalam butang -> Mengesahkan -> Pasang -> Memasang
+        action = ProgressButton.add(hero, getString(R.string.update_recheck), this::check);
         install = Ui.button(hero, getString(R.string.update_install), Ui.BTN_TONAL, () -> { });
         install.setVisibility(android.view.View.GONE);
         bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -128,7 +130,7 @@ public class UpdateActivity extends Activity {
         action.setEnabled(true);
         status.setText(R.string.update_checking);
         detail.setText("");
-        action.setText(R.string.update_recheck);
+        action.normal(getString(R.string.update_recheck));
         action.setOnClickListener(v -> check());
         new Thread(() -> {
             JSONObject best = null;
@@ -191,7 +193,7 @@ public class UpdateActivity extends Activity {
         }
         detail.setText(line + "\n" + getString(R.string.update_install_hint));
         // Langkah 1: muat turun & sahkan dalam Updater LineageOS; langkah 2: pasang dari sini
-        action.setText(R.string.update_download);
+        action.normal(getString(R.string.update_download));
         action.setOnClickListener(v -> openUpdater());
         if (!fname.isEmpty()) {
             install.setVisibility(android.view.View.VISIBLE);
@@ -242,9 +244,9 @@ public class UpdateActivity extends Activity {
             case "checking":
             case "downloading":
                 status.setText(R.string.update_downloading);
-                bar.setVisibility(android.view.View.VISIBLE);
-                bar.setIndeterminate(st.total <= 0);
-                bar.setProgress(pct);
+                bar.setVisibility(android.view.View.GONE);
+                if (st.total <= 0) action.busy(getString(R.string.update_downloading));
+                else action.progress(getString(R.string.update_dl_btn, pct / 10), pct / 1000f, ProgressButton.ICON_PAUSE);
                 if (st.total <= 0) detail.setText(feedLine);
                 else {
                     StringBuilder d = new StringBuilder(getString(R.string.update_dl_progress, pct / 10,
@@ -256,7 +258,7 @@ public class UpdateActivity extends Activity {
                     }
                     detail.setText(d);
                 }
-                action.setText(R.string.update_pause);
+                // ketik bar kemajuan = jeda
                 action.setOnClickListener(v -> {
                     action.setEnabled(false);
                     action.setText(R.string.update_pausing);
@@ -268,10 +270,9 @@ public class UpdateActivity extends Activity {
             case "verifying":
                 showConns(false);
                 status.setText(R.string.update_verifying);
-                bar.setVisibility(android.view.View.VISIBLE);
-                bar.setIndeterminate(true);
+                bar.setVisibility(android.view.View.GONE);
                 detail.setText(feedLine);
-                action.setText(R.string.update_verifying);
+                action.busy(getString(R.string.update_verifying));
                 action.setEnabled(false);
                 return;
             case "used":   // Pasang sedang berjalan (aktiviti dibina semula semasa penyediaan)
@@ -279,7 +280,7 @@ public class UpdateActivity extends Activity {
                 bar.setVisibility(android.view.View.GONE);
                 status.setText(R.string.update_preparing);
                 detail.setText(feedLine);
-                action.setText(R.string.update_preparing);
+                action.busy(getString(R.string.update_installing));
                 action.setEnabled(false);
                 return;
             case "ready":
@@ -287,14 +288,12 @@ public class UpdateActivity extends Activity {
                 bar.setVisibility(android.view.View.GONE);
                 status.setText(R.string.update_ready);
                 detail.setText(feedLine);
-                action.setText(R.string.update_install);
+                action.normal(getString(R.string.update_install));
                 action.setOnClickListener(v -> confirmInstall(
                         new java.io.File(OtaEngine.DIR, feedFile).getPath(), true));
                 return;
             default:
-                bar.setVisibility("paused".equals(s) && st.total > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
-                bar.setIndeterminate(false);
-                bar.setProgress(pct);
+                bar.setVisibility(android.view.View.GONE);
                 status.setText("paused".equals(s) ? R.string.update_paused : R.string.update_available);
                 if (("paused".equals(s) || "failed".equals(s)) && st.done > 0) discardButton(st);
                 showConns(false);
@@ -304,8 +303,11 @@ public class UpdateActivity extends Activity {
                 else if ("paused".equals(s) && st.total > 0) extra = "\n" + getString(R.string.update_dl_progress,
                         pct / 10, Formatter.formatShortFileSize(this, st.done), Formatter.formatShortFileSize(this, st.total));
                 detail.setText(feedLine + extra);
-                action.setText("paused".equals(s) || "failed".equals(s) && st.done > 0
-                        ? R.string.update_resume : R.string.update_get);
+                if ("paused".equals(s) && st.total > 0) {
+                    action.progress(getString(R.string.update_resume_pct, pct / 10), pct / 1000f, ProgressButton.ICON_PLAY);
+                } else {
+                    action.normal(getString("failed".equals(s) && st.done > 0 ? R.string.update_resume : R.string.update_get));
+                }
                 action.setOnClickListener(v -> startDownload());
         }
     }
@@ -313,7 +315,7 @@ public class UpdateActivity extends Activity {
     /** Batal = buang bahagian yang sudah dimuat turun (Jeda menyimpannya). */
     private void discardButton(OtaEngine.State st) {
         install.setVisibility(android.view.View.VISIBLE);
-        install.setText(R.string.cancel);
+        install.setText(R.string.update_cancel_dl);
         install.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.update_discard_ask, Formatter.formatShortFileSize(this, st.done)))
                 .setNegativeButton(R.string.update_keep, null)
@@ -381,12 +383,17 @@ public class UpdateActivity extends Activity {
         installing = true;
         action.setEnabled(false);
         install.setEnabled(false);
+        install.setVisibility(android.view.View.GONE);
+        action.progress(getString(R.string.update_installing_pct, 0), 0f, ProgressButton.ICON_NONE);
         status.setText(R.string.update_preparing);
         detail.setText("");
         new Thread(() -> {
             try {
                 RecoveryInstall.install(this, engine ? new java.io.File(filename) : RecoveryInstall.packageFile(filename),
-                        p -> h.post(() -> detail.setText(getString(R.string.update_preparing_pct, p))));
+                        p -> h.post(() -> {
+                            detail.setText(getString(R.string.update_preparing_pct, p));
+                            action.progress(getString(R.string.update_installing_pct, p), p / 100f, ProgressButton.ICON_NONE);
+                        }));
             } catch (Exception e) {
                 android.util.Log.w("CusRomUpdate", "pasang", e);
                 final String msg = "";
@@ -396,6 +403,7 @@ public class UpdateActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     action.setEnabled(true);
                     install.setEnabled(true);
+                    action.normal(getString(engine ? R.string.update_get : R.string.update_download));
                     status.setText(R.string.update_install_failed);
                     detail.setText(getString(engine ? R.string.update_install_failed_detail2
                             : R.string.update_install_failed_detail, msg));

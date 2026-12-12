@@ -861,6 +861,11 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="recents_icons_sub">Percubaan. Berkesan selepas restart; mungkin tiada kesan pada asas ini.</string>
     <string name="update_pause">Jeda</string>
     <string name="update_pausing">Menjeda…</string>
+    <string name="update_dl_btn">Memuat turun %1$d%%</string>
+    <string name="update_resume_pct">Sambung · %1$d%%</string>
+    <string name="update_cancel_dl">Batal muat turun</string>
+    <string name="update_installing">Memasang…</string>
+    <string name="update_installing_pct">Memasang %1$d%%</string>
     <string name="update_paused">Muat turun dijeda</string>
     <string name="update_keep">Simpan</string>
     <string name="update_discard">Padam</string>

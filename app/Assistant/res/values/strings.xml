@@ -877,6 +877,11 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="recents_icons_sub">Experimental. Takes effect after a restart; may do nothing on this base.</string>
     <string name="update_pause">Pause</string>
     <string name="update_pausing">Pausing…</string>
+    <string name="update_dl_btn">Downloading %1$d%%</string>
+    <string name="update_resume_pct">Resume · %1$d%%</string>
+    <string name="update_cancel_dl">Cancel download</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_installing_pct">Installing %1$d%%</string>
     <string name="update_paused">Download paused</string>
     <string name="update_keep">Keep</string>
     <string name="update_discard">Delete</string>
