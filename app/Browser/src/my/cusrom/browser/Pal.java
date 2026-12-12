@@ -308,6 +308,79 @@ final class Pal {
         return d;
     }
 
+    /**
+     * Popover M3 yang keluar betul-betul di bawah (atau di atas, jika dekat bawah skrin) butang
+     * sauh, dengan animasi berkembang dari butang. Tiada sauh: helaian bawah biasa.
+     */
+    Dialog popover(Context c, View content, View anchor) {
+        if (anchor == null || !anchor.isAttachedToWindow() || anchor.getWidth() == 0) return sheet(c, content);
+        Dialog d = new Dialog(c);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(round(c, sc, 28));
+        box.setPadding(dp(c, 18), dp(c, 18), dp(c, 18), dp(c, 16));
+        box.setElevation(dp(c, 6));
+        ScrollView sv = new ScrollView(c);
+        sv.addView(content);
+        box.addView(sv);
+        FrameLayout holder = new FrameLayout(c);   // ruang untuk bayang
+        int sh = dp(c, 8);
+        holder.setPadding(sh, sh, sh, sh);
+        holder.setClipToPadding(false);
+        holder.addView(box, new FrameLayout.LayoutParams(-1, -2));
+        d.setContentView(holder);
+
+        android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        int sw = dm.widthPixels, shH = dm.heightPixels, m = dp(c, 12);
+        int w = Math.min(sw - 2 * m, dp(c, 420)) + 2 * sh;
+        int[] at = new int[2];
+        anchor.getLocationOnScreen(at);
+        int ax = at[0] + anchor.getWidth() / 2, top = at[1], bottom = at[1] + anchor.getHeight();
+        boolean below = top < shH / 2;
+        holder.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(shH, View.MeasureSpec.AT_MOST));
+        int avail = below ? shH - bottom - dp(c, 16) : top - dp(c, 16);
+        int h = Math.min(holder.getMeasuredHeight(), Math.max(dp(c, 200), avail));
+        if (h < holder.getMeasuredHeight()) {
+            // tidak muat: kad mengisi ketinggian tetingkap dan kandungan boleh ditatal
+            box.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+            sv.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+        }
+        // tengahkan pada butang, kekal dalam skrin
+        int x = Math.max(m - sh, Math.min(sw - w - (m - sh), ax - w / 2));
+        int y = below ? bottom + dp(c, 6) - sh : top - dp(c, 6) - h + sh;
+
+        Window win = d.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            win.setWindowAnimations(0);
+            win.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            win.setDimAmount(0.18f);
+            WindowManager.LayoutParams lp = win.getAttributes();
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.x = x;
+            lp.y = y;
+            lp.width = w;
+            lp.height = h;
+            lp.setFitInsetsTypes(0);
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            win.setAttributes(lp);
+        }
+        // berkembang dari butang
+        box.setPivotX(Math.max(0, ax - x - sh));
+        box.setPivotY(below ? 0 : h - 2 * sh);
+        box.setScaleX(0.6f);
+        box.setScaleY(0.4f);
+        box.setAlpha(0f);
+        d.setOnShowListener(x2 -> box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(240)
+                .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start());
+        holder.setOnClickListener(v -> d.dismiss());
+        box.setClickable(true);
+        return d;
+    }
+
     static FrameLayout.LayoutParams fl(int w, int h, int gravity) {
         return new FrameLayout.LayoutParams(w, h, gravity);
     }

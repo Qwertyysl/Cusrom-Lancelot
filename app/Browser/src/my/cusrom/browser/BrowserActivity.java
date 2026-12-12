@@ -478,6 +478,11 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     }
 
     // ------------------------------------------------------------------ tab
+    /** Butang perisai dalam bar alamat: sauh popup Perisai (null jika tersorok). */
+    View shieldAnchor() {
+        return shieldChip != null && shieldChip.isShown() ? shieldChip : null;
+    }
+
     Tab newTab(String url, Tab parent) { return newTab(url, parent, parent != null && parent.incog); }
 
     /** Tab baharu yang dibuka pengguna: laman utama tetapan (jika ada) atau laman utama CusRom. */

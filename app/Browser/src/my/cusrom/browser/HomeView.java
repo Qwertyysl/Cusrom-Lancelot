@@ -188,7 +188,7 @@ final class HomeView extends ScrollView {
         return s;
     }
 
-    private static String fmtCount(int n) {
+    static String fmtCount(int n) {
         return String.format(java.util.Locale.getDefault(), "%,d", n);
     }
 

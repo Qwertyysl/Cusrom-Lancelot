@@ -129,7 +129,7 @@ final class ShieldPopup {
         lists.setOnClickListener(v -> { dlg[0].dismiss(); a.openSettings(); });
         card.addView(lists);
         col.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        dlg[0] = p.sheet(c, col);
+        dlg[0] = p.popover(c, col, a.shieldAnchor());
         dlg[0].show();
     }
 

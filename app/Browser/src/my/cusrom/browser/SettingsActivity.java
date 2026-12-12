@@ -16,20 +16,32 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.text.DateFormat;
-import java.util.Date;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Tetapan: enjin carian, privasi, penapis, data, muat turun, browser lalai. */
 public final class SettingsActivity extends Activity {
     private Pal p;
     private Store st;
 
+    /** Halaman semasa: null = utama (senarai kategori), atau salah satu P_*. */
+    private String page;
+    private static final String P_GENERAL = "general", P_PRIVACY = "privacy", P_DATA = "data";
+    /** Arah animasi masuk kandungan: 1 = ke subhalaman, -1 = kembali, 0 = tiada. */
+    private int dir;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         st = new Store(this);
+        if (b != null) page = b.getString("page");
         build();
     }
+
+    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putString("page", page); }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
@@ -37,6 +49,18 @@ public final class SettingsActivity extends Activity {
     }
 
     @Override protected void onResume() { super.onResume(); if (p != null) build(); }
+
+    @Override
+    public void onBackPressed() {
+        if (page != null) { go(null); return; }
+        super.onBackPressed();
+    }
+
+    private void go(String to) {
+        dir = to == null ? -1 : 1;
+        page = to;
+        build();
+    }
 
     private void build() {
         p = Pal.of(this);
@@ -48,112 +72,275 @@ public final class SettingsActivity extends Activity {
         getWindow().setNavigationBarColor(p.bg);
         getWindow().getDecorView().setSystemUiVisibility(p.dark ? 0
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        root.addView(p.pageHeader(this, getString(R.string.settings)));
+        LinearLayout head = p.pageHeader(this, getString(page == null ? R.string.settings
+                : P_GENERAL.equals(page) ? R.string.tabs_startup : P_PRIVACY.equals(page) ? R.string.privacy : R.string.data));
+        View back = ((LinearLayout) head.getChildAt(0)).getChildAt(0);
+        back.setOnClickListener(v -> onBackPressed());
+        root.addView(head);
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         int pad = Pal.dp(this, 16);
         int side = Pal.land(this) ? Math.max(0, (getResources().getDisplayMetrics().widthPixels - Pal.dp(this, 640)) / 2) : 0;
-        col.setPadding(pad + side, 0, pad + side, pad);
+        col.setPadding(pad + side, 0, pad + side, Pal.dp(this, 24));
         sv.addView(col);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // ---- lalai
+        if (page == null) buildMain(col);
+        else if (P_GENERAL.equals(page)) buildGeneral(col);
+        else if (P_PRIVACY.equals(page)) buildPrivacy(col);
+        else buildData(col);
+        setContentView(root);
+
+        if (dir != 0) {
+            // subhalaman masuk dari kanan, kembali masuk dari kiri
+            col.setTranslationX(dir * Pal.dp(this, 48));
+            col.setAlpha(0f);
+            col.animate().translationX(0).alpha(1f).setDuration(260)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+            dir = 0;
+        }
+    }
+
+    // ------------------------------------------------------------------ utama
+
+    private void buildMain(LinearLayout col) {
+        // kad wira: jenama + statistik perisai/penjimat + browser lalai
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setBackground(Pal.round(this, p.pc, 28));
+        hero.setPadding(Pal.dp(this, 20), Pal.dp(this, 20), Pal.dp(this, 20), Pal.dp(this, 18));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView brand = new ImageView(this);
+        brand.setImageResource(R.drawable.ic_brand);
+        top.addView(brand, new LinearLayout.LayoutParams(Pal.dp(this, 44), Pal.dp(this, 44)));
+        LinearLayout tt = new LinearLayout(this);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        tt.setPadding(Pal.dp(this, 14), 0, 0, 0);
+        tt.addView(p.text(this, getString(R.string.app_name), 20, p.onPc, true));
+        tt.addView(p.text(this, getString(isDefault() ? R.string.set_is_default : R.string.default_browser_sub), 13,
+                (p.onPc & 0x00FFFFFF) | 0xC0000000, false));
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        hero.addView(top);
+        LinearLayout stats = new LinearLayout(this);
+        LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(-1, -2);
+        stl.topMargin = Pal.dp(this, 16);
+        stats.addView(heroStat(HomeView.fmtCount(st.blockedWeek()), getString(R.string.stat_blocked)), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams s2 = new LinearLayout.LayoutParams(0, -2, 1);
+        s2.leftMargin = Pal.dp(this, 10);
+        stats.addView(heroStat(DlService.fmtSize(st.savedMonth()), getString(R.string.stat_saved)), s2);
+        hero.addView(stats, stl);
         if (!isDefault()) {
-            LinearLayout c0 = card(col, null);
             TextView set = p.button(this, getString(R.string.set_default), true);
             set.setOnClickListener(v -> askDefault());
-            c0.addView(p.row(this, R.drawable.ic_globe, getString(R.string.default_browser), getString(R.string.default_browser_sub), set));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+            bl.topMargin = Pal.dp(this, 14);
+            hero.addView(set, bl);
         }
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
+        hl.topMargin = Pal.dp(this, 4);
+        col.addView(hero, hl);
 
-        // ---- tab & permulaan
-        LinearLayout ct = card(col, getString(R.string.tabs_startup));
+        // kategori
         String hp = st.homepage();
-        TextView hpc = p.chip(this, hp == null ? getString(R.string.home_cusrom) : hostOf(hp));
-        hpc.setOnClickListener(v -> homepage());
-        ct.addView(p.row(this, R.drawable.ic_home, getString(R.string.home_page), getString(R.string.home_page_sub), hpc));
-        TextView sc = p.chip(this, getString(START_LABELS[Math.max(0, Math.min(2, st.num(Store.ON_START, 0)))]));
-        sc.setOnClickListener(v -> startMode());
-        ct.addView(p.row(this, R.drawable.ic_tab_count, getString(R.string.on_start), getString(R.string.on_start_sub), sc));
-        toggle(ct, R.drawable.ic_video, Store.BG_PLAY, R.string.bg_play_title, R.string.bg_play_sub);
+        String genSub = (hp == null ? getString(R.string.home_cusrom) : hostOf(hp)) + " · "
+                + getString(START_LABELS[Math.max(0, Math.min(2, st.num(Store.ON_START, 0)))]);
+        String[] keys = {Store.SHIELD, Store.COSMETIC, Store.YT, Store.ADULT, Store.COOKIES3P, Store.GPC, Store.JS};
+        int on = 0;
+        for (String k : keys) if (st.on(k)) on++;
+        String engine = Store.ENGINES[Math.min(Store.ENGINES.length - 1, st.num(Store.ENGINE, 0))][0];
 
-        // ---- carian
-        LinearLayout c1 = card(col, getString(R.string.search));
-        TextView eng = p.chip(this, Store.ENGINES[Math.min(Store.ENGINES.length - 1, st.num(Store.ENGINE, 0))][0]);
-        eng.setOnClickListener(v -> engines());
-        c1.addView(p.row(this, R.drawable.ic_search, getString(R.string.search_engine), null, eng));
+        List<View> rows = new ArrayList<>();
+        rows.add(nav(R.drawable.ic_home, p.pc, p.onPc, getString(R.string.tabs_startup), genSub, () -> go(P_GENERAL)));
+        View se = nav(R.drawable.ic_search, p.sch, p.on, getString(R.string.search_engine), engine, this::engines);
+        rows.add(se);
+        rows.add(nav(R.drawable.ic_shield, p.greenC, p.onGreenC, getString(R.string.privacy),
+                getResources().getQuantityString(R.plurals.set_prot_on, on, on, keys.length), () -> go(P_PRIVACY)));
+        rows.add(nav(R.drawable.ic_saver, p.sch, p.on, getString(R.string.data), ShieldPopup.saverLabel(this, st), () -> go(P_DATA)));
+        seg(col, null, rows);
 
-        // ---- privasi
-        LinearLayout c2 = card(col, getString(R.string.privacy));
-        toggle(c2, R.drawable.ic_shield, Store.SHIELD, R.string.shield_title, R.string.set_shield_sub);
-        toggle(c2, R.drawable.ic_filter, Store.COSMETIC, R.string.set_cosmetic, R.string.set_cosmetic_sub);
-        toggle(c2, R.drawable.ic_yt, Store.YT, R.string.shield_yt, R.string.shield_yt_sub);
+        String wv = "";
+        try { wv = WebView.getCurrentWebViewPackage().versionName; } catch (Exception ignored) { }
+        List<View> ab = new ArrayList<>();
+        ab.add(tile(R.drawable.ic_info, 0, 0, getString(R.string.app_name) + " 1.0", "WebView " + wv, (View) null));
+        seg(col, getString(R.string.about), ab);
+    }
+
+    private View heroStat(String big, String label) {
+        LinearLayout s = new LinearLayout(this);
+        s.setOrientation(LinearLayout.VERTICAL);
+        s.setBackground(Pal.round(this, (p.bg & 0x00FFFFFF) | (p.dark ? 0x40000000 : 0x99000000), 18));
+        s.setPadding(Pal.dp(this, 14), Pal.dp(this, 10), Pal.dp(this, 14), Pal.dp(this, 12));
+        s.addView(p.text(this, big, 22, p.on, true));
+        TextView l = p.text(this, label, 12, p.onv, false);
+        l.setMaxLines(2);
+        s.addView(l);
+        return s;
+    }
+
+    // ------------------------------------------------------------------ subhalaman
+
+    private void buildGeneral(LinearLayout col) {
+        String hp = st.homepage();
+        List<View> r = new ArrayList<>();
+        r.add(tile(R.drawable.ic_home, 0, 0, getString(R.string.home_page),
+                hp == null ? getString(R.string.home_cusrom) : hostOf(hp), this::homepage));
+        r.add(tile(R.drawable.ic_tab_count, 0, 0, getString(R.string.on_start),
+                getString(START_LABELS[Math.max(0, Math.min(2, st.num(Store.ON_START, 0)))]), this::startMode));
+        seg(col, null, r);
+        List<View> m = new ArrayList<>();
+        m.add(toggle(R.drawable.ic_video, Store.BG_PLAY, R.string.bg_play_title, R.string.bg_play_sub));
+        seg(col, getString(R.string.set_media), m);
+    }
+
+    private void buildPrivacy(LinearLayout col) {
+        List<View> sh = new ArrayList<>();
+        sh.add(toggle(R.drawable.ic_shield, Store.SHIELD, R.string.shield_title, R.string.set_shield_sub));
+        sh.add(toggle(R.drawable.ic_filter, Store.COSMETIC, R.string.set_cosmetic, R.string.set_cosmetic_sub));
+        sh.add(toggle(R.drawable.ic_yt, Store.YT, R.string.shield_yt, R.string.shield_yt_sub));
         Switch ad = p.sw(this, st.on(Store.ADULT));
         ad.setOnCheckedChangeListener((v, on) -> {
             st.set(Store.ADULT, on);
             SafeSearch.youtube(on);
             if (on && !Shield.adultLoaded) Shield.IO.execute(() -> Shield.loadAdult(getApplicationContext(), true));
         });
-        c2.addView(p.row(this, R.drawable.ic_family, getString(R.string.shield_adult), getString(R.string.set_adult_sub), ad));
-        toggle(c2, R.drawable.ic_cookie, Store.COOKIES3P, R.string.set_3p, R.string.set_3p_sub);
-        toggle(c2, R.drawable.ic_lock, Store.GPC, R.string.set_gpc, R.string.set_gpc_sub);
-        toggle(c2, R.drawable.ic_js, Store.JS, R.string.set_js, R.string.set_js_sub);
-        TextView dns = p.chip(this, getString(R.string.change));
-        dns.setOnClickListener(v -> ShieldPopup.openDns(this));
-        c2.addView(p.row(this, R.drawable.ic_dns, getString(R.string.private_dns), ShieldPopup.dnsLabel(this), dns));
+        sh.add(tile(R.drawable.ic_family, 0, 0, getString(R.string.shield_adult), getString(R.string.set_adult_sub), ad));
+        seg(col, getString(R.string.shield_title), sh);
 
-        // ---- penapis
-        LinearLayout c3 = card(col, getString(R.string.filter_lists));
-        TextView upd = p.chip(this, getString(R.string.update_now));
-        upd.setOnClickListener(v -> {
+        List<View> lists = new ArrayList<>();
+        lists.add(tile(R.drawable.ic_reload, 0, 0, getString(R.string.shield_lists), ShieldPopup.listsLabel(this), () -> {
             Shield.refresh(this);
             Toast.makeText(this, R.string.updating, Toast.LENGTH_SHORT).show();
-        });
-        c3.addView(p.row(this, R.drawable.ic_filter, getString(R.string.shield_lists), ShieldPopup.listsLabel(this), upd));
+        }));
+        seg(col, getString(R.string.filter_lists), lists);
 
-        // ---- data & muat turun
-        LinearLayout c4 = card(col, getString(R.string.data));
-        TextView sv2 = p.chip(this, getString(R.string.open));
-        sv2.setOnClickListener(v -> startActivity(new Intent(this, BrowserActivity.class).setAction("cusrom.SAVER")));
-        c4.addView(p.row(this, R.drawable.ic_saver, getString(R.string.saver_title), ShieldPopup.saverLabel(this, st), sv2));
-        TextView dl = p.chip(this, getString(R.string.open));
-        dl.setOnClickListener(v -> startActivity(new Intent(this, DownloadsActivity.class)));
-        c4.addView(p.row(this, R.drawable.ic_bolt, getString(R.string.booster), getString(R.string.booster_sub), dl));
-        TextView hs = p.chip(this, getString(R.string.open));
-        hs.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
-        c4.addView(p.row(this, R.drawable.ic_history, getString(R.string.history), null, hs));
-        TextView clr = p.chip(this, getString(R.string.clear));
-        clr.setOnClickListener(v -> clearData());
-        c4.addView(p.row(this, R.drawable.ic_delete, getString(R.string.clear_data), getString(R.string.clear_data_sub), clr));
-
-        // ---- tentang
-        LinearLayout c5 = card(col, getString(R.string.about));
-        String wv = "";
-        try { wv = WebView.getCurrentWebViewPackage().versionName; } catch (Exception ignored) { }
-        c5.addView(p.row(this, R.drawable.ic_info, getString(R.string.app_name) + " 1.0", "WebView " + wv, null));
-        setContentView(root);
+        List<View> pv = new ArrayList<>();
+        pv.add(toggle(R.drawable.ic_cookie, Store.COOKIES3P, R.string.set_3p, R.string.set_3p_sub));
+        pv.add(toggle(R.drawable.ic_lock, Store.GPC, R.string.set_gpc, R.string.set_gpc_sub));
+        pv.add(toggle(R.drawable.ic_js, Store.JS, R.string.set_js, R.string.set_js_sub));
+        pv.add(tile(R.drawable.ic_dns, 0, 0, getString(R.string.private_dns), ShieldPopup.dnsLabel(this),
+                () -> ShieldPopup.openDns(this)));
+        seg(col, getString(R.string.privacy), pv);
     }
 
-    private LinearLayout card(LinearLayout col, String title) {
+    private void buildData(LinearLayout col) {
+        List<View> r = new ArrayList<>();
+        r.add(tile(R.drawable.ic_saver, 0, 0, getString(R.string.saver_title), ShieldPopup.saverLabel(this, st),
+                () -> startActivity(new Intent(this, BrowserActivity.class).setAction("cusrom.SAVER"))));
+        r.add(tile(R.drawable.ic_download, 0, 0, getString(R.string.booster), getString(R.string.booster_sub),
+                () -> startActivity(new Intent(this, DownloadsActivity.class))));
+        r.add(tile(R.drawable.ic_history, 0, 0, getString(R.string.history), null,
+                () -> startActivity(new Intent(this, HistoryActivity.class))));
+        seg(col, null, r);
+        List<View> c = new ArrayList<>();
+        c.add(tile(R.drawable.ic_delete, 0, 0, getString(R.string.clear_data), getString(R.string.clear_data_sub), this::confirmClear));
+        seg(col, null, c);
+    }
+
+    // ------------------------------------------------------------------ binaan baris
+
+    /**
+     * Kumpulan bersegmen (gaya Android 16): setiap baris jubin sendiri dengan jarak 2 dp, bucu luar
+     * besar dan bucu dalam kecil. title = tajuk kecil di atas kumpulan (boleh null).
+     */
+    private void seg(LinearLayout col, String title, List<View> rows) {
         if (title != null) {
             TextView h = p.text(this, title, 14, p.pri, true);
-            h.setPadding(Pal.dp(this, 4), Pal.dp(this, 18), 0, Pal.dp(this, 8));
+            h.setPadding(Pal.dp(this, 16), Pal.dp(this, 22), 0, Pal.dp(this, 8));
             col.addView(h);
         }
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(Pal.dp(this, 14), Pal.dp(this, 4), Pal.dp(this, 14), Pal.dp(this, 4));
-        c.setBackground(Pal.round(this, p.sc, 22));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        if (title == null) lp.topMargin = Pal.dp(this, 8);
-        col.addView(c, lp);
-        return c;
+        float big = Pal.dp(this, 24), small = Pal.dp(this, 6);
+        for (int i = 0; i < rows.size(); i++) {
+            View v = rows.get(i);
+            float t = i == 0 ? big : small, b = i == rows.size() - 1 ? big : small;
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(p.sc);
+            g.setCornerRadii(new float[]{t, t, t, t, b, b, b, b});
+            GradientDrawable mask = new GradientDrawable();
+            mask.setColor(0xFFFFFFFF);
+            mask.setCornerRadii(new float[]{t, t, t, t, b, b, b, b});
+            v.setBackground(new RippleDrawable(ColorStateList.valueOf((p.on & 0x00FFFFFF) | 0x22000000), g, mask));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = i == 0 ? (title == null ? Pal.dp(this, 14) : 0) : Pal.dp(this, 2);
+            col.addView(v, lp);
+        }
     }
 
-    private void toggle(LinearLayout c, int icon, String key, int title, int sub) {
+    /** Baris kategori: ikon dalam bulatan tonal, tajuk, ringkasan, anak panah. */
+    private View nav(int icon, int bg, int fg, String title, String sub, Runnable go) {
+        ImageView ch = p.icon(this, R.drawable.ic_chevron, p.onv, 20);
+        return tile(icon, bg, fg, title, sub, ch, go);
+    }
+
+    private View tile(int icon, int bg, int fg, String title, String sub, Runnable click) {
+        return tile(icon, bg, fg, title, sub, null, click);
+    }
+
+    private View tile(int icon, int bg, int fg, String title, String sub, View end) {
+        return tile(icon, bg, fg, title, sub, end, null);
+    }
+
+    private View tile(int icon, int bg, int fg, String title, String sub, View end, Runnable click) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(Pal.dp(this, 72));
+        r.setPadding(Pal.dp(this, 16), Pal.dp(this, 12), Pal.dp(this, 16), Pal.dp(this, 12));
+        ImageView ic = p.icon(this, icon, bg != 0 ? fg : p.onv, 40);
+        ic.setPadding(Pal.dp(this, 9), Pal.dp(this, 9), Pal.dp(this, 9), Pal.dp(this, 9));
+        ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (bg != 0) ic.setBackground(Pal.round(this, bg, 20));
+        r.addView(ic, new LinearLayout.LayoutParams(Pal.dp(this, 40), Pal.dp(this, 40)));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Pal.dp(this, 16), 0, Pal.dp(this, 8), 0);
+        tx.addView(p.text(this, title, 16, p.on, false));
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = p.text(this, sub, 13, p.onv, false);
+            s.setMaxLines(3);
+            tx.addView(s);
+        }
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        if (end != null) {
+            if (end.getParent() != null) ((android.view.ViewGroup) end.getParent()).removeView(end);
+            r.addView(end);
+        }
+        if (click != null) r.setOnClickListener(v -> click.run());
+        else if (end instanceof Switch) {
+            Switch sw = (Switch) end;
+            r.setOnClickListener(v -> sw.toggle());
+        }
+        return r;
+    }
+
+    private View toggle(int icon, String key, int title, int sub) {
         Switch s = p.sw(this, st.on(key));
         s.setOnCheckedChangeListener((v, on) -> st.set(key, on));
-        c.addView(p.row(this, icon, getString(title), getString(sub), s));
+        return tile(icon, 0, 0, getString(title), getString(sub), s);
+    }
+
+    private void confirmClear() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(p.text(this, getString(R.string.clear_data), 18, p.on, true));
+        TextView m = p.text(this, getString(R.string.clear_data_sub), 14, p.onv, false);
+        m.setPadding(0, Pal.dp(this, 8), 0, 0);
+        col.addView(m);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.END);
+        btns.setPadding(0, Pal.dp(this, 16), 0, 0);
+        Dialog[] d = new Dialog[1];
+        TextView no = p.button(this, getString(android.R.string.cancel), false);
+        no.setOnClickListener(v -> d[0].dismiss());
+        TextView yes = p.button(this, getString(R.string.clear), true);
+        yes.setOnClickListener(v -> { d[0].dismiss(); clearData(); });
+        btns.addView(no);
+        LinearLayout.LayoutParams yl = new LinearLayout.LayoutParams(-2, -2);
+        yl.leftMargin = Pal.dp(this, 8);
+        btns.addView(yes, yl);
+        col.addView(btns);
+        d[0] = p.sheet(this, col);
+        d[0].show();
     }
 
     private static final int[] START_LABELS = {R.string.start_continue, R.string.start_new, R.string.start_ask};

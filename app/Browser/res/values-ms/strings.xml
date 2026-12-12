@@ -225,6 +225,12 @@
     <string name="bg_play">Main</string>
     <string name="bg_pause">Jeda</string>
     <string name="bg_stop">Henti</string>
+    <string name="set_is_default">Browser lalai anda</string>
+    <string name="set_media">Media</string>
+    <plurals name="set_prot_on">
+        <item quantity="one">%1$d daripada %2$d perlindungan hidup</item>
+        <item quantity="other">%1$d daripada %2$d perlindungan hidup</item>
+    </plurals>
     <string name="start_continue">Sambung dari sesi lalu</string>
     <string name="start_new">Mula baharu</string>
     <string name="start_ask">Tanya setiap kali</string>
