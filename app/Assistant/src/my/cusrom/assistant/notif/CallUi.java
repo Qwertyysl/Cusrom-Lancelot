@@ -90,7 +90,7 @@ public final class CallUi {
     private int avatarSize;
     private boolean avatarPhoto;
     private int bg, fg, fgDim, accent = GREEN, onAccent = 0xFFFFFFFF;
-    private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; render(); };
+    private final Runnable tick = this::onTick, cardTimeout = this::collapseCard;
 
     private CallUi(AccessibilityService s) {
         svc = s;
@@ -139,6 +139,10 @@ public final class CallUi {
     static int occupied() {
         CallUi u = sInst;
         if (u == null || u.win == null || u.win.getHeight() <= 0) return 0;
+        if (u.mode == M_CARD) {   // tetingkap kad penuh skrin: ruang = bahagian bawah kad sahaja
+            View c = u.win.getChildCount() > 0 ? u.win.getChildAt(0) : null;
+            return c == null ? 0 : Math.max(0, c.getBottom() - u.statusBarH() - u.dp(6)) + u.dp(8);
+        }
         return u.win.getHeight() + u.dp(8);
     }
 
@@ -286,7 +290,20 @@ public final class CallUi {
         if (win != null) return true;
         win = new FrameLayout(svc) {
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
-                if (mode == M_CARD && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                int a = e.getActionMasked();
+                if (collapsing) return true;
+                if (mode == M_CARD) {
+                    // tetingkap kad memenuhi skrin (lutsinar): ketik di luar kad = kecilkan kembali
+                    View cv = getChildCount() > 0 ? getChildAt(0) : null;
+                    if (a == MotionEvent.ACTION_OUTSIDE || (a == MotionEvent.ACTION_DOWN && cv != null
+                            && (e.getX() < cv.getLeft() || e.getX() > cv.getRight()
+                            || e.getY() < cv.getTop() || e.getY() > cv.getBottom()))) {
+                        collapseCard();
+                        return true;
+                    }
+                }
+                if (a == MotionEvent.ACTION_OUTSIDE) return true;
+                if (mode == M_CARD && a == MotionEvent.ACTION_DOWN) {
                     h.removeCallbacks(cardTimeout);
                     h.postDelayed(cardTimeout, CARD_MS);
                 }
@@ -307,7 +324,49 @@ public final class CallUi {
         return true;
     }
 
+    /** Kad sedang mengecut (sentuhan dilepaskan ke app di bawah). */
+    private boolean collapsing;
+
+    /** Kecilkan kad panggilan dengan animasi: kad mengecut ke atas, kemudian pil / pulau dibina semula. */
+    private void collapseCard() {
+        h.removeCallbacks(cardTimeout);
+        if (collapsing) return;
+        View v = win != null && mode == M_CARD && win.getChildCount() > 0 ? win.getChildAt(0) : null;
+        if (v == null || v.getWidth() == 0) { cardOpen = false; keypad = false; render(); return; }
+        collapsing = true;
+        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
+        v.setPivotX(v.getWidth() / 2f);
+        v.setPivotY(0);
+        v.animate().cancel();
+        v.animate().scaleX(0.25f).scaleY(0.12f).alpha(0f).setDuration(280)
+                .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                .withEndAction(() -> {
+                    collapsing = false;
+                    cardOpen = false;
+                    keypad = false;
+                    render();
+                }).start();
+    }
+
+    /** Kad: tetingkap penuh skrin (ketikan di luar sampai ke sini). Lain-lain: sebesar kandungan. */
+    private void place(int m) {
+        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (m == M_CARD) {
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.y = 0;
+        } else {
+            lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.y = statusBarH() + dp(6);
+        }
+        try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
+    }
+
     private void removeWindow() {
+        collapsing = false;
+        if (win != null && win.getChildCount() > 0) win.getChildAt(0).animate().cancel();
         stopLoops();
         h.removeCallbacks(tick);
         h.removeCallbacks(cardTimeout);
@@ -353,7 +412,10 @@ public final class CallUi {
         onAccent = p.onPrimary;
         stopLoops();
         h.removeCallbacks(cardTimeout);
+        if (win.getChildCount() > 0) win.getChildAt(0).animate().cancel();
+        collapsing = false;
         win.removeAllViews();
+        place(want);
         timerView = subView = null;
         muteTile = spkTile = keyTile = null;
         avatarView = null;
@@ -366,6 +428,7 @@ public final class CallUi {
         FrameLayout.LayoutParams vl = v.getLayoutParams() instanceof FrameLayout.LayoutParams
                 ? (FrameLayout.LayoutParams) v.getLayoutParams() : new FrameLayout.LayoutParams(-2, -2);
         vl.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+        vl.topMargin = want == M_CARD ? statusBarH() + dp(6) : 0;
         win.setPadding(0, 0, 0, 0);
         win.addView(v, vl);
         mode = want;
@@ -658,7 +721,7 @@ public final class CallUi {
         up.setBackground(round(Ui.alpha(fg, 0.14f), dp(22)));
         up.addView(Ui.icon(svc, R.drawable.ic_m_expand_less, fg, 18), new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
         up.setContentDescription(svc.getString(R.string.call_shrink));
-        up.setOnClickListener(v -> { cardOpen = false; keypad = false; render(); });
+        up.setOnClickListener(v -> collapseCard());
         head.addView(up, new LinearLayout.LayoutParams(dp(44), dp(44)));
         box.addView(head);
 
