@@ -177,6 +177,8 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         Shield.checkOnOpen(this);          // senarai iklan: semak kemas kini (paling kerap sejam sekali)
         if (fromSettings) { fromSettings = false; settingsChanged(false); }
         resumed = true;
+        DlService.listeners.add(dlTick);
+        dlTick.run();
         endBackground(false);
         if (cur != null && cur.live()) {
             cur.foreground(true);
@@ -189,6 +191,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        DlService.listeners.remove(dlTick);
         if (cur != null && cur.live()) {
             cur.flushStats();
             if (cur.playing && !cur.incog && store.on(Store.BG_PLAY) && !isChangingConfigurations()) {
@@ -433,7 +436,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             navHome = navBtn(R.drawable.ic_home, R.string.home, this::goHome);
             bar.addView(navHome, new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
             bar.addView(tabsBtn(), new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
-            bar.addView(navBtn(R.drawable.ic_menu, R.string.menu, this::menu), new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
+            bar.addView(menuButton(), new LinearLayout.LayoutParams(Pal.dp(this, 48), Pal.dp(this, 48)));
         }
         colm.addView(bar);
 
@@ -468,7 +471,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             nav.addView(navFwd, navLp());
             nav.addView(navHome, navLp());
             nav.addView(tabsBtn(), navLp());
-            nav.addView(navBtn(R.drawable.ic_menu, R.string.menu, this::menu), navLp());
+            nav.addView(menuButton(), navLp());
             colm.addView(nav, new LinearLayout.LayoutParams(-1, Pal.dp(this, 64)));
         }
 
@@ -502,6 +505,101 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     }
 
     private LinearLayout.LayoutParams navLp() { return new LinearLayout.LayoutParams(0, Pal.dp(this, 48), 1); }
+
+    // ------------------------------------------------------------------ butang Menu + cincin muat turun
+    private FrameLayout menuWrap;
+    private DlRing dlRing;
+    private final Runnable dlTick = () -> { if (dlRing != null) dlRing.update(); };
+
+    /** Butang Menu dengan cincin kemajuan muat turun di sekelilingnya. */
+    private View menuButton() {
+        FrameLayout f = new FrameLayout(this);
+        f.addView(navBtn(R.drawable.ic_menu, R.string.menu, this::menu), new FrameLayout.LayoutParams(-1, -1));
+        dlRing = new DlRing(this, pal.pri, pal.onv);
+        f.addView(dlRing, new FrameLayout.LayoutParams(-1, -1));
+        dlRing.update();
+        menuWrap = f;
+        return f;
+    }
+
+    /**
+     * Muat turun bermula: cip fail (petak jenis + nama) muncul di bawah, kemudian terbang melengkung
+     * masuk ke butang Menu (tempat Muat turun) dan butang berdenyut. Butang tiada: cip naik dan pudar.
+     */
+    private void flyToBar(String name) {
+        if (root == null) return;
+        LinearLayout chip = new LinearLayout(this);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(Pal.dp(this, 8), Pal.dp(this, 8), Pal.dp(this, 16), Pal.dp(this, 8));
+        chip.setBackground(Pal.round(this, pal.schh, 26));
+        chip.setElevation(Pal.dp(this, 8));
+        chip.addView(pal.fileTile(this, name, 36));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(Pal.dp(this, 10), 0, 0, 0);
+        tx.addView(pal.text(this, getString(R.string.dl_running_one), 12, pal.pri, true));
+        TextView nt = pal.text(this, name, 14, pal.on, false);
+        nt.setSingleLine(true);
+        nt.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        nt.setMaxWidth(Pal.dp(this, 220));
+        tx.addView(nt);
+        chip.addView(tx);
+        chip.setContentDescription(getString(R.string.dl_started, name));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = Pal.dp(this, Pal.land(this) ? 40 : 120);
+        root.addView(chip, lp);
+        chip.announceForAccessibility(getString(R.string.dl_started, name));
+
+        // masuk: naik sedikit + membesar
+        chip.setAlpha(0f);
+        chip.setScaleX(0.7f);
+        chip.setScaleY(0.7f);
+        chip.setTranslationY(Pal.dp(this, 24));
+        android.view.animation.Interpolator em = new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f);
+        chip.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(320)
+                .setInterpolator(em).withEndAction(() -> h.postDelayed(() -> flyChip(chip), 380)).start();
+    }
+
+    private void flyChip(View chip) {
+        if (chip.getParent() == null) return;
+        View target = menuWrap != null && menuWrap.isShown() ? menuWrap : null;
+        if (target == null) {
+            chip.animate().alpha(0f).translationY(-Pal.dp(this, 40)).setDuration(260)
+                    .withEndAction(() -> root.removeView(chip)).start();
+            return;
+        }
+        int[] a = new int[2], b = new int[2];
+        chip.getLocationInWindow(a);
+        target.getLocationInWindow(b);
+        // titik akhir: pusat cip ke pusat butang
+        float dx = b[0] + target.getWidth() / 2f - (a[0] + chip.getWidth() / 2f);
+        float dy = b[1] + target.getHeight() / 2f - (a[1] + chip.getHeight() / 2f);
+        // lengkung Bezier kuadratik: titik kawalan di atas garis lurus supaya cip melambung
+        float cx = dx * 0.35f, cy = Math.min(0, dy) - Pal.dp(this, 90);
+        android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(560);
+        va.setInterpolator(new android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f));
+        va.addUpdateListener(an -> {
+            float t = (float) an.getAnimatedValue(), u = 1 - t;
+            chip.setTranslationX(2 * u * t * cx + t * t * dx);
+            chip.setTranslationY(2 * u * t * cy + t * t * dy);
+            float sc = 1f - 0.82f * t;
+            chip.setScaleX(sc);
+            chip.setScaleY(sc);
+            chip.setAlpha(t < 0.75f ? 1f : (1 - t) * 4);
+        });
+        va.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator x) {
+                root.removeView(chip);
+                if (dlRing != null) dlRing.update();
+                // denyut butang: sasaran "menyambut" fail
+                target.animate().scaleX(1.22f).scaleY(1.22f).setDuration(120).withEndAction(() ->
+                        target.animate().scaleX(1f).scaleY(1f).setDuration(360)
+                                .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start()).start();
+            }
+        });
+        va.start();
+    }
 
     private ImageView navBtn(int icon, int desc, Runnable r) {
         ImageView v = pal.icon(this, icon, pal.onv, 48);
@@ -1479,7 +1577,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 99);
         }
         DlService.start(this, url, ua, t.url, cd, mime, name);
-        Toast.makeText(this, getString(R.string.dl_started, name), Toast.LENGTH_SHORT).show();
+        flyToBar(name);
         closeIfDlOnly(t, url);
     }
 
