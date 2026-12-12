@@ -1,29 +1,55 @@
 {
   "version": "20261212",
-  "name": "CusRom 20261212 R2",
-  "datetime": 1797041125,
-  "tag": "rom-20261212-58",
+  "name": "CusRom 20261212 R3",
+  "datetime": 1797045844,
+  "tag": "rom-20261212-62",
   "changelog": [
-    "Live Activity: chat messages in a normal-priority channel (for example Telegram with in-app popups off) now briefly show on the island, then stay in the status bar as usual. Before, the island only took messages Android itself would pop up. Not yet confirmed on a phone",
-    "Live Activity: screen recording started from the Control Centre or Game Space now shows on the island with its timer. Android's red recording chip is hidden, so before this the recording showed nowhere",
-    "Bigger log buffers so shared logs still contain app and boot kernel lines (the fingerprint and charger drivers filled the old 256 KB buffer within minutes)",
-    "Live Activity with more than 2 activities: the bubble shows a +N badge for the hidden ones, swipe the island left or right to go through every activity, and touch and hold it to see all of them in a list with quick Stop and Pause buttons (tap a row to open the app). Screen recording, timers and downloads now all show together instead of only one of each",
-    "Kernel: removed four low-level tweaks added on 9 December (CPU deep-idle timer, Mali GPU wakeup, zram locking, zsmalloc copy) after logs showed the display and GPU stalling for about 15 seconds and the system freezing with \"Process system isn't responding\". The kernel is back to LineageOS code for these parts. Not yet confirmed on a phone",
-    "Live Activity now shows ongoing activities from any app, not only timers and downloads: Android Live Updates (promoted notifications and progress-style notifications) and ongoing navigation, progress, workout, stopwatch and location-sharing notifications. Examples: Google Maps directions, food delivery, ride hailing and fitness tracking. The island uses the app's own icon and colour and shows its short status text or progress. It can be turned off under Live Activity types, Other apps",
-    "Performance: the GPU is no longer forced to its top speed when an app opens or the screen is touched; the GPU's own load-based scaling decides. Both recorded freezes happened about a second after an app came to the front, right when that boost switched the GPU from its lowest to its highest clock",
-    "First boot: the CusRom helper service (Control Centre, island, Game Space) is now registered by the system before the phone finishes starting, instead of waiting for Android's slow first boot-completed signal. Pulling down the status bar right after the first boot should open the CusRom panel instead of the stock Android one. Not yet confirmed on a phone"
+    "Browser: play in background. Video and audio (YouTube and others) keep playing after you leave the browser, with play/pause controls in the notification, lock screen and island. Toggle in Settings > Tabs & startup",
+    "Updater: the main button changes with each step: download progress fills the button (tap to pause), then Verifying, Install and Installing with progress. Separate Cancel download button while downloading",
+    "Island: smoother split when a second activity appears; the liquid bridge now thins and breaks cleanly with no leftover line. Two activities of the same kind (screen + voice recording) no longer swap places every second",
+    "Browser: new tab focuses the address bar straight away; the search box on the home page is gone. Closing the last tab goes straight to the home page",
+    "Browser: redesigned Settings: overview with shield and saver stats, categories (Tabs & startup, Privacy, Data) on their own pages, grouped tiles",
+    "Browser: the Shield panel now opens right under the shield button",
+    "Updater: no button when the phone is already up to date",
+    "Island: animates out (shrinks back into the notch) instead of vanishing. Notification icons in the status bar now appear only after the island has finished animating out"
   ],
   "changelog_ms": [
-    "Live Activity: mesej chat dalam saluran keutamaan biasa (contohnya Telegram dengan pop-up dalam app dimatikan) kini muncul sebentar pada island, kemudian kekal di bar status seperti biasa. Sebelum ini island hanya mengambil mesej yang Android sendiri pop-up. Belum disahkan pada telefon",
-    "Live Activity: rakaman skrin yang dimulakan dari Pusat Kawalan atau Game Space kini dipapar pada island dengan pemasanya. Cip merah rakaman Android disembunyikan, jadi sebelum ini rakaman tidak dipapar di mana-mana",
-    "Penimbal log lebih besar supaya log yang dikongsi masih mengandungi baris app dan baris kernel semasa boot (pemacu cap jari dan pengecas memenuhi penimbal 256 KB lama dalam beberapa minit)",
-    "Live Activity dengan lebih dari 2 aktiviti: gelembung menunjukkan lencana +N untuk yang tersembunyi, leret pulau ke kiri atau kanan untuk lihat setiap aktiviti, dan tekan lama untuk senarai semuanya dengan butang pantas Henti dan Jeda (tekan baris untuk buka app). Rakam skrin, pemasa dan muat turun kini dipapar bersama, bukan satu sahaja setiap jenis",
-    "Kernel: empat tweak tahap rendah yang ditambah pada 9 Disember (pemasa idle dalam CPU, wakeup GPU Mali, kunci zram, salinan zsmalloc) dibuang selepas log menunjukkan paparan dan GPU tersekat kira-kira 15 saat dan sistem beku dengan \"Process system isn't responding\". Kernel kembali kepada kod LineageOS untuk bahagian ini. Belum disahkan pada telefon",
-    "Live Activity kini memaparkan aktiviti berterusan dari mana-mana app, bukan hanya pemasa dan muat turun: Live Updates Android (notifikasi dipromosi dan gaya kemajuan) serta notifikasi berterusan jenis navigasi, kemajuan, senaman, jam randik dan kongsi lokasi. Contohnya arah Google Maps, penghantaran makanan, e-hailing dan penjejak senaman. Pulau menggunakan ikon dan warna app itu dan memaparkan teks status ringkas atau kemajuannya. Boleh dimatikan di Jenis Live Activity, App lain",
-    "Prestasi: GPU tidak lagi dipaksa ke kelajuan tertinggi bila app dibuka atau skrin disentuh; penskalaan GPU mengikut beban sendiri yang menentukan. Kedua-dua beku yang dirakam berlaku kira-kira sesaat selepas app dibawa ke depan, tepat ketika boost itu menukar GPU dari jam terendah ke tertinggi",
-    "Boot pertama: servis pembantu CusRom (Pusat Kawalan, pulau, Game Space) kini didaftarkan oleh sistem sebelum phone siap dimulakan, tanpa menunggu isyarat boot selesai Android yang lambat pada boot pertama. Tarik status bar sejurus selepas boot pertama sepatutnya membuka panel CusRom, bukan panel Android asal. Belum disahkan pada telefon"
+    "Browser: main di latar. Video dan audio (YouTube dan lain-lain) terus dimainkan selepas keluar dari browser, dengan kawalan main/jeda dalam pemberitahuan, skrin kunci dan island. Suis dalam Tetapan > Tab & permulaan",
+    "Updater: butang utama berubah mengikut langkah: kemajuan muat turun mengisi butang (ketik untuk jeda), kemudian Mengesahkan, Pasang dan Memasang dengan kemajuan. Butang Batal muat turun berasingan semasa memuat turun",
+    "Island: pecahan lebih lancar bila aktiviti kedua muncul; jambatan cecair menipis dan putus dengan bersih tanpa garisan tertinggal. Dua aktiviti sama jenis (rakam skrin + rakam suara) tidak lagi bertukar tempat setiap saat",
+    "Browser: tab baharu terus fokus pada bar alamat; kotak carian di laman utama dibuang. Tutup tab terakhir terus ke laman utama",
+    "Browser: Tetapan direka semula: ringkasan dengan statistik perisai dan penjimat, kategori (Tab & permulaan, Privasi, Data) di halaman sendiri, jubin berkumpulan",
+    "Browser: panel Perisai kini keluar betul-betul di bawah butang perisai",
+    "Updater: tiada butang bila telefon sudah terkini",
+    "Island: beranimasi keluar (mengecut kembali ke notch), bukan hilang serta-merta. Ikon pemberitahuan di bar status kini muncul hanya selepas island selesai beranimasi keluar"
   ],
   "history": [
+    {
+      "version": "20261212",
+      "name": "CusRom 20261212 R3",
+      "datetime": 1797045844,
+      "tag": "rom-20261212-62",
+      "changelog": [
+        "Browser: play in background. Video and audio (YouTube and others) keep playing after you leave the browser, with play/pause controls in the notification, lock screen and island. Toggle in Settings > Tabs & startup",
+        "Updater: the main button changes with each step: download progress fills the button (tap to pause), then Verifying, Install and Installing with progress. Separate Cancel download button while downloading",
+        "Island: smoother split when a second activity appears; the liquid bridge now thins and breaks cleanly with no leftover line. Two activities of the same kind (screen + voice recording) no longer swap places every second",
+        "Browser: new tab focuses the address bar straight away; the search box on the home page is gone. Closing the last tab goes straight to the home page",
+        "Browser: redesigned Settings: overview with shield and saver stats, categories (Tabs & startup, Privacy, Data) on their own pages, grouped tiles",
+        "Browser: the Shield panel now opens right under the shield button",
+        "Updater: no button when the phone is already up to date",
+        "Island: animates out (shrinks back into the notch) instead of vanishing. Notification icons in the status bar now appear only after the island has finished animating out"
+      ],
+      "changelog_ms": [
+        "Browser: main di latar. Video dan audio (YouTube dan lain-lain) terus dimainkan selepas keluar dari browser, dengan kawalan main/jeda dalam pemberitahuan, skrin kunci dan island. Suis dalam Tetapan > Tab & permulaan",
+        "Updater: butang utama berubah mengikut langkah: kemajuan muat turun mengisi butang (ketik untuk jeda), kemudian Mengesahkan, Pasang dan Memasang dengan kemajuan. Butang Batal muat turun berasingan semasa memuat turun",
+        "Island: pecahan lebih lancar bila aktiviti kedua muncul; jambatan cecair menipis dan putus dengan bersih tanpa garisan tertinggal. Dua aktiviti sama jenis (rakam skrin + rakam suara) tidak lagi bertukar tempat setiap saat",
+        "Browser: tab baharu terus fokus pada bar alamat; kotak carian di laman utama dibuang. Tutup tab terakhir terus ke laman utama",
+        "Browser: Tetapan direka semula: ringkasan dengan statistik perisai dan penjimat, kategori (Tab & permulaan, Privasi, Data) di halaman sendiri, jubin berkumpulan",
+        "Browser: panel Perisai kini keluar betul-betul di bawah butang perisai",
+        "Updater: tiada butang bila telefon sudah terkini",
+        "Island: beranimasi keluar (mengecut kembali ke notch), bukan hilang serta-merta. Ikon pemberitahuan di bar status kini muncul hanya selepas island selesai beranimasi keluar"
+      ]
+    },
     {
       "version": "20261212",
       "name": "CusRom 20261212 R2",
