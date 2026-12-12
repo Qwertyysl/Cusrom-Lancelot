@@ -5,34 +5,35 @@
     android:layout_height="match_parent"
     android:background="@drawable/dns_widget_bg"
     android:orientation="horizontal"
-    android:padding="16dp">
+    android:padding="14dp">
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:orientation="vertical">
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:background="@drawable/dns_widget_pill"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingEnd="10dp">
             <ImageView
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="@drawable/dns_widget_chip"
-                android:padding="6dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:src="@drawable/ic_m_shield"
                 android:tint="@color/dns_w_accent"
                 android:importantForAccessibility="no" />
             <TextView
                 android:id="@+id/w_mode"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="5dp"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:textColor="@color/dns_w_dim"
+                android:textColor="@color/dns_w_accent"
                 android:textSize="12sp" />
         </LinearLayout>
         <FrameLayout
@@ -44,15 +45,17 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="0"
             android:textColor="@color/dns_w_fg"
-            android:textSize="34sp" />
+            android:textSize="40sp" />
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/dns_w_today"
             android:textColor="@color/dns_w_dim"
             android:textSize="12sp" />
@@ -61,8 +64,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxLines="1"
             android:ellipsize="end"
+            android:maxLines="1"
             android:textColor="@color/dns_w_accent"
             android:textSize="12sp" />
     </LinearLayout>
@@ -70,15 +73,15 @@
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1.3"
-        android:layout_marginStart="12dp"
+        android:layout_marginStart="14dp"
         android:orientation="vertical">
         <TextView
             android:id="@+id/w_week"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:gravity="end"
             android:maxLines="1"
-            android:ellipsize="end"
             android:textColor="@color/dns_w_dim"
             android:textSize="12sp" />
         <ImageView
@@ -87,7 +90,7 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="6dp"
-            android:scaleType="fitCenter"
+            android:scaleType="fitEnd"
             android:importantForAccessibility="no" />
     </LinearLayout>
 </LinearLayout>

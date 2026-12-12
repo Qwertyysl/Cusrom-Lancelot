@@ -863,6 +863,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="dns_widget_wide_desc">Today plus a 7-day chart</string>
     <string name="dns_w_today">blocked today</string>
     <string name="dns_w_saved">≈ %1$s saved (estimate)</string>
+    <string name="dns_w_saved_short" translatable="false">· ≈%1$s</string>
     <string name="dns_w_week">7 days · %1$s</string>
     <string name="dns_w_off">DNS off</string>
     <string name="smooth_section">Smoothness</string>
