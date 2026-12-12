@@ -1,27 +1,35 @@
 {
   "version": "20261212",
-  "name": "CusRom 20261212 R4",
-  "datetime": 1797056409,
-  "tag": "rom-20261212-63",
+  "name": "CusRom 20261212 R5",
+  "datetime": 1797064422,
+  "tag": "rom-20261212-64",
   "changelog": [
-    "Browser: fixed the status bar staying hidden after rotating the phone during a full screen video",
-    "Browser: video goes full screen when you press play in landscape or turn the phone sideways while it plays. Full screen follows the video shape (wide = landscape, vertical = portrait)",
-    "Browser: video booster freezes other tabs while a video plays. Settings back gesture returns to the main settings page",
-    "Browser: new Downloads page. Active downloads show a file type tile, a thick progress bar and Pause/Cancel buttons; finished files are grouped tiles. Download confirmation, file menu, delete and folder choice are now bottom sheets, with delete in red",
-    "Browser: open sheets resize when you rotate the phone; popups attached to a button close instead of staying in the wrong place",
-    "Camera: the photo review shows one Processing indicator instead of two, and switches to the processed photo by itself when it is ready",
-    "Browser: starting a download shows a file chip that flies into the Menu button, and the button gets a progress ring while downloads run"
+    "Updater: the progress bar inside the main button is visible again while downloading, verifying and installing",
+    "Live Activity: tapping anywhere outside the open window now closes it",
+    "KernelSU-Next: fixed the kernel hooks failing to install on boot (0 of 7), which made the manager show Not integrated"
   ],
   "changelog_ms": [
-    "Browser: baiki bar status kekal tersorok selepas memusing telefon semasa video skrin penuh",
-    "Browser: video terus skrin penuh bila tekan main dalam landskap atau pusing telefon semasa ia bermain. Skrin penuh ikut bentuk video (lebar = landskap, tegak = potret)",
-    "Browser: penggalak video membekukan tab lain semasa video bermain. Gerak isyarat kembali dalam Tetapan kembali ke halaman utama tetapan",
-    "Browser: halaman Muat turun baharu. Muat turun aktif ada petak jenis fail, bar kemajuan tebal dan butang Jeda/Batal; fail yang siap dalam jubin berkumpulan. Pengesahan muat turun, menu fail, padam dan pilihan folder kini helaian bawah, dengan padam berwarna merah",
-    "Browser: helaian yang terbuka menyesuaikan saiz bila telefon diputar; popup yang terikat pada butang ditutup supaya tidak tersangkut di tempat salah",
-    "Kamera: semakan foto kini tunjuk satu penanda Memproses sahaja, bukan dua, dan bertukar sendiri ke foto yang sudah diproses bila siap",
-    "Browser: bila muat turun bermula, cip fail terbang masuk ke butang Menu, dan butang itu ada cincin kemajuan selagi muat turun berjalan"
+    "Updater: bar kemajuan dalam butang utama kini kelihatan semula semasa memuat turun, mengesahkan dan memasang",
+    "Live Activity: ketik di mana-mana di luar tetingkap yang terbuka kini menutupnya",
+    "KernelSU-Next: membaiki hook kernel yang gagal dipasang semasa boot (0 daripada 7), punca manager memaparkan Not integrated"
   ],
   "history": [
+    {
+      "version": "20261212",
+      "name": "CusRom 20261212 R5",
+      "datetime": 1797064422,
+      "tag": "rom-20261212-64",
+      "changelog": [
+        "Updater: the progress bar inside the main button is visible again while downloading, verifying and installing",
+        "Live Activity: tapping anywhere outside the open window now closes it",
+        "KernelSU-Next: fixed the kernel hooks failing to install on boot (0 of 7), which made the manager show Not integrated"
+      ],
+      "changelog_ms": [
+        "Updater: bar kemajuan dalam butang utama kini kelihatan semula semasa memuat turun, mengesahkan dan memasang",
+        "Live Activity: ketik di mana-mana di luar tetingkap yang terbuka kini menutupnya",
+        "KernelSU-Next: membaiki hook kernel yang gagal dipasang semasa boot (0 daripada 7), punca manager memaparkan Not integrated"
+      ]
+    },
     {
       "version": "20261212",
       "name": "CusRom 20261212 R4",
