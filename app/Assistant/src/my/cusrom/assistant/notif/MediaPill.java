@@ -111,7 +111,7 @@ public final class MediaPill {
         @Override public void onReceive(Context c, android.content.Intent i) { render(); }
     };
     private boolean clockOn;
-    private final Runnable tick = this::onTick, cardTimeout = () -> { cardOpen = false; listOpen = false; render(); },
+    private final Runnable tick = this::onTick, cardTimeout = this::collapseCard,
             graceEnd = this::render, recheck = this::render, listen = this::listen;
 
     private final SpeedChip speed;
@@ -597,18 +597,17 @@ public final class MediaPill {
         win = new FrameLayout(svc) {
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
                 if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
-                    if (mode == M_CARD) { cardOpen = false; listOpen = false; render(); }
+                    if (mode == M_CARD) collapseCard();
                     return true;
                 }
+                if (collapsing) return true;
                 if (mode == M_CARD && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     // tetingkap kad memenuhi skrin (lutsinar): ketik di luar kad = tutup kad.
                     // ACTION_OUTSIDE sahaja tidak boleh diharap (tidak dihantar untuk semua tetingkap).
                     View cv = getChildCount() > 0 ? getChildAt(0) : null;
                     if (cv != null && (e.getX() < cv.getLeft() || e.getX() > cv.getRight()
                             || e.getY() < cv.getTop() || e.getY() > cv.getBottom())) {
-                        cardOpen = false;
-                        listOpen = false;
-                        render();
+                        collapseCard();
                         return true;
                     }
                     h.removeCallbacks(cardTimeout);
@@ -671,6 +670,31 @@ public final class MediaPill {
         }
     }
 
+    /** Kad sedang mengecut kembali ke pulau (sentuhan diabaikan sehingga selesai). */
+    private boolean collapsing;
+
+    /** Tutup kad dengan animasi: kad mengecut ke notch, kemudian pulau dibina semula. */
+    private void collapseCard() {
+        h.removeCallbacks(cardTimeout);
+        if (collapsing) return;
+        View v = win != null && mode == M_CARD && win.getChildCount() > 0 ? win.getChildAt(0) : null;
+        if (v == null || v.getWidth() == 0) { cardOpen = false; listOpen = false; render(); return; }
+        collapsing = true;
+        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;   // ketikan seterusnya terus ke app di bawah
+        try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
+        v.setPivotX(v.getWidth() / 2f);
+        v.setPivotY(0);
+        v.animate().cancel();
+        v.animate().scaleX(0.25f).scaleY(0.12f).alpha(0f).setDuration(280)
+                .setInterpolator(new PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                .withEndAction(() -> {
+                    collapsing = false;
+                    cardOpen = false;
+                    listOpen = false;
+                    render();
+                }).start();
+    }
+
     /** Animasi keluar: pulau/kad mengecut kembali ke notch, kemudian tetingkap dibuang. */
     private boolean exiting;
 
@@ -726,6 +750,7 @@ public final class MediaPill {
 
     private void removeWindow() {
         exiting = false;
+        collapsing = false;
         if (win != null && win.getChildCount() > 0) win.getChildAt(0).animate().cancel();
         stopLoops();
         h.removeCallbacks(tick);
@@ -799,6 +824,8 @@ public final class MediaPill {
         Ui.Pal p = Ui.pal(svc);
         stopLoops();
         h.removeCallbacks(cardTimeout);
+        if (win.getChildCount() > 0) win.getChildAt(0).animate().cancel();
+        collapsing = false;
         win.removeAllViews();
         art = playBtn = null;
         bar = null;

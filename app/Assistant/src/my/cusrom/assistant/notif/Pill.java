@@ -70,6 +70,9 @@ public final class Pill {
     private final Runnable next = this::advance, cardTimeout = this::closeCard;
     /** Kad dibuka dari pulau: tutup kad = tamat (tiada pil seterusnya). */
     private boolean islandCard;
+    /** Kad dalam tetingkap penuh skrin (ketik di luar = tutup); kedudukan atas kad; animasi tutup berjalan. */
+    private boolean cardFull, cardClosing;
+    private int cardTop;
     /** Kad aktiviti berterusan (pemasa, muat turun): teks, kronometer & kemajuan dikemas kini langsung. */
     private TextView cardTitle, cardBody, liveTime, livePct;
     private android.widget.ProgressBar liveBar;
@@ -297,7 +300,7 @@ public final class Pill {
         alerted.remove(key);
         for (int i = 0; i < queue.size(); i++) {
             if (!queue.get(i).getKey().equals(key)) continue;
-            if (i == 0 && state == ST_CARD) { closeCard(); return; }   // closeCard membuang entri ini
+            if (i == 0 && state == ST_CARD && !cardClosing) { closeCard(); return; }   // closeCard membuang entri ini
             queue.remove(i);
             if (i == 0) {
                 if (state == ST_OPEN) { h.removeCallbacks(next); showNextOrClose(); }
@@ -340,7 +343,16 @@ public final class Pill {
         loadColors();
         win = new FrameLayout(svc) {
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
-                if (state == ST_CARD && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                int a = e.getActionMasked();
+                if (state == ST_CARD && cardFull && !cardClosing) {
+                    View cv = card;
+                    boolean out = a == MotionEvent.ACTION_OUTSIDE || (a == MotionEvent.ACTION_DOWN && cv != null
+                            && (e.getX() < cv.getLeft() || e.getX() > cv.getRight()
+                            || e.getY() < cv.getTop() || e.getY() > cv.getBottom()));
+                    if (out) { closeCard(); return true; }
+                }
+                if (a == MotionEvent.ACTION_OUTSIDE) return true;
+                if (state == ST_CARD && a == MotionEvent.ACTION_DOWN) {
                     h.removeCallbacks(cardTimeout);
                     h.postDelayed(cardTimeout, CARD_MS);
                 }
@@ -516,7 +528,8 @@ public final class Pill {
         h.removeCallbacks(next);
         h.removeCallbacks(cardTimeout);
         if (anim != null) anim.cancel();
-        if (card != null) { win.removeView(card); card = null; }
+        if (card != null) { card.animate().cancel(); win.removeView(card); card = null; }
+        cardClosing = false;
         state = ST_CARD;
         Context c = svc;
         LinearLayout box = new LinearLayout(c);
@@ -608,15 +621,31 @@ public final class Pill {
         // pil disembunyi; kad menggantikannya dengan animasi skala
         pill.setVisibility(View.GONE);
         int w = Math.min(svc.getResources().getDisplayMetrics().widthPixels - dp(16), dp(380));
-        lp.width = w;
-        win.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        // bukan panggilan: tetingkap penuh skrin lutsinar supaya ketikan di luar kad sampai ke sini dan menutupnya
+        boolean full = !u;
+        if (full && !cardFull) {
+            cardTop = lp.y;
+            lp.y = 0;
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
+        } else if (!full) {
+            if (cardFull) { lp.y = cardTop; lp.height = WindowManager.LayoutParams.WRAP_CONTENT; }
+            lp.width = w;
+        }
+        cardFull = full;
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(full ? w : -1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        if (full) bl.topMargin = cardTop;
+        win.addView(box, bl);
         card = box;
         setTouchable(true);
+        // mengembang dari pulau / pil (tengah atas)
+        box.setPivotX(w / 2f);
         box.setPivotY(0);
-        box.setScaleX(0.6f);
-        box.setScaleY(0.6f);
+        box.setScaleX(islandCard ? 0.25f : 0.6f);
+        box.setScaleY(islandCard ? 0.12f : 0.6f);
         box.setAlpha(0f);
-        box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280).setInterpolator(new OvershootInterpolator(1f)).start();
+        box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(islandCard ? 380 : 280)
+                .setInterpolator(new OvershootInterpolator(islandCard ? 0.8f : 1f)).start();
         if (!u) h.postDelayed(cardTimeout, CARD_MS);   // panggilan kekal sehingga dibuang
     }
 
@@ -679,14 +708,33 @@ public final class Pill {
 
     /** Tutup kad: entri ini selesai; teruskan giliran dalam bentuk pil atau tutup. */
     private void closeCard() {
-        if (state != ST_CARD || win == null) return;
+        if (state != ST_CARD || win == null || cardClosing) return;
         h.removeCallbacks(cardTimeout);
+        h.removeCallbacks(liveTick);
         if (!queue.isEmpty()) queue.remove(0);
+        View c = card;
+        if (c == null || c.getWidth() == 0) { finishCloseCard(); return; }
+        // kad mengecut kembali ke pulau / pil; sentuhan dilepaskan serta-merta ke app di bawah
+        cardClosing = true;
+        setTouchable(false);
+        c.setPivotX(c.getWidth() / 2f);
+        c.setPivotY(0);
+        c.animate().cancel();
+        c.animate().scaleX(islandCard ? 0.25f : 0.6f).scaleY(islandCard ? 0.12f : 0.6f).alpha(0f)
+                .setDuration(islandCard ? 300 : 240)
+                .setInterpolator(new android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                .withEndAction(() -> { cardClosing = false; finishCloseCard(); }).start();
+    }
+
+    private void finishCloseCard() {
+        if (state != ST_CARD || win == null) return;
         if (islandCard) { queue.clear(); removeWindow(); return; }
         View c = card;
         card = null;
         if (c != null) win.removeView(c);
         lp.width = maxW();
+        if (cardFull) { lp.height = WindowManager.LayoutParams.WRAP_CONTENT; lp.y = cardTop; cardFull = false; }
+        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
         pill.setVisibility(View.VISIBLE);
         pill.setScaleX(1f);
@@ -705,6 +753,8 @@ public final class Pill {
         h.removeCallbacks(next);
         h.removeCallbacks(cardTimeout);
         if (anim != null) anim.cancel();
+        if (card != null) card.animate().cancel();
+        cardFull = cardClosing = false;
         if (win != null) try { wm.removeViewImmediate(win); } catch (Exception ignored) { }
         win = null;
         pill = null;
