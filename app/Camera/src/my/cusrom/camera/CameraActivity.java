@@ -538,13 +538,15 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             if (up != b) b.recycle();
         }
         if (!up.isMutable()) { Bitmap mu = up.copy(Bitmap.Config.ARGB_8888, true); up.recycle(); up = mu; }
-        label(up, getString(R.string.processing));
+        // paparan semakan & ikon kecil: gambar bersih (semakan sudah ada teks + bar proses sendiri);
+        // label "Memproses…" hanya dilukis pada salinan galeri supaya app Galeri tahu ia belum siap
         int big = Math.max(up.getWidth(), up.getHeight());
         float sc = big > 1280 ? 1280f / big : 1f;
         processing.put(sl, Bitmap.createScaledBitmap(up, Math.max(1, Math.round(up.getWidth() * sc)),
                 Math.max(1, Math.round(up.getHeight() * sc)), true));
         updateRing();
         thumb.setImageBitmap(Bitmap.createScaledBitmap(up, 240, Math.max(1, up.getHeight() * 240 / up.getWidth()), true));
+        label(up, getString(R.string.processing));
         saver.placeholder(sl, up, shot, u -> { if (!sl.closed || lastUri == null) lastUri = u; });
     }
 
@@ -645,7 +647,9 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         int max = Math.max(root.getWidth(), root.getHeight());
         new Thread(() -> {
             Bitmap b = null;
-            try {
+            // fail ditulis ganti di tempat yang sama: cuba semula sebentar jika belum boleh dibaca
+            for (int tryN = 0; b == null && tryN < 4; tryN++) try {
+                if (tryN > 0) Thread.sleep(250);
                 b = android.graphics.ImageDecoder.decodeBitmap(
                         android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
                         (dec, info, src) -> {
@@ -654,7 +658,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                             while (Math.max(w, h) / (k * 2) >= Math.max(1, max)) k *= 2;
                             dec.setTargetSampleSize(k);
                         });
-            } catch (Exception e) { Log.w(TAG, "semakan " + uri, e); }
+            } catch (Exception e) { Log.w(TAG, "semakan " + uri + " cubaan " + tryN, e); }
             final Bitmap fb = b;
             main.post(() -> {
                 if (review != r || r == null) { if (fb != null) fb.recycle(); return; }

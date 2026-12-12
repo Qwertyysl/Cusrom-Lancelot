@@ -137,7 +137,8 @@
     "Browser: video goes full screen when you press play in landscape or turn the phone sideways while it plays. Full screen follows the video shape (wide = landscape, vertical = portrait)",
     "Browser: video booster freezes other tabs while a video plays. Settings back gesture returns to the main settings page",
     "Browser: new Downloads page. Active downloads show a file type tile, a thick progress bar and Pause/Cancel buttons; finished files are grouped tiles. Download confirmation, file menu, delete and folder choice are now bottom sheets, with delete in red",
-    "Browser: open sheets resize when you rotate the phone; popups attached to a button close instead of staying in the wrong place"
+    "Browser: open sheets resize when you rotate the phone; popups attached to a button close instead of staying in the wrong place",
+    "Camera: the photo review shows one Processing indicator instead of two, and switches to the processed photo by itself when it is ready"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -276,6 +277,7 @@
     "Browser: video terus skrin penuh bila tekan main dalam landskap atau pusing telefon semasa ia bermain. Skrin penuh ikut bentuk video (lebar = landskap, tegak = potret)",
     "Browser: penggalak video membekukan tab lain semasa video bermain. Gerak isyarat kembali dalam Tetapan kembali ke halaman utama tetapan",
     "Browser: halaman Muat turun baharu. Muat turun aktif ada petak jenis fail, bar kemajuan tebal dan butang Jeda/Batal; fail yang siap dalam jubin berkumpulan. Pengesahan muat turun, menu fail, padam dan pilihan folder kini helaian bawah, dengan padam berwarna merah",
-    "Browser: helaian yang terbuka menyesuaikan saiz bila telefon diputar; popup yang terikat pada butang ditutup supaya tidak tersangkut di tempat salah"
+    "Browser: helaian yang terbuka menyesuaikan saiz bila telefon diputar; popup yang terikat pada butang ditutup supaya tidak tersangkut di tempat salah",
+    "Kamera: semakan foto kini tunjuk satu penanda Memproses sahaja, bukan dua, dan bertukar sendiri ke foto yang sudah diproses bila siap"
   ]
 }
