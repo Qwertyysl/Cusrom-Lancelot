@@ -140,7 +140,8 @@
     "Browser: open sheets resize when you rotate the phone; popups attached to a button close instead of staying in the wrong place",
     "Camera: the photo review shows one Processing indicator instead of two, and switches to the processed photo by itself when it is ready",
     "Browser: starting a download shows a file chip that flies into the Menu button, and the button gets a progress ring while downloads run",
-    "Updater: the progress bar inside the main button is visible again while downloading, verifying and installing"
+    "Updater: the progress bar inside the main button is visible again while downloading, verifying and installing",
+    "Live Activity: tapping anywhere outside the open window now closes it"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -282,6 +283,7 @@
     "Browser: helaian yang terbuka menyesuaikan saiz bila telefon diputar; popup yang terikat pada butang ditutup supaya tidak tersangkut di tempat salah",
     "Kamera: semakan foto kini tunjuk satu penanda Memproses sahaja, bukan dua, dan bertukar sendiri ke foto yang sudah diproses bila siap",
     "Browser: bila muat turun bermula, cip fail terbang masuk ke butang Menu, dan butang itu ada cincin kemajuan selagi muat turun berjalan",
-    "Updater: bar kemajuan dalam butang utama kini kelihatan semula semasa memuat turun, mengesahkan dan memasang"
+    "Updater: bar kemajuan dalam butang utama kini kelihatan semula semasa memuat turun, mengesahkan dan memasang",
+    "Live Activity: ketik di mana-mana di luar tetingkap yang terbuka kini menutupnya"
   ]
 }

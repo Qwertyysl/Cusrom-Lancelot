@@ -601,6 +601,16 @@ public final class MediaPill {
                     return true;
                 }
                 if (mode == M_CARD && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    // tetingkap kad memenuhi skrin (lutsinar): ketik di luar kad = tutup kad.
+                    // ACTION_OUTSIDE sahaja tidak boleh diharap (tidak dihantar untuk semua tetingkap).
+                    View cv = getChildCount() > 0 ? getChildAt(0) : null;
+                    if (cv != null && (e.getX() < cv.getLeft() || e.getX() > cv.getRight()
+                            || e.getY() < cv.getTop() || e.getY() > cv.getBottom())) {
+                        cardOpen = false;
+                        listOpen = false;
+                        render();
+                        return true;
+                    }
                     h.removeCallbacks(cardTimeout);
                     h.postDelayed(cardTimeout, CARD_MS);
                 }
@@ -630,10 +640,15 @@ public final class MediaPill {
 
     private void place(int m) {
         if (m == M_CARD) {
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            // penuh skrin supaya ketikan di luar kad sampai ke tetingkap ini (kad diletak di dalamnya)
+            lp.gravity = Gravity.TOP | Gravity.START;
             lp.x = 0;
-            lp.y = dp(8);
+            lp.y = 0;
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
         } else {
+            lp.width = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.x = capsuleX();
             lp.y = 0;
@@ -795,6 +810,14 @@ public final class MediaPill {
         View v = want == M_CARD ? (listOpen ? buildList(p) : buildCard(c, p)) : buildIsland(p);
         place(want);   // sayap kiri pulau baharu menentukan kedudukan x
         try { wm.updateViewLayout(win, lp); } catch (Exception ignored) { }
+        if (want == M_CARD) {
+            // kad di tengah atas tetingkap penuh skrin (dahulu: tetingkap sendiri 8 dp dari atas)
+            ViewGroup.LayoutParams vl = v.getLayoutParams();
+            FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(vl != null ? vl.width : -2,
+                    vl != null ? vl.height : -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            fl.topMargin = dp(8);
+            v.setLayoutParams(fl);
+        }
         win.addView(v);
         mode = want;
         applyBarsVis();
