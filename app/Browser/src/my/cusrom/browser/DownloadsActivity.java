@@ -626,7 +626,9 @@ public final class DownloadsActivity extends Activity {
         e.setHintTextColor(p.outline);
         e.setBackground(null);
         e.setPadding(0, Pal.dp(this, 16), 0, Pal.dp(this, 16));
-        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        // landskap: tanpa mod ekstrak skrin penuh papan kekunci (helaian kekal kelihatan)
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         field.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(field, new LinearLayout.LayoutParams(-1, -2));
         TextView hint = p.text(this, getString(R.string.dl_folder_hint), 12.5f, p.onv, false);
