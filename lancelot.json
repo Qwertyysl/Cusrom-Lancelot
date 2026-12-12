@@ -1,17 +1,17 @@
 [
   {
-    "datetime": 1797045844,
+    "datetime": 1797056409,
     "type": "nightly",
     "version": "20261212",
-    "name": "CusRom 20261212 R3",
+    "name": "CusRom 20261212 R4",
     "files": [
       {
-        "filename": "CusRom-lancelot-20261212-R3.zip",
-        "sha256": "4f1aea94d32de260508ff57704398646a3f02c50dec453fa7d6612fa90363498",
-        "size": 1554098819,
-        "url": "https://github.com/Qwertyysl/Cusrom-Lancelot/releases/download/rom-20261212-62/CusRom-lancelot-20261212-R3.zip",
+        "filename": "CusRom-lancelot-20261212-R4.zip",
+        "sha256": "4f53bbde24c01f9f7ffd7cb87d97e29795012694f3e5c1273c3ab1edd96c6cbf",
+        "size": 1556355785,
+        "url": "https://github.com/Qwertyysl/Cusrom-Lancelot/releases/download/rom-20261212-63/CusRom-lancelot-20261212-R4.zip",
         "os_sdk_level": 37,
-        "os_patch_level": "2026-11-01"
+        "os_patch_level": "2026-12-01"
       }
     ]
   }
