@@ -632,7 +632,20 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="pill_page_sub">How new notifications appear at the top of the screen</string>
     <string name="pill_style">Style</string>
     <string name="pill_style_island">Live Activity Island</string>
-    <string name="pill_style_island_sub">Notifications, calls, timers and downloads appear around the camera notch. Tap the island to expand it, swipe it to switch between two activities.</string>
+    <string name="pill_style_island_sub">Notifications, calls, timers and downloads appear around the camera notch. Tap the island to expand it, swipe left or right to go through every activity, touch and hold to see them all in a list.</string>
+    <string name="island_row_call">Call</string>
+    <string name="island_charging">Charging</string>
+    <string name="island_stop">Stop</string>
+    <string name="island_pause">Pause</string>
+    <string name="island_play">Play</string>
+    <plurals name="island_more">
+        <item quantity="one">%d more activity</item>
+        <item quantity="other">%d more activities</item>
+    </plurals>
+    <plurals name="island_notifs">
+        <item quantity="one">%d notification</item>
+        <item quantity="other">%d notifications</item>
+    </plurals>
     <string name="island_types">Island activities</string>
     <string name="island_call">Calls</string>
     <string name="island_timer">Timers and stopwatch</string>

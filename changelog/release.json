@@ -119,7 +119,8 @@
     "Camera: while a photo is still processing, a spinning ring shows around the last-photo button. Tapping it opens the photo with a progress bar, and the processed photo replaces it automatically when ready (tap it to open the gallery). Works in landscape too",
     "Live Activity: chat messages in a normal-priority channel (for example Telegram with in-app popups off) now briefly show on the island, then stay in the status bar as usual. Before, the island only took messages Android itself would pop up. Not yet confirmed on a phone",
     "Live Activity: screen recording started from the Control Centre or Game Space now shows on the island with its timer. Android's red recording chip is hidden, so before this the recording showed nowhere",
-    "Bigger log buffers so shared logs still contain app and boot kernel lines (the fingerprint and charger drivers filled the old 256 KB buffer within minutes)"
+    "Bigger log buffers so shared logs still contain app and boot kernel lines (the fingerprint and charger drivers filled the old 256 KB buffer within minutes)",
+    "Live Activity with more than 2 activities: the bubble shows a +N badge for the hidden ones, swipe the island left or right to go through every activity, and touch and hold it to see all of them in a list with quick Stop and Pause buttons (tap a row to open the app). Screen recording, timers and downloads now all show together instead of only one of each"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -240,6 +241,7 @@
     "Kamera: semasa foto masih diproses, cincin berputar muncul di sekeliling butang foto terakhir. Tekan untuk buka foto dengan bar proses, dan foto yang siap diproses akan menggantinya secara automatik (tekan untuk buka galeri). Berfungsi dalam landskap juga",
     "Live Activity: mesej chat dalam saluran keutamaan biasa (contohnya Telegram dengan pop-up dalam app dimatikan) kini muncul sebentar pada island, kemudian kekal di bar status seperti biasa. Sebelum ini island hanya mengambil mesej yang Android sendiri pop-up. Belum disahkan pada telefon",
     "Live Activity: rakaman skrin yang dimulakan dari Pusat Kawalan atau Game Space kini dipapar pada island dengan pemasanya. Cip merah rakaman Android disembunyikan, jadi sebelum ini rakaman tidak dipapar di mana-mana",
-    "Penimbal log lebih besar supaya log yang dikongsi masih mengandungi baris app dan baris kernel semasa boot (pemacu cap jari dan pengecas memenuhi penimbal 256 KB lama dalam beberapa minit)"
+    "Penimbal log lebih besar supaya log yang dikongsi masih mengandungi baris app dan baris kernel semasa boot (pemacu cap jari dan pengecas memenuhi penimbal 256 KB lama dalam beberapa minit)",
+    "Live Activity dengan lebih dari 2 aktiviti: gelembung menunjukkan lencana +N untuk yang tersembunyi, leret pulau ke kiri atau kanan untuk lihat setiap aktiviti, dan tekan lama untuk senarai semuanya dengan butang pantas Henti dan Jeda (tekan baris untuk buka app). Rakam skrin, pemasa dan muat turun kini dipapar bersama, bukan satu sahaja setiap jenis"
   ]
 }

@@ -616,7 +616,20 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="pill_page_sub">Cara notifikasi baharu muncul di atas skrin</string>
     <string name="pill_style">Gaya</string>
     <string name="pill_style_island">Pulau Live Activity</string>
-    <string name="pill_style_island_sub">Notifikasi, panggilan, pemasa dan muat turun dipapar di sekeliling notch kamera. Tekan pulau untuk kembangkan, leret untuk tukar antara dua aktiviti.</string>
+    <string name="pill_style_island_sub">Notifikasi, panggilan, pemasa dan muat turun dipapar di sekeliling notch kamera. Tekan pulau untuk kembangkan, leret kiri atau kanan untuk lihat setiap aktiviti, tekan lama untuk senarai semuanya.</string>
+    <string name="island_row_call">Panggilan</string>
+    <string name="island_charging">Mengecas</string>
+    <string name="island_stop">Henti</string>
+    <string name="island_pause">Jeda</string>
+    <string name="island_play">Main</string>
+    <plurals name="island_more">
+        <item quantity="one">%d lagi aktiviti</item>
+        <item quantity="other">%d lagi aktiviti</item>
+    </plurals>
+    <plurals name="island_notifs">
+        <item quantity="one">%d notifikasi</item>
+        <item quantity="other">%d notifikasi</item>
+    </plurals>
     <string name="island_types">Aktiviti pulau</string>
     <string name="island_call">Panggilan</string>
     <string name="island_timer">Pemasa dan jam randik</string>
