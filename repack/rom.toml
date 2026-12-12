@@ -135,6 +135,10 @@ pin4_autoconfirm = true
 # Sorok cip merah rakam skrin SystemUI (island CusRom yang paparkan rakaman). Patch 4 nilai dalam
 # SystemUI.apk (cip kekal 'Active' tetapi isHidden) — disahkan ketat, jika tak tepat dilangkau.
 hide_screenrecord_chip = true
+# Label ikon home ikut tema sistem (cerah = hitam tanpa bayang, gelap = putih berbayang), bukan
+# warna wallpaper. Patch pemalar ID tema dalam Launcher3QuickStep.apk; disahkan ketat, jika tak tepat
+# dilangkau dan label kekal ikut wallpaper.
+launcher_labels_follow_theme = true
 # Screenshot leret 3 jari: servis CusRomGestureService (dex berasingan) ditambah ke services.jar dan
 # dimulakan melalui overlay config_deviceSpecificSystemServices. Kod Android asal tidak diubah;
 # jika kelas gagal dimuat, SystemServer hanya log (reportWtf) dan boot diteruskan.

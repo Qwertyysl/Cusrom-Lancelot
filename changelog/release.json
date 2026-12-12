@@ -149,7 +149,9 @@
     "Icon packs: new shortcut that opens Home settings straight at the switch for themed icons in the app drawer",
     "Camera portrait: rewritten background blur. The subject mask now follows the real edges of hair and shoulders using colour and edge detection, the hard horizontal line across the chest is gone, and the blur no longer smears the subject's colours into the background",
     "Camera portrait: background blur is now shown live in the viewfinder before you take the photo. Tap the DEPTH EFFECT label to adjust the blur (f/16 to f/1.4); the saved photo uses the same strength",
-    "Private DNS widget redesigned: less empty space, 7-day mini chart on 2x2, full-height chart with wider bars on 4x2, sized correctly in portrait and landscape"
+    "Private DNS widget redesigned: less empty space, 7-day mini chart on 2x2, full-height chart with wider bars on 4x2, sized correctly in portrait and landscape",
+    "Home icon labels follow the system theme instead of the wallpaper: black without shadow in light theme, white with shadow in dark theme",
+    "Private DNS widget 2x2: saved amount no longer cut off on narrow cells"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -300,6 +302,8 @@
     "Pek ikon: pintasan baharu yang membuka Tetapan Home terus pada suis ikon bertema dalam laci app",
     "Potret Kamera: kabur latar ditulis semula. Topeng subjek kini ikut tepi sebenar rambut dan bahu menggunakan warna dan pengesanan tepi, garis melintang di paras dada sudah tiada, dan kabur tidak lagi meleleh warna subjek ke latar",
     "Potret Kamera: kabur latar kini dipapar terus dalam pemidang sebelum mengambil gambar. Tekan label KESAN KEDALAMAN untuk laras kabur (f/16 hingga f/1.4); foto yang disimpan guna kekuatan yang sama",
-    "Widget Private DNS direka semula: kurang ruang kosong, carta mini 7 hari pada 2x2, carta penuh tinggi dengan bar lebih lebar pada 4x2, saiz tepat dalam potret dan landskap"
+    "Widget Private DNS direka semula: kurang ruang kosong, carta mini 7 hari pada 2x2, carta penuh tinggi dengan bar lebih lebar pada 4x2, saiz tepat dalam potret dan landskap",
+    "Label ikon home ikut tema sistem, bukan wallpaper: hitam tanpa bayang dalam tema cerah, putih berbayang dalam tema gelap",
+    "Widget Private DNS 2x2: jumlah dijimat tidak lagi terpotong pada sel sempit"
   ]
 }

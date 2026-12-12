@@ -185,6 +185,7 @@ def main():
     profile = cfg.get("tuning", {}).get("profile", "asal")
     pin4 = cfg.get("framework", {}).get("pin4_autoconfirm", False)
     hide_rec = cfg.get("framework", {}).get("hide_screenrecord_chip", False)
+    lbl_theme = cfg.get("framework", {}).get("launcher_labels_follow_theme", False)
     EDIT_PARTS = BASE_PARTS + (("vendor",) if profile != "asal" else ()) + ("system",)
     zin = zipfile.ZipFile(base_zip)
     names = zin.namelist()
@@ -631,6 +632,40 @@ def main():
                 print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
         else:
             print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
+
+    if lbl_theme:
+        # Launcher3: warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
+        log("Patch Launcher3 (label home ikut tema sistem)")
+        found = None
+        for part in ("system_ext", "product", "system"):
+            for d in ("/priv-app/Launcher3QuickStep", "/system/priv-app/Launcher3QuickStep",
+                      "/system_ext/priv-app/Launcher3QuickStep"):
+                if part not in imgs:
+                    continue
+                if "Launcher3QuickStep.apk" in subprocess.run(["debugfs", "-R", f"ls -p {d}", imgs[part]],
+                                                             capture_output=True, text=True).stdout:
+                    found = (part, d)
+                    break
+            if found:
+                break
+        if found:
+            part, ldir = found
+            lt = work / "l3tree" / ldir.strip("/")
+            lt.mkdir(parents=True, exist_ok=True)
+            lo = work / "Launcher3QuickStep.orig.apk"
+            run("debugfs", "-R", f"dump {ldir}/Launcher3QuickStep.apk {lo}", imgs[part])
+            rc = subprocess.run([sys.executable, "-I", HERE / "launcherpatch.py", lo,
+                                 lt / "Launcher3QuickStep.apk"]).returncode
+            lo.unlink()
+            if rc == 0:
+                stale = [f"{ldir}/oat/{a}/Launcher3QuickStep.{e}" for a in ("arm64", "arm")
+                         for e in ("odex", "vdex", "art")]
+                run(sys.executable, "-I", HERE / "ext4inject.py", imgs[part], "--add", work / "l3tree",
+                    "--remove", *stale)
+            else:
+                print("   AMARAN: patch Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
+        else:
+            print("   AMARAN: Launcher3QuickStep.apk tak dijumpai -> langkau patch label")
 
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):
