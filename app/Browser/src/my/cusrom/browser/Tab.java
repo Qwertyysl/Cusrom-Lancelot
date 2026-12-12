@@ -469,9 +469,8 @@ final class Tab {
         @Override
         public boolean onCreateWindow(WebView v, boolean dialog, boolean gesture, Message msg) {
             if (!gesture) return false;                         // pop timbul automatik disekat
-            Tab t = act.newTab(null, Tab.this);
+            Tab t = act.pageTab(Tab.this);
             WebView.WebViewTransport tr = (WebView.WebViewTransport) msg.obj;
-            t.home = false;
             tr.setWebView(t.view());
             msg.sendToTarget();
             return true;

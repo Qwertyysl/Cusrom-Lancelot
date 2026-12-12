@@ -143,7 +143,8 @@
     "Updater: the progress bar inside the main button is visible again while downloading, verifying and installing",
     "Live Activity: tapping anywhere outside the open window now closes it",
     "KernelSU-Next: fixed the kernel hooks failing to install on boot (0 of 7), which made the manager show Not integrated",
-    "Live Activity: the popup card now closes when you tap anywhere outside it, and collapses back into the island with an animation"
+    "Live Activity: the popup card now closes when you tap anywhere outside it, and collapses back into the island with an animation",
+    "Browser: pressing Home now clears the address bar, and links opened in a new tab load straight away without flashing the home page first"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -288,6 +289,7 @@
     "Updater: bar kemajuan dalam butang utama kini kelihatan semula semasa memuat turun, mengesahkan dan memasang",
     "Live Activity: ketik di mana-mana di luar tetingkap yang terbuka kini menutupnya",
     "KernelSU-Next: membaiki hook kernel yang gagal dipasang semasa boot (0 daripada 7), punca manager memaparkan Not integrated",
-    "Live Activity: kad popup kini tertutup bila ketik di mana-mana luar kad, dan mengecut kembali ke pulau dengan animasi"
+    "Live Activity: kad popup kini tertutup bila ketik di mana-mana luar kad, dan mengecut kembali ke pulau dengan animasi",
+    "Pelayar: tekan Home kini mengosongkan bar alamat, dan pautan yang dibuka dalam tab baharu terus dimuat tanpa memaparkan laman utama dahulu"
   ]
 }

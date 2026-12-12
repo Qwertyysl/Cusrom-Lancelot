@@ -694,7 +694,17 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     }
 
     Tab newTab(String url, Tab parent, boolean incog) {
-        Tab t = new Tab(this, url, incog && Glue.incognitoSupported());
+        return addTab(new Tab(this, url, incog && Glue.incognitoSupported()), parent);
+    }
+
+    /** Tab untuk tetingkap baharu dari halaman (target=_blank): terus halaman, tidak memaparkan laman utama dahulu. */
+    Tab pageTab(Tab parent) {
+        Tab t = new Tab(this, null, parent != null && parent.incog && Glue.incognitoSupported());
+        t.home = false;
+        return addTab(t, parent);
+    }
+
+    private Tab addTab(Tab t, Tab parent) {
         t.parent = parent;
         int at = parent == null ? tabs.size() : tabs.indexOf(parent) + 1;
         tabs.add(Math.max(0, Math.min(tabs.size(), at)), t);
@@ -784,10 +794,13 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private void goHome() {
         if (cur == null || cur.home) return;
         cur.flushStats();
-        cur.destroy();
+        // tanda laman utama dahulu: membuang WebView memindahkan fokus ke bar alamat, yang mengisi URL tab semasa
         cur.home = true;
         cur.url = null;
         cur.title = null;
+        cur.destroy();
+        if (urlField.hasFocus()) { urlField.clearFocus(); hideKeyboard(); }
+        urlField.setText("");
         show(cur);
     }
 
@@ -935,16 +948,12 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         if (!image) {
             card.addView(item(R.drawable.ic_open_new, getString(R.string.open_new_tab), () -> {
                 d[0].dismiss();
-                Tab nt = newTab(null, cur, t.incog);
-                nt.load(extra);
-                show(nt);
+                newTab(extra, cur, t.incog);   // terus muat halaman (tiada kelipan laman utama)
             }));
             if (Glue.incognitoSupported() && !t.incog) {
                 card.addView(item(R.drawable.ic_incognito, getString(R.string.open_incognito), () -> {
                     d[0].dismiss();
-                    Tab nt = newTab(null, null, true);
-                    nt.load(extra);
-                    show(nt);
+                    newTab(extra, null, true);
                 }));
             }
         }
