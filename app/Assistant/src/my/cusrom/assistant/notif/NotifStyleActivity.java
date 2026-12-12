@@ -53,6 +53,7 @@ public class NotifStyleActivity extends Activity {
         typeToggle(R.drawable.ic_m_call, R.string.island_call, "call");
         typeToggle(R.drawable.ic_m_timer, R.string.island_timer, "timer");
         typeToggle(R.drawable.ic_m_download, R.string.island_download, "download");
+        typeToggle(R.drawable.ic_m_bell, R.string.island_apps, "apps");
         typeToggle(R.drawable.ic_m_bolt, R.string.island_charge, "charge");
 
         Ui.section(root, getString(R.string.sb_title));

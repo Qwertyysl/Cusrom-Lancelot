@@ -634,6 +634,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="island_call">Panggilan</string>
     <string name="island_timer">Pemasa dan jam randik</string>
     <string name="island_download">Muat turun</string>
+    <string name="island_apps">App lain (navigasi, penghantaran, e-hailing, senaman, Live Updates)</string>
     <string name="island_charge">Pengecasan (3 saat bila dicucuk)</string>
     <string name="island_swap">Tukar aktiviti</string>
     <string name="pill_style_cusrom">Pil CusRom</string>

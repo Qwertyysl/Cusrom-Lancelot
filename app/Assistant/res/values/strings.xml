@@ -650,6 +650,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="island_call">Calls</string>
     <string name="island_timer">Timers and stopwatch</string>
     <string name="island_download">Downloads</string>
+    <string name="island_apps">Other apps (navigation, delivery, rides, workouts, Live Updates)</string>
     <string name="island_charge">Charging (3 seconds when plugged in)</string>
     <string name="island_swap">Switch activity</string>
     <string name="pill_style_cusrom">CusRom pill</string>

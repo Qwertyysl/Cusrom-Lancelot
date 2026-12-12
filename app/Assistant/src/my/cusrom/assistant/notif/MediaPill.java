@@ -117,7 +117,7 @@ public final class MediaPill {
     private final SpeedChip speed;
 
     // ---------------------------------------------------------------- Live Activity Island
-    private static final int T_NOTIF = 0, T_CALL = 1, T_CHRONO = 2, T_MEDIA = 3, T_DL = 4, T_CHG = 5;
+    private static final int T_NOTIF = 0, T_CALL = 1, T_CHRONO = 2, T_MEDIA = 3, T_DL = 4, T_CHG = 5, T_LIVE = 6;
     private static final int ORANGE = 0xFFFFB870, GREEN = 0xFF9DD49A, PURPLE = 0xFFD0BCFF, CALL_GREEN = 0xFF1E7D32,
             REC_RED = 0xFFE53935, REC_TEXT = 0xFFFF8A80;
     private static final long CHARGE_MS = 3000;
@@ -461,11 +461,12 @@ public final class MediaPill {
             if (peekUntil > now && !peekPkgs.isEmpty()) a.add(new Act(T_NOTIF, 1000, "notif", null));
             if (CallUi.islandCall() != null) a.add(new Act(T_CALL, 100, "call", null));
             if (chargeUntil > now && HeadsUpGate.islandType(svc, "charge")) a.add(new Act(T_CHG, 30, "charge", null));
-            boolean tm = HeadsUpGate.islandType(svc, "timer"), dl = HeadsUpGate.islandType(svc, "download");
-            StatusBarNotification[] all = (tm || dl) ? NotifListener.active() : null;
+            boolean tm = HeadsUpGate.islandType(svc, "timer"), dl = HeadsUpGate.islandType(svc, "download"),
+                    ap = HeadsUpGate.islandType(svc, "apps");
+            StatusBarNotification[] all = (tm || dl || ap) ? NotifListener.active() : null;
             if (all != null) {
                 String top = null, me = svc.getPackageName();
-                int nC = 0, nD = 0;
+                int nC = 0, nD = 0, nL = 0;
                 for (StatusBarNotification n : all) {
                     Notification x = n.getNotification();
                     android.os.Bundle e = x.extras;
@@ -474,7 +475,8 @@ public final class MediaPill {
                     Timing tg = tm && nC < 3 ? Timing.of(n.getPackageName(), x) : null;
                     boolean ch = tg != null;
                     boolean pr = dl && nD < 3 && e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0;
-                    if (!ch && !pr) continue;
+                    boolean lv = ap && nL < 3 && !n.getPackageName().equals(me) && liveUpdate(x);
+                    if (!ch && !pr && !lv) continue;
                     if (top == null) top = topPkg();   // dibaca hanya bila ada calon
                     if (n.getPackageName().equals(top)) continue;
                     // app sendiri dilangkau, kecuali rakam skrin CusRom (jubin CC / Game Space): cip
@@ -484,9 +486,13 @@ public final class MediaPill {
                         int pri = isRec(n) ? 80 : tg.down ? 70 : 60;
                         a.add(new Act(T_CHRONO, pri, "chrono:" + n.getKey(), n));
                         nC++;
-                    } else if (pr && !e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) {
+                    } else if (pr && !e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) && !lv) {
                         a.add(new Act(T_DL, 40, "dl:" + n.getKey(), n));
                         nD++;
+                    } else if (lv) {
+                        // aktiviti berterusan app lain (Live Updates, navigasi, penghantaran, senaman...)
+                        a.add(new Act(T_LIVE, 45, "live:" + n.getKey(), n));
+                        nL++;
                     }
                 }
             }
@@ -865,6 +871,7 @@ public final class MediaPill {
             case T_CALL: return callTime();
             case T_CHRONO: return chronoText(a.sbn);
             case T_CHG: return chargeLevel() + "%";
+            case T_LIVE: return shortText(fresh(a.sbn));
             case T_NOTIF: { int c = peekCount(); return c > 99 ? "99+" : String.valueOf(c); }
             default: return null;
         }
@@ -881,6 +888,54 @@ public final class MediaPill {
         if (n == null) return "";
         Timing t = Timing.of(n.getPackageName(), n.getNotification());
         return t == null ? "" : t.format();
+    }
+
+    /** Bendera sistem Android 16+ (Notification.FLAG_PROMOTED_ONGOING): app diberi Live Update. */
+    private static final int FLAG_PROMOTED_ONGOING = 0x00040000;
+    private static final String EXTRA_REQ_PROMOTED = "android.requestPromotedOngoing",
+            EXTRA_SHORT_CRITICAL = "android.shortCriticalText",
+            TPL_PROGRESS = "android.app.Notification$ProgressStyle";
+
+    /**
+     * Notifikasi berterusan yang patut jadi aktiviti pulau walaupun app itu tidak dikenali:
+     * standard Live Updates Android (dipromosi, diminta, ProgressStyle) atau kategori yang memang
+     * menggambarkan sesuatu sedang berlaku (navigasi, kemajuan, senaman, jam randik, kongsi lokasi,
+     * pengangkutan bukan media). Pemberitahuan servis biasa ("berjalan di latar") tidak termasuk.
+     */
+    private static boolean liveUpdate(Notification x) {
+        android.os.Bundle e = x.extras;
+        if (e == null) return false;
+        if ((x.flags & FLAG_PROMOTED_ONGOING) != 0 || e.getBoolean(EXTRA_REQ_PROMOTED)) return true;
+        if (TPL_PROGRESS.equals(e.getString(Notification.EXTRA_TEMPLATE))) return true;
+        String c = x.category;
+        if (c == null) return false;
+        switch (c) {
+            case Notification.CATEGORY_NAVIGATION:
+            case Notification.CATEGORY_PROGRESS:
+            case Notification.CATEGORY_WORKOUT:
+            case Notification.CATEGORY_STOPWATCH:
+            case Notification.CATEGORY_LOCATION_SHARING:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** Teks ringkas yang app minta untuk cip (Live Updates), dipendekkan untuk sayap pulau. */
+    private static String shortText(StatusBarNotification n) {
+        android.os.Bundle e = n == null ? null : n.getNotification().extras;
+        CharSequence t = e == null ? null : e.getCharSequence(EXTRA_SHORT_CRITICAL);
+        if (t == null) return null;
+        String s = t.toString().trim();
+        if (s.isEmpty()) return null;
+        return s.length() > 7 ? s.substring(0, 6) + "…" : s;
+    }
+
+    /** Warna app untuk ikon pulau: warna notifikasi jika cukup terang di atas hitam, jika tidak putih. */
+    private static int liveTint(StatusBarNotification n) {
+        int c = n == null ? 0 : n.getNotification().color;
+        if (c == 0 || android.graphics.Color.alpha(c) < 0x80) return 0xFFFFFFFF;
+        return android.graphics.Color.luminance(c) < 0.18f ? 0xFFFFFFFF : (c | 0xFF000000);
     }
 
     /** Notifikasi rakam skrin CusRom sendiri (ScreenRecorder). */
@@ -965,6 +1020,7 @@ public final class MediaPill {
                     : glyph(R.drawable.ic_m_timer, a.sbn.getNotification().getSmallIcon(), ORANGE, 0, size);
             case T_DL: return glyph(R.drawable.ic_m_download, a.sbn.getNotification().getSmallIcon(), PURPLE, 0, size);
             case T_CHG: return glyph(R.drawable.ic_m_bolt, null, GREEN, 0, size);
+            case T_LIVE: return glyph(R.drawable.ic_m_bell, a.sbn.getNotification().getSmallIcon(), liveTint(a.sbn), 0, size);
             default: {   // T_NOTIF: ikon app bertindan, terkini di hadapan
                 int k = inBubble ? 1 : Math.min(3, peekPkgs.size());
                 FrameLayout st = new FrameLayout(svc);
@@ -1020,6 +1076,28 @@ public final class MediaPill {
             bars.setLayoutParams(new FrameLayout.LayoutParams(-2, dp(11)));
             return bars;
         }
+        if (a.type == T_LIVE && rightText(a) == null) {
+            StatusBarNotification[] ref = {a.sbn};
+            android.os.Bundle e = a.sbn.getNotification().extras;
+            if (e != null && e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 && !e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) {
+                Ring r = new Ring(svc, liveTint(a.sbn), dp(2));
+                r.set(dlFrac(a.sbn));
+                live.add(() -> { ref[0] = fresh(ref[0]); r.set(dlFrac(ref[0])); });
+                r.setLayoutParams(new FrameLayout.LayoutParams(dp(12), dp(12)));
+                return r;
+            }
+            // tiada teks/kemajuan: titik kecil warna app berdenyut (sedang berlaku)
+            View dot = new View(svc);
+            dot.setBackground(round(liveTint(a.sbn), dp(3)));
+            ObjectAnimator pu = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.3f);
+            pu.setDuration(900);
+            pu.setRepeatCount(ValueAnimator.INFINITE);
+            pu.setRepeatMode(ValueAnimator.REVERSE);
+            pu.start();
+            loops.add(pu);
+            dot.setLayoutParams(new FrameLayout.LayoutParams(dp(6), dp(6)));
+            return dot;
+        }
         if (a.type == T_DL) {
             Ring r = new Ring(svc, PURPLE, dp(2));
             StatusBarNotification[] ref = {a.sbn};
@@ -1029,16 +1107,17 @@ public final class MediaPill {
             return r;
         }
         int col = a.type == T_CALL ? GREEN : a.type == T_CHRONO ? (isRec(a.sbn) ? REC_TEXT : ORANGE)
-                : a.type == T_CHG ? GREEN : 0xFFFFFFFF;
+                : a.type == T_CHG ? GREEN : a.type == T_LIVE ? liveTint(a.sbn) : 0xFFFFFFFF;
         TextView t = Ui.text(svc, rightText(a), 11, col, true);
         t.setFontFeatureSettings("tnum");
         t.setSingleLine(true);
         t.setIncludeFontPadding(false);
-        if (a.type == T_CALL || a.type == T_CHRONO) {
+        if (a.type == T_CALL || a.type == T_CHRONO || a.type == T_LIVE) {
             StatusBarNotification[] ref = {a.sbn};
             live.add(() -> {
                 if (ref[0] != null) ref[0] = fresh(ref[0]);
-                t.setText(a.type == T_CALL ? callTime() : chronoText(ref[0]));
+                String v = a.type == T_CALL ? callTime() : a.type == T_LIVE ? shortText(ref[0]) : chronoText(ref[0]);
+                if (v != null) t.setText(v);
             });
         }
         t.setLayoutParams(new FrameLayout.LayoutParams(-2, -2));
@@ -1217,7 +1296,7 @@ public final class MediaPill {
         switch (a.type) {
             case T_MEDIA: cardOpen = true; render(); break;
             case T_CALL: CallUi.openCard(); break;
-            case T_CHRONO: case T_DL: Pill.notifCard(fresh(a.sbn)); break;
+            case T_CHRONO: case T_DL: case T_LIVE: Pill.notifCard(fresh(a.sbn)); break;
             case T_NOTIF:
                 peekUntil = 0;
                 h.removeCallbacks(peekR);
@@ -1419,7 +1498,7 @@ public final class MediaPill {
         t2.setEllipsize(TextUtils.TruncateAt.END);
         t2.setFontFeatureSettings("tnum");
         tt.addView(t2);
-        if (a.type == T_CALL || a.type == T_CHRONO || a.type == T_DL || a.type == T_CHG) {
+        if (a.type == T_CALL || a.type == T_CHRONO || a.type == T_DL || a.type == T_CHG || a.type == T_LIVE) {
             StatusBarNotification[] ref = {a.sbn};
             live.add(() -> {
                 if (ref[0] != null) ref[0] = fresh(ref[0]);
@@ -1485,7 +1564,7 @@ public final class MediaPill {
                 android.os.Bundle e = a.sbn.getNotification().extras;
                 CharSequence t = e == null ? null : e.getCharSequence(Notification.EXTRA_TITLE);
                 String app = pkgLabel(a.sbn.getPackageName());
-                return a.type == T_DL && t != null ? t.toString() : app;
+                return (a.type == T_DL || a.type == T_LIVE) && t != null ? t.toString() : app;
             }
         }
     }
@@ -1496,6 +1575,14 @@ public final class MediaPill {
             case T_CALL: { String s = CallUi.islandStatus(); return s == null ? "" : s; }
             case T_CHRONO: return chronoText(a.sbn);
             case T_DL: return Math.round(dlFrac(a.sbn) * 100) + "%";
+            case T_LIVE: {
+                if (a.sbn == null) return "";
+                android.os.Bundle e = a.sbn.getNotification().extras;
+                CharSequence t = e == null ? null : e.getCharSequence(Notification.EXTRA_TEXT);
+                String st = shortText(a.sbn);
+                if (t != null && t.length() > 0) return st != null ? st + " · " + t : t.toString();
+                return st != null ? st : pkgLabel(a.sbn.getPackageName());
+            }
             case T_CHG: return chargeLevel() + "%";
             case T_NOTIF: { int c = peekCount(); return svc.getResources().getQuantityString(R.plurals.island_notifs, c, c); }
             default: return "";
