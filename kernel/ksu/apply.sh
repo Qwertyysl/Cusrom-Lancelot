@@ -37,6 +37,17 @@ if grep -q "copy_to_kernel_nofault" "$SRC/include/linux/uaccess.h"; then
     echo "::warning::makro copy_to_kernel_nofault KernelSU tidak ditemui (upstream berubah?)"
 fi
 
+# Kernel 4.19 tiada pmd_leaf()/pud_leaf() (ditambah dalam 5.x). Tanpanya phys_from_virt() dalam
+# patch_memory.c tidak mengenali pemetaan blok 2 MB imej kernel (pmd_bad() benar untuk blok) dan
+# setiap tampalan sys_call_table gagal ("failed to find phy addr", "sth: 0/7 syscalls hooked"):
+# manager tidak pernah mendapat fd dan memaparkan "Not integrated". arm64 4.19 ada pmd_sect/pud_sect.
+PM="$KSU_DIR/kernel/hook/patch_memory.c"
+if ! grep -q "CusRom: pmd_leaf" "$PM"; then
+  perl -0pi -e 's|(#include "asm-generic/fixmap.h"\n)|$1\n/* CusRom: pmd_leaf/pud_leaf tiada dalam 4.19, guna pmd_sect/pud_sect arm64 */\n#include <asm/pgtable.h>\n#if !defined(pmd_leaf) && defined(pmd_sect)\n#define pmd_leaf(pmd) pmd_sect(pmd)\n#endif\n#if !defined(pud_leaf) && defined(pud_sect)\n#define pud_leaf(pud) pud_sect(pud)\n#endif\n|' "$PM"
+fi
+grep -q "CusRom: pmd_leaf" "$PM" ||
+  echo "::warning::makro pmd_leaf KernelSU tidak ditambah (patch_memory.c berubah?)"
+
 D="$SRC/drivers"
 ln -sfn "$KSU_DIR/kernel" "$D/kernelsu"
 grep -q "kernelsu/" "$D/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$D/Makefile"

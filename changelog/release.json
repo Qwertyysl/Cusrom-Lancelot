@@ -141,7 +141,8 @@
     "Camera: the photo review shows one Processing indicator instead of two, and switches to the processed photo by itself when it is ready",
     "Browser: starting a download shows a file chip that flies into the Menu button, and the button gets a progress ring while downloads run",
     "Updater: the progress bar inside the main button is visible again while downloading, verifying and installing",
-    "Live Activity: tapping anywhere outside the open window now closes it"
+    "Live Activity: tapping anywhere outside the open window now closes it",
+    "KernelSU-Next: fixed the kernel hooks failing to install on boot (0 of 7), which made the manager show Not integrated"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -284,6 +285,7 @@
     "Kamera: semakan foto kini tunjuk satu penanda Memproses sahaja, bukan dua, dan bertukar sendiri ke foto yang sudah diproses bila siap",
     "Browser: bila muat turun bermula, cip fail terbang masuk ke butang Menu, dan butang itu ada cincin kemajuan selagi muat turun berjalan",
     "Updater: bar kemajuan dalam butang utama kini kelihatan semula semasa memuat turun, mengesahkan dan memasang",
-    "Live Activity: ketik di mana-mana di luar tetingkap yang terbuka kini menutupnya"
+    "Live Activity: ketik di mana-mana di luar tetingkap yang terbuka kini menutupnya",
+    "KernelSU-Next: membaiki hook kernel yang gagal dipasang semasa boot (0 daripada 7), punca manager memaparkan Not integrated"
   ]
 }
