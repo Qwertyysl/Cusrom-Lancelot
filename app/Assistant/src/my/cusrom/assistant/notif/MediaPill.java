@@ -265,6 +265,7 @@ public final class MediaPill {
         msm = null;
         track(null);
         removeWindow();
+        setNotifIconsHidden(false);
         removeBadge();
         speed.stop();
     }
@@ -655,7 +656,62 @@ public final class MediaPill {
         }
     }
 
+    /** Animasi keluar: pulau/kad mengecut kembali ke notch, kemudian tetingkap dibuang. */
+    private boolean exiting;
+
+    private void exitWindow() {
+        View v = win != null && win.getChildCount() > 0 ? win.getChildAt(0) : null;
+        if (v == null || v.getVisibility() != View.VISIBLE || v.getWidth() == 0) {
+            removeWindow();
+            h.removeCallbacks(revealIcons);
+            h.post(revealIcons);
+            return;
+        }
+        exiting = true;
+        stopLoops();
+        h.removeCallbacks(islandTick);
+        h.removeCallbacks(tick);
+        h.removeCallbacks(cardTimeout);
+        live.clear();
+        boolean card = mode == M_CARD;
+        v.setPivotX(card ? v.getWidth() / 2f : islandPivot(v));
+        v.setPivotY(0);
+        v.animate().cancel();
+        v.animate().scaleX(card ? 0.25f : 0.35f).scaleY(card ? 0.12f : 0.7f).alpha(0f)
+                .setDuration(card ? 300 : 340).setInterpolator(new PathInterpolator(0.3f, 0f, 0.8f, 0.15f))
+                .withEndAction(() -> {
+                    if (!exiting) return;
+                    removeWindow();
+                    h.removeCallbacks(revealIcons);
+                    h.post(revealIcons);
+                }).start();
+    }
+
+    /** Ikon pemberitahuan sistem disorok semasa intaian pulau (StatusBarManager.DISABLE_NOTIFICATION_ICONS). */
+    private static final int DISABLE_NOTIFICATION_ICONS = 0x00020000;
+    private boolean iconsHidden;
+    private Object sbmIcons;
+    private final Runnable revealIcons = () -> {
+        setNotifIconsHidden(false);
+        updateBadge(this.badgeCount, true);   // ikon kembali: lencana dipasang semula pada ikon pertama
+    };
+
+    private void setNotifIconsHidden(boolean hide) {
+        if (hide == iconsHidden) return;
+        try {
+            // konteks sendiri = StatusBarManager (token) sendiri: tidak mengganggu Mod PC / CC
+            if (sbmIcons == null) sbmIcons = svc.createAttributionContext("cusrom_island").getSystemService("statusbar");
+            sbmIcons.getClass().getMethod("disable", int.class).invoke(sbmIcons, hide ? DISABLE_NOTIFICATION_ICONS : 0);
+            iconsHidden = hide;
+            Log.i(TAG, "ikon pemberitahuan bar status " + (hide ? "disorok (intaian)" : "dipapar"));
+        } catch (Throwable t) {
+            Log.w(TAG, "sorok ikon", t);
+        }
+    }
+
     private void removeWindow() {
+        exiting = false;
+        if (win != null && win.getChildCount() > 0) win.getChildAt(0).animate().cancel();
         stopLoops();
         h.removeCallbacks(tick);
         h.removeCallbacks(cardTimeout);
@@ -699,7 +755,20 @@ public final class MediaPill {
     }
 
     private void apply(int want, MediaController c, boolean mediaOn) {
-        if (want == M_NONE) { if (win != null) removeWindow(); return; }
+        boolean peekNow = false;
+        if (want == M_PILL) for (Act a : acts) if (a.type == T_NOTIF) peekNow = true;
+        if (peekNow) {
+            // ikon pemberitahuan bar status muncul hanya selepas pulau selesai beranimasi keluar
+            h.removeCallbacks(revealIcons);
+            setNotifIconsHidden(true);
+        }
+        if (want == M_NONE) {
+            if (win != null && !exiting) exitWindow();
+            else if (win == null && iconsHidden) { h.removeCallbacks(revealIcons); h.post(revealIcons); }
+            return;
+        }
+        if (exiting) removeWindow();   // aktiviti baharu semasa animasi keluar: bina semula dari notch
+        if (!peekNow && iconsHidden) { h.removeCallbacks(revealIcons); h.postDelayed(revealIcons, 420); }
         String k = keyFor(want, c, mediaOn);
         if (want == mode && k.equals(shownKey)) {
             onTickText();
