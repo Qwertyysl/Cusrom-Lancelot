@@ -330,6 +330,7 @@ final class Cam {
             closeNow();
             stdRetry = false; vendorRetry = false; lastShotVendor = false; vendorOff = vendorBad.contains(inf.id);
             info = inf; kind = sessionKind; fps = fpsRange;
+            prevAspect = previewSize.getWidth() / (float) previewSize.getHeight();
             st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             preview = new Surface(st);
             if (sessionKind == S_PHOTO) {
@@ -518,6 +519,42 @@ final class Cam {
     }
 
     /** Ruang koordinat yang diliputi output (untuk memetakan muka ke foto). */
+    /** Nisbah aliran pratonton (lebar/tinggi dalam orientasi sensor). */
+    private volatile float prevAspect = 4 / 3f;
+
+    /**
+     * Muka semasa dalam koordinat kandungan pratonton ternormal {kiri, atas, kanan, bawah} (0..1,
+     * tegak potret, ikut cermin kamera depan). Songsangan pemetaan focus(): sensor -> pemidang.
+     */
+    float[][] previewFaces(boolean mirrored) {
+        Info in = info;
+        Rect[] fs = faces;
+        if (in == null || in.active == null || fs == null || fs.length == 0) return new float[0][];
+        Rect cov = coverage();
+        // aliran pratonton meliputi kawasan liputan pada nisbahnya sendiri (potong tengah)
+        float cl = cov.left, ct = cov.top, cw = cov.width(), ch = cov.height();
+        float ca = cw / ch, pa = prevAspect;
+        if (pa > ca) { float nh = cw / pa; ct += (ch - nh) / 2; ch = nh; }
+        else { float nw = ch * pa; cl += (cw - nw) / 2; cw = nw; }
+        List<float[]> out = new ArrayList<>();
+        for (Rect r : fs) {
+            float[] a = toView((r.left - cl) / cw, (r.top - ct) / ch, in.orient, mirrored);
+            float[] b = toView((r.right - cl) / cw, (r.bottom - ct) / ch, in.orient, mirrored);
+            float l = Math.min(a[0], b[0]), t = Math.min(a[1], b[1]), rr = Math.max(a[0], b[0]), bb = Math.max(a[1], b[1]);
+            if (rr - l > 0.01f && bb - t > 0.01f) out.add(new float[]{l, t, rr, bb});
+        }
+        return out.toArray(new float[0][]);
+    }
+
+    private static float[] toView(float sx, float sy, int orient, boolean mirrored) {
+        float x, ny;
+        if (orient == 270) { x = sy; ny = 1 - sx; }
+        else if (orient == 180) { x = 1 - sx; ny = 1 - sy; }
+        else if (orient == 0) { x = sx; ny = sy; }
+        else { ny = sx; x = 1 - sy; }
+        return new float[]{mirrored ? 1 - x : x, ny};
+    }
+
     private Rect coverage() {
         Rect a = info.active;
         if (zoomRatioApi() || zoom <= 1.001f) return new Rect(0, 0, a.width(), a.height());

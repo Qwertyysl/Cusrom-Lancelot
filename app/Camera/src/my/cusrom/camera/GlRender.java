@@ -69,6 +69,192 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
             + " o = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
             + "}\n";
 
+    // ------------------------------------------------------------------ potret langsung
+    // Laluan berasingan: (1) kamera -> FBO kecil, didarab (1 - topeng)^2 (premultiplied, alpha = berat)
+    // supaya warna subjek tidak meleleh; (2) kabur gaussian boleh pisah dua kali (H, V, H, V);
+    // (3) akhir: tajam vs kabur ikut topeng, kemudian gaya (LUT/halasi/butiran) sama seperti FS.
+    // Jika mana-mana program gagal dipaut, potret dimatikan dan laluan biasa digunakan.
+
+    private static final String VSP = "#version 300 es\n"
+            + "uniform mat4 uTex; uniform vec4 uPos;\n"
+            + "in vec2 aPos; out vec2 vTex; out vec2 vUv;\n"
+            + "void main(){ vec2 p = aPos * uPos.xy;\n"
+            + " p = vec2(p.x*uPos.z - p.y*uPos.w, p.x*uPos.w + p.y*uPos.z);\n"
+            + " gl_Position = vec4(p, 0.0, 1.0);\n"
+            + " vUv = aPos*0.5+0.5;\n"
+            + " vTex = (uTex * vec4(vUv, 0.0, 1.0)).xy; }\n";
+
+    static final String FS_DOWN = "#version 300 es\n"
+            + "#extension GL_OES_EGL_image_external_essl3 : require\n"
+            + "precision mediump float;\n"
+            + "uniform samplerExternalOES uCam; uniform sampler2D uMask; uniform vec2 uTexel;\n"
+            + "in vec2 vTex; in vec2 vUv; out vec4 o;\n"
+            + "void main(){\n"
+            + " vec3 c = 0.25 * (texture(uCam, vTex + uTexel*vec2(-1.0,-1.0)).rgb + texture(uCam, vTex + uTexel*vec2(1.0,-1.0)).rgb\n"
+            + "  + texture(uCam, vTex + uTexel*vec2(-1.0,1.0)).rgb + texture(uCam, vTex + uTexel*vec2(1.0,1.0)).rgb);\n"
+            + " float m = texture(uMask, vec2(vUv.x, 1.0 - vUv.y)).r;\n"
+            + " float w = (1.0 - m) * (1.0 - m);\n"
+            + " o = vec4(c * w, w);\n"
+            + "}\n";
+
+    static final String VS_BLUR = "#version 300 es\n"
+            + "in vec2 aPos; out vec2 vUv;\n"
+            + "void main(){ gl_Position = vec4(aPos, 0.0, 1.0); vUv = aPos*0.5+0.5; }\n";
+
+    /** 9 ketukan gaussian (sigma = 2 ketukan); uStep = jarak ketukan dalam koordinat tekstur. */
+    static final String FS_BLUR = "#version 300 es\n"
+            + "precision mediump float;\n"
+            + "uniform sampler2D uSrc; uniform vec2 uStep;\n"
+            + "in vec2 vUv; out vec4 o;\n"
+            + "void main(){\n"
+            + " vec4 s = texture(uSrc, vUv) * 0.2042;\n"
+            + " s += (texture(uSrc, vUv + uStep) + texture(uSrc, vUv - uStep)) * 0.1802;\n"
+            + " s += (texture(uSrc, vUv + uStep*2.0) + texture(uSrc, vUv - uStep*2.0)) * 0.1238;\n"
+            + " s += (texture(uSrc, vUv + uStep*3.0) + texture(uSrc, vUv - uStep*3.0)) * 0.0663;\n"
+            + " s += (texture(uSrc, vUv + uStep*4.0) + texture(uSrc, vUv - uStep*4.0)) * 0.0276;\n"
+            + " o = s;\n"
+            + "}\n";
+
+    /** FS dengan campuran potret sebelum gaya. */
+    static final String FSP = FS
+            .replace("uniform float uMix,", "uniform sampler2D uMask, uBlur; uniform float uMix,")
+            .replace("in vec2 vTex; out vec4 o;", "in vec2 vTex; in vec2 vUv; out vec4 o;")
+            .replace(" vec3 c = texture(uCam, vTex).rgb;\n",
+                    " vec3 c = texture(uCam, vTex).rgb;\n"
+                    + " float pm = texture(uMask, vec2(vUv.x, 1.0 - vUv.y)).r;\n"
+                    + " vec4 bl = texture(uBlur, vUv);\n"
+                    + " vec3 bc = bl.a > 0.02 ? bl.rgb / bl.a : c;\n"
+                    + " c = mix(bc, c, pm);\n");
+
+    private int progP, progDown, progBlur, maskTex;
+    private final int[] fbo = new int[2], fboTex = new int[2];
+    private int fboW, fboH;
+    private boolean portraitOk;
+    /** Kekuatan potret 0..1 (0 = mati). Topeng baharu (mw x mh, baris 0 = atas) dimuat naik pada thread GL. */
+    private volatile float portrait;
+    private volatile byte[] pendingMask;
+    private volatile int maskW, maskH;
+    private boolean maskReady;
+
+    void setPortrait(float strength) { portrait = strength; }
+
+    void setPortraitMask(byte[] m, int w, int hh) { maskW = w; maskH = hh; pendingMask = m; }
+
+    private void initPortrait() {
+        progP = link(VSP, FSP);
+        progDown = link(VSP, FS_DOWN);
+        progBlur = link(VS_BLUR, FS_BLUR);
+        portraitOk = progP != 0 && progDown != 0 && progBlur != 0;
+        if (!portraitOk) { Log.w(TAG, "potret langsung dimatikan: shader gagal"); return; }
+        int[] t = new int[1];
+        GLES30.glGenTextures(1, t, 0);
+        maskTex = t[0];
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex);
+        texParams();
+        GLES30.glGenFramebuffers(2, fbo, 0);
+        GLES30.glGenTextures(2, fboTex, 0);
+    }
+
+    private static void texParams() {
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE);
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE);
+    }
+
+    /** FBO kabur pada nisbah kandungan, sisi panjang 360 px. */
+    private boolean ensureFbo() {
+        int cw = Math.max(1, contentW), ch = Math.max(1, contentH);
+        int w = cw >= ch ? 360 : Math.max(8, Math.round(360f * cw / ch));
+        int hh = cw >= ch ? Math.max(8, Math.round(360f * ch / cw)) : 360;
+        if (w == fboW && hh == fboH) return true;
+        for (int i = 0; i < 2; i++) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fboTex[i]);
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, hh, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+            texParams();
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[i]);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fboTex[i], 0);
+            if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+                Log.w(TAG, "potret langsung dimatikan: FBO tidak lengkap");
+                portraitOk = false;
+                return false;
+            }
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        fboW = w; fboH = hh;
+        return true;
+    }
+
+    private void uploadMask() {
+        byte[] m = pendingMask;
+        if (m == null) return;
+        pendingMask = null;
+        ByteBuffer b = ByteBuffer.allocateDirect(m.length).order(ByteOrder.nativeOrder());
+        b.put(m).position(0);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex);
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1);
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, maskW, maskH, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, b);
+        maskReady = true;
+    }
+
+    /** Lukis bingkai pratonton dengan kabur potret. false = guna laluan biasa. */
+    private boolean drawPortrait(int vw, int vh) {
+        float str = portrait;
+        if (!portraitOk || str <= 0.01f) return false;
+        uploadMask();
+        if (!maskReady || !ensureFbo()) return false;
+        // 1. kamera -> FBO0 (premultiplied berat latar)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0]);
+        GLES30.glViewport(0, 0, fboW, fboH);
+        GLES30.glUseProgram(progDown);
+        GLES30.glUniform4f(GLES30.glGetUniformLocation(progDown, "uPos"), 1, 1, 1, 0);
+        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(progDown, "uTex"), 1, false, stm, 0);
+        GLES30.glUniform2f(GLES30.glGetUniformLocation(progDown, "uTexel"), 0.25f / fboW, 0.25f / fboH);
+        bindOes(progDown, 0);
+        bind2d(progDown, "uMask", maskTex, 1);
+        quad(progDown);
+        // 2. kabur: sigma ~ 3.2% sisi panjang pada kekuatan 1 (sama skala dengan foto)
+        float sigma = 360f * Portrait.BLUR * 1.05f * Math.min(1f, str);
+        float step = Math.max(0.6f, sigma / 2.83f);
+        GLES30.glUseProgram(progBlur);
+        for (int it = 0; it < 2; it++) {
+            blurPass(fbo[1], fboTex[0], step / fboW, 0);
+            blurPass(fbo[0], fboTex[1], 0, step / fboH);
+        }
+        // 3. akhir ke tetingkap
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        drawWith(progP, vw, vh, 0);
+        return true;
+    }
+
+    private void blurPass(int dst, int src, float sx, float sy) {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, dst);
+        GLES30.glViewport(0, 0, fboW, fboH);
+        GLES30.glUniform2f(GLES30.glGetUniformLocation(progBlur, "uStep"), sx, sy);
+        bind2d(progBlur, "uSrc", src, 0);
+        quad(progBlur);
+    }
+
+    private void bindOes(int p, int unit) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit);
+        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oes);
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(p, "uCam"), unit);
+    }
+
+    private static void bind2d(int p, String name, int tex, int unit) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex);
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(p, name), unit);
+    }
+
+    private void quad(int p) {
+        int ap = GLES30.glGetAttribLocation(p, "aPos");
+        GLES30.glEnableVertexAttribArray(ap);
+        GLES30.glVertexAttribPointer(ap, 2, GLES30.GL_FLOAT, false, 0, quad);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+    }
+
     private final HandlerThread thread = new HandlerThread("cam-gl");
     private Handler h;
     private final Host host;
@@ -178,6 +364,7 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         for (int p : new int[]{GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R})
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, p, GLES30.GL_CLAMP_TO_EDGE);
         uploadLut(Looks.lut(Looks.ALL_LOOKS[0]));
+        try { initPortrait(); } catch (RuntimeException e) { portraitOk = false; Log.w(TAG, "potret langsung", e); }
 
         st = new SurfaceTexture(oes);
         st.setOnFrameAvailableListener(this, h);
@@ -212,7 +399,7 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         GLES30.glLinkProgram(p);
         int[] ok = new int[1];
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0);
-        if (ok[0] == 0) Log.e(TAG, "link: " + GLES30.glGetProgramInfoLog(p));
+        if (ok[0] == 0) { Log.e(TAG, "link: " + GLES30.glGetProgramInfoLog(p)); GLES30.glDeleteProgram(p); return 0; }
         return p;
     }
 
@@ -223,6 +410,9 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     void setContentSize(int w, int hgt) { contentW = w; contentH = hgt; }
+
+    /** Nisbah kandungan pratonton (tinggi / lebar, tegak). */
+    float contentRatio() { return contentH / (float) Math.max(1, contentW); }
 
     void setStripSink(StripSink s) { strips = s; }
 
@@ -298,7 +488,10 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         if (l != null) { pendingLut = null; uploadLut(l); }
         if (win != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(dpy, win, win, ctx);
-            draw(winW, winH, 0);
+            boolean pd = false;
+            try { pd = drawPortrait(winW, winH); }
+            catch (RuntimeException e) { portraitOk = false; Log.w(TAG, "potret langsung", e); }
+            if (!pd) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); draw(winW, winH, 0); }
             SceneSink ss = sceneSink;
             // tidak semasa merakam video; setiap bingkai kedua sahaja
             if (ss != null && enc == EGL14.EGL_NO_SURFACE && (++sceneFrame & 1) == 0) {
@@ -346,9 +539,15 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         }
     }
 
-    private void draw(int vw, int vh, int rot) {
+    private void draw(int vw, int vh, int rot) { drawWith(prog, vw, vh, rot); }
+
+    private void drawWith(int prog, int vw, int vh, int rot) {
         GLES30.glViewport(0, 0, vw, vh);
         GLES30.glUseProgram(prog);
+        int uPos = GLES30.glGetUniformLocation(prog, "uPos"), uTex = GLES30.glGetUniformLocation(prog, "uTex"),
+                uMix = GLES30.glGetUniformLocation(prog, "uMix"), uGrain = GLES30.glGetUniformLocation(prog, "uGrain"),
+                uHal = GLES30.glGetUniformLocation(prog, "uHal"), uSeed = GLES30.glGetUniformLocation(prog, "uSeed"),
+                uTexel = GLES30.glGetUniformLocation(prog, "uTexel"), aPos = GLES30.glGetAttribLocation(prog, "aPos");
         // isi (center-crop) kandungan ke sasaran; dengan putaran 90/270 sasaran efektif bertukar
         float tw = (rot % 180 == 0) ? vw : vh, th = (rot % 180 == 0) ? vh : vw;
         float ca = contentW / (float) contentH, ta = tw / th;
@@ -368,6 +567,10 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
         GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lutTex);
         GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uLut"), 1);
+        if (prog == progP) {
+            bind2d(prog, "uMask", maskTex, 2);
+            bind2d(prog, "uBlur", fboTex[0], 3);
+        }
         GLES30.glEnableVertexAttribArray(aPos);
         GLES30.glVertexAttribPointer(aPos, 2, GLES30.GL_FLOAT, false, 0, quad);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);

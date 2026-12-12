@@ -78,6 +78,7 @@
     <string name="pano_guide">Gerakkan telefon perlahan ke kanan</string>
     <string name="pano_short">Panorama terlalu pendek</string>
     <string name="portrait_label">KESAN KEDALAMAN</string>
+    <string name="portrait_blur">Kabur</string>
     <string name="settings">Tetapan</string>
     <string name="settings_title">Tetapan kamera</string>
     <string name="s_photo_res">Resolusi %1$s</string>

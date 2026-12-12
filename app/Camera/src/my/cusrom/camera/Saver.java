@@ -43,6 +43,8 @@ final class Saver {
         Cam.Shot shot;
         Looks.Look look; byte[] lut; float mix, grain, hal;
         boolean square, mirror, portrait;
+        /** Kekuatan kabur potret 0..1 (slider). */
+        float blur = Portrait.DEFAULT_STRENGTH;
         Uri output;           // EXTRA_OUTPUT (app lain), null = galeri
         Location location;
         Slot slot;            // entri galeri awal (pratonton) yang diganti dengan foto penuh
@@ -144,7 +146,7 @@ final class Saver {
             try {
                 Bitmap b = j.raw ? j.bitmap : prepare(j);
                 if (!j.raw) {
-                    if (j.portrait) portrait(b, j.shot == null ? null : facesIn(j), j);
+                    if (j.portrait && j.blur > 0.01f) portrait(b, j.shot == null ? null : facesIn(j), j);
                     grade(b, j);
                 }
                 u = write(b, j);
@@ -335,7 +337,7 @@ final class Saver {
         for (int i = 0; i < fs.length; i++)
             fs[i] = new float[]{faces[i].left * sx, faces[i].top * sy, faces[i].right * sx, faces[i].bottom * sy};
         long t0 = System.currentTimeMillis();
-        final Portrait.Low lo = Portrait.build(px, sw, sh, fs);
+        final Portrait.Low lo = Portrait.build(px, sw, sh, fs, j.blur);
         List<Future<?>> fut = new ArrayList<>();
         int bands = 8;
         for (int band = 0; band < bands; band++) {

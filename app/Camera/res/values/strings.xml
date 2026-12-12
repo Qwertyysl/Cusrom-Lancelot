@@ -78,6 +78,7 @@
     <string name="pano_guide">Turn the phone slowly to the right</string>
     <string name="pano_short">Panorama too short</string>
     <string name="portrait_label">DEPTH EFFECT</string>
+    <string name="portrait_blur">Blur</string>
     <string name="settings">Settings</string>
     <string name="settings_title">Camera settings</string>
     <string name="s_photo_res">Resolution %1$s</string>

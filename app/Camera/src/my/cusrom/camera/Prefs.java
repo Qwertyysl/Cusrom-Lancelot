@@ -38,6 +38,8 @@ final class Prefs {
     int videoQ() { return gi("videoq", 0); }
     /** HDR+ (MFNR + HDR HAL MediaTek), lalai hidup. */
     boolean hdr() { return gb("hdr", true); }
+    /** Kekuatan kabur potret 0..100 (slider f/nombor). */
+    int portraitBlur() { return gi("pblur", Math.round(Portrait.DEFAULT_STRENGTH * 100)); }
 
     /** Ikut binaan ROM: saiz tinggi diuji semula selepas kemas kini. */
     static String hiBadKey(String id) { return "hibad_" + id + "_" + android.os.Build.VERSION.INCREMENTAL; }

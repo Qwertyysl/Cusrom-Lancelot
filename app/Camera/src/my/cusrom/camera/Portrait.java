@@ -10,6 +10,9 @@ package my.cusrom.camera;
  */
 final class Portrait {
     static final int LOW = 768;
+    /** Jejari kabur (nisbah sisi panjang, satu laluan kotak) pada kekuatan 1; lalai 0.6 = 0.018. */
+    static final float BLUR = 0.03f;
+    static final float DEFAULT_STRENGTH = 0.6f;
 
     /** Hasil resolusi rendah: topeng subjek 0..1 dan latar kabur (ARGB). */
     static final class Low {
@@ -25,7 +28,7 @@ final class Portrait {
      * @param px    piksel resolusi rendah (ARGB), sw x sh
      * @param faces kotak muka dalam koordinat resolusi rendah {left, top, right, bottom}; kosong = elips tengah
      */
-    static Low build(int[] px, int sw, int sh, float[][] faces) {
+    static Low build(int[] px, int sw, int sh, float[][] faces, float strength) {
         int n = sw * sh;
         float[] lum = new float[n];
         for (int i = 0; i < n; i++) {
@@ -84,7 +87,7 @@ final class Portrait {
         boxF(m, sw, sh, 1);
 
         // latar kabur berwajaran (1 - topeng): subjek tidak menyumbang warna ke latar di sekelilingnya
-        int br = Math.max(3, Math.round(Math.max(sw, sh) * 0.018f));
+        int br = Math.max(1, Math.round(Math.max(sw, sh) * BLUR * clamp(strength)));
         float[] r = new float[n], g = new float[n], b = new float[n], wt = new float[n];
         for (int i = 0; i < n; i++) {
             int p = px[i];
@@ -138,6 +141,45 @@ final class Portrait {
             int B = Math.round(bb + ((p & 255) - bb) * mk);
             row[x] = 0xff000000 | (c8(R) << 16) | (c8(G) << 8) | c8(B);
         }
+    }
+
+    // ------------------------------------------------------------------ pratonton langsung
+
+    /**
+     * Topeng pratonton (mw x mh, baris 0 = atas) dari bentuk subject() sahaja (tiada model warna:
+     * pratonton ialah anggaran foto akhir). faces dalam koordinat kandungan ternormal 0..1.
+     * deviceOrient (0/90/180/270): badan mengikut arah graviti bila telefon dipegang mendatar.
+     * ema dikemas kini (alpha) supaya kotak muka yang bergetar / hilang sebentar tidak berkelip.
+     */
+    static void previewMask(byte[] out, float[] ema, int mw, int mh, float[][] faces, int deviceOrient, float alpha) {
+        double a = Math.toRadians(-deviceOrient);
+        float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
+        // vektor kanan & bawah pengguna dalam koordinat skrin (y ke bawah, putaran ikut jam)
+        float rx = cs, ry = sn, dx = -sn, dy = cs;
+        boolean side = (deviceOrient % 180) != 0;
+        int uw = side ? mh : mw, uh = side ? mw : mh;
+        float cx = mw / 2f, cy = mh / 2f;
+        float[][] fu = new float[faces == null ? 0 : faces.length][];
+        for (int i = 0; i < fu.length; i++) {
+            float[] f = faces[i];
+            float l = Float.MAX_VALUE, t = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
+            for (int k = 0; k < 4; k++) {
+                float px = ((k & 1) == 0 ? f[0] : f[2]) * mw - cx, py = ((k & 2) == 0 ? f[1] : f[3]) * mh - cy;
+                float ux = px * rx + py * ry + uw / 2f, uy = px * dx + py * dy + uh / 2f;
+                l = Math.min(l, ux); r = Math.max(r, ux); t = Math.min(t, uy); b = Math.max(b, uy);
+            }
+            fu[i] = new float[]{l, t, r, b};
+        }
+        for (int y = 0; y < mh; y++)
+            for (int x = 0; x < mw; x++) {
+                float px = x + 0.5f - cx, py = y + 0.5f - cy;
+                float ux = px * rx + py * ry + uw / 2f, uy = px * dx + py * dy + uh / 2f;
+                float m = subject(ux, uy, uw, uh, fu, 1f);
+                int i = y * mw + x;
+                float e = ema[i] + (m - ema[i]) * alpha;
+                ema[i] = e;
+                out[i] = (byte) Math.round(clamp(e) * 255);
+            }
     }
 
     // ------------------------------------------------------------------ topeng kasar

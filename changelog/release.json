@@ -147,7 +147,8 @@
     "Browser: pressing Home now clears the address bar, and links opened in a new tab load straight away without flashing the home page first",
     "Live Activity: the in-call card also minimises back into the pill or island when you tap outside it, with the same collapse animation",
     "Icon packs: new shortcut that opens Home settings straight at the switch for themed icons in the app drawer",
-    "Camera portrait: rewritten background blur. The subject mask now follows the real edges of hair and shoulders using colour and edge detection, the hard horizontal line across the chest is gone, and the blur no longer smears the subject's colours into the background"
+    "Camera portrait: rewritten background blur. The subject mask now follows the real edges of hair and shoulders using colour and edge detection, the hard horizontal line across the chest is gone, and the blur no longer smears the subject's colours into the background",
+    "Camera portrait: background blur is now shown live in the viewfinder before you take the photo. Tap the DEPTH EFFECT label to adjust the blur (f/16 to f/1.4); the saved photo uses the same strength"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -296,6 +297,7 @@
     "Pelayar: tekan Home kini mengosongkan bar alamat, dan pautan yang dibuka dalam tab baharu terus dimuat tanpa memaparkan laman utama dahulu",
     "Live Activity: kad panggilan juga mengecil kembali ke pil atau pulau bila ketik di luar kad, dengan animasi mengecut yang sama",
     "Pek ikon: pintasan baharu yang membuka Tetapan Home terus pada suis ikon bertema dalam laci app",
-    "Potret Kamera: kabur latar ditulis semula. Topeng subjek kini ikut tepi sebenar rambut dan bahu menggunakan warna dan pengesanan tepi, garis melintang di paras dada sudah tiada, dan kabur tidak lagi meleleh warna subjek ke latar"
+    "Potret Kamera: kabur latar ditulis semula. Topeng subjek kini ikut tepi sebenar rambut dan bahu menggunakan warna dan pengesanan tepi, garis melintang di paras dada sudah tiada, dan kabur tidak lagi meleleh warna subjek ke latar",
+    "Potret Kamera: kabur latar kini dipapar terus dalam pemidang sebelum mengambil gambar. Tekan label KESAN KEDALAMAN untuk laras kabur (f/16 hingga f/1.4); foto yang disimpan guna kekuatan yang sama"
   ]
 }

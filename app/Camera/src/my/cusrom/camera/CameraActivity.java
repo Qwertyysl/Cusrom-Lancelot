@@ -276,6 +276,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (recorder.active()) stopRec();
         if (pano.running()) pano.stop();
         main.removeCallbacks(tick);
+        main.removeCallbacks(portraitTick);
+        pOn = false;
         cancelCountdown();
         cam.close();
         super.onPause();
@@ -929,6 +931,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         j.square = prefs.ratio() == Prefs.RATIO_11;
         j.mirror = prefs.mirror();
         j.portrait = mode == M_PORTRAIT;
+        j.blur = prefs.portraitBlur() / 100f;
         j.output = intentKind == I_IMAGE ? intentOutput : null;
         j.location = location();
         if (shot != null) j.slot = shot.slot;
@@ -1212,6 +1215,37 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         vfLabel.setPadding(dp(12), dp(6), dp(12), dp(6));
         vfLabel.setBackground(Ui.round(Ui.YELLOW, dp(8)));
         vf.addView(vfLabel, at(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(14), 0, 0));
+        // potret: tekan label -> slider kabur (f/nombor), kesan terus kelihatan dalam pratonton
+        vfLabel.setOnClickListener(v -> {
+            if (mode != M_PORTRAIT) return;
+            blurRow.setVisibility(blurRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            vfLabel.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        });
+        blurRow = new LinearLayout(this);
+        blurRow.setGravity(Gravity.CENTER_VERTICAL);
+        blurRow.setPadding(dp(14), dp(6), dp(14), dp(6));
+        blurRow.setBackground(Ui.round(0xB0000000, dp(22)));
+        blurRow.setVisibility(View.GONE);
+        TextView bt = Ui.text(this, getString(R.string.portrait_blur), 12, 0xFFFFFFFF, true);
+        blurRow.addView(bt);
+        blurBar = new SeekBar(this);
+        blurBar.setMax(100);
+        blurBar.setProgress(prefs.portraitBlur());
+        blurBar.setContentDescription(getString(R.string.portrait_blur));
+        blurBar.setProgressTintList(ColorStateList.valueOf(Ui.YELLOW));
+        blurBar.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        blurRow.addView(blurBar, new LinearLayout.LayoutParams(0, -2, 1));
+        blurBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int pr, boolean user) {
+                if (!user) return;
+                prefs.i("pblur", pr);
+                gl.setPortrait(pr / 100f);
+                vfLabel.setText(portraitLabel());
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) { }
+            @Override public void onStopTrackingTouch(SeekBar sb) { }
+        });
+        vf.addView(blurRow, at(-1, -2, Gravity.BOTTOM, dp(20), 0, dp(20), dp(16)));
 
         panoGuide = Ui.text(this, getString(R.string.pano_guide), 14, 0xFFFFFFFF, true);
         panoGuide.setShadowLayer(dp(4), 0, 0, 0xAA000000);
@@ -1385,6 +1419,49 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         root.requestLayout();
     }
 
+    // ------------------------------------------------------------------ potret langsung
+
+    private LinearLayout blurRow;
+    private SeekBar blurBar;
+    private static final int PM_W = 72;
+    private int pmH;
+    private byte[] pMask;
+    private float[] pEma;
+    private boolean pOn;
+
+    /** "KESAN KEDALAMAN · f/2.8": kekuatan 0..1 dipetakan ke f/16..f/1.4 (logaritma). */
+    private String portraitLabel() {
+        float s = prefs.portraitBlur() / 100f;
+        double f = 16 * Math.pow(1.4 / 16, s);
+        return getString(R.string.portrait_label) + "  \u00b7  f/" + String.format(java.util.Locale.ROOT, f < 10 ? "%.1f" : "%.0f", f);
+    }
+
+    /** Hidup/mati kabur langsung pratonton; topeng dibina semula setiap 100 ms dari muka semasa. */
+    private void portraitLive(boolean on) {
+        if (on == pOn) { if (on) gl.setPortrait(prefs.portraitBlur() / 100f); return; }
+        pOn = on;
+        main.removeCallbacks(portraitTick);
+        if (on) {
+            pEma = null;
+            gl.setPortrait(prefs.portraitBlur() / 100f);
+            main.post(portraitTick);
+        } else gl.setPortrait(0);
+    }
+
+    private final Runnable portraitTick = new Runnable() {
+        @Override public void run() {
+            if (!pOn || !resumed) return;
+            int h = Math.max(8, Math.round(PM_W * gl.contentRatio()));
+            if (pEma == null || h != pmH) { pmH = h; pEma = new float[PM_W * h]; pMask = null; }
+            float[][] faces = cam.previewFaces(cur != null && !cur.back());
+            byte[] m = new byte[PM_W * pmH];
+            Portrait.previewMask(m, pEma, PM_W, pmH, faces, deviceOrient, pMask == null ? 1f : 0.35f);
+            pMask = m;
+            gl.setPortraitMask(m, PM_W, pmH);
+            main.postDelayed(this, 100);
+        }
+    };
+
     private void rotateIcons() {
         float r = -deviceOrient;
         if (r < -180) r += 360;
@@ -1412,8 +1489,9 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         grid.setVisibility(prefs.grid() ? View.VISIBLE : View.GONE);
         panoGuide.setVisibility(mode == M_PANO ? View.VISIBLE : View.GONE);
         panoBar.setVisibility(mode == M_PANO && pano.running() ? View.VISIBLE : View.GONE);
-        if (mode == M_PORTRAIT) { vfLabel.setText(R.string.portrait_label); vfLabel.setVisibility(View.VISIBLE); }
-        else vfLabel.setVisibility(View.GONE);
+        if (mode == M_PORTRAIT) { vfLabel.setText(portraitLabel()); vfLabel.setVisibility(View.VISIBLE); }
+        else { vfLabel.setVisibility(View.GONE); blurRow.setVisibility(View.GONE); }
+        portraitLive(mode == M_PORTRAIT && !busy);
         // kilat
         boolean flashOk = cur != null && cur.flash && mode != M_PANO;
         flashBtn.setVisibility(flashOk && !busy ? View.VISIBLE : (flashOk && rec ? View.VISIBLE : View.GONE));
