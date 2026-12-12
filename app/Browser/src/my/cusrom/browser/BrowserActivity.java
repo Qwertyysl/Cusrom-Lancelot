@@ -191,9 +191,13 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         resumed = false;
         if (cur != null && cur.live()) {
             cur.flushStats();
-            if (cur.playing && store.on(Store.BG_PLAY) && !isChangingConfigurations()) {
-                // main di latar: WebView dibiarkan hidup, servis media memastikan proses kekal
+            if (cur.playing && !cur.incog && store.on(Store.BG_PLAY) && !isChangingConfigurations()) {
+                // main di latar: WebView dibiarkan hidup, servis media memastikan proses kekal.
+                // Penyamaran tidak disertakan: tajuk/hos akan muncul di skrin kunci.
                 bgTab = cur;
+                cur.keepVisible = true;
+                Tab t = cur;
+                t.checkPlaying(v -> { if (t == bgTab && !resumed && !"true".equals(v)) endBackground(true); });
                 MediaBg.host = new java.lang.ref.WeakReference<>(this);
                 MediaBg.update(this, bgTitle(cur), cur.pageHost, true);
             } else {
@@ -666,6 +670,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         h.removeCallbacks(bgIdle);
         Tab t = bgTab;
         bgTab = null;
+        if (t != null) t.keepVisible = false;
         MediaBg.stop(this);
         if (pause && t != null && t.live()) {
             t.foreground(false);

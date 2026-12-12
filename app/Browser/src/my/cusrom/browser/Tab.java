@@ -126,7 +126,14 @@ final class Tab {
 
     @SuppressLint("SetJavaScriptEnabled")
     private void create() {
-        wv = new WebView(act);
+        wv = new WebView(act) {
+            // Main di latar: Chromium menyorok WebContents (dan menjeda video) bila tetingkap GONE.
+            // Semasa tab ini bermain di latar, terus laporkan VISIBLE.
+            @Override
+            protected void onWindowVisibilityChanged(int v) {
+                super.onWindowVisibilityChanged(keepVisible ? VISIBLE : v);
+            }
+        };
         if (incog && !Glue.useIncognito(wv)) {
             // tanpa profil berasingan, penyamaran tidak dapat dijamin: jangan muat apa-apa
             Log.w(Glue.TAG, "penyamaran tidak disokong WebView ini");
@@ -245,6 +252,8 @@ final class Tab {
     /** Media sedang bermain dalam tab ini (dari skrip CusBg), dan tajuknya. */
     volatile boolean playing;
     volatile String mediaTitle;
+    /** Tetingkap WebView dianggap kelihatan walaupun aktiviti di latar (main di latar). */
+    volatile boolean keepVisible;
 
     final class BgBridge {
         @android.webkit.JavascriptInterface
@@ -258,6 +267,13 @@ final class Tab {
     }
 
     /** Main/jeda media halaman ini dari pemberitahuan atau kawalan media sistem. */
+    /** Semak sebenar sama ada media sedang bermain (untuk mengesahkan bendera playing). */
+    void checkPlaying(android.webkit.ValueCallback<String> cb) {
+        if (wv == null) { cb.onReceiveValue("false"); return; }
+        wv.evaluateJavascript("[].some.call(document.querySelectorAll('video,audio'),function(m){" +
+                "return !m.paused&&!m.ended&&!m.muted&&m.volume>0})", cb);
+    }
+
     void mediaCommand(String c) {
         if (wv == null) return;
         String js = "(function(c){var ms=[].slice.call(document.querySelectorAll('video,audio'));" +
@@ -324,6 +340,8 @@ final class Tab {
             url = u;
             Uri uri = Uri.parse(u);
             pageHost = uri.getHost();
+            playing = false;                     // dokumen baharu: media lama tidak lagi bermain
+            mediaTitle = null;
             if (!Glue.docStartSupported()) v.evaluateJavascript(script(), null);
             act.onTabChanged(Tab.this);
         }
@@ -403,6 +421,8 @@ final class Tab {
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             // renderer mati (RAM rendah): jangan biar seluruh app tumbang; cipta semula bila dibuka
             Log.w(Glue.TAG, "renderer tamat, ranap=" + d.didCrash());
+            playing = false;
+            act.onMediaState(Tab.this);
             if (wv == v) {
                 if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
                 v.destroy();
