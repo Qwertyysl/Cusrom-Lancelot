@@ -247,6 +247,18 @@
     <string name="restore_continue">Sambung</string>
     <string name="dl_confirm">Muat turun fail ini?</string>
     <string name="dl_confirm_ok">Muat turun</string>
+    <string name="dl_active">Sedang berjalan</string>
+    <string name="dl_empty_sub">Fail yang anda muat turun akan muncul di sini.</string>
+    <string name="dl_cancel_title">Batalkan muat turun?</string>
+    <string name="dl_remove_msg">Hanya dibuang daripada senarai ini. Fail kekal dalam telefon.</string>
+    <string name="dl_remove_short">Buang</string>
+    <string name="dl_delete_title">Padam fail?</string>
+    <string name="dl_delete_msg">Fail dipadam daripada telefon dan tidak boleh dipulihkan.</string>
+    <string name="dl_delete_short">Padam</string>
+    <string name="dl_folder_hint_short">Nama folder</string>
+    <string name="dl_size_unknown">Saiz tidak diketahui</string>
+    <string name="dl_apk_warn">Fail aplikasi. Pasang hanya jika anda percaya laman ini.</string>
+    <string name="off">Mati</string>
     <string name="dl_remove_ask">Buang %1$s dari senarai? Fail kekal dalam telefon.</string>
     <string name="dl_cancel_ask0">Batalkan muat turun %1$s?</string>
 </resources>

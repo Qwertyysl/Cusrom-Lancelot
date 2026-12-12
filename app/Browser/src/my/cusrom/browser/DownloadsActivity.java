@@ -51,30 +51,26 @@ public final class DownloadsActivity extends Activity {
         clearBtn = clear;
         root.addView(p.pageHeader(this, getString(R.string.downloads), clear));
         ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         int pad = Pal.dp(this, 16);
-        col.setPadding(pad, 0, pad, pad);
+        // landskap: kandungan dihadkan 640 dp di tengah supaya jubin tidak terlalu panjang
+        int side = Pal.land(this) ? Math.max(0, (getResources().getDisplayMetrics().widthPixels - Pal.dp(this, 640)) / 2) : 0;
+        col.setPadding(side + pad, 0, side + pad, Pal.dp(this, 24));
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         col.addView(list);
-        col.addView(section(getString(R.string.dl_save_to)));
-        col.addView(folderCard());
-        col.addView(section(getString(R.string.booster)));
-        col.addView(boosterCard());
+        settings(col);
         sv.addView(col);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
-        // landskap: kandungan dihadkan lebar supaya kad tidak terlalu panjang
-        if (Pal.land(this)) {
-            int side = Math.max(0, (getResources().getDisplayMetrics().widthPixels - Pal.dp(this, 640)) / 2);
-            col.setPadding(side + pad, 0, side + pad, pad);
-        }
         setContentView(root);
         render();
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
+        Pal.reflow(this);   // helaian terbuka ikut lebar orientasi baharu
         build();
     }
 
@@ -83,125 +79,226 @@ public final class DownloadsActivity extends Activity {
 
     private TextView section(String s) {
         TextView t = p.text(this, s, 14, p.pri, true);
-        t.setPadding(Pal.dp(this, 4), Pal.dp(this, 18), 0, Pal.dp(this, 8));
+        t.setPadding(Pal.dp(this, 16), Pal.dp(this, 22), 0, Pal.dp(this, 8));
         return t;
     }
 
     /** Kad yang butiran sambungannya dibuka (kekal walaupun senarai dibina semula setiap 500 ms). */
     private static final java.util.Set<Long> open = new java.util.HashSet<>();
+    private android.app.Dialog sheet;
 
     private void render() {
         if (list == null) return;
         list.removeAllViews();
         List<DlService.Item> all = DlService.snapshot();
-        // aktif (berjalan/dijeda) di atas, kemudian yang tamat
-        List<DlService.Item> sorted = new java.util.ArrayList<>();
-        for (DlService.Item it : all) if (it.active()) sorted.add(it);
-        for (DlService.Item it : all) if (!it.active()) sorted.add(it);
-        boolean doneHeader = false, anyDone = false;
-        for (DlService.Item it : all) if (!it.active()) anyDone = true;
-        if (clearBtn != null) clearBtn.setVisibility(anyDone ? View.VISIBLE : View.GONE);
-        if (all.isEmpty()) {
-            TextView e = p.text(this, getString(R.string.dl_empty), 14, p.onv, false);
-            e.setPadding(Pal.dp(this, 4), Pal.dp(this, 24), 0, Pal.dp(this, 8));
-            list.addView(e);
+        List<DlService.Item> act = new java.util.ArrayList<>(), fin = new java.util.ArrayList<>();
+        for (DlService.Item it : all) (it.active() ? act : fin).add(it);
+        if (clearBtn != null) clearBtn.setVisibility(fin.isEmpty() ? View.GONE : View.VISIBLE);
+        if (all.isEmpty()) { list.addView(empty()); return; }
+        if (!act.isEmpty()) {
+            list.addView(section(getString(R.string.dl_active)));
+            for (DlService.Item it : act) list.addView(card(it));
         }
-        for (DlService.Item it : sorted) {
-            if (!it.active() && !doneHeader) {
-                list.addView(section(getString(R.string.dl_finished)));
-                doneHeader = true;
-            }
-            list.addView(card(it));
+        if (!fin.isEmpty()) {
+            List<View> rows = new java.util.ArrayList<>();
+            for (DlService.Item it : fin) rows.add(doneTile(it));
+            p.seg(this, list, getString(R.string.dl_finished), rows);
         }
     }
 
-    private android.widget.ImageView headBtn(int icon, int desc, Runnable r) {
-        android.widget.ImageView b = p.icon(this, icon, p.onv, 40);
-        b.setBackground(p.press(this, 0, 20));
-        b.setContentDescription(getString(desc));
+    /** Keadaan kosong: ikon besar dalam bulatan tonal, tajuk dan keterangan. */
+    private View empty() {
+        LinearLayout e = new LinearLayout(this);
+        e.setOrientation(LinearLayout.VERTICAL);
+        e.setGravity(Gravity.CENTER_HORIZONTAL);
+        e.setPadding(0, Pal.dp(this, 36), 0, Pal.dp(this, 12));
+        android.widget.ImageView ic = p.icon(this, R.drawable.ic_download, p.onPc, 72);
+        int ip = Pal.dp(this, 20);
+        ic.setPadding(ip, ip, ip, ip);
+        ic.setBackground(Pal.round(this, p.pc, 36));
+        e.addView(ic, new LinearLayout.LayoutParams(Pal.dp(this, 72), Pal.dp(this, 72)));
+        TextView t = p.text(this, getString(R.string.dl_empty), 18, p.on, false);
+        t.setPadding(0, Pal.dp(this, 16), 0, Pal.dp(this, 4));
+        e.addView(t);
+        TextView s = p.text(this, getString(R.string.dl_empty_sub), 13.5f, p.onv, false);
+        s.setGravity(Gravity.CENTER);
+        e.addView(s);
+        return e;
+    }
+
+    /** Butang pil tonal dengan ikon. */
+    private View pill(int icon, String label, int bg, int fg, boolean outlined, Runnable r) {
+        LinearLayout b = new LinearLayout(this);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(Pal.dp(this, 14), 0, Pal.dp(this, 16), 0);
+        b.setBackground(outlined ? new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf((p.on & 0x00FFFFFF) | 0x22000000),
+                Pal.stroke(this, 0, p.outline, 20), Pal.round(this, 0xFFFFFFFF, 20)) : p.press(this, bg, 20));
+        android.widget.ImageView i = p.icon(this, icon, fg, 18);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Pal.dp(this, 18), Pal.dp(this, 18));
+        il.rightMargin = Pal.dp(this, 6);
+        b.addView(i, il);
+        b.addView(p.text(this, label, 14, fg, true));
         b.setOnClickListener(v -> r.run());
+        b.setContentDescription(label);
         return b;
     }
 
+    /** Kad muat turun aktif: petak jenis, nama, bar tebal, kelajuan, butang tonal. */
     private View card(DlService.Item it) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        int pad = Pal.dp(this, 14);
-        c.setPadding(pad, pad, pad, pad);
-        c.setBackground(p.press(this, p.sc, 22));
+        int pad = Pal.dp(this, 16);
+        c.setPadding(pad, pad, pad, Pal.dp(this, 14));
+        c.setBackground(Pal.round(this, p.sc, 24));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = Pal.dp(this, 10);
         c.setLayoutParams(lp);
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ft = p.text(this, ext(it.name), 11, p.onPc, true);
-        ft.setGravity(Gravity.CENTER);
-        ft.setSingleLine(true);
-        ft.setBackground(Pal.round(this, p.pc, 14));
-        head.addView(ft, new LinearLayout.LayoutParams(Pal.dp(this, 42), Pal.dp(this, 42)));
+        head.addView(p.fileTile(this, it.name, 48));
         LinearLayout nm = new LinearLayout(this);
         nm.setOrientation(LinearLayout.VERTICAL);
-        nm.setPadding(Pal.dp(this, 12), 0, Pal.dp(this, 6), 0);
-        TextView name = p.text(this, it.name, 15, p.on, true);
+        nm.setPadding(Pal.dp(this, 14), 0, 0, 0);
+        TextView name = p.text(this, it.name, 15.5f, p.on, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         nm.addView(name);
-        TextView sub = p.text(this, subtitle(it), 12.5f, it.state == DlService.PAUSED && it.error != null ? p.orange : p.onv, false);
+        boolean warn = it.state == DlService.PAUSED && it.error != null;
+        TextView sub = p.text(this, subtitle(it), 13, warn ? p.orange : p.onv, false);
+        sub.setMaxLines(2);
         nm.addView(sub);
         head.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
-        if (it.state == DlService.RUN) {
-            boolean pausing = it.stop == DlService.STOP_PAUSE;
-            if (it.pausable() && !pausing) head.addView(headBtn(R.drawable.ic_pause, R.string.dl_pause, () -> { DlService.pause(this, it); render(); }));
-            head.addView(headBtn(R.drawable.ic_close, R.string.cancel, () -> askCancel(it)));
-        } else if (it.state == DlService.PAUSED) {
-            head.addView(headBtn(R.drawable.ic_play, R.string.dl_resume, () -> DlService.resume(this, it)));
-            head.addView(headBtn(R.drawable.ic_close, R.string.cancel, () -> askCancel(it)));
-        } else {
-            head.addView(headBtn(R.drawable.ic_more, R.string.more, () -> menu(it)));
+        if (it.total > 0) {
+            TextView pct = p.text(this, (int) (it.done * 100 / Math.max(1, it.total)) + "%", 15, p.pri, true);
+            pct.setPadding(Pal.dp(this, 8), 0, 0, 0);
+            head.addView(pct);
         }
         c.addView(head);
 
-        if (it.active()) {
-            c.addView(new Bar(it), new LinearLayout.LayoutParams(-1, Pal.dp(this, 22)));
-            if (it.state == DlService.RUN) {
-                long normal = DlService.normal(it);
-                long boost = Math.max(0, it.speed - normal);
-                SpannableStringBuilder s = new SpannableStringBuilder();
-                s.append(DlService.fmtSpeed(normal));
-                s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                if (boost > 0) {
-                    s.append("  +  ");
-                    int a = s.length();
-                    s.append(DlService.fmtSpeed(boost)).append(" boost");
-                    s.setSpan(new ForegroundColorSpan(p.orange), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                } else if (it.dl != null && it.done > 0 && !it.ranges) {
-                    s.append("  ·  ").append(getString(R.string.dl_no_boost));
-                }
-                LinearLayout sp = new LinearLayout(this);
-                sp.setGravity(Gravity.CENTER_VERTICAL);
-                sp.addView(p.text(this, s, 13.5f, p.on, false), new LinearLayout.LayoutParams(0, -2, 1));
-                int n = conns(it.dl);
-                if (n > 0 && it.ranges) sp.addView(p.text(this, getString(R.string.dl_conns, n), 13, p.onv, false));
-                c.addView(sp);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, Pal.dp(this, 12));
+        bl.topMargin = Pal.dp(this, 14);
+        bl.bottomMargin = Pal.dp(this, 10);
+        c.addView(new Bar(it), bl);
+
+        if (it.state == DlService.RUN && it.stop != DlService.STOP_PAUSE) {
+            long normal = DlService.normal(it);
+            long boost = Math.max(0, it.speed - normal);
+            SpannableStringBuilder s = new SpannableStringBuilder();
+            s.append(DlService.fmtSpeed(normal));
+            s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (boost > 0) {
+                s.append("  +  ");
+                int a = s.length();
+                s.append(DlService.fmtSpeed(boost)).append(" boost");
+                s.setSpan(new ForegroundColorSpan(p.orange), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (it.dl != null && it.done > 0 && !it.ranges) {
+                s.append("  ·  ").append(getString(R.string.dl_no_boost));
             }
-            if (it.ranges) {
-                boolean shown = open.contains(it.id);
-                TextView more = p.text(this, getString(shown ? R.string.dl_detail_hide : R.string.dl_detail_show), 13, p.pri, true);
-                more.setPadding(0, Pal.dp(this, 8), 0, 0);
-                c.addView(more);
-                if (shown) c.addView(detail(it));
-                c.setOnClickListener(v -> {
-                    if (!open.remove(it.id)) open.add(it.id);
-                    render();
-                });
-            }
-        } else if (it.state == DlService.DONE) {
-            c.setOnClickListener(v -> openFile(it));
+            LinearLayout sp = new LinearLayout(this);
+            sp.setGravity(Gravity.CENTER_VERTICAL);
+            sp.addView(p.text(this, s, 13.5f, p.on, false), new LinearLayout.LayoutParams(0, -2, 1));
+            int n = conns(it.dl);
+            if (n > 0 && it.ranges) sp.addView(p.text(this, getString(R.string.dl_conns, n), 13, p.onv, false));
+            c.addView(sp);
         }
-        if (!it.active()) c.setOnLongClickListener(v -> { menu(it); return true; });
+
+        // butang: jeda/sambung (tonal), batal (bergaris), butiran sambungan di kanan
+        LinearLayout acts = new LinearLayout(this);
+        acts.setGravity(Gravity.CENTER_VERTICAL);
+        acts.setPadding(0, Pal.dp(this, 12), 0, 0);
+        int h = Pal.dp(this, 40);
+        if (it.state == DlService.RUN) {
+            if (it.pausable() && it.stop != DlService.STOP_PAUSE)
+                acts.addView(pill(R.drawable.ic_pause, getString(R.string.dl_pause), p.pc, p.onPc, false,
+                        () -> { DlService.pause(this, it); render(); }), new LinearLayout.LayoutParams(-2, h));
+        } else {
+            acts.addView(pill(R.drawable.ic_play, getString(R.string.dl_resume), p.pri, p.onPri, false,
+                    () -> DlService.resume(this, it)), new LinearLayout.LayoutParams(-2, h));
+        }
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, h);
+        if (acts.getChildCount() > 0) cl.leftMargin = Pal.dp(this, 8);
+        acts.addView(pill(R.drawable.ic_close, getString(R.string.cancel), 0, p.on, true, () -> askCancel(it)), cl);
+        acts.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        if (it.ranges) {
+            boolean shown = open.contains(it.id);
+            TextView more = p.text(this, getString(shown ? R.string.dl_detail_hide : R.string.dl_detail_show), 13.5f, p.pri, true);
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(Pal.dp(this, 10), 0, Pal.dp(this, 10), 0);
+            more.setBackground(p.press(this, 0, 20));
+            more.setOnClickListener(v -> {
+                if (!open.remove(it.id)) open.add(it.id);
+                render();
+            });
+            acts.addView(more, new LinearLayout.LayoutParams(-2, h));
+        }
+        c.addView(acts);
+        if (it.ranges && open.contains(it.id)) {
+            View d = detail(it);
+            d.setBackground(Pal.round(this, p.sch, 16));
+            int dp = Pal.dp(this, 12);
+            d.setPadding(dp, Pal.dp(this, 8), dp, Pal.dp(this, 10));
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, -2);
+            dl.topMargin = Pal.dp(this, 10);
+            c.addView(d, dl);
+        }
         return c;
+    }
+
+    /** Jubin muat turun yang tamat: tekan = buka, butang/tekan lama = menu. */
+    private View doneTile(DlService.Item it) {
+        android.widget.ImageView more = p.iconBtn(this, R.drawable.ic_more, getString(R.string.more), 0, p.onv, 40);
+        more.setOnClickListener(v -> menu(it));
+        boolean ok = it.state == DlService.DONE;
+        CharSequence sub = subtitle(it);
+        if (!ok) {
+            SpannableStringBuilder s = new SpannableStringBuilder(sub);
+            s.setSpan(new ForegroundColorSpan(it.state == DlService.CANCELLED ? p.onv : p.orange), 0, s.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sub = s;
+        }
+        LinearLayout t = p.tile(this, p.fileTile(this, it.name, 44), it.name, sub, more,
+                ok ? () -> openFile(it) : () -> menu(it));
+        if (!ok) t.getChildAt(0).setAlpha(0.55f);
+        t.setOnLongClickListener(v -> { menu(it); return true; });
+        return t;
+    }
+
+    /** Folder simpanan dan booster sebagai jubin bersegmen. */
+    private void settings(LinearLayout col) {
+        Store st = new Store(this);
+        List<View> f = new java.util.ArrayList<>();
+        TextView change = p.chip(this, getString(R.string.dl_change));
+        change.setOnClickListener(v -> pickFolder(st));
+        f.add(p.tile(this, p.leadIcon(this, R.drawable.ic_folder, p.pc, p.onPc), st.dlDir(),
+                getString(R.string.dl_save_sub_tap), change, () -> openFolder(this, st.dlDir())));
+        p.seg(this, col, getString(R.string.dl_save_to), f);
+
+        List<View> b = new java.util.ArrayList<>();
+        Switch multi = p.sw(this, st.on(Store.BOOST));
+        multi.setOnCheckedChangeListener((v, on) -> st.set(Store.BOOST, on));
+        b.add(p.tile(this, p.leadIcon(this, R.drawable.ic_bolt, p.pc, p.onPc), getString(R.string.boost_multi),
+                getString(R.string.boost_multi_sub, st.num(Store.BOOST_CONN, 8)), multi, multi::toggle));
+        TextView conn = p.chip(this, String.valueOf(st.num(Store.BOOST_CONN, 8)));
+        Runnable cycle = () -> {
+            int[] opts = {4, 8, 16};
+            int cur = st.num(Store.BOOST_CONN, 8), nx = 8;
+            for (int i = 0; i < opts.length; i++) if (opts[i] == cur) nx = opts[(i + 1) % opts.length];
+            st.set(Store.BOOST_CONN, nx);
+            build();
+        };
+        conn.setOnClickListener(v -> cycle.run());
+        b.add(p.tile(this, p.leadIcon(this, R.drawable.ic_link, p.sch, p.onv), getString(R.string.boost_conns), null, conn, cycle));
+        Switch cell = p.sw(this, st.on(Store.BOOST_CELL));
+        cell.setOnCheckedChangeListener((v, on) -> st.set(Store.BOOST_CELL, on));
+        b.add(p.tile(this, p.leadIcon(this, R.drawable.ic_globe, p.sch, p.onv), getString(R.string.boost_cell),
+                getString(R.string.boost_cell_sub), cell, cell::toggle));
+        p.seg(this, col, getString(R.string.booster), b);
+        TextView note = p.text(this, getString(R.string.boost_note), 12.5f, p.onv, false);
+        note.setPadding(Pal.dp(this, 16), Pal.dp(this, 10), Pal.dp(this, 16), 0);
+        col.addView(note);
     }
 
     private static int conns(ChunkDl d) {
@@ -263,13 +360,6 @@ public final class DownloadsActivity extends Activity {
         return "HTTP " + e;
     }
 
-    private void askCancel(DlService.Item it) {
-        String q = it.done <= 0 ? getString(R.string.dl_cancel_ask0, it.name)
-                : getString(R.string.dl_cancel_ask, DlService.fmtSize(it.done));
-        p.dialog(this, R.drawable.ic_close, getString(R.string.cancel), q,
-                getString(R.string.dl_keep), getString(R.string.cancel), null, () -> { DlService.cancel(this, it); render(); }).show();
-    }
-
     private String subtitle(DlService.Item it) {
         switch (it.state) {
             case DlService.RUN: {
@@ -298,12 +388,6 @@ public final class DownloadsActivity extends Activity {
             case DlService.CANCELLED: return getString(R.string.dl_cancelled);
             default: return getString(R.string.dl_failed) + (it.error != null ? " · " + it.error : "");
         }
-    }
-
-    private static String ext(String n) {
-        int d = n.lastIndexOf('.');
-        String e = d > 0 && n.length() - d <= 6 ? n.substring(d + 1) : "";
-        return e.isEmpty() ? "FILE" : e.toUpperCase(java.util.Locale.ROOT);
     }
 
     private void openFile(DlService.Item it) {
@@ -341,30 +425,133 @@ public final class DownloadsActivity extends Activity {
         Toast.makeText(a, R.string.no_app, Toast.LENGTH_SHORT).show();
     }
 
-    /** Pilihan untuk muat turun yang tamat: buang dari senarai sahaja, atau padam fail juga. */
+    // ------------------------------------------------------------------ helaian
+
+    private android.app.Dialog show(View content) {
+        if (sheet != null && sheet.isShowing()) sheet.dismiss();
+        sheet = p.sheet(this, content);
+        sheet.show();
+        return sheet;
+    }
+
+    /** Kepala helaian: petak jenis fail, nama dan keterangan. */
+    private View fileHead(DlService.Item it, CharSequence sub) {
+        LinearLayout h = new LinearLayout(this);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setPadding(Pal.dp(this, 4), 0, Pal.dp(this, 4), Pal.dp(this, 12));
+        h.addView(p.fileTile(this, it.name, 52));
+        LinearLayout nm = new LinearLayout(this);
+        nm.setOrientation(LinearLayout.VERTICAL);
+        nm.setPadding(Pal.dp(this, 14), 0, 0, 0);
+        TextView n = p.text(this, it.name, 16, p.on, true);
+        n.setMaxLines(2);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        nm.addView(n);
+        if (sub != null) nm.addView(p.text(this, sub, 13, p.onv, false));
+        h.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+        return h;
+    }
+
+    /** Baris tindakan dalam helaian: ikon, label, warna pilihan. */
+    private View action(int icon, String label, int color, Runnable r) {
+        LinearLayout a = new LinearLayout(this);
+        a.setGravity(Gravity.CENTER_VERTICAL);
+        a.setMinimumHeight(Pal.dp(this, 56));
+        a.setPadding(Pal.dp(this, 12), 0, Pal.dp(this, 12), 0);
+        a.setBackground(p.press(this, 0, 18));
+        a.addView(p.icon(this, icon, color, 24));
+        TextView t = p.text(this, label, 16, color == p.onv ? p.on : color, false);
+        t.setPadding(Pal.dp(this, 18), 0, 0, 0);
+        a.addView(t);
+        a.setOnClickListener(v -> { if (sheet != null) sheet.dismiss(); r.run(); });
+        return a;
+    }
+
+    /**
+     * Helaian pengesahan: ikon dalam bulatan, tajuk, mesej, kemudian [neg] [pos]. it != null
+     * menunjukkan petak fail di bawah tajuk. danger = butang merah untuk tindakan yang memadam.
+     */
+    private void confirm(int icon, String title, String msg, DlService.Item it, String neg, String pos,
+            int posIcon, boolean danger, Runnable onPos) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        int fg = danger ? p.danger() : p.onPc;
+        int bg = danger ? ((p.danger() & 0x00FFFFFF) | (p.dark ? 0x40000000 : 0x1F000000)) : p.pc;
+        android.widget.ImageView ic = p.icon(this, icon, danger && p.dark ? 0xFFFFB4AB : fg, 52);
+        int ip = Pal.dp(this, 14);
+        ic.setPadding(ip, ip, ip, ip);
+        ic.setBackground(Pal.round(this, bg, 26));
+        col.addView(ic, new LinearLayout.LayoutParams(Pal.dp(this, 52), Pal.dp(this, 52)));
+        TextView t = p.text(this, title, 20, p.on, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, Pal.dp(this, 14), 0, 0);
+        col.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        if (it != null) {
+            LinearLayout chip = new LinearLayout(this);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackground(Pal.round(this, p.sch, 18));
+            chip.setPadding(Pal.dp(this, 10), Pal.dp(this, 10), Pal.dp(this, 14), Pal.dp(this, 10));
+            chip.addView(p.fileTile(this, it.name, 36));
+            TextView n = p.text(this, it.name, 14, p.on, true);
+            n.setSingleLine(true);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            n.setPadding(Pal.dp(this, 12), 0, 0, 0);
+            chip.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
+            if (it.total > 0) chip.addView(p.text(this, DlService.fmtSize(it.total), 13, p.onv, false));
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+            cl.topMargin = Pal.dp(this, 14);
+            col.addView(chip, cl);
+        }
+        if (msg != null) {
+            TextView m = p.text(this, msg, 14, p.onv, false);
+            m.setGravity(Gravity.CENTER);
+            m.setPadding(Pal.dp(this, 8), Pal.dp(this, 12), Pal.dp(this, 8), 0);
+            col.addView(m, new LinearLayout.LayoutParams(-1, -2));
+        }
+        LinearLayout btns = p.sheetButtons(this, neg, pos, danger ? p.danger() : 0, posIcon,
+                () -> sheet.dismiss(), () -> { sheet.dismiss(); onPos.run(); });
+        col.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        show(col);
+    }
+
+    private void askCancel(DlService.Item it) {
+        String q = it.done <= 0 ? null : getString(R.string.dl_cancel_ask, DlService.fmtSize(it.done));
+        confirm(R.drawable.ic_close, getString(R.string.dl_cancel_title), q, it, getString(R.string.dl_keep),
+                getString(R.string.cancel), R.drawable.ic_close, it.done > 0, () -> { DlService.cancel(this, it); render(); });
+    }
+
+    /** Menu muat turun yang tamat: buka, folder, buang dari senarai, padam fail (merah). */
     private void menu(DlService.Item it) {
         boolean file = it.state == DlService.DONE && it.uri != null;
-        String[] opts = file ? new String[]{getString(R.string.dl_open_folder), getString(R.string.dl_remove), getString(R.string.dl_delete_file)}
-                : new String[]{getString(R.string.dl_remove)};
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(it.name)
-                .setItems(opts, (d, w) -> {
-                    if (!file) { confirmRemove(it); return; }
-                    if (w == 0) openFolder(this, it.dir);
-                    else if (w == 1) confirmRemove(it);
-                    else confirmDelete(it);
-                })
-                .show();
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(fileHead(it, subtitle(it)));
+        if (file) {
+            col.addView(action(R.drawable.ic_open_new, getString(R.string.open), p.onv, () -> openFile(it)));
+            col.addView(action(R.drawable.ic_folder, getString(R.string.dl_open_folder), p.onv, () -> openFolder(this, it.dir)));
+        }
+        col.addView(action(R.drawable.ic_delete_sweep, getString(R.string.dl_remove), p.onv, () -> confirmRemove(it)));
+        if (file) {
+            View div = new View(this);
+            div.setBackgroundColor(p.schh);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, Math.max(1, Pal.dp(this, 1)));
+            dl.setMargins(Pal.dp(this, 12), Pal.dp(this, 4), Pal.dp(this, 12), Pal.dp(this, 4));
+            col.addView(div, dl);
+            col.addView(action(R.drawable.ic_delete, getString(R.string.dl_delete_file),
+                    p.dark ? 0xFFFFB4AB : p.danger(), () -> confirmDelete(it)));
+        }
+        show(col);
     }
 
     private void confirmRemove(DlService.Item it) {
-        p.dialog(this, R.drawable.ic_delete, getString(R.string.dl_remove), getString(R.string.dl_remove_ask, it.name),
-                getString(R.string.cancel), getString(R.string.dl_remove), null, () -> DlService.remove(this, it)).show();
+        confirm(R.drawable.ic_delete_sweep, getString(R.string.dl_remove), getString(R.string.dl_remove_msg), it,
+                getString(R.string.cancel), getString(R.string.dl_remove_short), 0, false, () -> DlService.remove(this, it));
     }
 
     private void confirmDelete(DlService.Item it) {
-        p.dialog(this, R.drawable.ic_delete, getString(R.string.dl_delete_file), getString(R.string.dl_delete_ask, it.name),
-                getString(R.string.cancel), getString(R.string.dl_delete_file), null, () -> {
+        confirm(R.drawable.ic_delete, getString(R.string.dl_delete_title), getString(R.string.dl_delete_msg), it,
+                getString(R.string.cancel), getString(R.string.dl_delete_short), R.drawable.ic_delete, true, () -> {
                     android.content.IntentSender ask = DlService.deleteFile(this, it);
                     if (ask == null) { deleted(it); return; }
                     // fail bukan milik app ini lagi (cth. selepas pasang semula): sistem minta pengesahan
@@ -375,7 +562,89 @@ public final class DownloadsActivity extends Activity {
                         pendingDelete = null;
                         Toast.makeText(this, e.toString(), Toast.LENGTH_SHORT).show();
                     }
-                }).show();
+                });
+    }
+
+    private void askClear() {
+        confirm(R.drawable.ic_delete_sweep, getString(R.string.dl_clear), getString(R.string.dl_clear_ask), null,
+                getString(R.string.cancel), getString(R.string.dl_clear), 0, false, () -> DlService.clearFinished(this));
+    }
+
+    /** Folder simpanan: Download (lalai), Download/CusRom Browser, atau subfolder lain. */
+    private void pickFolder(Store st) {
+        String cur = Store.cleanDir(st.str(Store.DL_DIR, ""));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView t = p.text(this, getString(R.string.dl_save_to), 20, p.on, false);
+        t.setPadding(Pal.dp(this, 4), 0, 0, Pal.dp(this, 4));
+        col.addView(t);
+        TextView s = p.text(this, getString(R.string.dl_save_sub), 13.5f, p.onv, false);
+        s.setPadding(Pal.dp(this, 4), 0, 0, Pal.dp(this, 10));
+        col.addView(s);
+        boolean isApp = "CusRom Browser".equals(cur);
+        col.addView(folderOpt(getString(R.string.dl_folder_default), "Download", cur.isEmpty(),
+                () -> { st.set(Store.DL_DIR, ""); build(); }));
+        col.addView(folderOpt(getString(R.string.dl_folder_app), "Download/CusRom Browser", isApp,
+                () -> { st.set(Store.DL_DIR, "CusRom Browser"); build(); }));
+        boolean custom = !cur.isEmpty() && !isApp;
+        col.addView(folderOpt(getString(R.string.dl_folder_custom), custom ? "Download/" + cur : null, custom,
+                () -> customFolder(st)));
+        show(col);
+    }
+
+    private View folderOpt(String title, String sub, boolean on, Runnable r) {
+        android.widget.ImageView end = p.icon(this, R.drawable.ic_check, p.pri, 22);
+        end.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        LinearLayout t = p.tile(this, p.leadIcon(this, R.drawable.ic_folder, on ? p.pc : p.sch, on ? p.onPc : p.onv),
+                title, sub, end, () -> { sheet.dismiss(); r.run(); });
+        t.setBackground(on ? p.press(this, (p.pc & 0x00FFFFFF) | 0x55000000, 20) : p.press(this, 0, 20));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Pal.dp(this, 4);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private void customFolder(Store st) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView t = p.text(this, getString(R.string.dl_folder_custom), 20, p.on, false);
+        t.setPadding(Pal.dp(this, 4), 0, 0, Pal.dp(this, 14));
+        col.addView(t);
+        LinearLayout field = new LinearLayout(this);
+        field.setGravity(Gravity.CENTER_VERTICAL);
+        field.setBackground(Pal.round(this, p.sch, 18));
+        field.setPadding(Pal.dp(this, 14), 0, Pal.dp(this, 14), 0);
+        TextView pre = p.text(this, "Download/", 15, p.onv, false);
+        field.addView(pre);
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setHint(R.string.dl_folder_hint_short);
+        e.setText(Store.cleanDir(st.str(Store.DL_DIR, "")));
+        e.setSelectAllOnFocus(true);
+        e.setTextSize(15);
+        e.setTextColor(p.on);
+        e.setHintTextColor(p.outline);
+        e.setBackground(null);
+        e.setPadding(0, Pal.dp(this, 16), 0, Pal.dp(this, 16));
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        TextView hint = p.text(this, getString(R.string.dl_folder_hint), 12.5f, p.onv, false);
+        hint.setPadding(Pal.dp(this, 6), Pal.dp(this, 8), 0, 0);
+        col.addView(hint);
+        Runnable save = () -> {
+            st.set(Store.DL_DIR, Store.cleanDir(e.getText().toString()));
+            sheet.dismiss();
+            build();
+        };
+        e.setOnEditorActionListener((v, a, ev) -> { save.run(); return true; });
+        col.addView(p.sheetButtons(this, getString(R.string.cancel), getString(R.string.save), 0, R.drawable.ic_check,
+                () -> sheet.dismiss(), save), new LinearLayout.LayoutParams(-1, -2));
+        android.app.Dialog d = show(col);
+        if (d.getWindow() != null)
+            d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                    | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        e.requestFocus();
     }
 
     private void deleted(DlService.Item it) {
@@ -391,89 +660,6 @@ public final class DownloadsActivity extends Activity {
         }
     }
 
-    private void askClear() {
-        p.dialog(this, R.drawable.ic_delete_sweep, getString(R.string.dl_clear), getString(R.string.dl_clear_ask),
-                getString(R.string.cancel), getString(R.string.dl_clear), null, () -> DlService.clearFinished(this)).show();
-    }
-
-    /** Folder simpanan: Download (lalai), Download/CusRom Browser, atau subfolder lain (sedia ada atau baharu). */
-    private View folderCard() {
-        Store st = new Store(this);
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(Pal.dp(this, 14), Pal.dp(this, 4), Pal.dp(this, 14), Pal.dp(this, 4));
-        c.setBackground(Pal.round(this, p.sc, 22));
-        TextView change = p.chip(this, getString(R.string.dl_change));
-        change.setOnClickListener(v -> pickFolder(st));
-        LinearLayout r = p.row(this, R.drawable.ic_folder, st.dlDir(), getString(R.string.dl_save_sub_tap), change);
-        r.setBackground(p.press(this, 0, 16));
-        r.setOnClickListener(v -> openFolder(this, st.dlDir()));
-        c.addView(r);
-        return c;
-    }
-
-    private void pickFolder(Store st) {
-        String[] opts = {getString(R.string.dl_folder_default), getString(R.string.dl_folder_app),
-                getString(R.string.dl_folder_custom)};
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.dl_save_to)
-                .setItems(opts, (d, w) -> {
-                    if (w == 0) { st.set(Store.DL_DIR, ""); build(); }
-                    else if (w == 1) { st.set(Store.DL_DIR, "CusRom Browser"); build(); }
-                    else customFolder(st);
-                })
-                .show();
-    }
-
-    private void customFolder(Store st) {
-        android.widget.EditText e = new android.widget.EditText(this);
-        e.setSingleLine(true);
-        e.setHint(R.string.dl_folder_hint);
-        e.setText(Store.cleanDir(st.str(Store.DL_DIR, "")));
-        e.setSelectAllOnFocus(true);
-        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
-        int pad = Pal.dp(this, 20);
-        f.setPadding(pad, Pal.dp(this, 8), pad, 0);
-        f.addView(e);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.dl_folder_custom)
-                .setView(f)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.save, (d, w) -> {
-                    st.set(Store.DL_DIR, Store.cleanDir(e.getText().toString()));
-                    build();
-                })
-                .show();
-    }
-
-    private View boosterCard() {
-        Store st = new Store(this);
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(Pal.dp(this, 14), Pal.dp(this, 4), Pal.dp(this, 14), Pal.dp(this, 4));
-        c.setBackground(Pal.round(this, p.sc, 22));
-        Switch multi = p.sw(this, st.on(Store.BOOST));
-        multi.setOnCheckedChangeListener((v, on) -> st.set(Store.BOOST, on));
-        c.addView(p.row(this, getString(R.string.boost_multi), getString(R.string.boost_multi_sub,
-                st.num(Store.BOOST_CONN, 8)), multi));
-        TextView conn = p.chip(this, String.valueOf(st.num(Store.BOOST_CONN, 8)));
-        conn.setOnClickListener(v -> {
-            int[] opts = {4, 8, 16};
-            int cur = st.num(Store.BOOST_CONN, 8), nx = 8;
-            for (int i = 0; i < opts.length; i++) if (opts[i] == cur) nx = opts[(i + 1) % opts.length];
-            st.set(Store.BOOST_CONN, nx);
-            build();
-        });
-        c.addView(p.row(this, getString(R.string.boost_conns), null, conn));
-        Switch cell = p.sw(this, st.on(Store.BOOST_CELL));
-        cell.setOnCheckedChangeListener((v, on) -> st.set(Store.BOOST_CELL, on));
-        c.addView(p.row(this, getString(R.string.boost_cell), getString(R.string.boost_cell_sub), cell));
-        TextView note = p.text(this, getString(R.string.boost_note), 12, p.onv, false);
-        note.setPadding(Pal.dp(this, 2), Pal.dp(this, 4), Pal.dp(this, 2), Pal.dp(this, 10));
-        c.addView(note);
-        return c;
-    }
-
     /** Bar kemajuan: peta kepingan (siap = biru, sedang dimuat = oren); tanpa Range = satu bar. */
     private final class Bar extends View {
         final DlService.Item it;
@@ -483,7 +669,7 @@ public final class DownloadsActivity extends Activity {
         Bar(DlService.Item it) { super(DownloadsActivity.this); this.it = it; }
 
         @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = Pal.dp(getContext(), 8), y = (getHeight() - h) / 2f, rad = h / 2;
+            float w = getWidth(), h = Pal.dp(getContext(), 10), y = (getHeight() - h) / 2f, rad = h / 2;
             pt.setColor(p.schh);
             r.set(0, y, w, y + h);
             c.drawRoundRect(r, rad, rad, pt);

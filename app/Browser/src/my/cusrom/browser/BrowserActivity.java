@@ -230,6 +230,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        Pal.reflow(this);
         if (pseudoFull && !Pal.land(this)) exitPseudo();   // kembali potret: keluar skrin penuh landskap
         Pal np = Pal.of(this);
         boolean themeChanged = np.dark != pal.dark || np.bg != pal.bg;
@@ -1405,11 +1406,66 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         }
         String name = t.guessName(url, cd, mime);
         String host = Uri.parse(url).getHost();
-        String msg = name + "\n" + (len > 0 ? DlService.fmtSize(len) + " · " : "") + (host == null ? "" : host);
-        pal.dialog(this, R.drawable.ic_download, getString(R.string.dl_confirm), msg,
-                getString(R.string.cancel), getString(R.string.dl_confirm_ok),
-                () -> closeIfDlOnly(t, url),
-                () -> startDownload(t, url, ua, cd, mime, name)).show();
+        // helaian pengesahan: petak jenis fail, nama, saiz/hos, folder simpanan, booster
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(pal.text(this, getString(R.string.dl_confirm), 20, pal.on, false));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, Pal.dp(this, 16), 0, 0);
+        head.addView(pal.fileTile(this, name, 56));
+        LinearLayout nm = new LinearLayout(this);
+        nm.setOrientation(LinearLayout.VERTICAL);
+        nm.setPadding(Pal.dp(this, 14), 0, 0, 0);
+        TextView nt = pal.text(this, name, 16, pal.on, true);
+        nt.setMaxLines(2);
+        nt.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        nm.addView(nt);
+        nm.addView(pal.text(this, (len > 0 ? DlService.fmtSize(len) : getString(R.string.dl_size_unknown))
+                + (host == null ? "" : " · " + host), 13, pal.onv, false));
+        head.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(head);
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setBackground(Pal.round(this, pal.sch, 20));
+        info.setPadding(Pal.dp(this, 16), Pal.dp(this, 6), Pal.dp(this, 16), Pal.dp(this, 6));
+        info.addView(infoRow(R.drawable.ic_folder, getString(R.string.dl_save_to), store.dlDir()));
+        info.addView(infoRow(R.drawable.ic_bolt, getString(R.string.booster), store.on(Store.BOOST)
+                ? getString(R.string.dl_conns, store.num(Store.BOOST_CONN, 8)) : getString(R.string.off)));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, -2);
+        il.topMargin = Pal.dp(this, 16);
+        col.addView(info, il);
+        if (DlService.APK.equals(mime) || name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+            TextView w = pal.text(this, getString(R.string.dl_apk_warn), 13, pal.orange, false);
+            w.setPadding(Pal.dp(this, 4), Pal.dp(this, 12), Pal.dp(this, 4), 0);
+            col.addView(w);
+        }
+        android.app.Dialog[] d = new android.app.Dialog[1];
+        boolean[] go = new boolean[1];
+        col.addView(pal.sheetButtons(this, getString(R.string.cancel), getString(R.string.dl_confirm_ok), 0,
+                R.drawable.ic_download, () -> d[0].dismiss(), () -> { go[0] = true; d[0].dismiss(); }));
+        d[0] = pal.sheet(this, col);
+        d[0].setOnDismissListener(x -> {
+            if (go[0]) startDownload(t, url, ua, cd, mime, name);
+            else closeIfDlOnly(t, url);
+        });
+        d[0].show();
+    }
+
+    private View infoRow(int icon, String label, String value) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, Pal.dp(this, 10), 0, Pal.dp(this, 10));
+        r.addView(pal.icon(this, icon, pal.onv, 20));
+        TextView l = pal.text(this, label, 14, pal.on, false);
+        l.setPadding(Pal.dp(this, 12), 0, Pal.dp(this, 8), 0);
+        r.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView v = pal.text(this, value, 14, pal.onv, true);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        v.setMaxWidth(Pal.dp(this, 200));
+        r.addView(v);
+        return r;
     }
 
     /** Tab kosong yang dibuka hanya untuk muat turun: tutup. */

@@ -48,6 +48,7 @@ public final class SettingsActivity extends Activity {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
+        Pal.reflow(this);
         build();
     }
 

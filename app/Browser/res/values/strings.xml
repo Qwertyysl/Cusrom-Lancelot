@@ -249,6 +249,18 @@
     <string name="restore_continue">Continue</string>
     <string name="dl_confirm">Download this file?</string>
     <string name="dl_confirm_ok">Download</string>
+    <string name="dl_active">In progress</string>
+    <string name="dl_empty_sub">Files you download will appear here.</string>
+    <string name="dl_cancel_title">Cancel download?</string>
+    <string name="dl_remove_msg">Only removed from this list. The file stays on the phone.</string>
+    <string name="dl_remove_short">Remove</string>
+    <string name="dl_delete_title">Delete file?</string>
+    <string name="dl_delete_msg">The file is deleted from the phone and cannot be recovered.</string>
+    <string name="dl_delete_short">Delete</string>
+    <string name="dl_folder_hint_short">Folder name</string>
+    <string name="dl_size_unknown">Size unknown</string>
+    <string name="dl_apk_warn">App file. Install only if you trust this site.</string>
+    <string name="off">Off</string>
     <string name="dl_remove_ask">Remove %1$s from the list? The file stays on the phone.</string>
     <string name="dl_cancel_ask0">Cancel downloading %1$s?</string>
 </resources>

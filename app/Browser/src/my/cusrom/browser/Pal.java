@@ -249,6 +249,134 @@ final class Pal {
         return d;
     }
 
+    // ------------------------------------------------------------------ jubin berkumpulan & fail
+
+    /** Warna jenis fail: {latar, teks}. */
+    int[] fileColors(String name) {
+        String e = fileExt(name).toLowerCase(java.util.Locale.ROOT);
+        int c;
+        if (e.matches("mp4|mkv|webm|mov|avi|3gp|m4v|ts")) c = pri;
+        else if (e.matches("mp3|m4a|aac|flac|wav|ogg|opus|amr")) c = ter;
+        else if (e.matches("jpg|jpeg|png|gif|webp|heic|bmp|svg")) c = green;
+        else if (e.matches("apk|apks|xapk")) c = orange;
+        else if (e.matches("zip|rar|7z|tar|gz|xz|bz2|zst")) c = onv;
+        else c = pri;
+        return new int[]{(c & 0x00FFFFFF) | (dark ? 0x38000000 : 0x24000000), c};
+    }
+
+    static String fileExt(String n) {
+        int d = n == null ? -1 : n.lastIndexOf('.');
+        String e = d > 0 && n.length() - d <= 6 ? n.substring(d + 1) : "";
+        return e.isEmpty() ? "FILE" : e.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** Petak jenis fail: sambungan dalam segi empat bulat berwarna ikut jenis. */
+    TextView fileTile(Context c, String name, int sizeDp) {
+        int[] col = fileColors(name);
+        String e = fileExt(name);
+        TextView t = text(c, e.length() > 4 ? e.substring(0, 4) : e, sizeDp >= 48 ? 13 : 11, col[1], true);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setBackground(round(c, col[0], sizeDp * 0.32f));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return t;
+    }
+
+    /**
+     * Kumpulan bersegmen: setiap baris jubin sendiri dengan jarak 2 dp, bucu luar besar dan bucu
+     * dalam kecil. title = tajuk kecil di atas kumpulan (boleh null).
+     */
+    void seg(Context c, LinearLayout col, String title, java.util.List<View> rows) {
+        if (title != null) {
+            TextView h = text(c, title, 14, pri, true);
+            h.setPadding(dp(c, 16), dp(c, 22), 0, dp(c, 8));
+            col.addView(h);
+        }
+        float big = dp(c, 24), small = dp(c, 6);
+        for (int i = 0; i < rows.size(); i++) {
+            View v = rows.get(i);
+            float t = i == 0 ? big : small, b = i == rows.size() - 1 ? big : small;
+            float[] radii = {t, t, t, t, b, b, b, b};
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(sc);
+            g.setCornerRadii(radii);
+            GradientDrawable mask = new GradientDrawable();
+            mask.setColor(Color.WHITE);
+            mask.setCornerRadii(radii);
+            v.setBackground(new RippleDrawable(ColorStateList.valueOf((on & 0x00FFFFFF) | 0x22000000), g, mask));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = i == 0 ? (title == null ? dp(c, 14) : 0) : dp(c, 2);
+            col.addView(v, lp);
+        }
+    }
+
+    /** Jubin: paparan kiri (ikon/petak fail), tajuk, keterangan, paparan kanan. */
+    LinearLayout tile(Context c, View lead, CharSequence title, CharSequence sub, View end, Runnable click) {
+        LinearLayout r = new LinearLayout(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(c, 68));
+        r.setPadding(dp(c, 16), dp(c, 12), dp(c, 12), dp(c, 12));
+        if (lead != null) r.addView(lead);
+        LinearLayout tx = new LinearLayout(c);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(lead != null ? dp(c, 14) : 0, 0, dp(c, 8), 0);
+        TextView tt = text(c, title, 15.5f, on, false);
+        tt.setSingleLine(true);
+        tt.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        tx.addView(tt);
+        if (sub != null && sub.length() > 0) {
+            TextView s = text(c, sub, 13, onv, false);
+            s.setMaxLines(3);
+            tx.addView(s);
+        }
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        if (end != null) r.addView(end);
+        if (click != null) r.setOnClickListener(v -> click.run());
+        return r;
+    }
+
+    /** Ikon dalam bulatan tonal (untuk jubin). */
+    ImageView leadIcon(Context c, int res, int bg, int fg) {
+        ImageView ic = icon(c, res, fg, 40);
+        ic.setPadding(dp(c, 9), dp(c, 9), dp(c, 9), dp(c, 9));
+        ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (bg != 0) ic.setBackground(round(c, bg, 20));
+        ic.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
+        return ic;
+    }
+
+    /** Dua butang lebar sama di bawah helaian: [neg] [pos]. posColor 0 = warna utama. */
+    LinearLayout sheetButtons(Context c, String neg, String pos, int posColor, int posIcon, Runnable onNeg, Runnable onPos) {
+        LinearLayout row = new LinearLayout(c);
+        row.setPadding(0, dp(c, 20), 0, 0);
+        TextView n = text(c, neg, 15, pri, true);
+        n.setGravity(Gravity.CENTER);
+        n.setBackground(new RippleDrawable(ColorStateList.valueOf((on & 0x00FFFFFF) | 0x22000000),
+                stroke(c, 0, outline, 24), round(c, Color.WHITE, 24)));
+        n.setOnClickListener(v -> onNeg.run());
+        row.addView(n, new LinearLayout.LayoutParams(0, dp(c, 52), 1));
+        LinearLayout p = new LinearLayout(c);
+        p.setGravity(Gravity.CENTER);
+        int bg = posColor == 0 ? pri : posColor;
+        int fg = posColor == 0 ? onPri : Color.WHITE;
+        p.setBackground(press(c, bg, 24));
+        if (posIcon != 0) {
+            ImageView i = icon(c, posIcon, fg, 20);
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20));
+            il.rightMargin = dp(c, 8);
+            p.addView(i, il);
+        }
+        p.addView(text(c, pos, 15, fg, true));
+        p.setOnClickListener(v -> onPos.run());
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(0, dp(c, 52), 1);
+        pl.leftMargin = dp(c, 10);
+        row.addView(p, pl);
+        return row;
+    }
+
+    /** Warna bahaya (padam). */
+    int danger() { return dark ? 0xFF93000A : 0xFFB3261E; }
+
     /** Kad kumpulan (sudut 20dp, permukaan bekas). */
     LinearLayout card(Context c, boolean inSheet) {
         LinearLayout k = new LinearLayout(c);
@@ -271,6 +399,50 @@ final class Pal {
         t.setPadding(dp(c, 22), dp(c, 10), dp(c, 22), dp(c, 10));
         t.setBackground(filled ? press(c, pri, 22) : press(c, 0, 22));
         return t;
+    }
+
+    // helaian & popover yang sedang dibuka: disusun semula / ditutup bila skrin berputar
+    private static final java.util.List<java.lang.ref.WeakReference<Dialog>> openSheets = new java.util.ArrayList<>();
+    private static final java.util.List<java.lang.ref.WeakReference<Dialog>> openPops = new java.util.ArrayList<>();
+
+    private static void track(java.util.List<java.lang.ref.WeakReference<Dialog>> l, Dialog d) {
+        for (int i = l.size() - 1; i >= 0; i--) {
+            Dialog x = l.get(i).get();
+            if (x == null || (!x.isShowing() && x != d)) l.remove(i);
+        }
+        l.add(new java.lang.ref.WeakReference<>(d));
+    }
+
+    private static int sheetWidth(Context c) {
+        return land(c) ? Math.min(dp(c, 560), c.getResources().getDisplayMetrics().widthPixels)
+                : ViewGroup.LayoutParams.MATCH_PARENT;
+    }
+
+    /**
+     * Panggil dari onConfigurationChanged: helaian bawah dilebarkan/disempitkan ikut orientasi baharu;
+     * popover ditutup kerana butang sauhnya berpindah tempat.
+     */
+    static void reflow(Context c) {
+        for (java.lang.ref.WeakReference<Dialog> r : new java.util.ArrayList<>(openSheets)) {
+            Dialog d = r.get();
+            if (d == null || !d.isShowing() || d.getContext() == null) continue;
+            if (unwrap(d.getContext()) != unwrap(c)) continue;
+            Window w = d.getWindow();
+            if (w != null) w.setLayout(sheetWidth(c), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        for (java.lang.ref.WeakReference<Dialog> r : new java.util.ArrayList<>(openPops)) {
+            Dialog d = r.get();
+            if (d != null && d.isShowing() && unwrap(d.getContext()) == unwrap(c)) d.dismiss();
+        }
+    }
+
+    private static Context unwrap(Context c) {
+        while (c instanceof android.content.ContextWrapper && !(c instanceof android.app.Activity)) {
+            Context b = ((android.content.ContextWrapper) c).getBaseContext();
+            if (b == null || b == c) break;
+            c = b;
+        }
+        return c;
     }
 
     /** Helaian bawah M3: Dialog legap ikut tema, sudut atas bulat, pemegang seret. */
@@ -299,12 +471,11 @@ final class Pal {
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             w.setGravity(Gravity.BOTTOM);
-            int width = land(c) ? Math.min(dp(c, 560), c.getResources().getDisplayMetrics().widthPixels)
-                    : ViewGroup.LayoutParams.MATCH_PARENT;
-            w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setLayout(sheetWidth(c), ViewGroup.LayoutParams.WRAP_CONTENT);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.32f);
         }
+        track(openSheets, d);
         return d;
     }
 
@@ -377,6 +548,7 @@ final class Pal {
         d.setOnShowListener(x2 -> box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(240)
                 .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)).start());
         holder.setOnClickListener(v -> d.dismiss());
+        track(openPops, d);
         box.setClickable(true);
         return d;
     }

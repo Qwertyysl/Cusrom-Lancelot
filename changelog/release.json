@@ -135,7 +135,9 @@
     "Island: animates out (shrinks back into the notch) instead of vanishing. Notification icons in the status bar now appear only after the island has finished animating out",
     "Browser: fixed the status bar staying hidden after rotating the phone during a full screen video",
     "Browser: video goes full screen when you press play in landscape or turn the phone sideways while it plays. Full screen follows the video shape (wide = landscape, vertical = portrait)",
-    "Browser: video booster freezes other tabs while a video plays. Settings back gesture returns to the main settings page"
+    "Browser: video booster freezes other tabs while a video plays. Settings back gesture returns to the main settings page",
+    "Browser: new Downloads page. Active downloads show a file type tile, a thick progress bar and Pause/Cancel buttons; finished files are grouped tiles. Download confirmation, file menu, delete and folder choice are now bottom sheets, with delete in red",
+    "Browser: open sheets resize when you rotate the phone; popups attached to a button close instead of staying in the wrong place"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -272,6 +274,8 @@
     "Island: beranimasi keluar (mengecut kembali ke notch), bukan hilang serta-merta. Ikon pemberitahuan di bar status kini muncul hanya selepas island selesai beranimasi keluar",
     "Browser: baiki bar status kekal tersorok selepas memusing telefon semasa video skrin penuh",
     "Browser: video terus skrin penuh bila tekan main dalam landskap atau pusing telefon semasa ia bermain. Skrin penuh ikut bentuk video (lebar = landskap, tegak = potret)",
-    "Browser: penggalak video membekukan tab lain semasa video bermain. Gerak isyarat kembali dalam Tetapan kembali ke halaman utama tetapan"
+    "Browser: penggalak video membekukan tab lain semasa video bermain. Gerak isyarat kembali dalam Tetapan kembali ke halaman utama tetapan",
+    "Browser: halaman Muat turun baharu. Muat turun aktif ada petak jenis fail, bar kemajuan tebal dan butang Jeda/Batal; fail yang siap dalam jubin berkumpulan. Pengesahan muat turun, menu fail, padam dan pilihan folder kini helaian bawah, dengan padam berwarna merah",
+    "Browser: helaian yang terbuka menyesuaikan saiz bila telefon diputar; popup yang terikat pada butang ditutup supaya tidak tersangkut di tempat salah"
   ]
 }
