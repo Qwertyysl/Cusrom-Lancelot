@@ -124,6 +124,39 @@ public final class CusRomGestureService extends SystemService {
         }
     }
 
+    private static final String HELPER = "my.cusrom.assistant/my.cusrom.assistant.helper.SystemHelperService";
+    private static final String KEY_HELPER_SEEDED = "cusrom_helper_seeded";
+
+    /**
+     * Daftar servis pembantu Assistant (hos Pusat Kawalan, pulau, Game Space) dalam senarai
+     * kebolehcapaian SEBELUM pengguna dimulakan, sekali sahaja. Dulu hanya Assistant sendiri yang
+     * mendaftarkannya, dalam penerima BOOT_COMPLETED. Pada boot pertama isyarat itu lambat sampai,
+     * jadi panel Android asal yang turun bila status bar ditarik. Selepas ini pilihan Assistant
+     * (Features.sync) dihormati; tanda di Settings.Global supaya ia tidak dipaksa semula.
+     */
+    private static void seedHelper(Context c) {
+        android.content.ContentResolver cr = c.getContentResolver();
+        try {
+            if (Settings.Global.getInt(cr, KEY_HELPER_SEEDED, 0) == 1) return;
+            android.content.ComponentName me = android.content.ComponentName.unflattenFromString(HELPER);
+            String cur = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            boolean have = false;
+            if (cur != null) for (String s : cur.split(":")) {
+                android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(s);
+                if (me.equals(cn)) have = true;
+            }
+            if (!have) {
+                String out = cur == null || cur.isEmpty() ? HELPER : cur + ":" + HELPER;
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, out);
+            }
+            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            Settings.Global.putInt(cr, KEY_HELPER_SEEDED, 1);
+            Slog.i(TAG, "pembantu Assistant didaftar awal" + (have ? " (sudah ada)" : ""));
+        } catch (Throwable t) {
+            Slog.w(TAG, "pembantu", t);
+        }
+    }
+
     @Override
     public void onBootPhase(int phase) {
         if (phase == PHASE_BOOT_COMPLETED) {
@@ -151,6 +184,8 @@ public final class CusRomGestureService extends SystemService {
                     Settings.Global.putString(c.getContentResolver(), k, null);
                 }
             } catch (Throwable ignored) { }
+            step = "pembantu";
+            seedHelper(c);
             step = "skrin";
             threshold = 110 * c.getResources().getDisplayMetrics().density;
             slop = 16 * c.getResources().getDisplayMetrics().density;
