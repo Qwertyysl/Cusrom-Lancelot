@@ -498,6 +498,12 @@ public final class MediaPill {
             }
         }
         a.sort((x, y) -> Integer.compare(y.pri, x.pri));
+        // aktiviti penting baharu (panggilan, rakaman, kiraan detik) mengatasi pilihan leretan
+        if (swapId != null) {
+            HashSet<String> old = new HashSet<>();
+            for (Act x : acts) old.add(x.id);
+            for (Act x : a) if (x.pri >= 70 && !old.contains(x.id)) { swapId = null; break; }
+        }
         // leretan pengguna: aktiviti pilihan jadi utama, yang lain ikut giliran bulatan selepasnya
         // (intaian notifikasi kekal di hadapan sehingga ia tamat)
         if (swapId != null) {
@@ -905,13 +911,17 @@ public final class MediaPill {
     private static boolean liveUpdate(Notification x) {
         android.os.Bundle e = x.extras;
         if (e == null) return false;
+        if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;   // ringkasan + anak = pendua
         if ((x.flags & FLAG_PROMOTED_ONGOING) != 0 || e.getBoolean(EXTRA_REQ_PROMOTED)) return true;
         if (TPL_PROGRESS.equals(e.getString(Notification.EXTRA_TEMPLATE))) return true;
         String c = x.category;
         if (c == null) return false;
         switch (c) {
-            case Notification.CATEGORY_NAVIGATION:
             case Notification.CATEGORY_PROGRESS:
+                // kemajuan tentu biasa (muat turun/muat naik) ikut suis "Muat turun", bukan "App lain"
+                return e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) <= 0
+                        || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
+            case Notification.CATEGORY_NAVIGATION:
             case Notification.CATEGORY_WORKOUT:
             case Notification.CATEGORY_STOPWATCH:
             case Notification.CATEGORY_LOCATION_SHARING:

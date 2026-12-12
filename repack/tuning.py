@@ -48,13 +48,16 @@ def laju(d):
     """Profil 'laju' (override prestasi): seimbang + boost penuh semasa sentuh.
     * INTERACTION: kunci min CPU kecil 1.5 GHz & CPU besar 1.8 GHz (asal vendor 1.443 GHz; data
       analisa: purata CPU besar duduk tepat pada lantai semasa skrol, thread UI launcher lambat),
-      PLUS uclamp top-app 50 / foreground 25, PLUS lantai GPU ke OPP tertinggi.
+      PLUS uclamp top-app 50 / foreground 25 (tiada lantai GPU: DVFS GED sahaja).
     * Kos: bateri lebih semasa skrin disentuh; tiada kesan semasa skrin mati/idle.
     """
     d = seimbang(d)
     nodes = {n["Name"] for n in d["Nodes"]}
     d["Actions"] = [a for a in d["Actions"] if not (a["PowerHint"] == "INTERACTION" and
                     a.get("Node") in ("CPULittleClusterMinFreq", "CPUBigClusterMinFreq", "GPUMinFreq"))]
+    # tiada lantai GPU langsung pada sentuh/buka app, termasuk tindakan vendor (lihat nota di bawah)
+    d["Actions"] = [a for a in d["Actions"] if not (a["PowerHint"] in ("INTERACTION", "LAUNCH")
+                    and a.get("Node") == "GPUMinFreq")]
     d["Actions"] += [
         {"PowerHint": "INTERACTION", "Node": "CPULittleClusterMinFreq", "Duration": 0, "Value": "1500000"},
         {"PowerHint": "INTERACTION", "Node": "CPUBigClusterMinFreq", "Duration": 0, "Value": BIG_TOUCH_MIN},
@@ -62,9 +65,10 @@ def laju(d):
     # GED: 0 = lantai frekuensi GPU tertinggi (drivers/gpu/mediatek/ged/src/ged_dvfs.c)
     # Sentuh/skrol: lantai GPU paras PERTENGAHAN (OPP 6), bukan maksimum — sentuhan selepas phone
     # lama tidur tak lagi membakar GPU penuh. Buka app: GPU maksimum hanya 1.5 s.
-    if "GPUMinFreq" in nodes:
-        d["Actions"].append({"PowerHint": "INTERACTION", "Node": "GPUMinFreq", "Duration": 0, "Value": "6"})
-        d["Actions"].append({"PowerHint": "LAUNCH", "Node": "GPUMinFreq", "Duration": 1500, "Value": "0"})
+    # Lantai GPU sentuh/buka app DIBUANG (2026-12-12): kedua-dua beku yang dirakam (GPU Mali tersekat,
+    # fence tidak diisyaratkan) berlaku kira-kira sesaat selepas app dibawa ke depan, iaitu ketika
+    # lantai ini melompatkan GPU 299 MHz -> 1 GHz (setiap tukar frekuensi MT6768 menukar sumber jam
+    # GPU semasa ia berjalan: FHCTL_READY tidak ditakrif). DVFS GED sahaja yang mengawal GPU sekarang.
     # Boost CPU buka app: 3 s -> 1.5 s (app tetap terbuka laju; kurang lonjakan kuasa selepas bangun)
     for a in d["Actions"]:
         if a["PowerHint"] == "LAUNCH" and a.get("Node") in ("CPUBigClusterMinFreq", "CPULittleClusterMinFreq",
