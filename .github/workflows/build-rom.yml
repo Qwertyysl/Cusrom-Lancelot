@@ -287,6 +287,9 @@ jobs:
         env:
           CUSROM_APP_KEYSTORE: ${{ secrets.CUSROM_APP_KEYSTORE }}
           CUSROM_APP_KEYPASS: ${{ secrets.CUSROM_APP_KEYPASS }}
+          # folder kerja (sumber Mesa, binaan) di luar gpu/panvk: langkah simpan cache mengira semula
+          # hashFiles('gpu/panvk/**') di hujung job dan gagal pada fail binaan di situ
+          PANVK_WORK: ${{ runner.temp }}/panvk-work
         run: bash gpu/panvk/build.sh gpu-out
       - uses: actions/upload-artifact@v7
         with: { name: gpudriver, path: gpu-out }
