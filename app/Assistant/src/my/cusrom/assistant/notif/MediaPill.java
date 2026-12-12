@@ -138,6 +138,8 @@ public final class MediaPill {
     /** Aktiviti yang pengguna leret ke pulau utama (null = ikut keutamaan). */
     private String swapId;
     private String lastMainId = "", lastBubId = "";
+    /** Masa (uptime) setiap aktiviti mula kelihatan: penentu susunan bila keutamaan sama. */
+    private final HashMap<String, Long> firstSeen = new HashMap<>();
     private int curWingL;
     private String builtWing = "";
     /** Teks/cincin hidup dalam pulau (masa panggilan, pemasa, peratus muat turun). */
@@ -497,7 +499,22 @@ public final class MediaPill {
                 }
             }
         }
-        a.sort((x, y) -> Integer.compare(y.pri, x.pri));
+        // Keutamaan sama (contoh rakam skrin + rakam suara): susunan tetap ikut masa mula kelihatan,
+        // yang terbaharu dahulu. Susunan pendengar berubah setiap kali notifikasi dikemas kini
+        // (kronometer), yang dahulu membuat utama/gelembung bertukar-tukar setiap saat.
+        long t0 = SystemClock.uptimeMillis();
+        HashMap<String, Long> keep = new HashMap<>();
+        for (Act x : a) {
+            Long t = firstSeen.get(x.id);
+            keep.put(x.id, t != null ? t : t0);
+        }
+        firstSeen.clear();
+        firstSeen.putAll(keep);
+        a.sort((x, y) -> {
+            if (x.pri != y.pri) return Integer.compare(y.pri, x.pri);
+            int c = Long.compare(keep.get(y.id), keep.get(x.id));
+            return c != 0 ? c : x.id.compareTo(y.id);
+        });
         // aktiviti penting baharu (panggilan, rakaman, kiraan detik) mengatasi pilihan leretan
         if (swapId != null) {
             HashSet<String> old = new HashSet<>();
@@ -825,9 +842,45 @@ public final class MediaPill {
     }
 
     /** Akar pulau: [pulau utama] [jambatan] [gelembung]. */
+    /**
+     * Akar pulau. Jambatan cecair antara pulau utama dan gelembung dilukis di sini (di belakang
+     * kedua-duanya) dari kedudukan sebenar mereka, supaya tiada bar/garisan tertinggal di celah.
+     */
     private static final class IslandRoot extends LinearLayout {
-        View main;
-        IslandRoot(Context c) { super(c); }
+        View main, bub;
+        /** 1 = jambatan penuh (baru keluar), 0 = sudah putus. */
+        float goo;
+        int hgt;
+        private final android.graphics.Paint gp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        IslandRoot(Context c) { super(c); gp.setColor(0xFF000000); setWillNotDraw(false); }
+
+        @Override
+        protected void dispatchDraw(android.graphics.Canvas cv) {
+            if (main != null && bub != null && goo > 0.01f && hgt > 0) {
+                // tepi kanan pulau (ikut skala dari tengah) hingga tepi kiri gelembung (pangsi kiri)
+                float mx = main.getX() + main.getPivotX() + (main.getWidth() - main.getPivotX()) * main.getScaleX();
+                float bx = bub.getX() + bub.getPivotX() * (1f - bub.getScaleX());
+                float x0 = mx - 2f, x1 = bx + 2f;
+                if (x1 > x0) {
+                    // sentuhan pada kedua-dua sisi (bahagian lurus = separuh atas) menipis ke leher
+                    float c = hgt * 0.5f * Math.min(1f, goo * 1.4f);
+                    float cb = c * Math.min(1f, bub.getScaleY());
+                    // leher menipis lalu putus (goo < 0.45): baki menarik balik ke atas, tiada garisan
+                    float k = Math.max(0f, (goo - 0.45f) / 0.55f);
+                    float neck = Math.min(c, cb) * 0.8f * (float) Math.pow(k, 1.5);
+                    float ctrl = 2f * neck - (c + cb) / 2f - (k > 0 ? 0f : hgt * 0.6f * (1f - goo / 0.45f));
+                    path.reset();
+                    path.moveTo(x0, 0);
+                    path.lineTo(x1, 0);
+                    path.lineTo(x1, cb);
+                    path.quadTo((x0 + x1) / 2f, ctrl, x0, c);
+                    path.close();
+                    cv.drawPath(path, gp);
+                }
+            }
+            super.dispatchDraw(cv);
+        }
     }
 
     /** Lingkaran kemajuan kecil (muat turun) dalam sayap kanan. */
@@ -1197,9 +1250,6 @@ public final class MediaPill {
 
         int bw = 0, gap = dp(6);
         if (bub != null) {
-            View bridge = new View(svc);
-            bridge.setBackgroundColor(0xFF000000);
-            root.addView(bridge, new LinearLayout.LayoutParams(gap, Math.round(hgt * 0.55f)));
             FrameLayout b = new FrameLayout(svc);
             b.setBackground(capsuleBg(hgt));
             View bl = leftView(bub, p, true);
@@ -1230,21 +1280,37 @@ public final class MediaPill {
                     bd.animate().scaleX(1f).scaleY(1f).setStartDelay(200).setDuration(320)
                             .setInterpolator(new OvershootInterpolator(2f)).start();
                 }
-                root.addView(wrap, new LinearLayout.LayoutParams(bw + dp(8), hgt));
-            } else root.addView(b, new LinearLayout.LayoutParams(bw, hgt));
+                LinearLayout.LayoutParams wl2 = new LinearLayout.LayoutParams(bw + dp(8), hgt);
+                wl2.leftMargin = gap;
+                root.addView(wrap, wl2);
+                root.bub = wrap;
+            } else {
+                LinearLayout.LayoutParams bl2 = new LinearLayout.LayoutParams(bw, hgt);
+                bl2.leftMargin = gap;
+                root.addView(b, bl2);
+                root.bub = b;
+            }
+            root.hgt = hgt;
             lastMore = Math.max(0, more);
             if (!bub.id.equals(lastBubId)) {
-                // titisan keluar dari sisi pulau, jambatan meregang lalu putus
-                b.setTranslationX(-(gap + bw / 2f));
-                b.setScaleX(0.4f);
-                b.setScaleY(0.4f);
-                b.setPivotY(0);
-                b.animate().translationX(0).scaleX(1f).scaleY(1f).setDuration(520)
-                        .setInterpolator(new OvershootInterpolator(1.1f)).start();
-                bridge.setPivotY(0);
-                bridge.setScaleY(1.8f);
-                bridge.animate().scaleY(0f).setStartDelay(260).setDuration(360).setInterpolator(EASE).start();
-            } else bridge.setScaleY(0f);
+                // titisan keluar dari sisi pulau: jambatan cecair meregang, menipis lalu putus
+                View g = root.bub;
+                g.setPivotX(0);
+                g.setPivotY(0);
+                g.setTranslationX(-(gap + bw * 0.75f));
+                g.setScaleX(0.5f);
+                g.setScaleY(0.5f);
+                g.animate().translationX(0).scaleX(1f).scaleY(1f).setDuration(560)
+                        .setInterpolator(new OvershootInterpolator(0.9f))
+                        .setUpdateListener(a -> root.invalidate()).start();
+                root.goo = 1f;
+                android.animation.ValueAnimator ga = android.animation.ValueAnimator.ofFloat(1f, 0f);
+                ga.setStartDelay(140);
+                ga.setDuration(520);
+                ga.setInterpolator(EASE);
+                ga.addUpdateListener(a -> { root.goo = (float) a.getAnimatedValue(); root.invalidate(); });
+                ga.start();
+            }
         }
 
         if (bub == null) lastMore = 0;
