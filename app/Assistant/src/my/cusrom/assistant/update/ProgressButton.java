@@ -122,6 +122,16 @@ public final class ProgressButton extends TextView {
     @Override
     protected void onDraw(Canvas c) {
         if (mode == NORMAL) { super.onDraw(c); return; }
+        // TextView satu baris + teks di tengah: susun atur sangat lebar dan paparan ditatal ke tengahnya
+        // (getScrollX() besar), View.draw() sudah anjak kanvas. Batalkan anjakan itu, jika tidak bar
+        // dan teks dilukis jauh di luar butang (butang kelihatan kosong).
+        c.save();
+        c.translate(getScrollX(), getScrollY());
+        drawProgress(c);
+        c.restore();
+    }
+
+    private void drawProgress(Canvas c) {
         int w = getWidth(), h = getHeight();
         float rad = h / 2f;
         r.set(0, 0, w, h);
