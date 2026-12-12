@@ -470,7 +470,9 @@ public final class MediaPill {
                     if (!ch && !pr) continue;
                     if (top == null) top = topPkg();   // dibaca hanya bila ada calon
                     if (n.getPackageName().equals(top)) continue;
-                    if (ch && !n.getPackageName().equals(me)) {
+                    // app sendiri dilangkau, kecuali rakam skrin CusRom (jubin CC / Game Space): cip
+                    // merah sistem disembunyikan (hide_screenrecord_chip), jadi pulau yang menunjukkannya
+                    if (ch && (!n.getPackageName().equals(me) || ownRec(n))) {
                         // rakaman (skrin/suara) di atas pemasa: ia merakam sekarang
                         int pri = isRec(n) ? 80 : tg.down ? 70 : 60;
                         a.add(new Act(T_CHRONO, pri, "chrono:" + n.getKey(), n));
@@ -853,10 +855,17 @@ public final class MediaPill {
         return t == null ? "" : t.format();
     }
 
+    /** Notifikasi rakam skrin CusRom sendiri (ScreenRecorder). */
+    private static boolean ownRec(StatusBarNotification n) {
+        return n != null && "my.cusrom.assistant".equals(n.getPackageName())
+                && my.cusrom.assistant.game.ScreenRecorder.CH.equals(n.getNotification().getChannelId());
+    }
+
     /** Rakaman berjalan: Perakam LineageOS, atau rakam skrin SystemUI (kronometer dari SystemUI). */
     private static boolean isRec(StatusBarNotification n) {
         if (n == null) return false;
         if (Timing.recorder(n.getPackageName())) return true;
+        if (ownRec(n)) return true;
         Notification x = n.getNotification();
         return "com.android.systemui".equals(n.getPackageName()) && x.extras != null
                 && x.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);

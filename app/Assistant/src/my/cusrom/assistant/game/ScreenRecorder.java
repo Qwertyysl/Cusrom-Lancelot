@@ -40,7 +40,7 @@ import my.cusrom.assistant.R;
  */
 public final class ScreenRecorder extends Service {
     static final String TAG = "CusRomRecord";
-    private static final String CH = "cusrom_record";
+    public static final String CH = "cusrom_record";
     private static final String ACT_STOP = "my.cusrom.assistant.REC_STOP";
     private static final int NID = 31;
     /** Untuk jubin Game Space: Mula / Berhenti. */

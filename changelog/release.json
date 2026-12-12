@@ -116,7 +116,10 @@
     "Browser: the normal (non-boost) download speed is now the live speed of the fastest single connection instead of a value measured once at the start, so it moves with the real speed",
     "Browser: the number on the Downloads icon in the menu is no longer cut off, and the address bar no longer keeps the old address after you close a tab or open a new one",
     "Share logs (About) now collects the full system and kernel logs through the CusRom system service, so Android's \"Allow access to all device logs?\" prompt is no longer needed (it often did not appear, leaving only the Assistant's own log)",
-    "Camera: while a photo is still processing, a spinning ring shows around the last-photo button. Tapping it opens the photo with a progress bar, and the processed photo replaces it automatically when ready (tap it to open the gallery). Works in landscape too"
+    "Camera: while a photo is still processing, a spinning ring shows around the last-photo button. Tapping it opens the photo with a progress bar, and the processed photo replaces it automatically when ready (tap it to open the gallery). Works in landscape too",
+    "Live Activity: chat messages in a normal-priority channel (for example Telegram with in-app popups off) now briefly show on the island, then stay in the status bar as usual. Before, the island only took messages Android itself would pop up. Not yet confirmed on a phone",
+    "Live Activity: screen recording started from the Control Centre or Game Space now shows on the island with its timer. Android's red recording chip is hidden, so before this the recording showed nowhere",
+    "Bigger log buffers so shared logs still contain app and boot kernel lines (the fingerprint and charger drivers filled the old 256 KB buffer within minutes)"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -234,6 +237,9 @@
     "Browser: kelajuan muat turun biasa (tanpa boost) kini ialah kelajuan langsung sambungan tunggal terpantas, bukan nilai yang diukur sekali di permulaan, jadi ia bergerak ikut kelajuan sebenar",
     "Browser: nombor pada ikon Muat turun dalam menu tidak lagi terpotong, dan bar alamat tidak lagi menyimpan alamat lama selepas anda menutup tab atau membuka tab baharu",
     "Kongsi log (Perihal) kini mengumpul log sistem dan kernel penuh melalui servis sistem CusRom, jadi soalan Android \"Benarkan akses semua log peranti?\" tidak diperlukan lagi (ia sering tidak muncul dan hanya log Assistant sendiri yang didapati)",
-    "Kamera: semasa foto masih diproses, cincin berputar muncul di sekeliling butang foto terakhir. Tekan untuk buka foto dengan bar proses, dan foto yang siap diproses akan menggantinya secara automatik (tekan untuk buka galeri). Berfungsi dalam landskap juga"
+    "Kamera: semasa foto masih diproses, cincin berputar muncul di sekeliling butang foto terakhir. Tekan untuk buka foto dengan bar proses, dan foto yang siap diproses akan menggantinya secara automatik (tekan untuk buka galeri). Berfungsi dalam landskap juga",
+    "Live Activity: mesej chat dalam saluran keutamaan biasa (contohnya Telegram dengan pop-up dalam app dimatikan) kini muncul sebentar pada island, kemudian kekal di bar status seperti biasa. Sebelum ini island hanya mengambil mesej yang Android sendiri pop-up. Belum disahkan pada telefon",
+    "Live Activity: rakaman skrin yang dimulakan dari Pusat Kawalan atau Game Space kini dipapar pada island dengan pemasanya. Cip merah rakaman Android disembunyikan, jadi sebelum ini rakaman tidak dipapar di mana-mana",
+    "Penimbal log lebih besar supaya log yang dikongsi masih mengandungi baris app dan baris kernel semasa boot (pemacu cap jari dan pengecas memenuhi penimbal 256 KB lama dalam beberapa minit)"
   ]
 }

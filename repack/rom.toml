@@ -76,6 +76,12 @@ system_ext = [
 "debug.svi.logs" = "0"
 "debug.als.logs" = "0"
 "config.svi.xml.print" = "0"
+# Saiz penimbal log: lalai 256K, dan spam pengimbas jari (fpc_tac) & pengecas memenuhinya dalam
+# beberapa minit -> log app (pulau, Assistant) dan baris boot kernel (KernelSU) hilang sebelum
+# Kongsi log. RAM hanya digunakan bila penimbal penuh (~10 MB maksimum).
+"ro.logd.size.main" = "4M"
+"ro.logd.size.system" = "2M"
+"ro.logd.size.kernel" = "2M"
 # Mod PC: JANGAN set persist.wm.debug.desktop_mode_enforce_device_restrictions di sini. Jika
 # "false", Android 17 hidupkan mod desktop (garis "app handle" di atas SETIAP app) dan suis Mod PC
 # tidak dapat mematikannya. Servis CusRom dalam system_server set prop itu ikut suis Mod PC.

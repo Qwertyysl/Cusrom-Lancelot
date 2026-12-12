@@ -136,6 +136,15 @@ public final class Pill {
 
     private static boolean urgent(StatusBarNotification n) { return n.getNotification().fullScreenIntent != null; }
 
+    /** Mesej perbualan: kategori mesej, MessagingStyle, atau perbualan (shortcut) menurut ranking. */
+    static boolean isMessage(StatusBarNotification n, NotificationListenerService.Ranking r) {
+        Notification x = n.getNotification();
+        if (Notification.CATEGORY_MESSAGE.equals(x.category)) return true;
+        String t = x.extras == null ? null : x.extras.getString(Notification.EXTRA_TEMPLATE);
+        if (t != null && t.contains("MessagingStyle")) return true;
+        return r != null && r.isConversation();
+    }
+
     private boolean wanted(StatusBarNotification n, NotificationListenerService.Ranking r) {
         return wanted(n, r, false);
     }
@@ -154,7 +163,11 @@ public final class Pill {
             if (!r.matchesInterruptionFilter() || r.isSuspended()) return false;
             // Jangan Ganggu / Game Space menyekat "peek": hormati (D: tutup melalui DND Game Space)
             if (!u && (r.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) != 0) return false;
-            if (!u && r.getImportance() < NotificationManager.IMPORTANCE_HIGH) return false;
+            // Heads-up Android hanya untuk kepentingan HIGH. Mesej chat (Telegram, WhatsApp dll.) sering
+            // dalam saluran DEFAULT (cth. "Other3" Telegram bila pop-up app dimatikan): ia berbunyi dan
+            // muncul di bar status tetapi tidak pernah naik. Pulau menunjukkannya sebentar seperti iOS.
+            if (!u && r.getImportance() < NotificationManager.IMPORTANCE_HIGH
+                    && !(r.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT && isMessage(n, r))) return false;
         }
         // panggilan pendail yang dipapar oleh CallUi (InCallService): tiada kad segera berganda.
         // Panggilan app lain (WhatsApp, Telegram: urus sendiri) kekal di sini.
