@@ -10,16 +10,32 @@ final class Scripts {
     private Scripts() { }
 
     /** Skrip gabungan untuk tetapan semasa (dibina semula bila tetapan berubah). */
-    static String start(boolean yt, int img, int vid, boolean gpc) {
+    static String start(boolean yt, int img, int vid, boolean gpc, boolean bg) {
         JSONObject cfg = new JSONObject();
         try {
-            cfg.put("yt", yt).put("img", img).put("vid", vid).put("gpc", gpc);
+            cfg.put("yt", yt).put("img", img).put("vid", vid).put("gpc", gpc).put("bg", bg);
         } catch (Exception ignored) { }
         return "(function(C){if(window.__cusrom)return;window.__cusrom=1;\n" + BODY + "\n})(" + cfg + ");";
     }
 
     private static final String BODY = String.join("\n",
         "var H=location.hostname;",
+        // --- Main di latar: laman sentiasa nampak "kelihatan" (YouTube dsb. menjeda bila tersorok),
+        //     dan keadaan media dilaporkan ke browser (CusBg) untuk pemberitahuan/sesi media
+        "if(C.bg){try{var D=Document.prototype;",
+        " Object.defineProperty(D,'hidden',{get:function(){return false},configurable:true});",
+        " Object.defineProperty(D,'webkitHidden',{get:function(){return false},configurable:true});",
+        " Object.defineProperty(D,'visibilityState',{get:function(){return 'visible'},configurable:true});",
+        " Object.defineProperty(D,'webkitVisibilityState',{get:function(){return 'visible'},configurable:true});",
+        " var blk=function(e){e.stopImmediatePropagation();};",
+        " ['visibilitychange','webkitvisibilitychange'].forEach(function(n){window.addEventListener(n,blk,true);document.addEventListener(n,blk,true);});",
+        "}catch(e){}",
+        " if(window.CusBg&&window.top===window){var rq=0,rep=function(){rq=0;var ps=false;",
+        "  var ms=document.querySelectorAll('video,audio');for(var i=0;i<ms.length;i++){var m=ms[i];if(!m.paused&&!m.ended&&!m.muted&&m.volume>0)ps=true;}",
+        "  var t='';try{var md=navigator.mediaSession&&navigator.mediaSession.metadata;if(md)t=md.title||'';}catch(e){}",
+        "  try{CusBg.state(ps,t||document.title||'');}catch(e){}};",
+        "  ['play','playing','pause','ended','emptied','volumechange'].forEach(function(n){document.addEventListener(n,function(){if(!rq)rq=setTimeout(rep,50);},true);});}",
+        "}",
         // --- Global Privacy Control
         "if(C.gpc){try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});}catch(e){}}",
         // --- YouTube: buang data iklan dari respons pemain

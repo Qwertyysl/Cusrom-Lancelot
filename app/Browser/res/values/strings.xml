@@ -221,6 +221,12 @@
     <string name="home_bad">Enter a valid web address</string>
     <string name="on_start">When the browser opens</string>
     <string name="on_start_sub">After it was fully closed</string>
+    <string name="bg_play_title">Play in background</string>
+    <string name="bg_play_sub">Video and audio keep playing after you leave the browser</string>
+    <string name="bg_channel">Background playback</string>
+    <string name="bg_play">Play</string>
+    <string name="bg_pause">Pause</string>
+    <string name="bg_stop">Stop</string>
     <string name="start_continue">Continue where I left off</string>
     <string name="start_new">Start new</string>
     <string name="start_ask">Ask every time</string>

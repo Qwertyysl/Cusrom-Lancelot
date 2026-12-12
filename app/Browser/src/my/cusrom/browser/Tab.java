@@ -157,6 +157,8 @@ final class Tab {
         applySettings();
         wv.setWebViewClient(new Client());
         wv.setWebChromeClient(new Chrome());
+        // laporan keadaan media dari skrip permulaan (hanya main/jeda + tajuk; tiada data lain)
+        wv.addJavascriptInterface(new BgBridge(), "CusBg");
         wv.setDownloadListener((u, ua, cd, mime, len) -> act.download(this, u, ua, cd, mime, len));
         wv.setOnLongClickListener(v -> act.onLongPress(this, wv.getHitTestResult()));
         if (frozen != null) {
@@ -209,7 +211,7 @@ final class Tab {
     private String script() {
         boolean shieldOn = st.on(Store.SHIELD);
         return Scripts.start(shieldOn && st.on(Store.YT), allowImages ? Store.Q_HIGH : st.quality(Store.IMG),
-                allowVideo ? Store.Q_HIGH : st.quality(Store.VID), st.on(Store.GPC));
+                allowVideo ? Store.Q_HIGH : st.quality(Store.VID), st.on(Store.GPC), st.on(Store.BG_PLAY));
     }
 
     void load(String u) {
@@ -238,6 +240,32 @@ final class Tab {
         if (wv.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) wv.getParent()).removeView(wv);
         wv.destroy();
         wv = null;
+    }
+
+    /** Media sedang bermain dalam tab ini (dari skrip CusBg), dan tajuknya. */
+    volatile boolean playing;
+    volatile String mediaTitle;
+
+    final class BgBridge {
+        @android.webkit.JavascriptInterface
+        public void state(boolean p, String title) {
+            act.runOnUiThread(() -> {
+                playing = p;
+                mediaTitle = title;
+                act.onMediaState(Tab.this);
+            });
+        }
+    }
+
+    /** Main/jeda media halaman ini dari pemberitahuan atau kawalan media sistem. */
+    void mediaCommand(String c) {
+        if (wv == null) return;
+        String js = "(function(c){var ms=[].slice.call(document.querySelectorAll('video,audio'));" +
+                "var on=ms.filter(function(m){return !m.paused&&!m.ended});" +
+                "if(c==='toggle')c=on.length?'pause':'play';" +
+                "if(c==='pause'){on.forEach(function(m){m.pause()});return;}" +
+                "var t=ms.filter(function(m){return m.currentTime>0&&!m.ended})[0]||ms[0];if(t)t.play();})('" + c + "')";
+        wv.evaluateJavascript(js, null);
     }
 
     void foreground(boolean fg) {

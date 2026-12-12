@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- hanya bila laman meminta dan pengguna benarkan -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -79,6 +80,10 @@
         <service android:name=".DlService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service android:name=".MediaBg"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service android:name=".ListJob"
             android:exported="false"

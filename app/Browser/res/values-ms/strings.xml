@@ -219,6 +219,12 @@
     <string name="home_bad">Masukkan alamat web yang sah</string>
     <string name="on_start">Bila pelayar dibuka</string>
     <string name="on_start_sub">Selepas ditutup sepenuhnya</string>
+    <string name="bg_play_title">Main di latar</string>
+    <string name="bg_play_sub">Video dan audio terus dimainkan selepas anda keluar dari browser</string>
+    <string name="bg_channel">Main di latar</string>
+    <string name="bg_play">Main</string>
+    <string name="bg_pause">Jeda</string>
+    <string name="bg_stop">Henti</string>
     <string name="start_continue">Sambung dari sesi lalu</string>
     <string name="start_new">Mula baharu</string>
     <string name="start_ask">Tanya setiap kali</string>

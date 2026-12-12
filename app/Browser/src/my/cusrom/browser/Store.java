@@ -15,7 +15,7 @@ final class Store {
             ENGINE = "engine", IMG = "img_q", VID = "vid_q", SAVER_MOBILE = "saver_mobile_only",
             BOOST = "boost", BOOST_CONN = "boost_conn", BOOST_CELL = "boost_cell", GPC = "gpc",
             JS = "javascript", COSMETIC = "cosmetic", DL_DIR = "dl_dir",
-            HOMEPAGE = "homepage", ON_START = "on_start";
+            HOMEPAGE = "homepage", ON_START = "on_start", BG_PLAY = "bg_play";
 
     /** Bila apl dibuka semula: 0 sambung sesi lalu, 1 mula baharu, 2 tanya. */
     static final int START_CONTINUE = 0, START_NEW = 1, START_ASK = 2;

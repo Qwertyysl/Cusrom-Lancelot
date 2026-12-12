@@ -75,6 +75,7 @@ public final class SettingsActivity extends Activity {
         TextView sc = p.chip(this, getString(START_LABELS[Math.max(0, Math.min(2, st.num(Store.ON_START, 0)))]));
         sc.setOnClickListener(v -> startMode());
         ct.addView(p.row(this, R.drawable.ic_tab_count, getString(R.string.on_start), getString(R.string.on_start_sub), sc));
+        toggle(ct, R.drawable.ic_video, Store.BG_PLAY, R.string.bg_play_title, R.string.bg_play_sub);
 
         // ---- carian
         LinearLayout c1 = card(col, getString(R.string.search));

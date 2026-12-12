@@ -176,6 +176,8 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         super.onResume();
         Shield.checkOnOpen(this);          // senarai iklan: semak kemas kini (paling kerap sejam sekali)
         if (fromSettings) { fromSettings = false; settingsChanged(false); }
+        resumed = true;
+        endBackground(false);
         if (cur != null && cur.live()) {
             cur.foreground(true);
             cur.wv.resumeTimers();
@@ -186,16 +188,27 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         if (cur != null && cur.live()) {
             cur.flushStats();
-            cur.foreground(false);
-            cur.wv.pauseTimers();            // hentikan pemasa JS semasa di latar (jimat bateri)
+            if (cur.playing && store.on(Store.BG_PLAY) && !isChangingConfigurations()) {
+                // main di latar: WebView dibiarkan hidup, servis media memastikan proses kekal
+                bgTab = cur;
+                MediaBg.host = new java.lang.ref.WeakReference<>(this);
+                MediaBg.update(this, bgTitle(cur), cur.pageHost, true);
+            } else {
+                cur.foreground(false);
+                cur.wv.pauseTimers();        // hentikan pemasa JS semasa di latar (jimat bateri)
+            }
         }
         saveSession();
     }
 
     @Override
     protected void onDestroy() {
+        h.removeCallbacks(bgIdle);
+        bgTab = null;
+        MediaBg.stop(this);
         for (Tab t : tabs) t.destroy();
         super.onDestroy();
     }
@@ -536,6 +549,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         int i = tabs.indexOf(t);
         if (i < 0) return;
         t.flushStats();
+        if (t == bgTab) endBackground(false);
         tabs.remove(i);
         t.destroy();
         if (t.incog) {
@@ -611,6 +625,52 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         if (t != cur || badgePosted) return;
         badgePosted = true;
         h.postDelayed(() -> { badgePosted = false; updateBadge(); }, 250);
+    }
+
+    // ---------------------------------------------------------------- main di latar
+    private boolean resumed;
+    /** Tab yang terus bermain selepas pengguna keluar dari browser (null = tiada). */
+    private Tab bgTab;
+    /** Dijeda lama di latar: lepaskan WebView seperti biasa supaya bateri tidak terbuang. */
+    private final Runnable bgIdle = () -> endBackground(true);
+    private static final long BG_IDLE_MS = 10 * 60_000L;
+
+    private String bgTitle(Tab t) {
+        String m = t.mediaTitle;
+        if (m != null && !m.trim().isEmpty()) return m.trim();
+        return t.title;
+    }
+
+    /** Keadaan media tab berubah (dari skrip halaman). */
+    void onMediaState(Tab t) {
+        if (t != bgTab || resumed) return;
+        MediaBg.update(this, bgTitle(t), t.pageHost, t.playing);
+        h.removeCallbacks(bgIdle);
+        if (!t.playing) h.postDelayed(bgIdle, BG_IDLE_MS);
+    }
+
+    /** Arahan dari pemberitahuan / kawalan media sistem: play, pause, toggle, stop. */
+    void mediaCommand(String c) {
+        Tab t = bgTab != null ? bgTab : cur;
+        if (t == null || !t.live()) return;
+        if ("stop".equals(c)) {
+            t.mediaCommand("pause");
+            if (!resumed) endBackground(true);
+            return;
+        }
+        t.mediaCommand(c);
+    }
+
+    /** Tamatkan main di latar. pause = aktiviti masih di latar: gunakan jeda yang ditangguhkan. */
+    private void endBackground(boolean pause) {
+        h.removeCallbacks(bgIdle);
+        Tab t = bgTab;
+        bgTab = null;
+        MediaBg.stop(this);
+        if (pause && t != null && t.live()) {
+            t.foreground(false);
+            t.wv.pauseTimers();
+        }
     }
 
     void onTabChanged(Tab t) {
