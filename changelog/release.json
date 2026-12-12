@@ -130,7 +130,8 @@
     "Island: smoother split when a second activity appears; the liquid bridge now thins and breaks cleanly with no leftover line. Two activities of the same kind (screen + voice recording) no longer swap places every second",
     "Browser: new tab focuses the address bar straight away; the search box on the home page is gone. Closing the last tab goes straight to the home page",
     "Browser: redesigned Settings: overview with shield and saver stats, categories (Tabs & startup, Privacy, Data) on their own pages, grouped tiles",
-    "Browser: the Shield panel now opens right under the shield button"
+    "Browser: the Shield panel now opens right under the shield button",
+    "Updater: no button when the phone is already up to date"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -262,6 +263,7 @@
     "Island: pecahan lebih lancar bila aktiviti kedua muncul; jambatan cecair menipis dan putus dengan bersih tanpa garisan tertinggal. Dua aktiviti sama jenis (rakam skrin + rakam suara) tidak lagi bertukar tempat setiap saat",
     "Browser: tab baharu terus fokus pada bar alamat; kotak carian di laman utama dibuang. Tutup tab terakhir terus ke laman utama",
     "Browser: Tetapan direka semula: ringkasan dengan statistik perisai dan penjimat, kategori (Tab & permulaan, Privasi, Data) di halaman sendiri, jubin berkumpulan",
-    "Browser: panel Perisai kini keluar betul-betul di bawah butang perisai"
+    "Browser: panel Perisai kini keluar betul-betul di bawah butang perisai",
+    "Updater: tiada butang bila telefon sudah terkini"
   ]
 }

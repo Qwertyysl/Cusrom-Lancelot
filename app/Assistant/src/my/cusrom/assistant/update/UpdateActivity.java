@@ -128,6 +128,7 @@ public class UpdateActivity extends Activity {
         bar.setVisibility(android.view.View.GONE);
         feedFile = "";
         action.setEnabled(true);
+        action.setVisibility(android.view.View.VISIBLE);
         status.setText(R.string.update_checking);
         detail.setText("");
         action.normal(getString(R.string.update_recheck));
@@ -155,6 +156,7 @@ public class UpdateActivity extends Activity {
         if (best == null) {   // senarai OTA kosong ([])
             status.setText(R.string.update_none);
             detail.setText(R.string.update_none_detail);
+            action.setVisibility(android.view.View.GONE);   // tiada apa untuk dibuat
             return;
         }
         long remote = best.optLong("datetime");
@@ -162,6 +164,7 @@ public class UpdateActivity extends Activity {
         if (remote <= UpdateCheckService.localDate()) {
             status.setText(R.string.update_latest);
             detail.setText(getString(R.string.update_installed, when));
+            action.setVisibility(android.view.View.GONE);   // sudah terkini: tiada butang
             return;
         }
         long size = best.optLong("size", 0);
