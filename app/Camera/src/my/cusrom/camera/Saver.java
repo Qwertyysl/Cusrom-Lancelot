@@ -318,73 +318,39 @@ final class Saver {
         }
     }
 
-    /** Kabur latar: subjek = kepala (muka) + badan di bawahnya; tanpa muka, elips tengah. */
+    /**
+     * Kabur latar: topeng subjek (kepala + rambut + badan dari kotak muka, tanpa muka elips tengah)
+     * diperhalus ikut tepi gambar, latar dikabur tanpa warna subjek meleleh (lihat Portrait).
+     */
     private void portrait(Bitmap b, RectF[] faces, Job j) throws Exception {
         int w = b.getWidth(), h = b.getHeight();
-        int sw = Math.max(1, w / 8), sh = Math.max(1, h / 8);
+        float k = Math.min(1f, Portrait.LOW / (float) Math.max(w, h));
+        int sw = Math.max(1, Math.round(w * k)), sh = Math.max(1, Math.round(h * k));
         Bitmap small = Bitmap.createScaledBitmap(b, sw, sh, true);
         int[] px = new int[sw * sh];
         small.getPixels(px, 0, sw, 0, 0, sw, sh);
-        boxBlur(px, sw, sh, 3);
-        small.setPixels(px, 0, sw, 0, 0, sw, sh);
-        Bitmap blur = Bitmap.createScaledBitmap(small, w, h, true);
         small.recycle();
-        final RectF[] fs = faces == null ? new RectF[0] : faces;
-        final float feather = w * 0.05f;
+        float sx = sw / (float) w, sy = sh / (float) h;
+        float[][] fs = new float[faces == null ? 0 : faces.length][];
+        for (int i = 0; i < fs.length; i++)
+            fs[i] = new float[]{faces[i].left * sx, faces[i].top * sy, faces[i].right * sx, faces[i].bottom * sy};
+        long t0 = System.currentTimeMillis();
+        final Portrait.Low lo = Portrait.build(px, sw, sh, fs);
         List<Future<?>> fut = new ArrayList<>();
         int bands = 8;
         for (int band = 0; band < bands; band++) {
             final int y0 = h * band / bands, y1 = h * (band + 1) / bands;
             fut.add(pool.submit(() -> {
-                int[] a = new int[w], bl = new int[w];
+                int[] a = new int[w];
                 for (int y = y0; y < y1; y++) {
                     b.getPixels(a, 0, w, 0, y, w, 1);
-                    blur.getPixels(bl, 0, w, 0, y, w, 1);
-                    for (int x = 0; x < w; x++) {
-                        float keep = subject(x, y, w, h, fs, feather);
-                        if (keep >= 1) continue;
-                        a[x] = lerp(bl[x], a[x], keep);
-                    }
+                    Portrait.compositeRow(a, y, w, h, lo);
                     b.setPixels(a, 0, w, 0, y, w, 1);
                 }
             }));
         }
         for (Future<?> f : fut) f.get();
-        blur.recycle();
-    }
-
-    private static float subject(float x, float y, int w, int h, RectF[] fs, float feather) {
-        float best = 0;
-        if (fs.length == 0) {
-            float dx = (x - w / 2f) / (w * 0.34f), dy = (y - h * 0.52f) / (h * 0.40f);
-            return edge(1 - (float) Math.sqrt(dx * dx + dy * dy), feather / (w * 0.34f));
-        }
-        for (RectF f : fs) {
-            float cx = f.centerX(), cy = f.centerY(), fw = f.width(), fh = f.height();
-            float dx = (x - cx) / (fw * 0.8f), dy = (y - cy) / (fh * 0.95f);
-            float head = edge(1 - (float) Math.sqrt(dx * dx + dy * dy), feather / fw);
-            float body = 0;
-            float top = f.bottom - fh * 0.1f;
-            if (y > top) {
-                float half = fw * (1.0f + Math.min(1.2f, (y - top) / (fh * 1.2f)));
-                body = edge((half - Math.abs(x - cx)) / half, feather / half);
-            }
-            best = Math.max(best, Math.max(head, body));
-        }
-        return best;
-    }
-
-    private static float edge(float v, float soft) {
-        if (soft <= 0) return v > 0 ? 1 : 0;
-        float t = v / soft;
-        return t <= 0 ? 0 : (t >= 1 ? 1 : t * t * (3 - 2 * t));
-    }
-
-    private static int lerp(int a, int b, float t) {
-        int r = (int) (((a >> 16) & 255) + ((((b >> 16) & 255) - ((a >> 16) & 255)) * t));
-        int g = (int) (((a >> 8) & 255) + ((((b >> 8) & 255) - ((a >> 8) & 255)) * t));
-        int bl = (int) ((a & 255) + (((b & 255) - (a & 255)) * t));
-        return 0xff000000 | (r << 16) | (g << 8) | bl;
+        Log.i(TAG, "potret " + fs.length + " muka, " + sw + "x" + sh + " dalam " + (System.currentTimeMillis() - t0) + " ms");
     }
 
     // ------------------------------------------------------------------ gaya (sama dengan shader)
