@@ -485,6 +485,12 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         return newTab(incog ? null : store.homepage(), parent, incog);
     }
 
+    /** Tab baharu dibuka pengguna: laman utama CusRom terus fokus pada bar alamat (papan kekunci). */
+    private void userNewTab(boolean incog) {
+        Tab t = blankTab(null, incog);
+        if (t.home) h.post(this::search);
+    }
+
     Tab newTab(String url, Tab parent, boolean incog) {
         Tab t = new Tab(this, url, incog && Glue.incognitoSupported());
         t.parent = parent;
@@ -812,7 +818,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         int cols = land ? 8 : 4;
         List<View> cells = new ArrayList<>();
         cells.add(gridItem(R.drawable.ic_add, getString(cur != null && cur.incog ? R.string.new_incognito_tab : R.string.new_tab),
-                true, true, 0, () -> { dis.run(); blankTab(null, cur != null && cur.incog); }));
+                true, true, 0, () -> { dis.run(); userNewTab(cur != null && cur.incog); }));
         cells.add(gridItem(R.drawable.ic_dial_add, getString(R.string.add_to_dial), false, page, 0, () -> {
             dis.run();
             if (homeView.dials().size() >= HomeView.MAX) { Toast.makeText(this, R.string.dial_full, Toast.LENGTH_SHORT).show(); return; }
@@ -865,7 +871,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         }
         if (Glue.incognitoSupported() && (cur == null || !cur.incog)) {
             chips.addView(chip(R.drawable.ic_incognito, getString(R.string.new_incognito_tab), false, () -> {
-                dis.run(); blankTab(null, true); }));
+                dis.run(); userNewTab(true); }));
         }
         if (chips.getChildCount() > 0) {
             android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
@@ -1056,7 +1062,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         TextView ft = pal.text(this, getString(tabsIncog ? R.string.new_incognito_tab : R.string.new_tab), 15, pal.onPc, true);
         ft.setPadding(Pal.dp(this, 10), 0, 0, 0);
         fab.addView(ft);
-        fab.setOnClickListener(v -> { hideTabs(); blankTab(null, tabsIncog); });
+        fab.setOnClickListener(v -> { hideTabs(); userNewTab(tabsIncog); });
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-2, Pal.dp(this, 56), Gravity.BOTTOM | Gravity.END);
         fl.setMargins(0, 0, Pal.dp(this, 16), Pal.dp(this, 16));
         tabsView.addView(fab, fl);
@@ -1125,7 +1131,10 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
 
     private void closeFromGrid(Tab t) {
         boolean wasCur = t == cur;
+        boolean last = tabs.size() == 1 && tabs.get(0) == t;
         closeTab(t);
+        // tab terakhir ditutup: terus ke laman utama (bukan senarai tab dengan satu tab kosong)
+        if (last) { hideTabs(); return; }
         if (tabsShown()) {
             boolean any = false;
             for (Tab k : tabs) if (k.incog == tabsIncog) any = true;
@@ -1138,6 +1147,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
     private void closeGroup(boolean incog) {
         for (Tab t : new ArrayList<>(tabs)) if (t.incog == incog) closeTab(t);
         hideTabs();
+        if (cur == null && !tabs.isEmpty()) select(tabs.get(tabs.size() - 1));
     }
 
     /** Leret kad tab ke tepi untuk tutup. */

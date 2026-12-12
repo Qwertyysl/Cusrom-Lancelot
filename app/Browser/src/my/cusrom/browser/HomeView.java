@@ -89,11 +89,6 @@ final class HomeView extends ScrollView {
 
         LinearLayout main = new LinearLayout(c);
         main.setOrientation(LinearLayout.VERTICAL);
-        if (!land) {
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Pal.dp(c, 56));
-            sl.bottomMargin = Pal.dp(c, 18);
-            main.addView(searchPill(c), sl);
-        }
         LinearLayout head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Pal.dp(c, 4), 0, 0, Pal.dp(c, 8));
@@ -146,20 +141,6 @@ final class HomeView extends ScrollView {
         addView(outer, new LayoutParams(-1, -2));
     }
 
-    /** Pil carian laman utama: membuka bar alamat (papan kekunci terus keluar). */
-    private View searchPill(Context c) {
-        LinearLayout pill = new LinearLayout(c);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(Pal.dp(c, 18), 0, Pal.dp(c, 18), 0);
-        pill.setBackground(p.press(c, p.sch, 28));
-        pill.addView(p.icon(c, R.drawable.ic_search, p.onv, 24));
-        TextView hint = p.text(c, c.getString(R.string.url_hint), 16, p.onv, false);
-        hint.setPadding(Pal.dp(c, 14), 0, 0, 0);
-        pill.addView(hint);
-        pill.setOnClickListener(v -> host.search());
-        return pill;
-    }
-
     /** Laman utama tab penyamaran: penerangan ringkas apa yang tidak disimpan. */
     private void buildIncognito(Context c, boolean land, int pad) {
         LinearLayout col = new LinearLayout(c);
@@ -179,11 +160,6 @@ final class HomeView extends ScrollView {
         s.setGravity(Gravity.CENTER);
         s.setMaxWidth(Pal.dp(c, 420));
         col.addView(s);
-        if (!land) {
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, Pal.dp(c, 56));
-            sl.topMargin = Pal.dp(c, 28);
-            col.addView(searchPill(c), sl);
-        }
         addView(col, new LayoutParams(-1, -2));
     }
 
