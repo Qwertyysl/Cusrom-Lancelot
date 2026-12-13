@@ -99,26 +99,6 @@ public class ChargingActivity extends Activity {
         Ui.note(root, getString(R.string.charging_note));
     }
 
-    /** Sama dengan SlowCharge dalam servis sistem CusRom. */
-    static final String KEY_SLOW = "cusrom_slow_charge";
-    static final int SLOW_LEVEL = 80;
-
-    public static boolean slowSupported() {
-        return "1".equals(my.cusrom.assistant.about.ContributorsActivity.prop("ro.cusrom.slow_charge"));
-    }
-
-    public static boolean slowOn(android.content.Context c) {
-        return Settings.Global.getInt(c.getContentResolver(), KEY_SLOW, 0) == 1;
-    }
-
-    public static void setSlow(android.content.Context c, boolean on) {
-        try {
-            Settings.Global.putInt(c.getContentResolver(), KEY_SLOW, on ? 1 : 0);
-        } catch (Exception e) {
-            android.util.Log.w("CusRomCharge", "cas perlahan", e);
-        }
-    }
-
     /** Kelabukan baris pilihan (gaya sama seperti FaceActivity). */
     private static void disableRow(Switch sw) {
         sw.setEnabled(false);
@@ -149,8 +129,6 @@ public class ChargingActivity extends Activity {
                 : R.string.charging_state_on, lvl);
         if (plugged && ua != Integer.MIN_VALUE && ua != 0) st += " · " + Math.abs(ua) / 1000 + " mA";
         if (plugged && ChargeBoost.get(this).engaged()) st += " · " + getString(R.string.boost_active);
-        if (plugged && reason == 0 && slowSupported() && slowOn(this) && lvl >= SLOW_LEVEL)
-            st += " · " + getString(R.string.slow_charge_active);
         state.setText(st);
     }
 }

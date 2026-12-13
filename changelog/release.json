@@ -151,7 +151,8 @@
     "Camera portrait: background blur is now shown live in the viewfinder before you take the photo. Tap the DEPTH EFFECT label to adjust the blur (f/16 to f/1.4); the saved photo uses the same strength",
     "Private DNS widget redesigned: less empty space, 7-day mini chart on 2x2, full-height chart with wider bars on 4x2, sized correctly in portrait and landscape",
     "Home icon labels follow the system theme instead of the wallpaper: black without shadow in light theme, white with shadow in dark theme",
-    "Private DNS widget 2x2: saved amount no longer cut off on narrow cells"
+    "Private DNS widget 2x2: saved amount no longer cut off on narrow cells",
+    "Removed \"Slow charging after 80%\": charging always runs at full speed (kernel patch, switch and service removed)"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -304,6 +305,7 @@
     "Potret Kamera: kabur latar kini dipapar terus dalam pemidang sebelum mengambil gambar. Tekan label KESAN KEDALAMAN untuk laras kabur (f/16 hingga f/1.4); foto yang disimpan guna kekuatan yang sama",
     "Widget Private DNS direka semula: kurang ruang kosong, carta mini 7 hari pada 2x2, carta penuh tinggi dengan bar lebih lebar pada 4x2, saiz tepat dalam potret dan landskap",
     "Label ikon home ikut tema sistem, bukan wallpaper: hitam tanpa bayang dalam tema cerah, putih berbayang dalam tema gelap",
-    "Widget Private DNS 2x2: jumlah dijimat tidak lagi terpotong pada sel sempit"
+    "Widget Private DNS 2x2: jumlah dijimat tidak lagi terpotong pada sel sempit",
+    "Buang \"Cas perlahan selepas 80%\": pengecasan sentiasa pada kelajuan penuh (tampalan kernel, suis dan servis dibuang)"
   ]
 }
