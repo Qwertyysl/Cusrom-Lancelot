@@ -30,7 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Pemprosesan & simpanan foto: orientasi, potong nisbah, potret, gaya (LUT sama dengan pratonton). */
+/** Pemprosesan & simpanan foto: orientasi, potong nisbah, gaya (LUT sama dengan pratonton). */
 final class Saver {
     private static final String TAG = "CusRomCam";
 
@@ -42,13 +42,7 @@ final class Saver {
         boolean raw;          // panorama: tiada orientasi/gaya
         Cam.Shot shot;
         Looks.Look look; byte[] lut; float mix, grain, hal;
-        boolean square, mirror, portrait;
-        /** Kekuatan kabur potret 0..1 (slider). */
-        float blur = Portrait.DEFAULT_STRENGTH;
-        /** Titik subjek potret dalam foto tegak (0..1), dari pengesanan pratonton. */
-        float ax = 0.5f, ay = 0.55f;
-        /** Subjek dipilih dengan tekan: muka tidak mengatasi titik itu (sama seperti pratonton). */
-        boolean tapped;
+        boolean square, mirror;
         Uri output;           // EXTRA_OUTPUT (app lain), null = galeri
         Location location;
         Slot slot;            // entri galeri awal (pratonton) yang diganti dengan foto penuh
@@ -149,10 +143,7 @@ final class Saver {
             }
             try {
                 Bitmap b = j.raw ? j.bitmap : prepare(j);
-                if (!j.raw) {
-                    if (j.portrait && j.blur > 0.01f) portrait(b, j.shot == null || j.tapped ? null : facesIn(j), j);
-                    grade(b, j);
-                }
+                if (!j.raw) grade(b, j);
                 u = write(b, j);
                 int tw = 240, th = Math.max(1, b.getHeight() * tw / b.getWidth());
                 thumb = Bitmap.createScaledBitmap(b, tw, th, true);
@@ -174,7 +165,7 @@ final class Saver {
 
     /** Tiada kesan yang perlu piksel diubah: boleh tulis bait JPEG HAL terus. */
     private static boolean plain(Job j) {
-        if (j.jpeg == null || j.output != null || j.raw || j.shot == null || j.portrait || j.square) return false;
+        if (j.jpeg == null || j.output != null || j.raw || j.shot == null || j.square) return false;
         if (j.shot.front && j.mirror) return false;
         boolean anyLook = j.lut != null && j.mix > 0.001f && j.look != null && !"none".equals(j.look.id);
         return !anyLook && j.grain <= 0 && j.hal <= 0;
@@ -278,30 +269,6 @@ final class Saver {
         return out;
     }
 
-    /** Muka (koordinat sensor) dipetakan ke foto tegak. */
-    private RectF[] facesIn(Job j) {
-        Cam.Shot s = j.shot;
-        if (s.faces == null || s.faces.length == 0 || s.faceSpace == null || orient == null) return new RectF[0];
-        Rect fs = s.faceSpace;
-        // JPEG meliputi faceSpace pada nisbahnya sendiri (potong tengah)
-        float fa = fs.width() / (float) fs.height(), ia = srcW / (float) srcH;
-        RectF cover = new RectF(fs);
-        if (ia > fa) { float hh = fs.width() / ia; cover.top = fs.centerY() - hh / 2; cover.bottom = fs.centerY() + hh / 2; }
-        else { float ww = fs.height() * ia; cover.left = fs.centerX() - ww / 2; cover.right = fs.centerX() + ww / 2; }
-        Matrix m = new Matrix();
-        m.setRectToRect(cover, new RectF(0, 0, srcW, srcH), Matrix.ScaleToFit.FILL);
-        m.postConcat(orient);
-        List<RectF> out = new ArrayList<>();
-        for (Rect r : s.faces) {
-            RectF f = new RectF(r);
-            m.mapRect(f);
-            if (f.width() > 4) out.add(f);
-        }
-        return out.toArray(new RectF[0]);
-    }
-
-    // ------------------------------------------------------------------ potret
-
     private static void boxBlur(int[] px, int w, int h, int r) {
         int[] tmp = new int[px.length];
         for (int pass = 0; pass < 3; pass++) {
@@ -322,41 +289,6 @@ final class Saver {
                 px[y * w + x] = 0xff000000 | (rs / n << 16) | (gs / n << 8) | bs / n;
             }
         }
-    }
-
-    /**
-     * Kabur latar: subjek dikesan dari foto (ketajaman, warna, muka atau titik subjek pratonton),
-     * diperhalus ikut tepi gambar, latar dikabur tanpa warna subjek meleleh (lihat Portrait).
-     */
-    private void portrait(Bitmap b, RectF[] faces, Job j) throws Exception {
-        int w = b.getWidth(), h = b.getHeight();
-        float k = Math.min(1f, Portrait.LOW / (float) Math.max(w, h));
-        int sw = Math.max(1, Math.round(w * k)), sh = Math.max(1, Math.round(h * k));
-        Bitmap small = Bitmap.createScaledBitmap(b, sw, sh, true);
-        int[] px = new int[sw * sh];
-        small.getPixels(px, 0, sw, 0, 0, sw, sh);
-        small.recycle();
-        float sx = sw / (float) w, sy = sh / (float) h;
-        float[][] fs = new float[faces == null ? 0 : faces.length][];
-        for (int i = 0; i < fs.length; i++)
-            fs[i] = new float[]{faces[i].left * sx, faces[i].top * sy, faces[i].right * sx, faces[i].bottom * sy};
-        long t0 = System.currentTimeMillis();
-        final Portrait.Low lo = Portrait.build(px, sw, sh, fs, j.blur, j.ax, j.ay);
-        List<Future<?>> fut = new ArrayList<>();
-        int bands = 8;
-        for (int band = 0; band < bands; band++) {
-            final int y0 = h * band / bands, y1 = h * (band + 1) / bands;
-            fut.add(pool.submit(() -> {
-                int[] a = new int[w];
-                for (int y = y0; y < y1; y++) {
-                    b.getPixels(a, 0, w, 0, y, w, 1);
-                    Portrait.compositeRow(a, y, w, h, lo);
-                    b.setPixels(a, 0, w, 0, y, w, 1);
-                }
-            }));
-        }
-        for (Future<?> f : fut) f.get();
-        Log.i(TAG, "potret " + fs.length + " muka, " + sw + "x" + sh + " dalam " + (System.currentTimeMillis() - t0) + " ms");
     }
 
     // ------------------------------------------------------------------ gaya (sama dengan shader)

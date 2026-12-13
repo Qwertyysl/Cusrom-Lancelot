@@ -20,7 +20,7 @@ Apa yang membezakan CusRom:
 | Pusat Kawalan | Panel kawalan sendiri: jubin Wi-Fi, Bluetooth, data, DNS, lampu suluh dan pemain media. Susunan boleh diubah |
 | Bar status | Pulau media di sekeliling notch, nombor pada ikon notifikasi, kelajuan rangkaian pada ikon isyarat (boleh dimatikan) |
 | Game Space | Mod prestasi per game, FPS sebenar, rakaman skrin, rekod sesi dan ringkasan 7 hari |
-| CusRom Camera | Foto, video, potret, panorama, mod malam, HDR+ dan gaya filem |
+| CusRom Camera | Foto, video, panorama, mod malam, HDR+ dan gaya filem |
 | Bateri | Notifikasi cas (watt, suhu, anggaran penuh), Boost cas, anggaran kesihatan bateri yang tetap berfungsi walaupun cas sekejap-sekejap |
 | DNS peribadi | Pelayan pratetap (AdGuard dan lain-lain), kiraan iklan disekat, widget skrin utama |
 | Optimize | Skor kesihatan peranti, kosongkan cache, tutup app latar, guna RAM per app |

@@ -36,7 +36,6 @@
     <string name="hint_video">%1$s fps</string>
     <string name="hint_slomo">Dimainkan 4× perlahan</string>
     <string name="hint_timelapse">Satu bingkai setiap setengah saat, dimainkan 30 fps</string>
-    <string name="hint_portrait">Subjek dikesan secara langsung. Tekan objek untuk pilih subjek</string>
     <string name="hint_pano">Tekan, kemudian pusing perlahan ke kanan</string>
     <string name="kind_all">Foto &amp; video</string>
     <string name="kind_photo">Foto</string>
@@ -56,7 +55,7 @@
     <string name="look_nostalgia">Nostalgia</string>
     <string name="look_nostalgia_d">Highlight amber, bayang sedikit hijau. Rasa album keluarga lama.</string>
     <string name="look_portrait400">Potret 400</string>
-    <string name="look_portrait400_d">Kulit hangat, kontras lembut, butiran halus. Dibina untuk mod Potret.</string>
+    <string name="look_portrait400_d">Kulit hangat, kontras lembut, butiran halus. Dibina untuk gambar orang.</string>
     <string name="look_tungsten">Tungsten 800</string>
     <string name="look_tungsten_d">Imbangan sejuk untuk lampu malam, cahaya merah lembut (halasi) di sekeliling lampu.</string>
     <string name="look_slide">Slaid 64</string>
@@ -69,7 +68,6 @@
     <string name="look_mono_d">Hitam putih kontras tinggi, hitam pekat, butiran tajam.</string>
     <string name="mode_photo">Foto</string>
     <string name="mode_video">Video</string>
-    <string name="mode_portrait">Potret</string>
     <string name="mode_pano">Panorama</string>
     <string name="mode_slomo">Slo-mo</string>
     <string name="mode_timelapse">Selang masa</string>
@@ -77,8 +75,6 @@
     <string name="night_hold">Tahan pegun %1$d/%2$d</string>
     <string name="pano_guide">Gerakkan telefon perlahan ke kanan</string>
     <string name="pano_short">Panorama terlalu pendek</string>
-    <string name="portrait_label">KESAN KEDALAMAN</string>
-    <string name="portrait_blur">Kabur</string>
     <string name="settings">Tetapan</string>
     <string name="settings_title">Tetapan kamera</string>
     <string name="s_photo_res">Resolusi %1$s</string>

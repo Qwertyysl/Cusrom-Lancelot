@@ -60,11 +60,12 @@ import java.util.Locale;
 public class CameraActivity extends Activity implements GlRender.Host, Cam.Listener, Pano.Host {
     static final String TAG = "CusRomCam";
 
-    static final int M_TIMELAPSE = 0, M_SLOMO = 1, M_VIDEO = 2, M_PHOTO = 3, M_PORTRAIT = 4, M_PANO = 5;
+    // 4 = bekas mod potret (dibuang); nombor dikekalkan supaya mod tersimpan lama tidak beralih
+    static final int M_TIMELAPSE = 0, M_SLOMO = 1, M_VIDEO = 2, M_PHOTO = 3, M_PANO = 5;
     private static final int[] MODE_NAMES = {R.string.mode_timelapse, R.string.mode_slomo, R.string.mode_video,
-            R.string.mode_photo, R.string.mode_portrait, R.string.mode_pano};
+            R.string.mode_photo, 0, R.string.mode_pano};
     private static final int[] MODE_HINTS = {R.string.hint_timelapse, R.string.hint_slomo, R.string.hint_video,
-            R.string.hint_photo, R.string.hint_portrait, R.string.hint_pano};
+            R.string.hint_photo, 0, R.string.hint_pano};
 
     /** Jenis intent: biasa, tangkap foto untuk app lain, tangkap video untuk app lain. */
     private static final int I_NONE = 0, I_IMAGE = 1, I_VIDEO = 2;
@@ -120,7 +121,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private SurfaceView sv;
     private Views.Grid grid;
     private Views.Focus focusV;
-    private TextView resChip, recTime, nightBadge, vfLabel, hint, countdown, panoGuide;
+    private TextView resChip, recTime, nightBadge, hint, countdown, panoGuide;
     private ImageView flashBtn, moreBtn, thumb, flipBtn;
     /** Foto yang masih diproses (slot -> salinan kecil pratonton untuk paparan semakan). */
     private final java.util.Map<Saver.Slot, Bitmap> processing = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
@@ -246,7 +247,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (s != null && s.hs && s.hsSizes.length > 0) modes.add(M_SLOMO);
         modes.add(M_VIDEO);
         modes.add(M_PHOTO);
-        modes.add(M_PORTRAIT);
         if (pano.supported()) modes.add(M_PANO);
     }
 
@@ -276,7 +276,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (recorder.active()) stopRec();
         if (pano.running()) pano.stop();
         main.removeCallbacks(tick);
-        portraitLive(false);
         cancelCountdown();
         cam.close();
         super.onPause();
@@ -286,7 +285,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         cam.quit();
         gl.release();
         saver.shutdown();
-        pExec.shutdownNow();
         sound.release();
         super.onDestroy();
     }
@@ -930,13 +928,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         j.hal = prefs.halation(k) / 100f;
         j.square = prefs.ratio() == Prefs.RATIO_11;
         j.mirror = prefs.mirror();
-        j.portrait = mode == M_PORTRAIT;
-        j.blur = prefs.portraitBlur() / 100f;
-        if (j.portrait) {
-            float[] an = portraitAnchor(j.mirror);
-            j.ax = an[0]; j.ay = an[1];
-            j.tapped = pTapX >= 0;
-        }
         j.output = intentKind == I_IMAGE ? intentOutput : null;
         j.location = location();
         if (shot != null) j.slot = shot.slot;
@@ -1215,43 +1206,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         nightBadge.setBackground(Ui.round(Ui.YELLOW, dp(14)));
         vf.addView(nightBadge, at(-2, -2, Gravity.TOP | Gravity.START, dp(14), dp(14), 0, 0));
 
-        vfLabel = Ui.text(this, "", 12, Ui.INK, true);
-        vfLabel.setLetterSpacing(0.06f);
-        vfLabel.setPadding(dp(12), dp(6), dp(12), dp(6));
-        vfLabel.setBackground(Ui.round(Ui.YELLOW, dp(8)));
-        vf.addView(vfLabel, at(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(14), 0, 0));
-        // potret: tekan label -> slider kabur (f/nombor), kesan terus kelihatan dalam pratonton
-        vfLabel.setOnClickListener(v -> {
-            if (mode != M_PORTRAIT) return;
-            blurRow.setVisibility(blurRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
-            vfLabel.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-        });
-        blurRow = new LinearLayout(this);
-        blurRow.setGravity(Gravity.CENTER_VERTICAL);
-        blurRow.setPadding(dp(14), dp(6), dp(14), dp(6));
-        blurRow.setBackground(Ui.round(0xB0000000, dp(22)));
-        blurRow.setVisibility(View.GONE);
-        TextView bt = Ui.text(this, getString(R.string.portrait_blur), 12, 0xFFFFFFFF, true);
-        blurRow.addView(bt);
-        blurBar = new SeekBar(this);
-        blurBar.setMax(100);
-        blurBar.setProgress(prefs.portraitBlur());
-        blurBar.setContentDescription(getString(R.string.portrait_blur));
-        blurBar.setProgressTintList(ColorStateList.valueOf(Ui.YELLOW));
-        blurBar.setThumbTintList(ColorStateList.valueOf(0xFFFFFFFF));
-        blurRow.addView(blurBar, new LinearLayout.LayoutParams(0, -2, 1));
-        blurBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar sb, int pr, boolean user) {
-                if (!user) return;
-                prefs.i("pblur", pr);
-                gl.setPortrait(pr / 100f);
-                vfLabel.setText(portraitLabel());
-            }
-            @Override public void onStartTrackingTouch(SeekBar sb) { }
-            @Override public void onStopTrackingTouch(SeekBar sb) { }
-        });
-        vf.addView(blurRow, at(-1, -2, Gravity.BOTTOM, dp(20), 0, dp(20), dp(16)));
-
         panoGuide = Ui.text(this, getString(R.string.pano_guide), 14, 0xFFFFFFFF, true);
         panoGuide.setShadowLayer(dp(4), 0, 0, 0xAA000000);
         vf.addView(panoGuide, at(-1, -2, Gravity.CENTER, dp(24), dp(70), dp(24), 0));
@@ -1280,7 +1234,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 if (closeSheets()) return true;
                 focusV.show(e.getX(), e.getY());
-                if (mode == M_PORTRAIT) portraitTap(e.getX(), e.getY());
                 cam.focus(e.getX() / vf.getWidth(), e.getY() / vf.getHeight(), cur != null && !cur.back());
                 return true;
             }
@@ -1425,120 +1378,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         root.requestLayout();
     }
 
-    // ------------------------------------------------------------------ potret langsung
-
-    private LinearLayout blurRow;
-    private SeekBar blurBar;
-    private volatile boolean pOn;
-    /** Kerja pengesanan subjek (satu thread; bingkai baharu dilangkau selagi bingkai lalu belum siap). */
-    private final java.util.concurrent.ExecutorService pExec = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final java.util.concurrent.atomic.AtomicBoolean pBusy = new java.util.concurrent.atomic.AtomicBoolean();
-    private volatile long pLast;
-    /** Titik subjek yang ditekan (koordinat kandungan 0..1), -1 = tiada (guna muka / tengah). */
-    private volatile float pTapX = -1, pTapY = -1;
-    /** Topeng terlicin (ditulis thread pExec sahaja) dan saiznya. */
-    private volatile float[] pEma;
-    private volatile int pMW, pMH;
-
-    /** "KESAN KEDALAMAN · f/2.8": kekuatan 0..1 dipetakan ke f/16..f/1.4 (logaritma). */
-    private String portraitLabel() {
-        float s = prefs.portraitBlur() / 100f;
-        double f = 16 * Math.pow(1.4 / 16, s);
-        return getString(R.string.portrait_label) + "  \u00b7  f/" + String.format(java.util.Locale.ROOT, f < 10 ? "%.1f" : "%.0f", f);
-    }
-
-    /**
-     * Hidup/mati kabur langsung pratonton. Subjek dikesan dari bingkai pratonton sebenar (~10 kali
-     * sesaat, lihat Portrait.detect): ketajaman fokus, warna berbanding latar, muka / titik tekan.
-     */
-    private void portraitLive(boolean on) {
-        if (on == pOn) { if (on) gl.setPortrait(prefs.portraitBlur() / 100f); return; }
-        pOn = on;
-        if (mode != M_PORTRAIT || !resumed) pTapX = pTapY = -1;   // bukan semasa ambil gambar (busy)
-        if (on) {
-            pExec.execute(() -> pEma = null);
-            gl.setPortrait(prefs.portraitBlur() / 100f);
-            gl.frames(portraitFrames);
-        } else {
-            gl.frames(null);
-            gl.setPortrait(0);
-        }
-    }
-
-    /**
-     * Titik subjek untuk foto: titik tekan, atau pusat jisim topeng pratonton semasa (subjek yang
-     * dilihat pengguna), dipetakan dari ruang kandungan pratonton ke foto tegak (putaran telefon;
-     * kamera depan tanpa cermin -> x diterbalikkan).
-     */
-    private float[] portraitAnchor(boolean mirrorSaved) {
-        float ax = pTapX, ay = pTapY;
-        float[] e = pEma;
-        if (ax < 0 && e != null) {
-            int w = pMW, h = pMH;
-            double sx = 0, sy = 0, sm = 0;
-            if (w * h == e.length)
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++) {
-                        float v = e[y * w + x];
-                        if (v < 0.5f) continue;
-                        sx += v * (x + 0.5f) / w; sy += v * (y + 0.5f) / h; sm += v;
-                    }
-            if (sm > e.length * 0.01) { ax = (float) (sx / sm); ay = (float) (sy / sm); }
-        }
-        if (ax < 0) return new float[]{0.5f, 0.55f};
-        float cw = 1f, ch = gl.contentRatio();
-        double a = Math.toRadians(-deviceOrient);
-        float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
-        float px = (ax - 0.5f) * cw, py = (ay - 0.5f) * ch;
-        boolean side = (deviceOrient % 180) != 0;
-        float uw = side ? ch : cw, uh = side ? cw : ch;
-        float nx = (px * cs + py * sn) / uw + 0.5f, ny = (px * -sn + py * cs) / uh + 0.5f;
-        if (cur != null && !cur.back() && !mirrorSaved) nx = 1 - nx;
-        return new float[]{Portrait.clamp(nx), Portrait.clamp(ny)};
-    }
-
-    /** Tekan pada pratonton (mod potret): titik itu jadi subjek. Koordinat paparan -> kandungan. */
-    private void portraitTap(float vx, float vy) {
-        int vw = vf.getWidth(), vh = vf.getHeight();
-        if (vw <= 0 || vh <= 0) return;
-        float ca = 1f / gl.contentRatio(), ta = vw / (float) vh, sx = 1, sy = 1;
-        if (ca > ta) sx = ca / ta; else sy = ta / ca;
-        pTapX = Portrait.clamp(0.5f + (vx / vw - 0.5f) / sx);
-        pTapY = Portrait.clamp(0.5f + (vy / vh - 0.5f) / sy);
-    }
-
-    private final GlRender.FrameSink portraitFrames = new GlRender.FrameSink() {
-        @Override public boolean want() {
-            return pOn && resumed && !pBusy.get() && android.os.SystemClock.uptimeMillis() - pLast >= 90;
-        }
-
-        @Override public void frame(int[] px, int w, int h) {
-            pBusy.set(true);
-            pLast = android.os.SystemClock.uptimeMillis();
-            final boolean front = cur != null && !cur.back();
-            final int orient = deviceOrient;
-            pExec.execute(() -> {
-                try {
-                    if (!pOn) return;
-                    float[][] faces = cam.previewFaces(front);
-                    float[] m = Portrait.live(px, w, h, faces, orient, pTapX, pTapY);
-                    float[] prev = pEma != null && pEma.length == w * h ? pEma : null;
-                    // licin pada output sahaja (topeng lama tidak masuk ke skor -> ikut bila kamera digerak)
-                    if (prev == null) { pMW = w; pMH = h; pEma = m; }
-                    else for (int i = 0; i < m.length; i++) prev[i] += (m[i] - prev[i]) * 0.6f;
-                    float[] e = pEma;
-                    byte[] b = new byte[e.length];
-                    for (int i = 0; i < e.length; i++) b[i] = (byte) Math.round(Portrait.clamp(e[i]) * 255);
-                    if (pOn) gl.setPortraitMask(b, w, h);
-                } catch (Throwable t) {
-                    Log.w("CusRomCamera", "pengesanan subjek", t);
-                } finally {
-                    pBusy.set(false);
-                }
-            });
-        }
-    };
-
     private void rotateIcons() {
         float r = -deviceOrient;
         if (r < -180) r += 360;
@@ -1566,9 +1405,6 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         grid.setVisibility(prefs.grid() ? View.VISIBLE : View.GONE);
         panoGuide.setVisibility(mode == M_PANO ? View.VISIBLE : View.GONE);
         panoBar.setVisibility(mode == M_PANO && pano.running() ? View.VISIBLE : View.GONE);
-        if (mode == M_PORTRAIT) { vfLabel.setText(portraitLabel()); vfLabel.setVisibility(View.VISIBLE); }
-        else { vfLabel.setVisibility(View.GONE); blurRow.setVisibility(View.GONE); }
-        portraitLive(mode == M_PORTRAIT && !busy);
         // kilat
         boolean flashOk = cur != null && cur.flash && mode != M_PANO;
         flashBtn.setVisibility(flashOk && !busy ? View.VISIBLE : (flashOk && rec ? View.VISIBLE : View.GONE));
@@ -1735,7 +1571,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             int q = (prefs.videoQ() + 1) % (has60 ? 3 : 2);
             prefs.i("videoq", q);
             reopen();
-        } else if (mode == M_PHOTO || mode == M_PORTRAIT) {
+        } else if (mode == M_PHOTO) {
             if (cur == null) return;
             List<Size> s = photoSizes(cur, photoAspect());
             Log.i(TAG, "cip resolusi: kamera " + cur.id + " pilihan " + s);
@@ -1841,7 +1677,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private void refreshSheet() {
         if (sheetGrid == null || sheet.getVisibility() != View.VISIBLE) return;
         sheetGrid.removeAllViews();
-        boolean photo = mode == M_PHOTO || mode == M_PORTRAIT;
+        boolean photo = mode == M_PHOTO;
         boolean video = isVideoMode();
         boolean flashOk = cur != null && cur.flash && mode != M_PANO;
         tile(prefs.flash() == Prefs.FLASH_OFF ? R.drawable.ic_bolt_off : R.drawable.ic_bolt, R.string.ctl_flash,
