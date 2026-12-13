@@ -45,6 +45,8 @@ final class Saver {
         boolean square, mirror, portrait;
         /** Kekuatan kabur potret 0..1 (slider). */
         float blur = Portrait.DEFAULT_STRENGTH;
+        /** Titik subjek potret dalam foto tegak (0..1), dari pengesanan pratonton. */
+        float ax = 0.5f, ay = 0.55f;
         Uri output;           // EXTRA_OUTPUT (app lain), null = galeri
         Location location;
         Slot slot;            // entri galeri awal (pratonton) yang diganti dengan foto penuh
@@ -321,7 +323,7 @@ final class Saver {
     }
 
     /**
-     * Kabur latar: topeng subjek (kepala + rambut + badan dari kotak muka, tanpa muka elips tengah)
+     * Kabur latar: subjek dikesan dari foto (ketajaman, warna, muka atau titik subjek pratonton),
      * diperhalus ikut tepi gambar, latar dikabur tanpa warna subjek meleleh (lihat Portrait).
      */
     private void portrait(Bitmap b, RectF[] faces, Job j) throws Exception {
@@ -337,7 +339,7 @@ final class Saver {
         for (int i = 0; i < fs.length; i++)
             fs[i] = new float[]{faces[i].left * sx, faces[i].top * sy, faces[i].right * sx, faces[i].bottom * sy};
         long t0 = System.currentTimeMillis();
-        final Portrait.Low lo = Portrait.build(px, sw, sh, fs, j.blur);
+        final Portrait.Low lo = Portrait.build(px, sw, sh, fs, j.blur, j.ax, j.ay);
         List<Future<?>> fut = new ArrayList<>();
         int bands = 8;
         for (int band = 0; band < bands; band++) {

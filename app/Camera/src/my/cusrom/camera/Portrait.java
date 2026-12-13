@@ -1,9 +1,9 @@
 package my.cusrom.camera;
 
 /**
- * Potret (kabur latar) tanpa model: topeng subjek dari kotak muka HAL, diperhalus ikut tepi gambar
- * dengan guided filter, dan latar dikaburkan dengan purata berwajaran (warna subjek tidak meleleh
- * ke latar). Semua kerja berat pada resolusi rendah (sisi panjang ~LOW px); gabungan akhir pada
+ * Potret (kabur latar) tanpa model: subjek dikesan dari gambar itu sendiri (ketajaman, warna
+ * berbanding tepi, muka / titik tekan; lihat detect()), diperhalus ikut tepi dengan guided filter,
+ * dan latar dikaburkan dengan purata berwajaran (warna subjek tidak meleleh ke latar). Semua kerja berat pada resolusi rendah (sisi panjang ~LOW px); gabungan akhir pada
  * resolusi penuh secara baris demi baris dengan sampel bilinear.
  *
  * Java tulen (tiada android.*) supaya boleh diuji di luar peranti.
@@ -29,60 +29,23 @@ final class Portrait {
      * @param faces kotak muka dalam koordinat resolusi rendah {left, top, right, bottom}; kosong = elips tengah
      */
     static Low build(int[] px, int sw, int sh, float[][] faces, float strength) {
+        return build(px, sw, sh, faces, strength, 0.5f, 0.55f);
+    }
+
+    /** @param ax,ay titik subjek (0..1) dari pratonton, dipakai bila tiada muka. */
+    static Low build(int[] px, int sw, int sh, float[][] faces, float strength, float ax, float ay) {
         int n = sw * sh;
         float[] lum = new float[n];
         for (int i = 0; i < n; i++) {
             int p = px[i];
             lum[i] = (0.299f * ((p >> 16) & 255) + 0.587f * ((p >> 8) & 255) + 0.114f * (p & 255)) / 255f;
         }
-        // bentuk: pasti subjek (bentuk dikecilkan), anggaran, dan had luar (bentuk dibesarkan)
-        float[] prior = new float[n], core = new float[n], outer = new float[n];
-        for (int y = 0; y < sh; y++)
-            for (int x = 0; x < sw; x++) {
-                int i = y * sw + x;
-                prior[i] = subject(x, y, sw, sh, faces, 1f);
-                core[i] = subject(x, y, sw, sh, faces, 0.62f);
-                outer[i] = subject(x, y, sw, sh, faces, 1.45f);
-            }
-
-        // model warna (histogram RGB 16^3): subjek dari teras, latar dari luar had
-        final int Q = 16;
-        float[] hf = new float[Q * Q * Q], hb = new float[Q * Q * Q];
-        float nf = 0, nb = 0;
-        int[] bin = new int[n];
-        for (int i = 0; i < n; i++) {
-            int p = px[i];
-            int k = (((p >> 20) & 15) * Q + ((p >> 12) & 15)) * Q + ((p >> 4) & 15);
-            bin[i] = k;
-            if (core[i] >= 0.999f) { hf[k]++; nf++; }
-            else if (outer[i] <= 0.001f) { hb[k]++; nb++; }
-        }
-        float[] m = new float[n];
-        boolean colour = nf > 200 && nb > 200;
-        if (colour) {
-            smoothHist(hf, Q); smoothHist(hb, Q);
-            nf = sum(hf); nb = sum(hb);
-        }
-        for (int i = 0; i < n; i++) {
-            if (core[i] >= 0.999f) { m[i] = 1; continue; }
-            if (outer[i] <= 0.001f) { m[i] = 0; continue; }
-            float pc = 0.5f;
-            if (colour) {
-                float a = hf[bin[i]] / nf, b = hb[bin[i]] / nb;
-                pc = (a + 1e-6f) / (a + b + 2e-6f);
-            }
-            // gabung bukti warna dengan bentuk badan (bentuk menang bila warna samar)
-            float conf = Math.abs(pc - 0.5f) * 2;
-            m[i] = clamp(pc * conf * 0.75f + prior[i] * (1 - conf * 0.75f)) * smooth(clamp(outer[i] * 3));
-        }
-
-        // guided filter: buang bintik & ikut tepi sebenar (rambut, bahu)
-        int gr = Math.max(3, Math.round(Math.max(sw, sh) * 0.008f));
-        m = guided(lum, m, sw, sh, gr, 1e-3f);
-        for (int i = 0; i < n; i++) {
-            float t = clamp((m[i] - 0.3f) / 0.4f);
-            m[i] = core[i] >= 0.999f ? 1 : t * t * (3 - 2 * t);
-        }
+        boolean hasFace = faces != null && faces.length > 0;
+        float[] prior = new float[n];
+        if (hasFace)
+            for (int y = 0; y < sh; y++)
+                for (int x = 0; x < sw; x++) prior[y * sw + x] = subject(x, y, sw, sh, faces, 1f);
+        float[] m = detect(px, sw, sh, prior, hasFace, ax, ay, null);
         // lembutkan sedikit supaya tepi tidak bergerigi bila dibesarkan
         boxF(m, sw, sh, 1);
 
@@ -146,12 +109,12 @@ final class Portrait {
     // ------------------------------------------------------------------ pratonton langsung
 
     /**
-     * Topeng pratonton (mw x mh, baris 0 = atas) dari bentuk subject() sahaja (tiada model warna:
-     * pratonton ialah anggaran foto akhir). faces dalam koordinat kandungan ternormal 0..1.
+     * Bentuk badan kasar dari muka (mw x mh, baris 0 = atas, koordinat kandungan ternormal 0..1).
      * deviceOrient (0/90/180/270): badan mengikut arah graviti bila telefon dipegang mendatar.
-     * ema dikemas kini (alpha) supaya kotak muka yang bergetar / hilang sebentar tidak berkelip.
      */
-    static void previewMask(byte[] out, float[] ema, int mw, int mh, float[][] faces, int deviceOrient, float alpha) {
+    static float[] priorMap(int mw, int mh, float[][] faces, int deviceOrient) {
+        float[] out = new float[mw * mh];
+        if (faces == null || faces.length == 0) return out;
         double a = Math.toRadians(-deviceOrient);
         float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
         // vektor kanan & bawah pengguna dalam koordinat skrin (y ke bawah, putaran ikut jam)
@@ -159,7 +122,7 @@ final class Portrait {
         boolean side = (deviceOrient % 180) != 0;
         int uw = side ? mh : mw, uh = side ? mw : mh;
         float cx = mw / 2f, cy = mh / 2f;
-        float[][] fu = new float[faces == null ? 0 : faces.length][];
+        float[][] fu = new float[faces.length][];
         for (int i = 0; i < fu.length; i++) {
             float[] f = faces[i];
             float l = Float.MAX_VALUE, t = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
@@ -174,12 +137,208 @@ final class Portrait {
             for (int x = 0; x < mw; x++) {
                 float px = x + 0.5f - cx, py = y + 0.5f - cy;
                 float ux = px * rx + py * ry + uw / 2f, uy = px * dx + py * dy + uh / 2f;
-                float m = subject(ux, uy, uw, uh, fu, 1f);
-                int i = y * mw + x;
-                float e = ema[i] + (m - ema[i]) * alpha;
-                ema[i] = e;
-                out[i] = (byte) Math.round(clamp(e) * 255);
+                out[y * mw + x] = subject(ux, uy, uw, uh, fu, 1f);
             }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ pengesanan subjek
+
+    /**
+     * Topeng subjek dari gambar itu sendiri (bukan bentuk tetap). Petunjuk:
+     *  - ketajaman setempat: subjek yang difokus lebih tajam dari latar;
+     *  - warna jarang di tepi gambar (tepi atas/kiri/kanan dianggap latar);
+     *  - lokasi: bentuk badan dari muka, atau sekitar titik tekan / tengah.
+     * Kawasan bersambung pada titik subjek sahaja disimpan (lubang di dalamnya diisi), kemudian
+     * diperhalus dengan model warna subjek/latar dan guided filter ikut tepi sebenar.
+     *
+     * @param prior   bentuk badan dari muka (0..1) atau semua 0 bila tiada muka
+     * @param ax,ay   titik subjek (0..1) bila tiada muka
+     * @param prev    topeng sebelumnya (pratonton) untuk kestabilan, atau null
+     */
+    static float[] detect(int[] px, int w, int h, float[] prior, boolean hasFace, float ax, float ay, float[] prev) {
+        int n = w * h, mx = Math.max(w, h);
+        final int Q = 12, QQ = Q * Q * Q;
+        float[] lum = new float[n];
+        int[] bin = new int[n];
+        for (int i = 0; i < n; i++) {
+            int p = px[i], r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+            lum[i] = (0.299f * r + 0.587f * g + 0.114f * b) / 255f;
+            bin[i] = ((r * Q >> 8) * Q + (g * Q >> 8)) * Q + (b * Q >> 8);
+        }
+        // 1. ketajaman (Laplacian setempat), dinormal pada persentil 90
+        float[] shp = new float[n];
+        for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++) {
+                int i = y * w + x;
+                shp[i] = Math.abs(4 * lum[i] - lum[i - 1] - lum[i + 1] - lum[i - w] - lum[i + w]);
+            }
+        boxF(shp, w, h, Math.max(1, Math.round(mx * 0.015f)));
+        float p90 = percentile(shp, 0.9f);
+        for (int i = 0; i < n; i++) shp[i] = clamp(shp[i] / (p90 + 1e-4f));
+        // 2. warna tepi (latar): atas/kiri/kanan penuh, bawah 1/3 (subjek selalunya sampai ke bawah)
+        int bw = Math.max(2, Math.round(Math.min(w, h) * 0.07f));
+        float[] hb = new float[QQ];
+        float nb = 0;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                boolean top = y < bw, sides = x < bw || x >= w - bw, bot = y >= h - bw;
+                if (!top && !sides && !bot) continue;
+                int i = y * w + x;
+                if (prior[i] > 0.5f) continue;
+                float wt = (top || sides) ? 1f : 0.33f;
+                hb[bin[i]] += wt; nb += wt;
+            }
+        smoothHist(hb, Q);
+        float hbs = sum(hb), uni = hbs / QQ;
+        // 3. lokasi
+        float[] loc = new float[n];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                if (hasFace) loc[i] = 0.25f + 0.75f * prior[i];
+                else {
+                    float dx = ((x + 0.5f) / w - ax) / 0.30f, dy = ((y + 0.5f) / h - ay) / 0.36f;
+                    loc[i] = (float) Math.exp(-0.5 * (dx * dx + dy * dy));
+                }
+            }
+        // ketajaman hanya bermakna bila subjek lebih tajam dari latar (latar kabur / jauh); jika tepi
+        // gambar sama tajam (dinding bercorak, semua dalam fokus), beratnya dikurangkan
+        double sIn = 0, wIn = 0, sOut = 0, wOut = 0;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                if (y < bw || x < bw || x >= w - bw) { sOut += shp[i]; wOut++; }
+                sIn += shp[i] * loc[i]; wIn += loc[i];
+            }
+        float mIn = (float) (sIn / Math.max(1e-6, wIn)), mOut = (float) (sOut / Math.max(1e-6, wOut));
+        float ws = 0.65f * clamp((mIn - mOut) / (mIn + 1e-3f) * 2.5f);
+        // skor gabungan
+        float[] sc = new float[n];
+        float smax = 1e-6f;
+        for (int i = 0; i < n; i++) {
+            float d = nb > 20 ? 1f / (1f + 0.6f * hb[bin[i]] / (uni + 1e-6f)) : 0.5f;
+            float v = loc[i] * ((1 - ws) * d + ws * shp[i]);
+            sc[i] = v;
+            smax = Math.max(smax, v);
+        }
+        for (int i = 0; i < n; i++) {
+            sc[i] /= smax;
+            if (prev != null) sc[i] = 0.6f * sc[i] + 0.4f * prev[i];
+        }
+        // 4. ambang Otsu + kawasan bersambung pada titik subjek
+        float t = Math.max(0.15f, Math.min(0.75f, otsu(sc)));
+        int seed = 0;
+        float best = -1;
+        for (int i = 0; i < n; i++) {
+            float v = sc[i] * (hasFace ? prior[i] + 0.01f : loc[i]);
+            if (v > best) { best = v; seed = i; }
+        }
+        boolean[] in = new boolean[n];
+        for (int i = 0; i < n; i++) in[i] = sc[i] > t;
+        boolean[] comp = flood(in, w, h, new int[]{seed}, true);
+        int area = 0;
+        for (boolean c : comp) if (c) area++;
+        if (area < n / 200) comp = in;
+        // isi lubang: bukan-komponen yang tidak sampai ke tepi atas/kiri/kanan (subjek selalunya
+        // menyentuh tepi bawah, jadi bahagian rata seperti baju tidak "bocor" dari bawah)
+        boolean[] outside = new boolean[n];
+        for (int i = 0; i < n; i++) outside[i] = !comp[i];
+        int[] edges = new int[w + 2 * h];
+        int ne = 0;
+        for (int x = 0; x < w; x++) edges[ne++] = x;
+        for (int y = 0; y < h; y++) { edges[ne++] = y * w; edges[ne++] = y * w + w - 1; }
+        boolean[] bgReach = flood(outside, w, h, edges, false);
+        float[] m0 = new float[n], cf = new float[n];
+        for (int i = 0; i < n; i++) {
+            boolean c = comp[i] || !bgReach[i];
+            cf[i] = c ? 1 : 0;
+            m0[i] = c ? Math.max(smooth(clamp((sc[i] - t + 0.1f) / 0.2f)), comp[i] ? 0.6f : 1f) : 0;
+        }
+        // 5. model warna: subjek dari bahagian dalam komponen (dihakis, tiada halo ketajaman),
+        //    latar dari kawasan pasti latar (skor rendah, luar komponen)
+        int er = Math.max(1, Math.round(mx * 0.03f));
+        float[] core = cf.clone();
+        boxF(core, w, h, er);
+        float[] hf = new float[QQ], hg = new float[QQ];
+        float nf = 0, ng = 0;
+        for (int i = 0; i < n; i++) {
+            if (core[i] > 0.97f && sc[i] > t) { hf[bin[i]]++; nf++; }
+            else if (cf[i] == 0 && sc[i] < t * 0.7f) { hg[bin[i]]++; ng++; }
+        }
+        boolean colour = nf > 30 && ng > 30;
+        if (colour) { smoothHist(hf, Q); smoothHist(hg, Q); nf = sum(hf); ng = sum(hg); }
+        float[] near = cf.clone();
+        boxF(near, w, h, Math.max(2, Math.round(mx * 0.05f)));
+        float[] m1 = new float[n];
+        for (int i = 0; i < n; i++) {
+            if (near[i] < 0.02f) continue;
+            float v = m0[i];
+            if (colour) {
+                float fa = hf[bin[i]] / nf, fb = hg[bin[i]] / ng;
+                float pc = (fa + 1e-7f) / (fa + fb + 2e-7f);
+                float conf = Math.abs(pc - 0.5f) * 2;
+                conf = core[i] > 0.97f ? conf * 0.3f : conf;   // dalam subjek: bentuk menang
+                v = pc * conf + m0[i] * (1 - conf);
+            }
+            m1[i] = clamp(v) * smooth(clamp(near[i] * 4));
+        }
+        // 6. ikut tepi sebenar
+        m1 = guided(lum, m1, w, h, Math.max(2, Math.round(mx * 0.012f)), 1e-3f);
+        for (int i = 0; i < n; i++) {
+            float q = clamp((m1[i] - 0.3f) / 0.4f);
+            m1[i] = q * q * (3 - 2 * q);
+        }
+        return m1;
+    }
+
+    /** Ambang Otsu bagi nilai 0..1 (64 bekas). */
+    static float otsu(float[] v) {
+        int[] hh = new int[64];
+        for (float x : v) hh[Math.min(63, Math.max(0, (int) (x * 64)))]++;
+        long tot = v.length;
+        double sumAll = 0;
+        for (int i = 0; i < 64; i++) sumAll += i * (double) hh[i];
+        double sb = 0, best = -1;
+        long wb = 0;
+        int bi = 20;
+        for (int i = 0; i < 64; i++) {
+            wb += hh[i];
+            if (wb == 0) continue;
+            long wf = tot - wb;
+            if (wf == 0) break;
+            sb += i * (double) hh[i];
+            double mb = sb / wb, mf = (sumAll - sb) / wf;
+            double between = (double) wb * wf * (mb - mf) * (mb - mf);
+            if (between > best) { best = between; bi = i; }
+        }
+        return (bi + 1) / 64f;
+    }
+
+    /** Isi banjir 4-jiran dari benih atas piksel yang dibenarkan. */
+    private static boolean[] flood(boolean[] ok, int w, int h, int[] seeds, boolean needOk) {
+        int n = w * h;
+        boolean[] seen = new boolean[n];
+        int[] st = new int[n];
+        int sp = 0;
+        for (int s : seeds) if (s >= 0 && s < n && ok[s] && !seen[s]) { seen[s] = true; st[sp++] = s; }
+        if (sp == 0 && needOk && seeds.length > 0) return seen;
+        while (sp > 0) {
+            int i = st[--sp], x = i % w;
+            if (x > 0 && ok[i - 1] && !seen[i - 1]) { seen[i - 1] = true; st[sp++] = i - 1; }
+            if (x < w - 1 && ok[i + 1] && !seen[i + 1]) { seen[i + 1] = true; st[sp++] = i + 1; }
+            if (i >= w && ok[i - w] && !seen[i - w]) { seen[i - w] = true; st[sp++] = i - w; }
+            if (i < n - w && ok[i + w] && !seen[i + w]) { seen[i + w] = true; st[sp++] = i + w; }
+        }
+        return seen;
+    }
+
+    private static float percentile(float[] v, float q) {
+        int step = Math.max(1, v.length / 4096);
+        float[] s = new float[(v.length + step - 1) / step];
+        for (int i = 0, k = 0; i < v.length; i += step) s[k++] = v[i];
+        java.util.Arrays.sort(s);
+        return s[Math.min(s.length - 1, (int) (s.length * q))];
     }
 
     // ------------------------------------------------------------------ topeng kasar

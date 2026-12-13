@@ -276,8 +276,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (recorder.active()) stopRec();
         if (pano.running()) pano.stop();
         main.removeCallbacks(tick);
-        main.removeCallbacks(portraitTick);
-        pOn = false;
+        portraitLive(false);
         cancelCountdown();
         cam.close();
         super.onPause();
@@ -287,6 +286,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         cam.quit();
         gl.release();
         saver.shutdown();
+        pExec.shutdownNow();
         sound.release();
         super.onDestroy();
     }
@@ -932,6 +932,10 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         j.mirror = prefs.mirror();
         j.portrait = mode == M_PORTRAIT;
         j.blur = prefs.portraitBlur() / 100f;
+        if (j.portrait) {
+            float[] an = portraitAnchor(j.mirror);
+            j.ax = an[0]; j.ay = an[1];
+        }
         j.output = intentKind == I_IMAGE ? intentOutput : null;
         j.location = location();
         if (shot != null) j.slot = shot.slot;
@@ -1275,6 +1279,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             @Override public boolean onSingleTapUp(MotionEvent e) {
                 if (closeSheets()) return true;
                 focusV.show(e.getX(), e.getY());
+                if (mode == M_PORTRAIT) portraitTap(e.getX(), e.getY());
                 cam.focus(e.getX() / vf.getWidth(), e.getY() / vf.getHeight(), cur != null && !cur.back());
                 return true;
             }
@@ -1423,11 +1428,16 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     private LinearLayout blurRow;
     private SeekBar blurBar;
-    private static final int PM_W = 72;
-    private int pmH;
-    private byte[] pMask;
-    private float[] pEma;
-    private boolean pOn;
+    private volatile boolean pOn;
+    /** Kerja pengesanan subjek (satu thread; bingkai baharu dilangkau selagi bingkai lalu belum siap). */
+    private final java.util.concurrent.ExecutorService pExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean pBusy = new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile long pLast;
+    /** Titik subjek yang ditekan (koordinat kandungan 0..1), -1 = tiada (guna muka / tengah). */
+    private volatile float pTapX = -1, pTapY = -1;
+    /** Topeng terlicin (ditulis thread pExec sahaja) dan saiznya. */
+    private volatile float[] pEma;
+    private volatile int pMW, pMH;
 
     /** "KESAN KEDALAMAN · f/2.8": kekuatan 0..1 dipetakan ke f/16..f/1.4 (logaritma). */
     private String portraitLabel() {
@@ -1436,29 +1446,97 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         return getString(R.string.portrait_label) + "  \u00b7  f/" + String.format(java.util.Locale.ROOT, f < 10 ? "%.1f" : "%.0f", f);
     }
 
-    /** Hidup/mati kabur langsung pratonton; topeng dibina semula setiap 100 ms dari muka semasa. */
+    /**
+     * Hidup/mati kabur langsung pratonton. Subjek dikesan dari bingkai pratonton sebenar (~10 kali
+     * sesaat, lihat Portrait.detect): ketajaman fokus, warna berbanding latar, muka / titik tekan.
+     */
     private void portraitLive(boolean on) {
         if (on == pOn) { if (on) gl.setPortrait(prefs.portraitBlur() / 100f); return; }
         pOn = on;
-        main.removeCallbacks(portraitTick);
+        pTapX = pTapY = -1;
         if (on) {
-            pEma = null;
+            pExec.execute(() -> pEma = null);
             gl.setPortrait(prefs.portraitBlur() / 100f);
-            main.post(portraitTick);
-        } else gl.setPortrait(0);
+            gl.frames(portraitFrames);
+        } else {
+            gl.frames(null);
+            gl.setPortrait(0);
+        }
     }
 
-    private final Runnable portraitTick = new Runnable() {
-        @Override public void run() {
-            if (!pOn || !resumed) return;
-            int h = Math.max(8, Math.round(PM_W * gl.contentRatio()));
-            if (pEma == null || h != pmH) { pmH = h; pEma = new float[PM_W * h]; pMask = null; }
-            float[][] faces = cam.previewFaces(cur != null && !cur.back());
-            byte[] m = new byte[PM_W * pmH];
-            Portrait.previewMask(m, pEma, PM_W, pmH, faces, deviceOrient, pMask == null ? 1f : 0.35f);
-            pMask = m;
-            gl.setPortraitMask(m, PM_W, pmH);
-            main.postDelayed(this, 100);
+    /**
+     * Titik subjek untuk foto: titik tekan, atau pusat jisim topeng pratonton semasa (subjek yang
+     * dilihat pengguna), dipetakan dari ruang kandungan pratonton ke foto tegak (putaran telefon;
+     * kamera depan tanpa cermin -> x diterbalikkan).
+     */
+    private float[] portraitAnchor(boolean mirrorSaved) {
+        float ax = pTapX, ay = pTapY;
+        float[] e = pEma;
+        if (ax < 0 && e != null) {
+            int w = pMW, h = pMH;
+            double sx = 0, sy = 0, sm = 0;
+            if (w * h == e.length)
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        float v = e[y * w + x];
+                        if (v < 0.5f) continue;
+                        sx += v * (x + 0.5f) / w; sy += v * (y + 0.5f) / h; sm += v;
+                    }
+            if (sm > e.length * 0.01) { ax = (float) (sx / sm); ay = (float) (sy / sm); }
+        }
+        if (ax < 0) return new float[]{0.5f, 0.55f};
+        float cw = 1f, ch = gl.contentRatio();
+        double a = Math.toRadians(-deviceOrient);
+        float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
+        float px = (ax - 0.5f) * cw, py = (ay - 0.5f) * ch;
+        boolean side = (deviceOrient % 180) != 0;
+        float uw = side ? ch : cw, uh = side ? cw : ch;
+        float nx = (px * cs + py * sn) / uw + 0.5f, ny = (px * -sn + py * cs) / uh + 0.5f;
+        if (cur != null && !cur.back() && !mirrorSaved) nx = 1 - nx;
+        return new float[]{Portrait.clamp(nx), Portrait.clamp(ny)};
+    }
+
+    /** Tekan pada pratonton (mod potret): titik itu jadi subjek. Koordinat paparan -> kandungan. */
+    private void portraitTap(float vx, float vy) {
+        int vw = vf.getWidth(), vh = vf.getHeight();
+        if (vw <= 0 || vh <= 0) return;
+        float ca = 1f / gl.contentRatio(), ta = vw / (float) vh, sx = 1, sy = 1;
+        if (ca > ta) sx = ca / ta; else sy = ta / ca;
+        pTapX = Portrait.clamp(0.5f + (vx / vw - 0.5f) / sx);
+        pTapY = Portrait.clamp(0.5f + (vy / vh - 0.5f) / sy);
+    }
+
+    private final GlRender.FrameSink portraitFrames = new GlRender.FrameSink() {
+        @Override public boolean want() {
+            return pOn && resumed && !pBusy.get() && android.os.SystemClock.uptimeMillis() - pLast >= 90;
+        }
+
+        @Override public void frame(int[] px, int w, int h) {
+            pBusy.set(true);
+            pLast = android.os.SystemClock.uptimeMillis();
+            final boolean front = cur != null && !cur.back();
+            final int orient = deviceOrient;
+            pExec.execute(() -> {
+                try {
+                    if (!pOn) return;
+                    float[][] faces = cam.previewFaces(front);
+                    boolean hf = faces.length > 0;
+                    float[] prior = Portrait.priorMap(w, h, faces, orient);
+                    float ax = pTapX >= 0 ? pTapX : 0.5f, ay = pTapY >= 0 ? pTapY : 0.55f;
+                    float[] prev = pEma != null && pEma.length == w * h ? pEma : null;
+                    float[] m = Portrait.detect(px, w, h, prior, hf && pTapX < 0, ax, ay, prev);
+                    if (prev == null) { pMW = w; pMH = h; pEma = m; }
+                    else for (int i = 0; i < m.length; i++) prev[i] += (m[i] - prev[i]) * 0.5f;
+                    float[] e = pEma;
+                    byte[] b = new byte[e.length];
+                    for (int i = 0; i < e.length; i++) b[i] = (byte) Math.round(Portrait.clamp(e[i]) * 255);
+                    if (pOn) gl.setPortraitMask(b, w, h);
+                } catch (Throwable t) {
+                    Log.w("CusRomCamera", "pengesanan subjek", t);
+                } finally {
+                    pBusy.set(false);
+                }
+            });
         }
     };
 

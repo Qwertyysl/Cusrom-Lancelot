@@ -115,6 +115,14 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
             + " o = s;\n"
             + "}\n";
 
+    /** Salinan terus kamera (bingkai kecil untuk pengesanan subjek). */
+    static final String FS_COPY = "#version 300 es\n"
+            + "#extension GL_OES_EGL_image_external_essl3 : require\n"
+            + "precision mediump float;\n"
+            + "uniform samplerExternalOES uCam;\n"
+            + "in vec2 vTex; in vec2 vUv; out vec4 o;\n"
+            + "void main(){ o = vec4(texture(uCam, vTex).rgb, 1.0); }\n";
+
     /** FS dengan campuran potret sebelum gaya. */
     static final String FSP = FS
             .replace("uniform float uMix,", "uniform sampler2D uMask, uBlur; uniform float uMix,")
@@ -126,7 +134,19 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
                     + " vec3 bc = bl.a > 0.02 ? bl.rgb / bl.a : c;\n"
                     + " c = mix(bc, c, pm);\n");
 
-    private int progP, progDown, progBlur, maskTex;
+    private int progP, progDown, progBlur, progCopy, maskTex;
+    private final int[] tapFbo = new int[1], tapTex = new int[1];
+    private int tapW, tapH;
+    private ByteBuffer tapBuf;
+
+    /**
+     * Bingkai kecil untuk pengesanan subjek potret: piksel ARGB pada ruang topeng (baris 0 = atas,
+     * sama seperti setPortraitMask). want() dan frame() dipanggil pada thread GL.
+     */
+    interface FrameSink { boolean want(); void frame(int[] px, int w, int h); }
+    private volatile FrameSink frameSink;
+    void frames(FrameSink s) { frameSink = s; }
+    static final int TAP_LONG = 112;
     private final int[] fbo = new int[2], fboTex = new int[2];
     private int fboW, fboH;
     private boolean portraitOk;
@@ -144,6 +164,7 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         progP = link(VSP, FSP);
         progDown = link(VSP, FS_DOWN);
         progBlur = link(VS_BLUR, FS_BLUR);
+        progCopy = link(VSP, FS_COPY);
         portraitOk = progP != 0 && progDown != 0 && progBlur != 0;
         if (!portraitOk) { Log.w(TAG, "potret langsung dimatikan: shader gagal"); return; }
         int[] t = new int[1];
@@ -151,6 +172,8 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         maskTex = t[0];
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex);
         texParams();
+        GLES30.glGenFramebuffers(1, tapFbo, 0);
+        GLES30.glGenTextures(1, tapTex, 0);
         GLES30.glGenFramebuffers(2, fbo, 0);
         GLES30.glGenTextures(2, fboTex, 0);
     }
@@ -184,6 +207,47 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
         fboW = w; fboH = hh;
         return true;
+    }
+
+    /** Baca bingkai kamera kecil (sisi panjang TAP_LONG) ke FrameSink. */
+    private void tapFrame(FrameSink fs) {
+        if (!portraitOk || progCopy == 0 || !fs.want()) return;
+        int cw = Math.max(1, contentW), ch = Math.max(1, contentH);
+        int w = cw >= ch ? TAP_LONG : Math.max(8, Math.round(TAP_LONG * (float) cw / ch));
+        int hh = cw >= ch ? Math.max(8, Math.round(TAP_LONG * (float) ch / cw)) : TAP_LONG;
+        if (w != tapW || hh != tapH) {
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tapTex[0]);
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, hh, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+            texParams();
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, tapFbo[0]);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tapTex[0], 0);
+            if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+                progCopy = 0;
+                Log.w(TAG, "bingkai pengesanan subjek: FBO tidak lengkap");
+                return;
+            }
+            tapW = w; tapH = hh;
+            tapBuf = ByteBuffer.allocateDirect(w * hh * 4).order(ByteOrder.nativeOrder());
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, tapFbo[0]);
+        GLES30.glViewport(0, 0, tapW, tapH);
+        GLES30.glUseProgram(progCopy);
+        GLES30.glUniform4f(GLES30.glGetUniformLocation(progCopy, "uPos"), 1, 1, 1, 0);
+        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(progCopy, "uTex"), 1, false, stm, 0);
+        bindOes(progCopy, 0);
+        quad(progCopy);
+        tapBuf.position(0);
+        GLES30.glReadPixels(0, 0, tapW, tapH, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, tapBuf);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        // baris GL r <-> vUv.y = (r+0.5)/H; topeng dibaca pada (x, 1 - vUv.y) -> baris topeng k = H-1-r
+        int[] px = new int[tapW * tapH];
+        for (int r = 0; r < tapH; r++) {
+            int o = (tapH - 1 - r) * tapW, b = r * tapW * 4;
+            for (int x = 0; x < tapW; x++, b += 4)
+                px[o + x] = 0xff000000 | ((tapBuf.get(b) & 255) << 16) | ((tapBuf.get(b + 1) & 255) << 8) | (tapBuf.get(b + 2) & 255);
+        }
+        fs.frame(px, tapW, tapH);
     }
 
     private void uploadMask() {
@@ -489,6 +553,10 @@ final class GlRender implements SurfaceTexture.OnFrameAvailableListener {
         if (win != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(dpy, win, win, ctx);
             boolean pd = false;
+            FrameSink fsk = frameSink;
+            if (fsk != null && enc == EGL14.EGL_NO_SURFACE) {
+                try { tapFrame(fsk); } catch (RuntimeException e) { progCopy = 0; Log.w(TAG, "bingkai subjek", e); }
+            }
             try { pd = drawPortrait(winW, winH); }
             catch (RuntimeException e) { portraitOk = false; Log.w(TAG, "potret langsung", e); }
             if (!pd) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0); draw(winW, winH, 0); }

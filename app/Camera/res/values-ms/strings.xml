@@ -36,7 +36,7 @@
     <string name="hint_video">%1$s fps</string>
     <string name="hint_slomo">Dimainkan 4× perlahan</string>
     <string name="hint_timelapse">Satu bingkai setiap setengah saat, dimainkan 30 fps</string>
-    <string name="hint_portrait">Latar dikaburkan di sekeliling subjek yang dikesan</string>
+    <string name="hint_portrait">Subjek dikesan secara langsung. Tekan objek untuk pilih subjek</string>
     <string name="hint_pano">Tekan, kemudian pusing perlahan ke kanan</string>
     <string name="kind_all">Foto &amp; video</string>
     <string name="kind_photo">Foto</string>

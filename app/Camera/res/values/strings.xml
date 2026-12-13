@@ -36,7 +36,7 @@
     <string name="hint_video">%1$s fps</string>
     <string name="hint_slomo">Plays back 4× slower</string>
     <string name="hint_timelapse">One frame every half second, played at 30 fps</string>
-    <string name="hint_portrait">Background blurred around the detected subject</string>
+    <string name="hint_portrait">Subject detected live. Tap an object to pick the subject</string>
     <string name="hint_pano">Tap, then turn slowly to the right</string>
     <string name="kind_all">Photo &amp; video</string>
     <string name="kind_photo">Photo</string>

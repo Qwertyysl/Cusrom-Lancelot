@@ -152,7 +152,8 @@
     "Private DNS widget redesigned: less empty space, 7-day mini chart on 2x2, full-height chart with wider bars on 4x2, sized correctly in portrait and landscape",
     "Home icon labels follow the system theme instead of the wallpaper: black without shadow in light theme, white with shadow in dark theme",
     "Private DNS widget 2x2: saved amount no longer cut off on narrow cells",
-    "Removed \"Slow charging after 80%\": charging always runs at full speed (kernel patch, switch and service removed)"
+    "Removed \"Slow charging after 80%\": charging always runs at full speed (kernel patch, switch and service removed)",
+    "Camera portrait: the subject is now detected live from the preview (focus sharpness, colour against the background, faces) instead of a fixed shape; tap an object to make it the subject; the photo uses the same detection"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -306,6 +307,7 @@
     "Widget Private DNS direka semula: kurang ruang kosong, carta mini 7 hari pada 2x2, carta penuh tinggi dengan bar lebih lebar pada 4x2, saiz tepat dalam potret dan landskap",
     "Label ikon home ikut tema sistem, bukan wallpaper: hitam tanpa bayang dalam tema cerah, putih berbayang dalam tema gelap",
     "Widget Private DNS 2x2: jumlah dijimat tidak lagi terpotong pada sel sempit",
-    "Buang \"Cas perlahan selepas 80%\": pengecasan sentiasa pada kelajuan penuh (tampalan kernel, suis dan servis dibuang)"
+    "Buang \"Cas perlahan selepas 80%\": pengecasan sentiasa pada kelajuan penuh (tampalan kernel, suis dan servis dibuang)",
+    "Kamera potret: subjek kini dikesan secara langsung dari pratonton (ketajaman fokus, warna berbanding latar, muka), bukan bentuk tetap; tekan objek untuk jadikannya subjek; foto guna pengesanan yang sama"
   ]
 }
