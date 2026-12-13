@@ -1,8 +1,8 @@
 {
   "version": "20261213",
-  "name": "CusRom 20261213 R1",
-  "datetime": 1797148478,
-  "tag": "rom-20261213-66",
+  "name": "CusRom 20261213 R2",
+  "datetime": 1797150775,
+  "tag": "rom-20261213-67",
   "changelog": [
     "Removed \"Slow charging after 80%\": charging always runs at full speed (kernel patch, switch and service removed)",
     "Camera: Portrait mode removed. Background blur from a single camera was not reliable enough; Photo mode and the Portrait 400 look stay"
@@ -12,6 +12,14 @@
     "Kamera: mod Potret dibuang. Kabur latar dari satu kamera tidak cukup tepat; mod Foto dan gaya Potret 400 kekal"
   ],
   "history": [
+    {
+      "version": "20261213",
+      "name": "CusRom 20261213 R2",
+      "datetime": 1797150775,
+      "tag": "rom-20261213-67",
+      "changelog": [],
+      "changelog_ms": []
+    },
     {
       "version": "20261213",
       "name": "CusRom 20261213 R1",
