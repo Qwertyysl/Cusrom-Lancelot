@@ -935,6 +935,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         if (j.portrait) {
             float[] an = portraitAnchor(j.mirror);
             j.ax = an[0]; j.ay = an[1];
+            j.tapped = pTapX >= 0;
         }
         j.output = intentKind == I_IMAGE ? intentOutput : null;
         j.location = location();
@@ -1453,7 +1454,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private void portraitLive(boolean on) {
         if (on == pOn) { if (on) gl.setPortrait(prefs.portraitBlur() / 100f); return; }
         pOn = on;
-        pTapX = pTapY = -1;
+        if (mode != M_PORTRAIT || !resumed) pTapX = pTapY = -1;   // bukan semasa ambil gambar (busy)
         if (on) {
             pExec.execute(() -> pEma = null);
             gl.setPortrait(prefs.portraitBlur() / 100f);
@@ -1520,13 +1521,11 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 try {
                     if (!pOn) return;
                     float[][] faces = cam.previewFaces(front);
-                    boolean hf = faces.length > 0;
-                    float[] prior = Portrait.priorMap(w, h, faces, orient);
-                    float ax = pTapX >= 0 ? pTapX : 0.5f, ay = pTapY >= 0 ? pTapY : 0.55f;
+                    float[] m = Portrait.live(px, w, h, faces, orient, pTapX, pTapY);
                     float[] prev = pEma != null && pEma.length == w * h ? pEma : null;
-                    float[] m = Portrait.detect(px, w, h, prior, hf && pTapX < 0, ax, ay, prev);
+                    // licin pada output sahaja (topeng lama tidak masuk ke skor -> ikut bila kamera digerak)
                     if (prev == null) { pMW = w; pMH = h; pEma = m; }
-                    else for (int i = 0; i < m.length; i++) prev[i] += (m[i] - prev[i]) * 0.5f;
+                    else for (int i = 0; i < m.length; i++) prev[i] += (m[i] - prev[i]) * 0.6f;
                     float[] e = pEma;
                     byte[] b = new byte[e.length];
                     for (int i = 0; i < e.length; i++) b[i] = (byte) Math.round(Portrait.clamp(e[i]) * 255);

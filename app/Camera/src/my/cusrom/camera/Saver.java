@@ -47,6 +47,8 @@ final class Saver {
         float blur = Portrait.DEFAULT_STRENGTH;
         /** Titik subjek potret dalam foto tegak (0..1), dari pengesanan pratonton. */
         float ax = 0.5f, ay = 0.55f;
+        /** Subjek dipilih dengan tekan: muka tidak mengatasi titik itu (sama seperti pratonton). */
+        boolean tapped;
         Uri output;           // EXTRA_OUTPUT (app lain), null = galeri
         Location location;
         Slot slot;            // entri galeri awal (pratonton) yang diganti dengan foto penuh
@@ -148,7 +150,7 @@ final class Saver {
             try {
                 Bitmap b = j.raw ? j.bitmap : prepare(j);
                 if (!j.raw) {
-                    if (j.portrait && j.blur > 0.01f) portrait(b, j.shot == null ? null : facesIn(j), j);
+                    if (j.portrait && j.blur > 0.01f) portrait(b, j.shot == null || j.tapped ? null : facesIn(j), j);
                     grade(b, j);
                 }
                 u = write(b, j);

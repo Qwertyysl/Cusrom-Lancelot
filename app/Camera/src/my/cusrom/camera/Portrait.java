@@ -10,6 +10,8 @@ package my.cusrom.camera;
  */
 final class Portrait {
     static final int LOW = 768;
+    /** Sisi panjang untuk pengesanan subjek (sama dengan bingkai pratonton GlRender.TAP_LONG). */
+    static final int DET = 112;
     /** Jejari kabur (nisbah sisi panjang, satu laluan kotak) pada kekuatan 1; lalai 0.6 = 0.018. */
     static final float BLUR = 0.03f;
     static final float DEFAULT_STRENGTH = 0.6f;
@@ -40,12 +42,27 @@ final class Portrait {
             int p = px[i];
             lum[i] = (0.299f * ((p >> 16) & 255) + 0.587f * ((p >> 8) & 255) + 0.114f * (p & 255)) / 255f;
         }
+        // pengesanan pada resolusi pratonton (sama seperti yang dilihat pengguna), kemudian topeng
+        // dibesarkan dan tepinya diperhalus pada resolusi ini dengan guided filter
         boolean hasFace = faces != null && faces.length > 0;
-        float[] prior = new float[n];
+        int dw = sw >= sh ? DET : Math.max(8, Math.round(DET * (float) sw / sh));
+        int dh = sw >= sh ? Math.max(8, Math.round(DET * (float) sh / sw)) : DET;
+        int[] dp = downscale(px, sw, sh, dw, dh);
+        float kx = dw / (float) sw, ky = dh / (float) sh;
+        float[][] df = new float[hasFace ? faces.length : 0][];
+        for (int i = 0; i < df.length; i++)
+            df[i] = new float[]{faces[i][0] * kx, faces[i][1] * ky, faces[i][2] * kx, faces[i][3] * ky};
+        float[] prior = new float[dw * dh];
         if (hasFace)
-            for (int y = 0; y < sh; y++)
-                for (int x = 0; x < sw; x++) prior[y * sw + x] = subject(x, y, sw, sh, faces, 1f);
-        float[] m = detect(px, sw, sh, prior, hasFace, ax, ay, null);
+            for (int y = 0; y < dh; y++)
+                for (int x = 0; x < dw; x++) prior[y * dw + x] = subject(x, y, dw, dh, df, 1f);
+        float[] dm = detect(dp, dw, dh, prior, hasFace, ax, ay);
+        float[] m = upscale(dm, dw, dh, sw, sh);
+        m = guided(lum, m, sw, sh, Math.max(3, Math.round(Math.max(sw, sh) * 0.008f)), 1e-3f);
+        for (int i = 0; i < n; i++) {
+            float t = clamp((m[i] - 0.3f) / 0.4f);
+            m[i] = t * t * (3 - 2 * t);
+        }
         // lembutkan sedikit supaya tepi tidak bergerigi bila dibesarkan
         boxF(m, sw, sh, 1);
 
@@ -154,9 +171,8 @@ final class Portrait {
      *
      * @param prior   bentuk badan dari muka (0..1) atau semua 0 bila tiada muka
      * @param ax,ay   titik subjek (0..1) bila tiada muka
-     * @param prev    topeng sebelumnya (pratonton) untuk kestabilan, atau null
      */
-    static float[] detect(int[] px, int w, int h, float[] prior, boolean hasFace, float ax, float ay, float[] prev) {
+    static float[] detect(int[] px, int w, int h, float[] prior, boolean hasFace, float ax, float ay) {
         int n = w * h, mx = Math.max(w, h);
         final int Q = 12, QQ = Q * Q * Q;
         float[] lum = new float[n];
@@ -222,10 +238,7 @@ final class Portrait {
             sc[i] = v;
             smax = Math.max(smax, v);
         }
-        for (int i = 0; i < n; i++) {
-            sc[i] /= smax;
-            if (prev != null) sc[i] = 0.6f * sc[i] + 0.4f * prev[i];
-        }
+        for (int i = 0; i < n; i++) sc[i] /= smax;
         // 4. ambang Otsu + kawasan bersambung pada titik subjek
         float t = Math.max(0.15f, Math.min(0.75f, otsu(sc)));
         int seed = 0;
@@ -255,41 +268,144 @@ final class Portrait {
             cf[i] = c ? 1 : 0;
             m0[i] = c ? Math.max(smooth(clamp((sc[i] - t + 0.1f) / 0.2f)), comp[i] ? 0.6f : 1f) : 0;
         }
-        // 5. model warna: subjek dari bahagian dalam komponen (dihakis, tiada halo ketajaman),
-        //    latar dari kawasan pasti latar (skor rendah, luar komponen)
-        int er = Math.max(1, Math.round(mx * 0.03f));
-        float[] core = cf.clone();
-        boxF(core, w, h, er);
-        float[] hf = new float[QQ], hg = new float[QQ];
-        float nf = 0, ng = 0;
-        for (int i = 0; i < n; i++) {
-            if (core[i] > 0.97f && sc[i] > t) { hf[bin[i]]++; nf++; }
-            else if (cf[i] == 0 && sc[i] < t * 0.7f) { hg[bin[i]]++; ng++; }
-        }
-        boolean colour = nf > 30 && ng > 30;
-        if (colour) { smoothHist(hf, Q); smoothHist(hg, Q); nf = sum(hf); ng = sum(hg); }
-        float[] near = cf.clone();
-        boxF(near, w, h, Math.max(2, Math.round(mx * 0.05f)));
-        float[] m1 = new float[n];
-        for (int i = 0; i < n; i++) {
-            if (near[i] < 0.02f) continue;
-            float v = m0[i];
-            if (colour) {
+        // 5. penghalusan berulang (gaya GrabCut): model warna subjek/latar dari topeng semasa,
+        //    digabung (Bayes) dengan kebarangkalian ruang (topeng dilicinkan), kemudian hanya kawasan
+        //    bersambung pada titik subjek disimpan. Topeng boleh membesar / mengecut ikut subjek sebenar.
+        float[] m1 = m0;
+        int sr = Math.max(2, Math.round(mx * 0.06f));
+        for (int it = 0; it < 3; it++) {
+            float[] hf = new float[QQ], hg = new float[QQ];
+            float nf = 0, ng = 0;
+            for (int i = 0; i < n; i++) {
+                float v = m1[i];
+                if (v > 0.6f) { hf[bin[i]] += v; nf += v; }
+                else if (v < 0.25f) { hg[bin[i]] += 1 - v; ng += 1 - v; }
+            }
+            if (nf < 20 || ng < 20) break;
+            smoothHist(hf, Q); smoothHist(hg, Q);
+            nf = sum(hf); ng = sum(hg);
+            float[] sp = m1.clone();
+            boxF(sp, w, h, sr);
+            float[] nx = new float[n];
+            for (int i = 0; i < n; i++) {
                 float fa = hf[bin[i]] / nf, fb = hg[bin[i]] / ng;
                 float pc = (fa + 1e-7f) / (fa + fb + 2e-7f);
-                float conf = Math.abs(pc - 0.5f) * 2;
-                conf = core[i] > 0.97f ? conf * 0.3f : conf;   // dalam subjek: bentuk menang
-                v = pc * conf + m0[i] * (1 - conf);
+                float ps = 0.03f + 0.94f * sp[i];
+                float pf = pc * ps, pb = (1 - pc) * (1 - ps);
+                nx[i] = pf / (pf + pb + 1e-9f);
             }
-            m1[i] = clamp(v) * smooth(clamp(near[i] * 4));
+            // kawasan bersambung pada benih
+            boolean[] ok = new boolean[n];
+            for (int i = 0; i < n; i++) ok[i] = nx[i] > 0.5f;
+            boolean[] cc = flood(ok, w, h, new int[]{seed}, true);
+            int ca = 0;
+            for (boolean c : cc) if (c) ca++;
+            if (ca < n / 300) break;
+            for (int i = 0; i < n; i++) if (!cc[i]) nx[i] = Math.min(nx[i], 0.3f) * 0.5f;
+            m1 = nx;
         }
         // 6. ikut tepi sebenar
         m1 = guided(lum, m1, w, h, Math.max(2, Math.round(mx * 0.012f)), 1e-3f);
+        int on = 0;
+        double faceIn = 0, faceN = 0;
         for (int i = 0; i < n; i++) {
             float q = clamp((m1[i] - 0.3f) / 0.4f);
             m1[i] = q * q * (3 - 2 * q);
+            if (m1[i] > 0.5f) on++;
+            if (hasFace && prior[i] > 0.99f) { faceIn += m1[i]; faceN++; }
+        }
+        // jaring keselamatan: tiada subjek / hampir seluruh bingkai / muka tidak dalam topeng
+        // -> bentuk badan dari muka (atau elips di titik subjek) supaya hasil tidak rosak teruk
+        boolean bad = on < n / 100 || on > n * 0.92f || (hasFace && faceN > 0 && faceIn / faceN < 0.6);
+        if (bad) {
+            for (int i = 0; i < n; i++) {
+                float fb;
+                if (hasFace) fb = prior[i];
+                else {
+                    int x = i % w, y = i / w;
+                    float dx = ((x + 0.5f) / w - ax) / 0.30f, dy = ((y + 0.5f) / h - ay) / 0.40f;
+                    fb = edge(1 - (float) Math.sqrt(dx * dx + dy * dy), 0.25f);
+                }
+                m1[i] = hasFace ? Math.max(m1[i] * prior[i], fb * 0.999f) : fb;
+            }
         }
         return m1;
+    }
+
+    /**
+     * Pratonton: topeng (ruang kandungan, baris 0 = atas) dari bingkai kecil. Bingkai diputar ke
+     * orientasi pengguna dahulu (telefon melintang: "bawah" ialah arah graviti), dikesan, kemudian
+     * diputar balik. tx,ty = titik tekan dalam ruang kandungan (-1 = tiada); tekan mengatasi muka.
+     */
+    static float[] live(int[] px, int w, int h, float[][] faces, int orient, float tx, float ty) {
+        int o = ((orient % 360) + 360) % 360;
+        boolean side = o == 90 || o == 270;
+        int uw = side ? h : w, uh = side ? w : h;
+        int[] up = new int[w * h];
+        float[] prior = priorMap(w, h, faces, o), upPrior = new float[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int u = upIndex(x, y, w, h, o);
+                up[u] = px[y * w + x];
+                upPrior[u] = prior[y * w + x];
+            }
+        boolean tapped = tx >= 0 && ty >= 0;
+        float ax = 0.5f, ay = 0.55f;
+        if (tapped) {
+            int u = upIndex(Math.min(w - 1, (int) (tx * w)), Math.min(h - 1, (int) (ty * h)), w, h, o);
+            ax = (u % uw + 0.5f) / uw; ay = (u / uw + 0.5f) / uh;
+        }
+        boolean hf = faces != null && faces.length > 0 && !tapped;
+        float[] um = detect(up, uw, uh, hf ? upPrior : new float[w * h], hf, ax, ay);
+        float[] m = new float[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) m[y * w + x] = um[upIndex(x, y, w, h, o)];
+        return m;
+    }
+
+    /** Indeks piksel kandungan (x, y) dalam bingkai tegak (sama arah dengan priorMap). */
+    static int upIndex(int x, int y, int w, int h, int o) {
+        switch (o) {
+            case 90: return x * h + (h - 1 - y);          // uw = h: ux = h-1-y, uy = x
+            case 180: return (h - 1 - y) * w + (w - 1 - x);
+            case 270: return (w - 1 - x) * h + y;         // ux = y, uy = w-1-x
+            default: return y * w + x;
+        }
+    }
+
+    /** Kecilkan ARGB dengan purata kotak. */
+    static int[] downscale(int[] px, int w, int h, int dw, int dh) {
+        int[] out = new int[dw * dh];
+        for (int y = 0; y < dh; y++) {
+            int y0 = y * h / dh, y1 = Math.max(y0 + 1, (y + 1) * h / dh);
+            for (int x = 0; x < dw; x++) {
+                int x0 = x * w / dw, x1 = Math.max(x0 + 1, (x + 1) * w / dw);
+                long r = 0, g = 0, b = 0, c = 0;
+                for (int yy = y0; yy < y1; yy++)
+                    for (int xx = x0; xx < x1; xx++) {
+                        int p = px[yy * w + xx];
+                        r += (p >> 16) & 255; g += (p >> 8) & 255; b += p & 255; c++;
+                    }
+                out[y * dw + x] = 0xff000000 | (int) (r / c) << 16 | (int) (g / c) << 8 | (int) (b / c);
+            }
+        }
+        return out;
+    }
+
+    /** Besarkan topeng secara bilinear. */
+    static float[] upscale(float[] m, int w, int h, int ow, int oh) {
+        float[] out = new float[ow * oh];
+        for (int y = 0; y < oh; y++) {
+            float sy = Math.max(0, Math.min(h - 1, (y + 0.5f) * h / oh - 0.5f));
+            int y0 = (int) sy, y1 = Math.min(h - 1, y0 + 1);
+            float fy = sy - y0;
+            for (int x = 0; x < ow; x++) {
+                float sx = Math.max(0, Math.min(w - 1, (x + 0.5f) * w / ow - 0.5f));
+                int x0 = (int) sx, x1 = Math.min(w - 1, x0 + 1);
+                out[y * ow + x] = bil(m[y0 * w + x0], m[y0 * w + x1], m[y1 * w + x0], m[y1 * w + x1], sx - x0, fy);
+            }
+        }
+        return out;
     }
 
     /** Ambang Otsu bagi nilai 0..1 (64 bekas). */
