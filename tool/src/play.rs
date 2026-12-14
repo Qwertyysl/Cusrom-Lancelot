@@ -38,8 +38,18 @@ fn copy_clipboard(text: &str) {
 /// ID GSF sah = nombor (16-19 digit perpuluhan).
 pub fn valid_id(s: &str) -> bool { !s.is_empty() && s.len() >= 10 && s.chars().all(|c| c.is_ascii_digit()) }
 
-/// Sandaran tanpa app CusRom: adb root (LineageOS userdebug, perlu 'Rooted debugging' ON)
-/// -> tarik gservices.db -> baca dengan sqlite3 dari platform-tools.
+/// Lokasi gservices.db: Play Services baharu memindahkannya dari GSF ke GMS
+/// (fail lama GSF tinggal sebagai gservices.db.migrated atau tiada langsung).
+pub const GSERVICES_DBS: [&str; 2] = [
+    "/data/data/com.google.android.gms/databases/gservices.db",
+    "/data/data/com.google.android.gsf/databases/gservices.db",
+];
+
+/// SQL tanpa tanda petik (char() = 'android_id') supaya selamat melalui adb shell di semua OS.
+pub const ANDROID_ID_SQL: &str = "select value from main where name=char(97,110,100,114,111,105,100,95,105,100);";
+
+/// Sandaran tanpa app CusRom: adb root (perlu 'Rooted debugging' ON) -> baca gservices.db
+/// dengan sqlite3 di telefon; jika tiada, tarik fail dan baca dengan sqlite3 dari platform-tools.
 fn gsf_via_root(dev: &Dev) -> Option<String> {
     let r = dev.adb(&["root"]);
     if r.text.contains("cannot run as root") { return None; }
@@ -47,21 +57,31 @@ fn gsf_via_root(dev: &Dev) -> Option<String> {
         std::thread::sleep(std::time::Duration::from_secs(3));
         dev.wait(&[Mode::Android], 30, "Waiting for adb (root)...")?;
     }
-    let tmp = dev.env.dir("logs").join("gsf-tmp");
-    let _ = std::fs::create_dir_all(&tmp);
-    let db = "/data/data/com.google.android.gsf/databases/gservices.db";
-    let ok = dev.adb(&["pull", db, &tmp.join("gservices.db").to_string_lossy()]).ok();
-    for ext in ["-wal", "-shm"] {
-        let _ = dev.adb(&["pull", &format!("{db}{ext}"), &tmp.join(format!("gservices.db{ext}")).to_string_lossy()]);
+    let mut found = None;
+    for db in GSERVICES_DBS {
+        let v = dev.shell(&format!("sqlite3 {db} '{ANDROID_ID_SQL}' 2>/dev/null"));
+        if valid_id(&v) { found = Some(v); break; }
+    }
+    if found.is_none() {
+        let sqlite = dev.env.adb.with_file_name(if cfg!(windows) { "sqlite3.exe" } else { "sqlite3" });
+        if sqlite.is_file() {
+            let tmp = dev.env.dir("logs").join("gsf-tmp");
+            for db in GSERVICES_DBS {
+                let _ = std::fs::remove_dir_all(&tmp);
+                let _ = std::fs::create_dir_all(&tmp);
+                if !dev.adb(&["pull", db, &tmp.join("gservices.db").to_string_lossy()]).ok() { continue; }
+                for ext in ["-wal", "-shm", "-journal"] {
+                    let _ = dev.adb(&["pull", &format!("{db}{ext}"), &tmp.join(format!("gservices.db{ext}")).to_string_lossy()]);
+                }
+                let o = crate::cmd::run(&sqlite, &[&tmp.join("gservices.db").to_string_lossy(), ANDROID_ID_SQL], 30);
+                let v = o.text.trim().to_string();
+                if valid_id(&v) { found = Some(v); break; }
+            }
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
     }
     dev.adb(&["unroot"]);
-    if !ok { return None; }
-    let sqlite = dev.env.adb.with_file_name(if cfg!(windows) { "sqlite3.exe" } else { "sqlite3" });
-    let o = crate::cmd::run(&sqlite, &[&tmp.join("gservices.db").to_string_lossy(),
-        "select value from main where name='android_id';"], 30);
-    let _ = std::fs::remove_dir_all(&tmp);
-    let v = o.text.trim().to_string();
-    valid_id(&v).then_some(v)
+    found
 }
 
 pub fn run(dev: &Dev) -> Result<(), String> {
@@ -79,8 +99,9 @@ pub fn run(dev: &Dev) -> Result<(), String> {
         let o = dev.adb(&["shell", "am broadcast -a my.cusrom.assistant.GSF_ID -n my.cusrom.assistant/.BootReceiver"]);
         match parse_broadcast_data(&o.text) {
             Some(v) if valid_id(&v) => id = Some(v),
-            Some(_) => return Err("Google has not generated a GSF ID for this phone yet.\n   \
-                Open the Play Store once, sign in to a Google account, wait 1-2 minutes, then try again.".into()),
+            // Assistant membaca pembekal GSF lama; Play Services baharu menyimpan ID dalam
+            // gservices.db miliknya sendiri, jadi cuba cara kedua sebelum menyerah.
+            Some(_) => ui::warn("Assistant could not see the ID (newer Play Services keeps it elsewhere) — trying the second method."),
             None => ui::warn("Assistant did not answer — trying the second method."),
         }
     } else {
@@ -94,8 +115,9 @@ pub fn run(dev: &Dev) -> Result<(), String> {
             id = gsf_via_root(dev);
         }
     }
-    let id = id.ok_or("Cannot read the GSF ID. Run the Doctor menu (checks Assistant) and send the\n   \
-        logs/cusrom-services-*.txt file for analysis.")?;
+    let id = id.ok_or("Cannot read the GSF ID. Make sure you are signed in to the Play Store, then on the\n   \
+        phone dial *#*#2432546#*#* (Google check-in), wait 1 minute and try again. If it still fails,\n   \
+        run the Doctor menu and send the logs/cusrom-services-*.txt file for analysis.")?;
     println!("\n   This device's GSF ID:  \x1b[1;33m{id}\x1b[0m\n");
     copy_clipboard(&id);
     println!("   Steps:");
@@ -120,5 +142,10 @@ mod tests {
         assert_eq!(parse_broadcast_data("Broadcast completed: result=0"), None);
         assert!(valid_id("3812345678901234567"));
         assert!(!valid_id("NONE (open Play Store)"));
+        // SQL tanpa petik: char() mesti mengeja android_id
+        let codes = [97u8, 110, 100, 114, 111, 105, 100, 95, 105, 100];
+        assert_eq!(std::str::from_utf8(&codes).unwrap(), "android_id");
+        assert!(ANDROID_ID_SQL.contains("char(97,110,100,114,111,105,100,95,105,100)"));
+        assert!(!ANDROID_ID_SQL.contains('\'') && !ANDROID_ID_SQL.contains('"'));
     }
 }
