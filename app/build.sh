@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Bina Assistant.apk, Camera.apk dan Browser.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
 # Guna:  app/build.sh <folder-output>
-# Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+.
+# Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+, Rust + NDK (app/rust).
+# ABIS: ABI pustaka Rust (lalai arm64-v8a sahaja; CI menambah x86_64 untuk emulator).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"
@@ -24,9 +25,25 @@ else
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CusROM" >/dev/null 2>&1
 fi
 
-# build_apk <folder app> <nama apk> [folder stub compile-sahaja]
+# Pustaka Rust (Browser: penapis iklan, Kamera: HDR+/malam/gaya) -> $W/jni/<crate>/lib/<abi>/*.so
+NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+NBIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+[ -x "$NBIN/aarch64-linux-android33-clang" ] || { echo "NDK tiada ($NBIN)"; exit 1; }
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NBIN/aarch64-linux-android33-clang"
+export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NBIN/x86_64-linux-android33-clang"
+RT="${CARGO_TARGET_DIR:-$HERE/rust/target}"
+for abi in ${ABIS:-arm64-v8a}; do
+  case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
+  rustup target add "$t"
+  (cd "$HERE/rust" && cargo build --release --locked --target "$t")
+  for l in cusbrowser cuscamera; do
+    install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
+  done
+done
+
+# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust]
 build_apk() {
-  local APP="$1" NAME="$2" STUBS="${3:-}" B="$W/$2"
+  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" B="$W/$2"
   mkdir -p "$B/classes" "$B/stubs"
   "$BT/aapt2" compile --dir "$APP/res" -o "$B/res.zip"
   "$BT/aapt2" link -I "$JAR" --manifest "$APP/AndroidManifest.xml" -o "$B/base.apk" \
@@ -40,15 +57,21 @@ build_apk() {
   javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" "$B/gen" -name '*.java')
   "$BT/d8" --release --min-api 33 --lib "$JAR" --output "$B" $(find "$B/classes" -name '*.class')
   (cd "$B" && zip -q -j base.apk classes.dex)
-  "$BT/zipalign" -f -p 4 "$B/base.apk" "$B/aligned.apk"
+  if [ -n "$JNI" ]; then
+    # .so tidak dimampat dan dijajar halaman: app sistem memuatkannya terus dari APK
+    # (extractNativeLibs=false); PackageManager tidak mengekstrak pustaka app dalam /product
+    (cd "$W/jni/$JNI" && zip -q -0 -r "$B/base.apk" lib)
+  fi
+  "$BT/zipalign" -f -P 16 4 "$B/base.apk" "$B/aligned.apk"
   "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --out "$OUT/$NAME.apk" "$B/aligned.apk"
   "$BT/apksigner" verify "$OUT/$NAME.apk"
+  "$BT/zipalign" -c -P 16 4 "$OUT/$NAME.apk"
   ls -l "$OUT/$NAME.apk"
 }
 
 build_apk "$HERE/Assistant" Assistant "$HERE/stubs"
-build_apk "$HERE/Camera" Camera
-build_apk "$HERE/Browser" Browser
+build_apk "$HERE/Camera" Camera "" cuscamera
+build_apk "$HERE/Browser" Browser "" cusbrowser
 
 # Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
 mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"

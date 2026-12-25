@@ -3,7 +3,8 @@ package my.cusrom.camera;
 /**
  * HDR gaya Pixel (HDR+): beberapa bingkai yang sengaja digelapkan (EV negatif, supaya langit dan
  * lampu tidak terbakar) dipuratakan untuk membuang hingar, kemudian bayang diangkat semula dengan
- * pemetaan nada setempat. Java tulen (tiada kelas Android) supaya boleh diuji di JVM.
+ * pemetaan nada setempat. Dikira oleh Rust (Rs, app/rust/core/src/hdr.rs); kod Java di sini ialah
+ * sandaran bila pustaka asli gagal dimuat, dan diuji sepadan oleh app/rust/parity. Java tulen (tiada kelas Android) supaya boleh diuji di JVM.
  *
  * Langkah:
  * 1. tambah: setiap bingkai (Y penuh, U/V separuh) dijajarkan ke bingkai pertama (anjakan global,
@@ -17,8 +18,9 @@ package my.cusrom.camera;
  *    sendiri supaya lampu kecil dalam kawasan gelap tidak terbakar;
  * 6. RGB linear x gandaan, kembali ke sRGB dengan kontras S ringan; kroma dilicinkan 3x3.
  */
-final class HdrPlus {
-    interface Rows { void row(int y, int[] argb); }
+final class HdrPlus implements AutoCloseable {
+    /** n baris ARGB bermula di y. */
+    interface Rows { void rows(int y, int n, int[] argb); }
 
     static final int CELL = 32;
     private static final int BAND = 32;
@@ -27,11 +29,23 @@ final class HdrPlus {
     private final byte[] refY, refU, refV;
     private byte[] refSmall;
     private int n;
+    /** Bingkai yang sedang diisi oleh argb(). */
+    private byte[] inY, inU, inV;
+    private int[] uvAcc;
+    private final Rs.Handle nat;
     /** Ringkasan untuk log (diisi oleh add/finish). */
     String note = "";
 
     HdrPlus(int w, int h) {
         this.w = w; this.h = h; cw = w / 2; ch = h / 2;
+        nat = Rs.OK ? new Rs.Handle(Rs.hdrNew(w, h), Rs::hdrFree) : null;
+        if (nat != null) {
+            accY = accU = accV = null;
+            refY = refU = refV = null;
+            return;
+        }
+        inY = new byte[w * h]; inU = new byte[cw * ch]; inV = new byte[cw * ch];
+        uvAcc = new int[w];
         accY = new short[w * h]; refY = new byte[w * h];
         accU = new short[cw * ch]; accV = new short[cw * ch];
         refU = new byte[cw * ch]; refV = new byte[cw * ch];
@@ -41,6 +55,24 @@ final class HdrPlus {
     static long bytesNeeded(int w, int h) { return (long) w * h * 5; }
 
     int frames() { return n; }
+
+    /** Baris bingkai semasa (JPEG dinyahkod): y dan rows genap, piksel rapat. */
+    void argb(int y, int rows, int[] px) {
+        if (nat != null) { Rs.check(Rs.hdrRows(nat.h, y, px, rows * w)); return; }
+        int[] line = new int[w];
+        for (int i = 0; i < rows; i++) {
+            System.arraycopy(px, i * w, line, 0, w);
+            toYuv(line, w, y + i, inY, inU, inV, uvAcc);
+        }
+    }
+
+    /** Bingkai semasa lengkap: gabungkan. */
+    void commit() {
+        if (nat != null) { Rs.check(Rs.hdrAdd(nat.h)); n++; return; }
+        add(inY, inU, inV);
+    }
+
+    @Override public void close() { if (nat != null) nat.close(); }
 
     private byte[] small(byte[] y) {
         int sw = w / 8, sh = h / 8;
@@ -205,6 +237,17 @@ final class HdrPlus {
 
     /** ev = berapa stop bingkai digelapkan (cth. 1). Hasil ARGB baris demi baris. */
     void finish(double ev, Rows out) {
+        if (nat != null) {
+            Rs.check(Rs.hdrFinish(nat.h, ev));
+            int[] px = new int[w * 128];
+            for (int y = 0; y < h; y += 128) {
+                int rows = Math.min(128, h - y);
+                Rs.check(Rs.hdrRender(nat.h, y, px, rows * w));
+                out.rows(y, rows, px);
+            }
+            note = Rs.hdrNote(nat.h);
+            return;
+        }
         int gw = (w + CELL - 1) / CELL, gh = (h + CELL - 1) / CELL;
         float inv = 1f / n;
         // 1. grid purata log2 luminans (sampel setiap 2 px)
@@ -276,7 +319,7 @@ final class HdrPlus {
                     if (mx > 1) { orr /= mx; og /= mx; ob /= mx; }
                     line[x] = 0xff000000 | (ENGAMMA[q(orr)] << 16) | (ENGAMMA[q(og)] << 8) | ENGAMMA[q(ob)];
                 }
-                synchronized (out) { out.row(y, line); }
+                synchronized (out) { out.rows(y, 1, line); }
                     }
                 }
             }, "hdrplus-" + t);

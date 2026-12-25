@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
  * Mod malam: purata beberapa bingkai YUV resolusi penuh. Setiap bingkai dijajarkan ke bingkai
  * pertama (anjakan global, kasar 1/8 kemudian halus), dan piksel yang berbeza terlalu jauh dari
  * rujukan (subjek bergerak) diganti nilai rujukan supaya tiada bayang berganda.
+ * Dikira oleh Rust (Rs, app/rust/core/src/night.rs); kod Java di sini ialah sandaran.
  */
 final class Night {
     private static final String TAG = "CusRomCam";
@@ -18,9 +19,17 @@ final class Night {
     private byte[] refSmall;
     private int n;
     private final byte[] row, rowU, rowV;
+    private final Rs.Handle nat;
 
     Night(int w, int h) {
         this.w = w; this.h = h; cw = w / 2; ch = h / 2;
+        nat = Rs.OK ? new Rs.Handle(Rs.nightNew(w, h), Rs::nightFree) : null;
+        if (nat != null) {
+            accY = accU = accV = null;
+            refY = refU = refV = null;
+            row = rowU = rowV = null;
+            return;
+        }
         accY = new short[w * h]; refY = new byte[w * h];
         accU = new short[cw * ch]; accV = new short[cw * ch];
         refU = new byte[cw * ch]; refV = new byte[cw * ch];
@@ -52,6 +61,12 @@ final class Night {
 
     void add(Image img) {
         Image.Plane[] p = img.getPlanes();
+        if (nat != null) {
+            Rs.check(Rs.nightAdd(nat.h, p[0].getBuffer(), p[0].getRowStride(), p[0].getPixelStride(),
+                    p[1].getBuffer(), p[1].getRowStride(), p[1].getPixelStride(),
+                    p[2].getBuffer(), p[2].getRowStride(), p[2].getPixelStride()));
+            return;
+        }
         if (n == 0) {
             refSmall = small(p[0]);
             for (int y = 0; y < h; y++) {
@@ -138,6 +153,20 @@ final class Night {
      * lift (0..1) = betapa gelap adegan: menentukan sasaran kecerahan.
      */
     Bitmap finish(float lift) {
+        if (nat != null) {
+            try (Rs.Handle k = nat) {
+                Rs.check(Rs.nightFinish(k.h, lift));
+                Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                int[] px = new int[w * 128];
+                for (int y = 0; y < h; y += 128) {
+                    int rows = Math.min(128, h - y);
+                    Rs.check(Rs.nightRender(k.h, y, px, rows * w));
+                    out.setPixels(px, 0, w, 0, y, w, rows);
+                }
+                Log.i(TAG, "malam (rust):" + Rs.nightNote(k.h));
+                return out;
+            }
+        }
         int max = 255 * n;
         // histogram Y (jumlah) untuk titik hitam & purata
         int[] hist = new int[256];

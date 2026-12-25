@@ -4,3 +4,4 @@ tool/target/
 __pycache__/
 *.pyc
 keys/
+app/rust/target/

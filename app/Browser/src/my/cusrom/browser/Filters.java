@@ -1,7 +1,13 @@
 package my.cusrom.browser;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.StringReader;
+import java.lang.ref.Reference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -18,6 +24,9 @@ import java.util.Set;
  *
  * Laju: hos disimpan sebagai cincang 64-bit tersusun (carian binari, ~8 bait setiap hos); corak
  * diindeks mengikut token, jadi setiap permintaan hanya menyemak beberapa peraturan sahaja.
+ *
+ * Enjin sebenar ialah Rust (Rs, app/rust/core/src/filters.rs). Kod Java di sini ialah sandaran bila
+ * pustaka asli gagal dimuat; app/rust/parity menguji keputusan kedua-duanya sama.
  */
 final class Filters {
     static final int ANY = 0, THIRD = 1, FIRST = 2;
@@ -30,6 +39,9 @@ final class Filters {
         int party = ANY;
         String[] incDomains, excDomains;
     }
+
+    /** Pemegang enjin Rust; 0 = guna enjin Java. */
+    private long nat;
 
     long[] hosts = new long[0];          // sekat untuk semua permintaan
     long[] hosts3p = new long[0];        // sekat bila pihak ketiga sahaja
@@ -55,13 +67,29 @@ final class Filters {
 
     // ------------------------------------------------------------------ bina
     static final class Builder {
+        private long nb = Rs.OK ? Rs.builderNew() : 0;
         final Filters f = new Filters();
         final LongList hosts = new LongList(), hosts3p = new LongList(), allow = new LongList();
         final Set<String> genericEx = new HashSet<>();
         /** Selektor yang sama untuk banyak laman disimpan sekali sahaja (jimat memori). */
         private final Map<String, String> pool = new HashMap<>();
 
-        void addAll(BufferedReader r) throws IOException {
+        void addText(String s) {
+            if (nb != 0) { Rs.builderText(nb, s); return; }
+            try { addAll(new BufferedReader(new StringReader(s))); } catch (IOException ignored) { }
+        }
+
+        void addFile(File file) throws IOException {
+            if (nb != 0) {
+                if (!Rs.builderFile(nb, file.getPath())) throw new IOException("baca " + file.getName());
+                return;
+            }
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                addAll(r);
+            }
+        }
+
+        private void addAll(BufferedReader r) throws IOException {
             String line;
             while ((line = r.readLine()) != null) add(line);
         }
@@ -214,6 +242,16 @@ final class Filters {
         }
 
         Filters build() {
+            if (nb != 0) {
+                final long h = Rs.build(nb);
+                nb = 0;
+                if (h == 0) return f;
+                f.nat = h;
+                f.ruleCount = Rs.count(h, 0);
+                f.droppedGeneric = Rs.count(h, 3);
+                Rs.CLEANER.register(f, () -> Rs.free(h));
+                return f;
+            }
             f.hosts = hosts.sorted();
             f.hosts3p = hosts3p.sorted();
             f.allowHosts = allow.sorted();
@@ -322,6 +360,9 @@ final class Filters {
         return false;
     }
 
+    int hostCount() { return nat != 0 ? Rs.count(nat, 1) : hosts.length; }
+    int genericCount() { return nat != 0 ? Rs.count(nat, 2) : genericHide.size(); }
+
     // ------------------------------------------------------------------ padan
     static final int ALLOW = 0, BLOCK = 1, EMPTY = 2;
 
@@ -336,6 +377,10 @@ final class Filters {
      */
     int decide(String url, String host, String pageHost) {
         if (host == null) return ALLOW;
+        if (nat != 0) {
+            // objek mesti hidup sepanjang panggilan: pembersih membebaskan enjin asli
+            try { return Rs.decide(nat, url, host, pageHost); } finally { Reference.reachabilityFence(this); }
+        }
         if (inSet(allowHosts, host)) return ALLOW;
         boolean third = pageHost != null && !site(host).equals(site(pageHost));
         boolean hit = inSet(hosts, host) || (third && inSet(hosts3p, host));
@@ -361,7 +406,11 @@ final class Filters {
 
     /** Hos (atau mana-mana domain induknya) ada dalam senarai. */
     boolean hostListed(String host) {
-        return host != null && inSet(hosts, host);
+        if (host == null) return false;
+        if (nat != 0) {
+            try { return Rs.hostListed(nat, host); } finally { Reference.reachabilityFence(this); }
+        }
+        return inSet(hosts, host);
     }
 
     private boolean anyMatch(Map<String, List<Rule>> idx, List<Rule> un, List<String> toks,
@@ -510,6 +559,12 @@ final class Filters {
 
     /** CSS sembunyi elemen untuk hos ini: umum (dicache) + khusus. */
     String hideCss(String host, boolean generic) {
+        if (nat != 0) {
+            try {
+                String s = Rs.hideCss(nat, host, generic);
+                return s == null ? "" : s;
+            } finally { Reference.reachabilityFence(this); }
+        }
         StringBuilder sb = new StringBuilder();
         if (listed(noCosmetic, host)) return "";
         if (generic && !listed(noGeneric, host)) {

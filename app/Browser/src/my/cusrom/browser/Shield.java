@@ -2,14 +2,10 @@ package my.cusrom.browser;
 
 import android.content.Context;
 import android.util.Log;
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.io.StringReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -90,7 +86,7 @@ final class Shield {
 
     private static Filters seed(String s) {
         Filters.Builder b = new Filters.Builder();
-        try { b.addAll(new BufferedReader(new StringReader(s))); } catch (Exception ignored) { }
+        b.addText(s);
         return b.build();
     }
 
@@ -163,16 +159,15 @@ final class Shield {
     private static Filters build(Context c, String[][] lists, String seed, boolean download) {
         long t0 = System.currentTimeMillis();
         Filters.Builder b = new Filters.Builder();
-        try { b.addAll(new BufferedReader(new StringReader(seed))); } catch (Exception ignored) { }
+        b.addText(seed);
         for (String[] l : lists) {
             File f = new File(dir(c), l[0] + ".txt");
             if (download && (!f.isFile() || System.currentTimeMillis() - f.lastModified() > DAY)) {
                 fetch(l[1], f);
             }
             if (!f.isFile()) continue;
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                    new FileInputStream(f), StandardCharsets.UTF_8))) {
-                b.addAll(r);
+            try {
+                b.addFile(f);
             } catch (Throwable e) {
                 // Senarai rosak: buang supaya muat turun seterusnya mengganti, bukan gagal setiap kali.
                 Log.w(Glue.TAG, "senarai " + l[0] + ": " + e);
@@ -180,8 +175,8 @@ final class Shield {
             }
         }
         Filters f = b.build();
-        Log.i(Glue.TAG, "penapis: " + f.ruleCount + " peraturan, " + f.hosts.length + " hos, "
-                + f.genericHide.size() + " CSS umum (" + f.droppedGeneric + " mahal dibuang), "
+        Log.i(Glue.TAG, "penapis (" + (Rs.OK ? "rust" : "java") + "): " + f.ruleCount + " peraturan, " + f.hostCount() + " hos, "
+                + f.genericCount() + " CSS umum (" + f.droppedGeneric + " mahal dibuang), "
                 + (System.currentTimeMillis() - t0) + " ms");
         return f;
     }

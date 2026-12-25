@@ -50,11 +50,13 @@ for i in $(seq 30); do
   alive || break
   L="$("$ADB" logcat -d -s CusBrowser 2>/dev/null)"
   if echo "$L" | grep -q "muat turun senarai"; then
-    n=$(echo "$L" | grep -c "penapis:")
+    n=$(echo "$L" | grep -c "penapis (\(rust\|java\)):")
     [ "$n" -ge 2 ] && { sleep 5; break; }
   fi
 done
 check "buka pertama + muat turun senarai"
+# pustaka mesti dimuat dari dalam APK (bukan jatuh ke sandaran Java secara senyap)
+if "$ADB" logcat -d -s CusBrowser 2>/dev/null | grep -q "penapis (rust):"; then echo "OK: enjin penapis Rust"; else echo "GAGAL: enjin Rust tidak dimuat"; FAIL=1; fi
 
 echo "== buka semula (keadaan tersimpan)"
 "$ADB" shell am force-stop "$PKG"

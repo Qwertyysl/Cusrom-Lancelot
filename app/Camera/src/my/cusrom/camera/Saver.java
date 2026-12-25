@@ -299,6 +299,7 @@ final class Saver {
         final int w = b.getWidth(), h = b.getHeight();
         // halasi: topeng highlight kabur pada 1/8 resolusi
         final int sw = Math.max(1, w / 8), sh = Math.max(1, h / 8);
+        if (Rs.OK) { gradeNative(b, j, anyLook, w, h, sw, sh); return; }
         final float[] halo;
         if (j.hal > 0) {
             Bitmap small = Bitmap.createScaledBitmap(b, sw, sh, true);
@@ -360,6 +361,27 @@ final class Saver {
             }));
         }
         for (Future<?> f : fut) f.get();
+    }
+
+    /** Gaya warna dalam Rust (app/rust/core/src/grade.rs): sama dengan kod Java di atas, jalur demi jalur. */
+    private static void gradeNative(Bitmap b, Job j, boolean anyLook, int w, int h, int sw, int sh) {
+        int[] small = null;
+        if (j.hal > 0) {
+            Bitmap s = Bitmap.createScaledBitmap(b, sw, sh, true);
+            small = new int[sw * sh];
+            s.getPixels(small, 0, sw, 0, 0, sw, sh);
+            if (s != b) s.recycle();
+        }
+        try (Rs.Handle g = new Rs.Handle(Rs.gradeNew(w, anyLook ? j.lut : null, j.mix, j.grain,
+                small, sw, sh, j.hal), Rs::gradeFree)) {
+            int[] px = new int[w * 256];
+            for (int y = 0; y < h; y += 256) {
+                int rows = Math.min(256, h - y);
+                b.getPixels(px, 0, w, 0, y, w, rows);
+                Rs.check(Rs.gradeRows(g.h, y, px, rows * w));
+                b.setPixels(px, 0, w, 0, y, w, rows);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ tulis

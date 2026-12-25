@@ -880,30 +880,34 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     /** JPEG bingkai -> YUV -> HdrPlus. Bitmap hasil dalam orientasi sensor (seperti mod malam). */
     private static Bitmap hdrMerge(java.util.List<byte[]> frames) {
         HdrPlus hp = null;
-        byte[] Y = null, U = null, V = null;
         int w = 0, h = 0;
+        final int step = 128;
+        try {
         for (byte[] jpg : frames) {
             Bitmap b = android.graphics.BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
             if (b == null) continue;
             if (hp == null) {
                 w = b.getWidth() & ~1; h = b.getHeight() & ~1;
                 hp = new HdrPlus(w, h);
-                Y = new byte[w * h]; U = new byte[(w / 2) * (h / 2)]; V = new byte[(w / 2) * (h / 2)];
             } else if (b.getWidth() < w || b.getHeight() < h) { b.recycle(); continue; }
-            int[] row = new int[w], acc = new int[w];
-            for (int y = 0; y < h; y++) {
-                b.getPixels(row, 0, w, 0, y, w, 1);
-                HdrPlus.toYuv(row, w, y, Y, U, V, acc);
+            int[] px = new int[w * step];
+            for (int y = 0; y < h; y += step) {
+                int rows = Math.min(step, h - y);
+                b.getPixels(px, 0, w, 0, y, w, rows);
+                hp.argb(y, rows, px);
             }
             b.recycle();
-            hp.add(Y, U, V);
+            hp.commit();
         }
         if (hp == null || hp.frames() == 0) return null;
         Bitmap out = Bitmap.createBitmap(hp.w, hp.h, Bitmap.Config.ARGB_8888);
         final int ow = hp.w;
-        hp.finish(Cam.HDR_EV, (y, line) -> out.setPixels(line, 0, ow, 0, y, ow, 1));
-        Log.i(TAG, "HDR+:" + hp.note);
+        hp.finish(Cam.HDR_EV, (y, rows, px) -> out.setPixels(px, 0, ow, 0, y, ow, rows));
+        Log.i(TAG, "HDR+ (" + (Rs.OK ? "rust" : "java") + "):" + hp.note);
         return out;
+        } finally {
+            if (hp != null) hp.close();
+        }
     }
 
     /** Bingkai burst hilang: siapkan dengan bingkai yang sudah diterima. */
