@@ -113,6 +113,10 @@ jobs:
           ok=0; ksufail=0
           for round in 1 2 3 4; do
             if build; then ok=1; break; fi
+            # ralat bahagian Rust bukan salah CIP: bina semula dengan versi C
+            if [ -n "$RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_torch; then
+              echo "::warning::Bahagian Rust kernel gagal dikompil/dipaut, versi C dipakai"; RUST=""; continue
+            fi
             # ralat dalam KernelSU bukan salah CIP: jangan terbalikkan CIP, bina semula tanpa KernelSU
             if grep -qE "^>>> referenced by .*drivers/kernelsu/|drivers/kernelsu/.*: error:" make.log; then ksufail=1; break; fi
             # tampalan CIP yang bergantung pada tampalan konflik -> terbalikkan & cuba lagi
