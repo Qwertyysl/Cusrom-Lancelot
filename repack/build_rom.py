@@ -47,6 +47,28 @@ def run(*cmd):
     subprocess.run([str(c) for c in cmd], check=True)
 
 
+def tool(name):
+    """Arahan alat repack: romtool (Rust) jika CUSROM_ROMTOOL diberi, jika tidak skrip Python yang setara."""
+    rust = os.environ.get("CUSROM_ROMTOOL")
+    return [rust, name] if rust else [sys.executable, "-I", HERE / f"{name}.py"]
+
+
+def patch(name, *args):
+    """Tampal dex; pulang kod keluar (3 = tidak selamat). Dengan romtool kedua-dua versi dijalankan dan
+    hasilnya dibanding, kerana dex LineageOS berubah setiap binaan: jika berbeza, versi Python dipakai."""
+    *src, dst = args
+    rc = subprocess.run([sys.executable, "-I", HERE / f"{name}.py", *src, dst]).returncode
+    rust = os.environ.get("CUSROM_ROMTOOL")
+    if rust:
+        alt = Path(f"{dst}.rust")
+        rrc = subprocess.run([rust, name, *src, alt]).returncode
+        same = rrc == rc and (rc != 0 or sha256(alt) == sha256(dst))
+        alt.unlink(missing_ok=True)
+        print(f"   {name}: Rust dan Python sama" if same else
+              f"::warning::{name}: hasil Rust ({rrc}) berbeza dari Python ({rc}), versi Python dipakai", flush=True)
+    return rc
+
+
 def sha256(p):
     h = hashlib.sha256()
     with open(p, "rb") as f:
@@ -204,7 +226,7 @@ def main():
         zin.extract(f"{p}.transfer.list", work)
         run("brotli", "-d", "-f", "-j", work / f"{p}.new.dat.br", "-o", work / f"{p}.new.dat")
         imgs[p] = work / f"{p}.img"
-        run(sys.executable, "-I", HERE / "sdat.py", "unpack", work / f"{p}.transfer.list",
+        run(*tool("sdat"), "unpack", work / f"{p}.transfer.list",
             work / f"{p}.new.dat", imgs[p])
         (work / f"{p}.new.dat").unlink()
 
@@ -295,17 +317,17 @@ def main():
 
     for p in BASE_PARTS:
         log(f"Ubah {p}")
-        args = [sys.executable, "-I", HERE / "ext4inject.py", imgs[p]]
+        args = [*tool("ext4inject"), imgs[p]]
         rm = cfg["debloat"].get(p, [])
         if rm:
             args += ["--remove", *rm]
         if cfg["gapps"]["enabled"] and (Path(a.gapps) / p).is_dir():
             args += ["--add", Path(a.gapps) / p]
         run(*args)
-    run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "props")
+    run(*tool("ext4inject"), imgs["product"], "--add", work / "props")
     if cfg["gapps"]["enabled"] and "SetupWizard" in gapps_list:
         # Sama seperti pemasang MindTheGapps: buang Provision bila SetupWizard Google ada
-        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["system_ext"],
+        run(*tool("ext4inject"), imgs["system_ext"],
             "--remove", "priv-app/Provision")
 
     # ---------------------------------------------------------- 3b. app CusRom Assistant
@@ -406,7 +428,7 @@ def main():
             apps.append("PemacuPanVK")
         elif a.gpudriver:
             print("   AMARAN: --gpudriver tiada fail -> pemacu PanVK dilangkau")
-        args = [sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree]
+        args = [*tool("ext4inject"), imgs["product"], "--add", tree]
         if stale:
             args += ["--remove", *stale]
         run(*args)
@@ -434,14 +456,14 @@ def main():
                     t = work / f"batree_{part}" / d.strip("/")
                     t.mkdir(parents=True, exist_ok=True)
                     shutil.copy(ba, t / "bootanimation.zip")
-                    run(sys.executable, "-I", HERE / "ext4inject.py", imgs[part], "--add", work / f"batree_{part}")
+                    run(*tool("ext4inject"), imgs[part], "--add", work / f"batree_{part}")
                     placed = True
                     print(f"   diganti: {part}:{d}/bootanimation.zip")
             if not placed:
                 t = work / "batree_product" / "media"
                 t.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ba, t / "bootanimation.zip")
-                run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "batree_product")
+                run(*tool("ext4inject"), imgs["product"], "--add", work / "batree_product")
             bootanim_note = "CusRom"
 
     # ---------------------------------------------------------- 3b2. fon & bentuk ikon (overlay tema)
@@ -472,7 +494,7 @@ def main():
             (tree / "media" / "wallpaper").mkdir(parents=True)
             shutil.copy(ov / "wallpaper" / "default.png", tree / "media" / "wallpaper" / "cusrom_default.png")
             apps.append("Wallpaper")
-        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", tree)
+        run(*tool("ext4inject"), imgs["product"], "--add", tree)
         apps.append("Fon+BentukIkon")
 
     # ---------------------------------------------------------- 3c. tuning prestasi (vendor)
@@ -484,10 +506,10 @@ def main():
         orig.write_text(subprocess.run(["debugfs", "-R", "cat /etc/powerhint.json", imgs["vendor"]],
                                        capture_output=True, text=True).stdout)
         run(sys.executable, "-I", HERE / "tuning.py", orig, ph / "powerhint.json", profile)
-        run(sys.executable, "-I", HERE / "ext4inject.py", imgs["vendor"], "--add", work / "vendortree",
+        run(*tool("ext4inject"), imgs["vendor"], "--add", work / "vendortree",
             "--label", "u:object_r:vendor_configs_file:s0")
         if profile == "laju":
-            run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", HERE.parent / "app" / "perf")
+            run(*tool("ext4inject"), imgs["product"], "--add", HERE.parent / "app" / "perf")
 
     # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (Updater verifyPackage)
     ota_key, ota_cert = ota_keys(work)
@@ -508,7 +530,7 @@ def main():
                 if n != "cusrom.x509.pem":
                     zo.writestr(n, zi.read(n))
             zo.write(ota_cert, "cusrom.x509.pem")
-        run(sys.executable, "-I", HERE / "ext4inject.py", simg, "--add", work / "certtree")
+        run(*tool("ext4inject"), simg, "--add", work / "certtree")
 
     # ---------------------------------------------------------- 3d. services.jar: PIN 4 digit + servis gerak isyarat
     pin4_note = "tidak"
@@ -536,7 +558,7 @@ def main():
             changed = False
             if pin4:
                 pinned = work / "services.pin4.jar"
-                rc = subprocess.run([sys.executable, "-I", HERE / "dexpatch.py", orig, pinned]).returncode
+                rc = patch("dexpatch", orig, pinned)
                 if rc != 0:
                     print("   AMARAN: patch PIN tidak selamat untuk build ini -> langkau (ROM tetap dibina)")
                 else:
@@ -574,7 +596,7 @@ def main():
                     gt.mkdir(parents=True, exist_ok=True)
                     for f in gov.iterdir():
                         shutil.copy(f, gt / f.name)
-                    run(sys.executable, "-I", HERE / "ext4inject.py", imgs["product"], "--add", work / "gesturetree")
+                    run(*tool("ext4inject"), imgs["product"], "--add", work / "gesturetree")
             if changed:
                 shutil.copy(sj, jt / "services.jar")
                 prefix = root.rsplit("/framework", 1)[0]  # "/system" atau ""
@@ -586,7 +608,7 @@ def main():
                     tree = work / "fwtree_root"
                     (tree / prefix.strip("/")).mkdir(parents=True, exist_ok=True)
                     shutil.move(str(work / "fwtree" / "framework"), str(tree / prefix.strip("/") / "framework"))
-                run(sys.executable, "-I", HERE / "ext4inject.py", img, "--add", tree, "--remove", *stale)
+                run(*tool("ext4inject"), img, "--add", tree, "--remove", *stale)
     if pin4:
         # Settings: tanpa ini, Settings MEMATIKAN auto-confirm setiap kali PIN < 6 digit disimpan
         se = imgs["system_ext"]
@@ -597,12 +619,11 @@ def main():
             st.mkdir(parents=True, exist_ok=True)
             so = work / "Settings.orig.apk"
             run("debugfs", "-R", f"dump {sdir}/Settings.apk {so}", se)
-            rc = subprocess.run([sys.executable, "-I", HERE / "dexpatch.py", "settings", so,
-                                 st / "Settings.apk"]).returncode
+            rc = patch("dexpatch", "settings", so, st / "Settings.apk")
             so.unlink()
             if rc == 0:
                 stale = [f"{sdir}/oat/{a}/Settings.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
-                run(sys.executable, "-I", HERE / "ext4inject.py", se, "--add", work / "settree", "--remove", *stale)
+                run(*tool("ext4inject"), se, "--add", work / "settree", "--remove", *stale)
                 pin4_note += "+settings"
             else:
                 print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
@@ -619,12 +640,12 @@ def main():
             ut.mkdir(parents=True, exist_ok=True)
             uo = work / "SystemUI.orig.apk"
             run("debugfs", "-R", f"dump {udir}/SystemUI.apk {uo}", se)
-            rc = subprocess.run([sys.executable, "-I", HERE / "sysuipatch.py", uo, ut / "SystemUI.apk"]).returncode
+            rc = patch("sysuipatch", uo, ut / "SystemUI.apk")
             uo.unlink()
             if rc == 0:
                 # odex/vdex lama tak sepadan -> buang; BootDexopt (sysservice) kompil semula selepas boot
                 stale = [f"{udir}/oat/{a}/SystemUI.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
-                run(sys.executable, "-I", HERE / "ext4inject.py", se, "--add", work / "suitree", "--remove", *stale)
+                run(*tool("ext4inject"), se, "--add", work / "suitree", "--remove", *stale)
                 rec_note = "ya"
             else:
                 print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
@@ -652,13 +673,12 @@ def main():
             lt.mkdir(parents=True, exist_ok=True)
             lo = work / "Launcher3QuickStep.orig.apk"
             run("debugfs", "-R", f"dump {ldir}/Launcher3QuickStep.apk {lo}", imgs[part])
-            rc = subprocess.run([sys.executable, "-I", HERE / "launcherpatch.py", lo,
-                                 lt / "Launcher3QuickStep.apk"]).returncode
+            rc = patch("launcherpatch", lo, lt / "Launcher3QuickStep.apk")
             lo.unlink()
             if rc == 0:
                 stale = [f"{ldir}/oat/{a}/Launcher3QuickStep.{e}" for a in ("arm64", "arm")
                          for e in ("odex", "vdex", "art")]
-                run(sys.executable, "-I", HERE / "ext4inject.py", imgs[part], "--add", work / "l3tree",
+                run(*tool("ext4inject"), imgs[part], "--add", work / "l3tree",
                     "--remove", *stale)
             else:
                 print("   AMARAN: patch Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
@@ -676,10 +696,10 @@ def main():
     kernel_note = "asal"
     if cfg["kernel"]["custom"] and a.kernel:
         log("Pasang kernel custom")
-        run(sys.executable, "-I", HERE / "bootimg.py", "replace-kernel", work / "boot.img", a.kernel,
+        run(*tool("bootimg"), "replace-kernel", work / "boot.img", a.kernel,
             work / "boot.new.img")
         os.replace(work / "boot.new.img", work / "boot.img")
-        run(sys.executable, "-I", HERE / "bootimg.py", "vbmeta-flags", work / "vbmeta.img",
+        run(*tool("bootimg"), "vbmeta-flags", work / "vbmeta.img",
             work / "vbmeta.new.img", "--disable-verification")
         os.replace(work / "vbmeta.new.img", work / "vbmeta.img")
         cipf = Path(a.kernel).parent.parent.parent.parent / "cip.txt"   # kout/cip.txt
@@ -691,7 +711,7 @@ def main():
     # ---------------------------------------------------------- 5. pek semula
     for p in EDIT_PARTS:
         log(f"Pek semula {p}")
-        run(sys.executable, "-I", HERE / "sdat.py", "pack", imgs[p], work / p)
+        run(*tool("sdat"), "pack", imgs[p], work / p)
         imgs[p].unlink()
         run("brotli", "-q", "6", "-f", "-j", work / f"{p}.new.dat", "-o", work / f"{p}.new.dat.br")
 
@@ -737,8 +757,8 @@ def main():
 
     if ota_key is not None:
         log("Tandatangan zip (OTA dari dalam ROM)")
-        run(sys.executable, "-I", HERE / "signzip.py", "sign", out / zname, work / "signed.zip", ota_key, ota_cert)
-        run(sys.executable, "-I", HERE / "signzip.py", "verify", work / "signed.zip", ota_cert)
+        run(*tool("signzip"), "sign", out / zname, work / "signed.zip", ota_key, ota_cert)
+        run(*tool("signzip"), "verify", work / "signed.zip", ota_cert)
         os.replace(work / "signed.zip", out / zname)
 
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):

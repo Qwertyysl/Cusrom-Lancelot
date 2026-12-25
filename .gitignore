@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 keys/
 app/rust/target/
+repack/romtool/target/

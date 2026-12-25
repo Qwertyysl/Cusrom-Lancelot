@@ -5,12 +5,27 @@ name: Semak app
 on:
   push:
     branches: ["claude/**"]
-    paths: ["app/**", ".github/workflows/check-app.yml"]
+    paths: ["app/**", "repack/**", "kernel/patches/**", "kernel/rust-check.sh", ".github/workflows/check-app.yml"]
 
 permissions:
   contents: read
 
 jobs:
+  # Alat repack Rust vs skrip Python, dan objek Rust kernel terhadap clang sistem
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: romtool sepadan dengan skrip Python
+        run: |
+          cargo build --release --locked --manifest-path repack/romtool/Cargo.toml
+          python3 repack/tests/test_romtool.py repack/romtool/target/release/romtool
+      - name: Objek Rust kernel selamat dipaut
+        run: |
+          git init -q ksrc && git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0003-cusrom-torch-pwm-rust.patch"
+          bash kernel/rust-check.sh ksrc "$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)" "$PWD/cusrom-rustc"
+
   app:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

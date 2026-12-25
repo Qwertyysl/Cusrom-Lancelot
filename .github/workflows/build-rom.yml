@@ -97,6 +97,9 @@ jobs:
           ccache -z >/dev/null
           export KBUILD_BUILD_USER=CusRom KBUILD_BUILD_HOST=ProjectSiKucing
           ARGS="LOCALVERSION= O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
+          # bahagian Rust (kernel/patches/0003): hanya jika objeknya lulus semakan, jika tidak versi C
+          RUST="CUSROM_RUSTC=$PWD/cusrom-rustc"
+          bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc" || { RUST=""; echo "::warning::Bahagian Rust kernel ditolak, versi C dipakai"; }
           cipver() { cat kernel-src/localversion-cip kernel-src/localversion-st 2>/dev/null | tr -d '\n'; }
           CIPV=$(cipver)
           build() {
@@ -105,7 +108,7 @@ jobs:
             cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config kernel-src/.cusrom-ksu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
-            make -C kernel-src $ARGS -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
+            make -C kernel-src $ARGS $RUST -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
           ok=0; ksufail=0
           for round in 1 2 3 4; do
@@ -146,6 +149,9 @@ jobs:
           fi
           [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
           cp cusrom-patches.txt kout/
+          if [ -n "$RUST" ] && clang/bin/llvm-nm kout/vmlinux | grep -q ' T cusrom_torch_on_us$'; then
+            echo "Rust dalam kernel: ya" | tee kout/rust.txt
+          fi
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG|UCLAMP_TASK)=" kout/.config
           ccache -s | sed -n '1,12p' || true
           # simpan cache hanya bila ada objek baharu (tiada perubahan = cache lama kekal)
@@ -311,6 +317,16 @@ jobs:
 
       - name: Pasang keperluan
         run: sudo apt-get update -qq && sudo apt-get install -y -qq brotli e2fsprogs openssl python3-pil librsvg2-bin
+
+      # Alat repack Rust: dipakai hanya jika hasilnya sama dengan skrip Python; jika tidak, Python dipakai
+      - name: Alat repack (Rust)
+        run: |
+          if cargo build --release --locked --manifest-path repack/romtool/Cargo.toml &&
+             python3 repack/tests/test_romtool.py repack/romtool/target/release/romtool; then
+            echo "CUSROM_ROMTOOL=$PWD/repack/romtool/target/release/romtool" >> "$GITHUB_ENV"
+          else
+            echo "::warning::romtool tidak lulus ujian, skrip Python dipakai"
+          fi
 
       # Cache muat turun (zip asas LineageOS, APK papan kekunci): kunci = sha256 fail yang diperlukan.
       # Build asas dan papan kekunci sama = tiada muat turun; fail lama yang tidak digunakan dibuang.

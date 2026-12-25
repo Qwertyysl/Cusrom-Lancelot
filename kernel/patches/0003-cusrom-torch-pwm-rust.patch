@@ -1,0 +1,143 @@
+diff --git a/drivers/misc/mediatek/flashlight/Makefile b/drivers/misc/mediatek/flashlight/Makefile
+index 93f086657..8b16afbe6 100644
+--- a/drivers/misc/mediatek/flashlight/Makefile
++++ b/drivers/misc/mediatek/flashlight/Makefile
+@@ -22,6 +22,19 @@ obj-$(CONFIG_MTK_FLASHLIGHT_OCP81375)    += flashlights-ocp81375.o
+ obj-$(CONFIG_MTK_FLASHLIGHT_DUMMY)       += flashlights-dummy.o
+ obj-$(CONFIG_MTK_FLASHLIGHT_DUMMY_GPIO)  += flashlights-dummy-gpio.o
+ 
++# CusRom: Rust part of the torch PWM. CUSROM_RUSTC is given on the make command line once
++# kernel/rust-check.sh has accepted the object; without it the C version is built.
++ifdef CUSROM_RUSTC
++obj-$(CONFIG_MTK_FLASHLIGHT_LED191)      += cusrom_torch.o
++CFLAGS_flashlights-led191.o              += -DCUSROM_RUST
++
++quiet_cmd_cusrom_rustc = RUSTC   $@
++      cmd_cusrom_rustc = $(CUSROM_RUSTC) -o $@ $<
++
++$(obj)/cusrom_torch.o: $(src)/cusrom_torch.rs FORCE
++	$(call if_changed,cusrom_rustc)
++endif
++
+ ccflags-$(CONFIG_MTK_FLASHLIGHT_DEBUG)     := -DDEBUG
+ ccflags-$(CONFIG_MTK_FLASHLIGHT_SYWT78)    += -DCONFIG_MTK_FLASHLIGHT_SYWT78
+ ccflags-$(CONFIG_MTK_FLASHLIGHT_PT)        += -DCONFIG_MTK_FLASHLIGHT_PT
+diff --git a/drivers/misc/mediatek/flashlight/cusrom_torch.rs b/drivers/misc/mediatek/flashlight/cusrom_torch.rs
+new file mode 100644
+index 000000000..556c91110
+--- /dev/null
++++ b/drivers/misc/mediatek/flashlight/cusrom_torch.rs
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-2.0
++//! CusRom: the arithmetic and input parsing of the torch PWM, called from flashlights-led191.c.
++//!
++//! 4.19 has no Rust support, so this is a freestanding object: it calls nothing, holds no state
++//! and uses no floating point. kernel/rust-check.sh rejects the object if that stops being true,
++//! and the build then uses the C version of the same two functions.
++//! `.text` is named explicitly: without LTO the 4.19 linker script does not collect `.text.*`.
++#![no_std]
++
++/// Microseconds the LED stays on in one PWM period. A level outside 1..=levels is clamped.
++#[no_mangle]
++#[link_section = ".text"]
++pub extern "C" fn cusrom_torch_on_us(level: i32, levels: i32, period_us: u32) -> u32 {
++    let levels = if levels < 1 { 1 } else { levels as u32 };
++    let level = if level < 1 { 1 } else { level as u32 };
++    if level >= levels {
++        return period_us;
++    }
++    // levels is at least 2 here; checked_div keeps the panic path out of the object
++    match period_us.wrapping_mul(level).checked_div(levels) {
++        Some(us) => us,
++        None => period_us,
++    }
++}
++
++/// Parses a sysfs write: one decimal number, optional '+', optional trailing newline,
++/// then the end of the buffer or a NUL (what kstrtoint accepts).
++/// Returns the level, or 0 when it is not a number in 1..=levels.
++///
++/// # Safety
++/// `buf` must point to `len` readable bytes.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn cusrom_torch_parse(buf: *const u8, len: usize, levels: i32) -> i32 {
++    let (mut i, mut v, mut digits) = (0, 0i32, 0);
++    while i < len {
++        // SAFETY: i < len, and the caller guarantees len readable bytes.
++        let c = unsafe { *buf.add(i) };
++        i += 1;
++        match c {
++            b'0'..=b'9' => {
++                v = v.saturating_mul(10).saturating_add((c - b'0') as i32);
++                digits += 1;
++            }
++            b'+' if i == 1 => {}
++            // SAFETY: the read happens only when i < len.
++            b'\n' if i == len || unsafe { *buf.add(i) } == 0 => {}
++            0 => break,
++            _ => return 0,
++        }
++    }
++    if digits > 0 && v <= levels { v } else { 0 }
++}
+diff --git a/drivers/misc/mediatek/flashlight/flashlights-led191.c b/drivers/misc/mediatek/flashlight/flashlights-led191.c
+index 891d95b2f..b91b0a6dd 100644
+--- a/drivers/misc/mediatek/flashlight/flashlights-led191.c
++++ b/drivers/misc/mediatek/flashlight/flashlights-led191.c
+@@ -199,17 +199,34 @@ static DEFINE_MUTEX(led191_pwm_mutex);
+ static struct task_struct *led191_pwm_task;
+ static bool led191_torch;
+ 
++#ifdef CUSROM_RUST
++/* cusrom_torch.rs */
++u32 cusrom_torch_on_us(int level, int levels, u32 period_us);
++int cusrom_torch_parse(const u8 *buf, size_t len, int levels);
++#else
++static u32 cusrom_torch_on_us(int level, int levels, u32 period_us)
++{
++	return period_us * clamp(level, 1, levels) / levels;
++}
++
++/* level 1..levels, or 0 if the text is not one */
++static int cusrom_torch_parse(const u8 *buf, size_t len, int levels)
++{
++	int v;
++
++	if (kstrtoint(buf, 10, &v) || v < 1 || v > levels)
++		return 0;
++	return v;
++}
++#endif
++
+ static int led191_pwm_fn(void *unused)
+ {
+ 	while (!kthread_should_stop()) {
+ 		int lvl = READ_ONCE(torch_level);
+-		unsigned int on_us;
++		u32 on_us = cusrom_torch_on_us(lvl, LED191_LEVELS,
++				LED191_PWM_PERIOD_US);
+ 
+-		if (lvl < 1)
+-			lvl = 1;
+-		if (lvl > LED191_LEVELS)
+-			lvl = LED191_LEVELS;
+-		on_us = LED191_PWM_PERIOD_US * lvl / LED191_LEVELS;
+ 		led191_pinctrl_set(LED191_PINCTRL_PIN_HWEN, 1);
+ 		usleep_range(on_us, on_us + 50);
+ 		if (lvl >= LED191_LEVELS || kthread_should_stop())
+@@ -266,12 +283,9 @@ static ssize_t state_cusrom_torch_show(struct kobject *kobj,
+ static ssize_t state_cusrom_torch_store(struct kobject *kobj,
+ 		struct kobj_attribute *attr, const char *buf, size_t count)
+ {
+-	int v;
+-	int ret = kstrtoint(buf, 10, &v);
++	int v = cusrom_torch_parse(buf, count, LED191_LEVELS);
+ 
+-	if (ret)
+-		return ret;
+-	if (v < 1 || v > LED191_LEVELS)
++	if (!v)
+ 		return -EINVAL;
+ 	mutex_lock(&led191_pwm_mutex);
+ 	WRITE_ONCE(torch_level, v);

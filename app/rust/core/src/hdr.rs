@@ -2,6 +2,7 @@
 //! pemetaan nada setempat (upsampling bilateral bersama). Penerangan langkah: `HdrPlus.java`.
 use crate::par;
 use crate::stack::{argb, jround, zeroed, Plane, Rules, Stack};
+use std::f64::consts::LOG2_E;
 use std::fmt::Write;
 
 const CELL: usize = 32;
@@ -12,7 +13,6 @@ const OUTQ: usize = 4096;
 const WQ: usize = 32;
 const SIGMA: f64 = 0.4f32 as f64; // stop
 const SELF_W: f32 = 0.04;
-const LOG2_E: f64 = 1.4426950408889634;
 
 struct Tables {
     degamma: Vec<f32>,
