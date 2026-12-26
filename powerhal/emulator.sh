@@ -14,7 +14,7 @@ T=/data/local/tmp/hal; NAME=android.hardware.power.IPower/default
 yes | "$TOOLS/sdkmanager" --licenses >/dev/null 2>&1
 IMG="${IMG:-$("$TOOLS/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+;google_apis(_ps16k)?;x86_64' | sort -t- -k3 -uV | tail -1)}"
 echo "imej: $IMG"
-"$TOOLS/sdkmanager" emulator platform-tools "$IMG" >/dev/null || exit 1
+"$TOOLS/sdkmanager" emulator platform-tools "$IMG" >/tmp/sdk.log 2>&1 || { tail -5 /tmp/sdk.log; exit 1; }
 echo no | "$TOOLS/avdmanager" create avd -n hal -k "$IMG" -d pixel_5 --force || exit 1
 "$SDK/emulator/emulator" -avd hal -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -camera-back none -camera-front none -accel on >/tmp/emu.log 2>&1 &
@@ -55,7 +55,7 @@ P
 "$ADB" push /tmp/ujian.json /tmp/nod.sh $T/ >/dev/null; sh sh $T/nod.sh
 
 echo "== ganti HAL dan mulakan semula framework"
-OLD="$(sh getprop | grep -oE 'init\.svc\.[^]]*power[^]]*' | sed 's/init\.svc\.//' | sort -u)"
+OLD="$(sh getprop | grep -oE 'init\.svc\.[^]]*power[^]]*' | sed 's/init\.svc\.//' | grep -v stats | sort -u)"
 echo "servis kuasa imej ini: $OLD"
 sh stop; for s in $OLD; do sh setprop ctl.stop "$s"; done
 sh setprop sys.boot_completed 0
