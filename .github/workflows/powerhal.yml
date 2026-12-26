@@ -1,0 +1,38 @@
+# Power HAL Rust: ujian hos (banding dengan jejak HAL C++), kemudian dijalankan sebagai
+# IPower/default sebenar dalam emulator. Tidak dimasukkan ke dalam ROM.
+name: Power HAL Rust
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["powerhal/**", ".github/workflows/powerhal.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  hal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ujian hos
+        run: cargo test --release --locked --manifest-path powerhal/Cargo.toml
+      - name: Bina untuk Android
+        working-directory: powerhal
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          CC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC/aarch64-linux-android35-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$CC/x86_64-linux-android35-clang"
+          export RUSTFLAGS="-D warnings"
+          cargo build --release --locked --target aarch64-linux-android --target x86_64-linux-android
+          ls -l target/*-linux-android/release/{cusrom-power-service,adpf-client}
+      - name: Benarkan KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: HAL dalam emulator
+        timeout-minutes: 25
+        run: bash powerhal/emulator.sh powerhal/target/x86_64-linux-android/release

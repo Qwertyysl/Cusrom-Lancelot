@@ -6,3 +6,4 @@ __pycache__/
 keys/
 app/rust/target/
 repack/romtool/target/
+powerhal/target/

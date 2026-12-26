@@ -1,0 +1,29 @@
+[package]
+name = "cusrom-powerhal"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Power HAL (IPower v7) lancelot dalam Rust, mengikut tingkah laku lineage-libperfmgr"
+
+[lib]
+name = "powerhal"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cusrom-power-service"
+path = "src/main.rs"
+
+# Klien ADPF untuk ujian emulator sahaja, tidak pernah masuk ROM
+[[bin]]
+name = "adpf-client"
+path = "src/client.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
