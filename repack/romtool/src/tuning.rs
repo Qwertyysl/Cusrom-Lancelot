@@ -84,7 +84,7 @@ fn seimbang(d: &mut Doc) -> Res {
 fn laju(d: &mut Doc) -> Res {
     seimbang(d)?;
     drop_actions(d, &["INTERACTION"], &[LITTLE_MIN, BIG_MIN])?;
-    drop_actions(d, &["INTERACTION", "LAUNCH"], &["GPUMinFreq"])?;
+    drop_actions(d, &["INTERACTION", "LAUNCH", "EXPENSIVE_RENDERING"], &["GPUMinFreq"])?;
     action(d, "INTERACTION", LITTLE_MIN, "1500000")?;
     action(d, "INTERACTION", BIG_MIN, BIG_TOUCH_MIN)?;
     for a in list(d, "Actions")? {
