@@ -515,7 +515,14 @@ def main():
         orig = work / "powerhint.orig.json"
         orig.write_text(subprocess.run(["debugfs", "-R", "cat /etc/powerhint.json", imgs["vendor"]],
                                        capture_output=True, text=True).stdout)
-        run(*tool("tuning"), orig, ph / "powerhint.json", profile)
+        # Python yang menulis: fail ini kritikal untuk boot (power HAL berhenti jika ia rosak), Rust hanya disemak.
+        run(sys.executable, "-I", HERE / "tuning.py", orig, ph / "powerhint.json", profile)
+        if os.environ.get("CUSROM_ROMTOOL"):
+            alt = work / "powerhint.rust.json"
+            rc = subprocess.run([*tool("tuning"), orig, alt, profile]).returncode
+            ok = rc == 0 and alt.read_bytes() == (ph / "powerhint.json").read_bytes()
+            print("   tuning: Rust dan Python sama" if ok else
+                  f"::warning::tuning: hasil Rust ({rc}) berbeza dari Python, versi Python dipakai", flush=True)
         run(*tool("ext4inject"), imgs["vendor"], "--add", work / "vendortree",
             "--label", "u:object_r:vendor_configs_file:s0")
         if profile == "laju":
