@@ -69,9 +69,9 @@ def laju(d):
     # fence tidak diisyaratkan) berlaku kira-kira sesaat selepas app dibawa ke depan, iaitu ketika
     # lantai ini melompatkan GPU 299 MHz -> 1 GHz (setiap tukar frekuensi MT6768 menukar sumber jam
     # GPU semasa ia berjalan: FHCTL_READY tidak ditakrif). DVFS GED sahaja yang mengawal GPU sekarang.
-    # EXPENSIVE_RENDERING juga (2026-12-26): nilai vendor '0' = OPP 0, jadi GED menolak semua frekuensi
-    # di bawah 1 GHz / 0.95 V selama SurfaceFlinger menukar ruang warna atau SystemUI menghantar
-    # GPU_LOAD_UP. Kuasa dinamik f*V^2 pada 1 GHz kira-kira 8x 299 MHz (0.6125 V).
+    # EXPENSIVE_RENDERING juga (2026-12-26): nilai vendor '0' = frekuensi maksimum cip, jadi GED menolak semua
+    # frekuensi lebih rendah selama SurfaceFlinger menukar ruang warna atau SystemUI menghantar
+    # GPU_LOAD_UP. Indeks nod ini dikira dari g_segment_max_opp_idx: pada MT6769T (Helio G80) 0 = 950 MHz.
     # Boost CPU buka app: 3 s -> 1.5 s (app tetap terbuka laju; kurang lonjakan kuasa selepas bangun)
     for a in d["Actions"]:
         if a["PowerHint"] == "LAUNCH" and a.get("Node") in ("CPUBigClusterMinFreq", "CPULittleClusterMinFreq",
