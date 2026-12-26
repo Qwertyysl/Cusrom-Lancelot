@@ -2,7 +2,7 @@
 
     test_romtool.py <romtool>        perlukan e2fsprogs dan openssl
 """
-import gzip, hashlib, os, random, shutil, struct, subprocess, sys, tempfile, zipfile
+import copy, gzip, hashlib, json, os, random, shutil, struct, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -141,8 +141,36 @@ def dex():
         pair(f"launcherpatch {name}", "launcherpatch", [tl.apk(tl.make_dex(methods), **kw), "{}/o"], ["o"])
 
 
+def tuning():
+    names = {"TAUclampMin": ["50", "100", "0"], "FGUclampMin": ["25", "0"], "GPUMinFreq": ["0", "2"], "DRAMOppMin": ["0", "16"],
+             "CPULittleClusterMinFreq": ["1800000", "1500000", "1275000", "500000"],
+             "CPUBigClusterMinFreq": ["2000000", "1800000", "1443000", "1295000", "850000"],
+             "CPULittleClusterMaxFreq": ["1800000", "1500000"], "CPUBigClusterMaxFreq": ["2000000", "1443000"]}
+    base = {"Nodes": [{"Name": n, "Path": "/sys/" + n, "Values": v, "ResetOnInit": True} for n, v in names.items()],
+            "Actions": [{"PowerHint": h, "Node": n, "Duration": t, "Value": v[0]} for n, v in names.items()
+                        for h, t in (("INTERACTION", 0), ("LAUNCH", 3000), ("LAUNCH", 700), ("GAME", 0))]
+            + [{"PowerHint": "LAUNCH", "Type": "EndHint", "Value": "INTERACTION"}]}
+
+    def case(name, edit=lambda d: None, profiles=("laju",)):
+        d = copy.deepcopy(base)
+        edit(d)
+        p = T / "ph.json"
+        p.write_text(json.dumps(d, ensure_ascii=False))
+        for prof in profiles:
+            pair(f"tuning {name}, {prof}", "tuning", [p, "{}/o", prof], ["o"])
+
+    case("biasa", profiles=("asal", "seimbang", "laju", "tiada"))
+    case("aksara dan nombor", lambda d: d.update(Nota='é \U0001f600 \x7f\t"\\/', N=[1.5, -3, 0.0001, 0.1, 12345678901, [], {}, None]))
+    case("tiada node LOW_POWER", lambda d: d.update(Nodes=[n for n in d["Nodes"] if "Max" not in n["Name"]]))
+    case("nilai asing", lambda d: d["Actions"][-2].update(Value="7"), ("asal",))
+    case("indeks luar julat", lambda d: d["Nodes"][4].update(DefaultIndex=9))
+    case("adpf sendiri tak lengkap", lambda d: d.update(AdpfConfig=[{"Name": "x"}]))
+    (T / "ph.json").write_text("{ rosak")
+    pair("tuning json rosak", "tuning", [T / "ph.json", "{}/o", "laju"])
+
+
 try:
-    for t in (sdat, boot, ext4, sign, dex):
+    for t in (sdat, boot, ext4, sign, dex, tuning):
         t()
 finally:
     shutil.rmtree(T)

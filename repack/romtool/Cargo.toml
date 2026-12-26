@@ -9,6 +9,7 @@ description = "Alat repack CusRom: imej OTA, boot.img, ext4, tandatangan zip dan
 adler2 = "2"
 crc32fast = "1"
 flate2 = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"
 tempfile = "3"

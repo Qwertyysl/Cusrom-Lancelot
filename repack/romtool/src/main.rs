@@ -8,6 +8,7 @@ mod ota;
 mod pin;
 mod sdat;
 mod sysui;
+mod tuning;
 mod zip;
 
 use std::process::ExitCode;
@@ -43,7 +44,8 @@ romtool signzip verify <zip> <sijil.pem>
 romtool dexpatch <services.jar> <out.jar>
 romtool dexpatch settings <Settings.apk> <out.apk>
 romtool launcherpatch <Launcher3QuickStep.apk> <out.apk>
-romtool sysuipatch <SystemUI.apk> <out.apk>";
+romtool sysuipatch <SystemUI.apk> <out.apk>
+romtool tuning <powerhint.json> <out.json> <asal|seimbang|laju>";
 
 fn run(args: &[&str]) -> Res {
     match args {
@@ -63,6 +65,7 @@ fn run(args: &[&str]) -> Res {
         ["dexpatch", src, dst] => pin::services(src, dst),
         ["launcherpatch", src, dst] => launcher::patch(src, dst),
         ["sysuipatch", src, dst] => sysui::patch(src, dst),
+        ["tuning", src, dst, profile] => tuning::main(src, dst, profile),
         _ => Err(USAGE.into()),
     }
 }

@@ -515,7 +515,7 @@ def main():
         orig = work / "powerhint.orig.json"
         orig.write_text(subprocess.run(["debugfs", "-R", "cat /etc/powerhint.json", imgs["vendor"]],
                                        capture_output=True, text=True).stdout)
-        run(sys.executable, "-I", HERE / "tuning.py", orig, ph / "powerhint.json", profile)
+        run(*tool("tuning"), orig, ph / "powerhint.json", profile)
         run(*tool("ext4inject"), imgs["vendor"], "--add", work / "vendortree",
             "--label", "u:object_r:vendor_configs_file:s0")
         if profile == "laju":
