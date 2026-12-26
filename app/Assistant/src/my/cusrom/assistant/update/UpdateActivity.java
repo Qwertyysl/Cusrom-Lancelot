@@ -237,7 +237,8 @@ public class UpdateActivity extends Activity {
         OtaEngine.State st = OtaEngine.state(this);
         // Fail kosong = ralat sebelum nama fail diketahui (contoh tiada rangkaian) -> milik feed ini
         // Build lain dengan nama fail sama (build kedua hari yang sama) bukan milik feed ini.
-        boolean mine = (st.file.isEmpty() || feedFile.equals(st.file))
+        // Semasa menyemak, keadaan masih membawa nama muat turun sebelum ini.
+        boolean mine = "checking".equals(st.state) || (st.file.isEmpty() || feedFile.equals(st.file))
                 && (st.datetime == 0 || st.datetime == feedDt);
         String s = mine ? st.state : "idle";
         int pct = st.total > 0 ? (int) (st.done * 1000 / st.total) : 0;

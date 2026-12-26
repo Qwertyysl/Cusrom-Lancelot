@@ -51,7 +51,6 @@ final class OtaDownloader {
     static final String KEY_HIDE = "cusrom_updater_hidden";
     static final String UPDATER = "org.lineageos.updater";
     static final File DIR = new File("/data/ota_package");
-    static final String PREFIX = "CusRom-";
     /** Ruang bebas tambahan selepas zip (uncrypt + sistem). */
     static final long SPARE = 300L << 20;
 
@@ -147,8 +146,18 @@ final class OtaDownloader {
         WifiManager.WifiLock wifi = null;
         File file = null;
         String name = "";
-        long datetime = 0;
+        long datetime = 0, total = 0;
+        // Muat turun yang sudah bermula: nama dan kemajuannya kekal dalam keadaan sebelum feed dibaca,
+        // supaya gagal/jeda/reset ketika tiada internet tidak kehilangan fail separa.
+        File prev = null;
         try {
+            String[] p = saved();
+            if (p != null && !p[3].isEmpty() && parse(p[4]) > localDate()) {
+                name = new File(p[3]).getName();
+                datetime = parse(p[4]);
+                total = parse(p[2]);
+                prev = new File(DIR, name);
+            }
             PowerManager pm = ctx.getSystemService(PowerManager.class);
             wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CusRom:ota");
             wl.setReferenceCounted(false);
@@ -162,35 +171,31 @@ final class OtaDownloader {
                     wifi.acquire();
                 }
             } catch (Throwable t) { Slog.w(TAG, "wifilock", t); }
-            state("checking", 0, 0, "", 0, "", true);
+            state("checking", prev == null ? 0 : partial(prev, total), total, name, datetime, "", true);
             JSONObject f = bestFile();
             if (f == null) { state("idle", 0, 0, "", 0, "none", true); return; }
-            datetime = f.optLong("_datetime");
+            if (cancel) { stopped(prev, total, name, datetime); return; }
             String url = f.getString("url");
             if (!url.startsWith("https://")) throw new IllegalStateException("URL bukan https");
-            name = new File(f.getString("filename")).getName();
-            if (!name.startsWith(PREFIX) || !name.endsWith(".zip")) throw new IllegalStateException("nama fail: " + name);
+            String fn = new File(f.getString("filename")).getName();
+            if (!fn.startsWith(OtaFiles.PREFIX) || !fn.endsWith(".zip")) throw new IllegalStateException("nama fail: " + fn);
             String sha = f.optString("sha256", "").toLowerCase();
             long size = f.optLong("size", 0);
             if (sha.length() != 64 || size <= 0) throw new IllegalStateException("sha256/saiz tiada dalam feed");
+            name = fn;
+            datetime = f.optLong("_datetime");
+            total = size;
             file = new File(DIR, name);
-            removeOthers(name);
+            removeOthers(java.util.Collections.singleton(name));
             // Nama fail sama untuk semua build pada hari yang sama: fail/bahagian sedia ada hanya
             // digunakan jika milik build ini (sha256 dicatat dalam <fail>.sha). Jika tidak, buang dan
             // muat turun build terbaharu dari awal - bukan sambung atau pasang build yang dilangkau.
-            File idf = new File(file.getPath() + ".sha");
-            String had = "";
-            try { had = new String(java.nio.file.Files.readAllBytes(idf.toPath()),
-                    java.nio.charset.StandardCharsets.US_ASCII).trim(); } catch (Throwable ignored) { }
-            if (!sha.equals(had)) {
+            String[] had = OtaFiles.readId(file);
+            if (!sha.equals(had[0])) {
                 if (file.exists() || part(file).exists()) Slog.i(TAG, "buang fail build lain: " + name);
-                file.delete();
-                part(file).delete();
-                parts(file).delete();
-                try (FileOutputStream o = new FileOutputStream(idf)) {
-                    o.write(sha.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-                }
+                OtaFiles.discard(file);
             }
+            if (!sha.equals(had[0]) || parse(had[1]) != datetime) OtaFiles.writeId(file, sha, datetime);
             if (file.exists() && file.length() != size) {
                 // fail separa dari build lama (muat turun berjujukan): sambung sebagai awalan siap
                 if (file.length() < size && !part(file).exists()) file.renameTo(part(file));
@@ -220,9 +225,12 @@ final class OtaDownloader {
                         || t instanceof java.security.GeneralSecurityException)) file.delete();
             } catch (Throwable ignored) { }
             String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            File cur = file != null ? file : prev;
             if (cancel) {
-                try { stopped(file, 0, name, datetime); } catch (Throwable ignored) { }
-            } else state("failed", 0, 0, name, datetime, msg.replace('|', '/'), true);
+                try { stopped(cur, total, name, datetime); } catch (Throwable ignored) { }
+            } else {
+                state("failed", cur == null ? 0 : partial(cur, total), total, name, datetime, msg.replace('|', '/'), true);
+            }
         } finally {
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) { }
             try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (Throwable ignored) { }
@@ -237,15 +245,10 @@ final class OtaDownloader {
     /** Pekerja berhenti kerana arahan: Jeda simpan kemajuan, Batal buang fail separa. */
     private void stopped(File file, long size, String name, long dt) {
         if (pause && file != null) {
-            if (size <= 0) {   // saiz dari keadaan terakhir (pengecualian sebelum saiz diketahui)
-                String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);
-                String[] p = v == null ? new String[0] : v.split("\\|", -1);
-                if (p.length >= 6) size = parse(p[2]);
-            }
             state("paused", partial(file, size), size, name, dt, "", true);
             Slog.i(TAG, "dijeda: " + name);
         } else {
-            if (file != null) { file.delete(); part(file).delete(); parts(file).delete(); }
+            if (file != null) OtaFiles.discard(file);
             state("cancelled", 0, 0, name, dt, "", true);
             Slog.i(TAG, "dibatalkan: " + name);
         }
@@ -260,7 +263,7 @@ final class OtaDownloader {
         if ("ready".equals(p[0]) || "used".equals(p[0])) return;   // fail penuh disahkan: bukan untuk Batal
         if (!p[3].isEmpty()) {
             File f = new File(DIR, new File(p[3]).getName());
-            if (f.getName().startsWith(PREFIX)) { f.delete(); part(f).delete(); parts(f).delete(); }
+            if (f.getName().startsWith(OtaFiles.PREFIX)) OtaFiles.discard(f);
         }
         state("cancelled", 0, 0, p[3], parse(p[4]), "", true);
     }
@@ -275,8 +278,8 @@ final class OtaDownloader {
      * cebisan, 8 pekerja); kemajuan dalam "<fail>.parts" supaya boleh disambung selepas batal/reboot.
      * Fail akhir hanya wujud selepas semua cebisan siap (rename).
      */
-    static File part(File f) { return new File(f.getPath() + ".part"); }
-    static File parts(File f) { return new File(f.getPath() + ".parts"); }
+    static File part(File f) { return OtaFiles.part(f); }
+    static File parts(File f) { return OtaFiles.parts(f); }
 
     /** Bait yang sudah dimuat turun untuk fail ini (fail akhir, atau kemajuan cebisan). */
     static long partial(File f, long size) {
@@ -403,27 +406,18 @@ final class OtaDownloader {
 
     /** Padam zip CusRom yang sudah dipasang (build semasa >= build zip) — 1.5 GB tidak tinggal. */
     private void cleanup() {
-        String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);
-        String keep = "";
-        if (v != null) {
-            String[] p = v.split("\\|", -1);
-            if (p.length >= 6 && parse(p[4]) > localDate()) keep = p[3];
-        }
-        removeOthers(keep);
+        removeOthers(OtaFiles.keep(DIR, Settings.Global.getString(ctx.getContentResolver(), KEY_STATE), localDate()));
     }
 
-    private static void removeOthers(String keep) {
-        File[] fs = DIR.listFiles();
-        if (fs == null) return;
-        for (File f : fs) {
-            String n = f.getName();
-            boolean ours = n.startsWith(PREFIX) && (n.endsWith(".zip") || n.endsWith(".zip.part")
-                    || n.endsWith(".zip.parts") || n.endsWith(".zip.parts.tmp") || n.endsWith(".zip.sha"));
-            boolean kept = !keep.isEmpty() && (n.equals(keep) || n.startsWith(keep + "."));
-            if (ours && !kept) {
-                Slog.i(TAG, "padam " + n + ": " + f.delete());
-            }
-        }
+    private static void removeOthers(java.util.Set<String> keep) {
+        for (String n : OtaFiles.removeOthers(DIR, keep)) Slog.i(TAG, "padam " + n);
+    }
+
+    /** Medan keadaan semasa (sekurang-kurangnya 6), atau null. */
+    private String[] saved() {
+        String v = Settings.Global.getString(ctx.getContentResolver(), KEY_STATE);
+        String[] p = v == null ? new String[0] : v.split("\\|", -1);
+        return p.length < 6 ? null : p;
     }
 
     private static long parse(String s) {

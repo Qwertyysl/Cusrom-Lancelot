@@ -203,7 +203,7 @@ final class ChunkDownloader {
                 boolean again = code == 0 || code == 408 || code == 429 || code >= 500;
                 if (!again || tryNo >= 5 || cancel.cancelled()) throw e;
                 log.w("pautan: " + e + ", cuba semula");
-                Thread.sleep(1000L << tryNo);
+                nap(1000L << tryNo);
             }
         }
         if (cancel.cancelled()) return;
@@ -275,6 +275,14 @@ final class ChunkDownloader {
         }
     }
 
+    /** Tunggu sebelum cuba semula, tetapi berhenti segera bila Jeda/Batal ditekan. */
+    private void nap(long ms) throws InterruptedException {
+        long end = System.nanoTime() + ms * 1_000_000L, left;
+        while (!cancel.cancelled() && (left = (end - System.nanoTime()) / 1_000_000L) > 0) {
+            Thread.sleep(Math.min(200, left));
+        }
+    }
+
     private long sum() {
         long s = 0;
         for (int i = 0; i < n; i++) s += got.get(i);
@@ -337,7 +345,7 @@ final class ChunkDownloader {
                     }
                     if (now - lastProgressAt > STALL_FAIL_MS) throw rethrow(t);
                     log.w("cebisan " + idx + " cuba semula: " + t);
-                    Thread.sleep(Math.min(30000L, 1000L << backoff));
+                    nap(Math.min(30000L, 1000L << backoff));
                 } finally {
                     busy[idx] = false;
                     active.decrementAndGet();

@@ -152,7 +152,8 @@
     "Private DNS widget 2x2: saved amount no longer cut off on narrow cells",
     "Removed \"Slow charging after 80%\": charging always runs at full speed (kernel patch, switch and service removed)",
     "Camera: Portrait mode removed. Background blur from a single camera was not reliable enough; Photo mode and the Portrait 400 look stay",
-    "Browser ad filter, camera image processing (HDR+, night, colour looks) and the kernel torch dimmer maths now run on Rust code"
+    "Browser ad filter, camera image processing (HDR+, night, colour looks) and the kernel torch dimmer maths now run on Rust code",
+    "Updater: a partly downloaded update is no longer deleted after a restart when Resume was tapped without internet, and Pause responds quickly while the connection is down"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -306,6 +307,7 @@
     "Widget Private DNS 2x2: jumlah dijimat tidak lagi terpotong pada sel sempit",
     "Buang \"Cas perlahan selepas 80%\": pengecasan sentiasa pada kelajuan penuh (tampalan kernel, suis dan servis dibuang)",
     "Kamera: mod Potret dibuang. Kabur latar dari satu kamera tidak cukup tepat; mod Foto dan gaya Potret 400 kekal",
-    "Penapis iklan Browser, pemprosesan imej kamera (HDR+, malam, gaya warna) dan pengiraan malap lampu suluh dalam kernel kini guna kod Rust"
+    "Penapis iklan Browser, pemprosesan imej kamera (HDR+, malam, gaya warna) dan pengiraan malap lampu suluh dalam kernel kini guna kod Rust",
+    "Updater: kemas kini yang separuh dimuat turun tidak lagi dipadam selepas telefon dimulakan semula jika Sambung ditekan tanpa internet, dan Jeda cepat bertindak balas semasa sambungan putus"
   ]
 }
