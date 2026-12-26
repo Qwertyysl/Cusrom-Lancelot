@@ -53,6 +53,16 @@ def tool(name):
     return [rust, name] if rust else [sys.executable, "-I", HERE / f"{name}.py"]
 
 
+def same_zip(a, b):
+    """Fail sama, atau zip dengan entri dan isi sama (jar: Python memampat semula entri yang Rust salin terus)."""
+    if sha256(a) == sha256(b):
+        return True
+    with zipfile.ZipFile(a) as x, zipfile.ZipFile(b) as y:
+        def key(z):
+            return [(i.filename, i.compress_type, i.date_time, i.external_attr) for i in z.infolist()]
+        return key(x) == key(y) and all(x.read(i) == y.read(j) for i, j in zip(x.infolist(), y.infolist()))
+
+
 def patch(name, *args):
     """Tampal dex; pulang kod keluar (3 = tidak selamat). Dengan romtool kedua-dua versi dijalankan dan
     hasilnya dibanding, kerana dex LineageOS berubah setiap binaan: jika berbeza, versi Python dipakai."""
@@ -62,7 +72,7 @@ def patch(name, *args):
     if rust:
         alt = Path(f"{dst}.rust")
         rrc = subprocess.run([rust, name, *src, alt]).returncode
-        same = rrc == rc and (rc != 0 or sha256(alt) == sha256(dst))
+        same = rrc == rc and (rc != 0 or same_zip(alt, dst))
         alt.unlink(missing_ok=True)
         print(f"   {name}: Rust dan Python sama" if same else
               f"::warning::{name}: hasil Rust ({rrc}) berbeza dari Python ({rc}), versi Python dipakai", flush=True)
