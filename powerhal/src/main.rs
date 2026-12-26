@@ -1,9 +1,10 @@
 //! android.hardware.power.IPower/default (v7) + IPowerExt, dalam Rust.
 //!
-//!     cusrom-power-service [--config <powerhint.json>] [--no-wait]
+//!     cusrom-power-service [--config <powerhint.json>] [--no-wait] [--idle <fail>]
 //!
 //! Keluar dengan kod 1 jika konfigurasi atau pendaftaran gagal; init kemudian boleh memulakan
 //! HAL C++. `--no-wait` (ujian sahaja): jangan tunggu vendor.powerhal.init=1 sebelum menulis nod.
+//! `--idle` (ujian sahaja): fail pengganti nod idle_state paparan.
 #[cfg(target_os = "android")]
 mod binder;
 #[cfg(target_os = "android")]

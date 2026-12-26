@@ -1,6 +1,6 @@
 //! Banding dengan HAL C++ asal: `jejak.txt` ialah operasi rawak dan hasil yang dirakam daripada
 //! PowerHintSession.cpp + PowerSessionManager.cpp sebenar (dibina di hos dengan jam palsu).
-//! JEJAK=<fail> untuk jejak lain.
+//! JEJAK=<fail> dan KONFIG=<powerhint.json> untuk jejak dan konfigurasi lain.
 //!
 //!     <ns> <op> <arg...> | <status> <hint> <tid>=<uclamp.min>,<uclamp.max> ...
 use powerhal::{config::Config, sessions::*};
@@ -32,7 +32,11 @@ fn sama_dengan_cpp() {
         Ok(p) => std::fs::read_to_string(p).unwrap(),
         _ => include_str!("jejak.txt").into(),
     };
-    let s = Sessions::new(Config::parse(include_str!("../powerhint-lancelot.json")).unwrap().adpf.unwrap(), set);
+    let cfg = match std::env::var("KONFIG") {
+        Ok(p) => std::fs::read_to_string(p).unwrap(),
+        _ => include_str!("../powerhint-lancelot.json").into(),
+    };
+    let s = Sessions::new(Config::parse(&cfg).unwrap().adpf.unwrap(), set);
     let mut n = 0;
     for (i, line) in text.lines().enumerate() {
         let (op, want) = line.split_once(" | ").unwrap();

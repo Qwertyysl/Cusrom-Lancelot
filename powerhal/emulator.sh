@@ -3,7 +3,7 @@
 # framework di atasnya, kemudian pandu melalui system_server, SurfaceFlinger dan klien ADPF.
 #
 # Tidak diuji di sini: polisi SELinux lancelot (emulator dijalankan permissive), kernel 4.19,
-# nod sysfs sebenar, dan Android 17 jika imej emulator lebih lama.
+# nod sysfs sebenar, binari arm64, dan permulaan melalui init (HAL dijalankan root, --no-wait).
 # Guna: powerhal/emulator.sh <folder binari x86_64>
 set -uo pipefail
 BIN="$1"; HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -53,6 +53,7 @@ c["Actions"].append({"PowerHint": "UJIAN_EXT", "Node": n["Name"], "Value": n["Va
 json.dump(c, open(sys.argv[2], "w")); open(sys.argv[3], "w").write("\n".join(mk) + "\n")
 P
 "$ADB" push /tmp/ujian.json /tmp/nod.sh $T/ >/dev/null; sh sh $T/nod.sh
+sh "echo active > $T/idle"  # lancelot ada nod idle_state sebenar
 
 # Pandu framework dan kira ranap sistem. Dijalankan dengan HAL asal dahulu (kawalan) supaya
 # ranap emulator sendiri tidak disalahkan pada HAL Rust, atau sebaliknya.
@@ -65,7 +66,9 @@ drive() {
   sh input tap 500 1200; sleep 15
   sh logcat -d -b crash >"/tmp/ranap-$1"
   N="$(grep -cE "$CRASH" "/tmp/ranap-$1")"
-  echo "ranap sistem ($1): $N"; grep -E "Abort message|$CRASH" "/tmp/ranap-$1" | cut -c1-300 | sort -k6 -u | head
+  # Setiap ranap mesti ranap grafik emulator yang diketahui; bilangan sama sahaja tidak cukup
+  LAIN=$((N - $(grep -c "Abort message.*hasReadColorBufferDma" "/tmp/ranap-$1")))
+  echo "ranap sistem ($1): $N, selain hasReadColorBufferDma: $LAIN"; grep -E "Abort message|$CRASH" "/tmp/ranap-$1" | cut -c1-300 | sort -k6 -u | head
 }
 # SurfaceFlinger juga guna sesi ADPF melalui FMQ
 restart() { sh setprop debug.sf.enable_adpf_cpu_hint true; sh setprop sys.boot_completed 0; sh stop; sleep 2; }
@@ -75,13 +78,13 @@ OLD="$(sh getprop | grep -oE 'init\.svc\.[^]]*power[^]]*' | sed 's/init\.svc\.//
 echo "servis kuasa imej ini: $OLD"
 restart; sh logcat -b all -c; sh start
 boot "boot semula dengan HAL asal" || exit 1
-drive asal; ASAL=$N
+drive asal; ASAL=$LAIN
 
 echo "== ganti HAL dan mulakan semula framework"
 restart; for s in $OLD; do sh setprop ctl.stop "$s"; done
 sleep 1
 sh service check $NAME
-"$ADB" shell "nohup setsid $T/cusrom-power-service --config $T/ujian.json --no-wait >$T/log 2>&1 </dev/null &"
+"$ADB" shell "nohup setsid $T/cusrom-power-service --config $T/ujian.json --idle $T/idle --no-wait >$T/log 2>&1 </dev/null &"
 sleep 2; sh cat $T/log
 PID="$(sh pidof cusrom-power-service)"; [ -n "$PID" ]; ok $? "HAL hidup (pid $PID)"
 sh logcat -b all -c; sh start
@@ -90,11 +93,12 @@ boot "boot dengan HAL Rust" || exit 1
 for i in $(seq 20); do D="$(dump)"; grep -qE '^sesi [0-9]+ .* tag 1 .* laporan [1-9]' <<<"$D" && break; sleep 0.5; done
 echo "$D"
 has '^sesi [0-9]+ .* tag 1 .* laporan [1-9]' "sesi SurfaceFlinger melapor"
+has '^idle_state: true' "laluan idle_state dipakai"
 has '^cusrom-powerhal \(Rust\)' "IPower/default ialah HAL ini"
 sh service call $NAME 16777215; sh dumpsys performance_hint | head -20
 
 echo "== hint daripada framework"
-drive rust; RUST=$N
+drive rust; RUST=$LAIN
 D="$(dump)"; echo "$D"
 has '^hint INTERACTION x' "boost sentuh sampai"
 has '^hint LAUNCH x' "mod LAUNCH sampai"
@@ -123,7 +127,7 @@ V="$(python3 -c 'import json; print(next(n for n in json.load(open("/tmp/ujian.j
 [ "$(sh cat $T/n/CPUBigClusterMinFreq)" = "$V" ]; ok $? "nod ditulis ($V)"
 
 [ "$(sh pidof cusrom-power-service)" = "$PID" ]; ok $? "HAL tidak pernah ranap"
-[ "$RUST" -le "$ASAL" ]; ok $? "ranap sistem tidak bertambah (asal $ASAL, Rust $RUST)"
+[ "$RUST" = 0 ]; ok $? "tiada ranap sistem selain ranap grafik emulator (kawalan: $ASAL)"
 sh logcat -d -s cusrom-powerhal | tail -5; sh cat $T/log | tail -5
 "$ADB" emu kill >/dev/null 2>&1
 exit $FAIL

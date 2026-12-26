@@ -4,7 +4,7 @@ use crate::{fatal, log};
 use powerhal::config::Config;
 use powerhal::fmq::{offsets, Channels, QUANTUM, RING};
 use powerhal::hints::Hints;
-use powerhal::interaction::{Interaction, Limits};
+use powerhal::interaction::{idle_node, Interaction, Limits};
 use powerhal::now;
 use powerhal::sessions::{Fail, Sessions};
 use std::ffi::{CStr, CString};
@@ -332,7 +332,8 @@ fn shared_memory(len: usize) -> i32 {
 pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let no_wait = args.iter().any(|a| a == "--no-wait");
-    let path = args.iter().position(|a| a == "--config").and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| {
+    let arg = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let path = arg("--config").unwrap_or_else(|| {
         let f = prop("vendor.powerhal.config");
         format!("/vendor/etc/{}", if f.is_empty() { "powerhint.json" } else { &f })
     });
@@ -346,13 +347,14 @@ pub fn main() {
     let hints = Arc::new(Hints::new(cfg, set_prop, log));
     let num = |k: &str, d| prop(&format!("vendor.powerhal.{k}")).parse().unwrap_or(d);
     let lim = Limits {
-        idle_support: !["0", "false", "no", "off", "n"].contains(&prop("vendor.powerhal.disp.idle_support").as_str()),
         wait_ms: num("disp.idle_wait", 100),
         min_ms: num("interaction.min", 1400),
         max_ms: num("interaction.max", 5650),
         offset_ms: num("interaction.offset", 650),
     };
-    let touch = Interaction::new(hints.clone(), lim);
+    let idle_ok = !["0", "false", "no", "off", "n"].contains(&prop("vendor.powerhal.disp.idle_support").as_str());
+    let test = arg("--idle").and_then(|p| CString::new(p).ok());
+    let touch = Interaction::new(hints.clone(), lim, idle_ok.then(|| idle_node(test.as_deref())).flatten());
     // Sambung keadaan yang hidup sebelum HAL dimulakan semula
     let sustained = prop("vendor.powerhal.state") == "SUSTAINED_PERFORMANCE";
     if sustained {
