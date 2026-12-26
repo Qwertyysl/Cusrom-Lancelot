@@ -1,17 +1,27 @@
 {
-  "version": "20261219",
-  "name": "CusRom 20261219 R1",
-  "datetime": 1797720829,
-  "tag": "rom-20261219-68",
+  "version": "20261226",
+  "name": "CusRom 20261226 R1",
+  "datetime": 1798243651,
+  "tag": "rom-20261226-69",
   "changelog": [
-    "Removed \"Slow charging after 80%\": charging always runs at full speed (kernel patch, switch and service removed)",
-    "Camera: Portrait mode removed. Background blur from a single camera was not reliable enough; Photo mode and the Portrait 400 look stay"
+    "Browser ad filter, camera image processing (HDR+, night, colour looks) and the kernel torch dimmer maths now run on Rust code"
   ],
   "changelog_ms": [
-    "Buang \"Cas perlahan selepas 80%\": pengecasan sentiasa pada kelajuan penuh (tampalan kernel, suis dan servis dibuang)",
-    "Kamera: mod Potret dibuang. Kabur latar dari satu kamera tidak cukup tepat; mod Foto dan gaya Potret 400 kekal"
+    "Penapis iklan Browser, pemprosesan imej kamera (HDR+, malam, gaya warna) dan pengiraan malap lampu suluh dalam kernel kini guna kod Rust"
   ],
   "history": [
+    {
+      "version": "20261226",
+      "name": "CusRom 20261226 R1",
+      "datetime": 1798243651,
+      "tag": "rom-20261226-69",
+      "changelog": [
+        "Browser ad filter, camera image processing (HDR+, night, colour looks) and the kernel torch dimmer maths now run on Rust code"
+      ],
+      "changelog_ms": [
+        "Penapis iklan Browser, pemprosesan imej kamera (HDR+, malam, gaya warna) dan pengiraan malap lampu suluh dalam kernel kini guna kod Rust"
+      ]
+    },
     {
       "version": "20261219",
       "name": "CusRom 20261219 R1",
