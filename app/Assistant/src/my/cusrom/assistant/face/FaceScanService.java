@@ -119,12 +119,12 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
     public void onOpened() { tCam = SystemClock.elapsedRealtime(); }
 
     @Override
-    public void onFrame(int[] gray, int w, int h) {
+    public void onFrame(int[] px, int w, int h) {
         if (!FaceTrustAgent.isLocked()) { main.post(this::finish); return; }
         frames++;
         if (tFrame == 0) tFrame = SystemClock.elapsedRealtime();
-        if (flip) rotate180(gray);
-        FaceEngine.Result r = FaceEngine.extract(gray, w, h);
+        if (flip) rotate180(px);
+        FaceEngine.Result r = FaceEngine.extract(px, w, h);
         if (r.feature == null) { streak = 0; return; }
         if (tFace == 0) tFace = SystemClock.elapsedRealtime();
         faceFrames++;

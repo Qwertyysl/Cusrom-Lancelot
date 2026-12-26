@@ -25,7 +25,8 @@ import my.cusrom.assistant.R;
  */
 public final class CameraFrames {
     public interface Listener {
-        void onFrame(int[] gray, int w, int h);
+        /** Piksel ARGB kelabu, muka tegak. */
+        void onFrame(int[] px, int w, int h);
         void onError(String msg);
         /** Kamera dibuka (untuk ukur masa). */
         default void onOpened() { }
@@ -50,7 +51,6 @@ public final class CameraFrames {
     private volatile boolean busy;
     private android.util.Range<Integer> fpsRange;
     private long minGapMs, lastFrame;
-    private byte[] row;
 
     /** Hadkan pemprosesan bingkai (jimat CPU/bateri). 0 = setiap bingkai. */
     public CameraFrames maxFps(int fps) { minGapMs = fps <= 0 ? 0 : 1000L / fps; return this; }
@@ -182,30 +182,10 @@ public final class CameraFrames {
             ByteBuffer buf = y.getBuffer();
             int rs = y.getRowStride(), ps = y.getPixelStride();
             int w = img.getWidth(), h = img.getHeight();
-            int[] g = new int[w * h];
-            if (row == null || row.length < rs) row = new byte[rs];
-            for (int r0 = 0; r0 < h; r0++) {           // salin satu baris sekali gus (bukan get() per piksel)
-                buf.position(r0 * rs);
-                buf.get(row, 0, Math.min(rs, buf.remaining()));
-                int base = r0 * w;
-                for (int col = 0; col < w; col++) g[base + col] = row[col * ps] & 0xFF;
-            }
+            int[] out = FacePixels.upright(buf, rs, ps, w, h, rotation);
             img.close();
-            // putar supaya muka tegak
-            int[] out; int ow, oh;
-            switch (rotation) {
-                case 90: ow = h; oh = w; out = new int[w * h];
-                    for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) out[col * ow + (h - 1 - row)] = g[row * w + col];
-                    break;
-                case 270: ow = h; oh = w; out = new int[w * h];
-                    for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) out[(w - 1 - col) * ow + row] = g[row * w + col];
-                    break;
-                case 180: ow = w; oh = h; out = new int[w * h];
-                    for (int i = 0; i < w * h; i++) out[w * h - 1 - i] = g[i];
-                    break;
-                default: ow = w; oh = h; out = g;
-            }
-            listener.onFrame(out, ow, oh);
+            boolean side = rotation == 90 || rotation == 270;
+            listener.onFrame(out, side ? h : w, side ? w : h);
         } catch (Exception e) {
             Log.w(TAG, "frame", e);
         } finally {

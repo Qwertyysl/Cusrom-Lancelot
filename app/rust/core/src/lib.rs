@@ -1,4 +1,5 @@
 //! Logik tulen app CusRom: tiada JNI dan tiada kebergantungan Android, jadi boleh diuji di hos.
+pub mod face;
 pub mod filters;
 pub mod grade;
 pub mod hdr;

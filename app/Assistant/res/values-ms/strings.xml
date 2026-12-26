@@ -561,6 +561,8 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="log_retry">Cuba lagi</string>
     <string name="log_share_anyway">Kongsi juga</string>
     <string name="log_share">Kongsi log CusRom</string>
+    <string name="blackbox_title">Rakaman hang</string>
+    <string name="blackbox_sub">Menyimpan beberapa minit terakhir log sistem dalam telefon. Jika telefon hang dan terpaksa dimulakan semula, kongsi log selepas itu supaya puncanya boleh dicari.</string>
     <string name="log_share_sub">Untuk melaporkan masalah. Log sistem penuh dalam fail zip; boleh mengandungi nama app dan rangkaian lain.</string>
     <string name="log_collecting">Mengumpul log…</string>
     <string name="log_failed">Log tidak dapat dibaca</string>

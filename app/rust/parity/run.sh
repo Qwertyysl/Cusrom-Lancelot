@@ -32,3 +32,11 @@ java -cp "$CP" my.cusrom.camera.Parity tulis "$W/c.java"
 java -Djava.library.path="$LIB" -cp "$CP" my.cusrom.camera.Parity tulis "$W/c.rust" 2>&1 | tee "$W/err"
 grep -q 'enjin: rust' "$W/err"
 java -cp "$CP" my.cusrom.camera.Parity banding "$W/c.java" "$W/c.rust"
+
+mkdir -p "$W/f"
+javac -nowarn -d "$W/f" "$APP"/Assistant/src/my/cusrom/assistant/face/{Rs,FacePixels}.java \
+  "$HERE"/assistant/my/cusrom/assistant/face/Parity.java
+java -cp "$W/f" my.cusrom.assistant.face.Parity > "$W/f.java"
+java -Djava.library.path="$LIB" -cp "$W/f" my.cusrom.assistant.face.Parity > "$W/f.rust" 2> "$W/err"
+cat "$W/err"; grep -q 'enjin: rust' "$W/err"
+cmp "$W/f.java" "$W/f.rust" && echo "Muka: $(wc -l < "$W/f.java") baris sama"

@@ -1,0 +1,12 @@
+[package]
+name = "cusassistant"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cusrom-core = { path = "../core" }
+jni = { version = "0.21", default-features = false }

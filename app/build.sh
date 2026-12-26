@@ -25,7 +25,7 @@ else
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CusROM" >/dev/null 2>&1
 fi
 
-# Pustaka Rust (Browser: penapis iklan, Kamera: HDR+/malam/gaya) -> $W/jni/<crate>/lib/<abi>/*.so
+# Pustaka Rust (Browser: penapis iklan, Kamera: HDR+/malam/gaya, Assistant: imbasan muka) -> $W/jni/<crate>/lib/<abi>/*.so
 NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
 NBIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -x "$NBIN/aarch64-linux-android33-clang" ] || { echo "NDK tiada ($NBIN)"; exit 1; }
@@ -36,7 +36,7 @@ for abi in ${ABIS:-arm64-v8a}; do
   case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
   rustup target add "$t"
   (cd "$HERE/rust" && cargo build --release --locked --target "$t")
-  for l in cusbrowser cuscamera; do
+  for l in cusbrowser cuscamera cusassistant; do
     install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
   done
 done
@@ -69,7 +69,7 @@ build_apk() {
   ls -l "$OUT/$NAME.apk"
 }
 
-build_apk "$HERE/Assistant" Assistant "$HERE/stubs"
+build_apk "$HERE/Assistant" Assistant "$HERE/stubs" cusassistant
 build_apk "$HERE/Camera" Camera "" cuscamera
 build_apk "$HERE/Browser" Browser "" cusbrowser
 

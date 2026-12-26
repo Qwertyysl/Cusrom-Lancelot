@@ -577,6 +577,8 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="log_retry">Try again</string>
     <string name="log_share_anyway">Share anyway</string>
     <string name="log_share">Share CusRom log</string>
+    <string name="blackbox_title">Freeze recorder</string>
+    <string name="blackbox_sub">Keeps the last few minutes of the system log on the phone. If it freezes and you have to force a restart, share the log afterwards and the cause can be found.</string>
     <string name="log_share_sub">For reporting a problem. Full system log as a zip file; it can include names of other apps and networks.</string>
     <string name="log_collecting">Collecting log…</string>
     <string name="log_failed">Could not read the log</string>

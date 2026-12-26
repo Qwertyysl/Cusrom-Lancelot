@@ -56,7 +56,7 @@ public final class FaceStore {
         float[] nn = new float[n];
         for (int i = 0; i < n; i++) {
             float best = Float.MAX_VALUE;
-            for (int j = 0; j < n; j++) if (i != j) best = Math.min(best, FaceEngine.distance(t.get(i), t.get(j)));
+            for (int j = 0; j < n; j++) if (i != j) best = Math.min(best, FacePixels.distance(t.get(i), t.get(j), best));
             nn[i] = best;
         }
         Arrays.sort(nn);
@@ -77,7 +77,7 @@ public final class FaceStore {
     /** Jarak ke templat terdekat. */
     public static float bestDistance(List<float[]> templates, float[] f) {
         float best = Float.MAX_VALUE;
-        for (float[] t : templates) best = Math.min(best, FaceEngine.distance(t, f));
+        for (float[] t : templates) best = Math.min(best, FacePixels.distance(t, f, best));
         return best;
     }
 

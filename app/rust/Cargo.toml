@@ -1,6 +1,6 @@
-# Kod asli (Rust) app CusRom. core = logik tulen (diuji di hos), browser & camera = pustaka JNI.
+# Kod asli (Rust) app CusRom. core = logik tulen (diuji di hos), browser, camera & assistant = pustaka JNI.
 [workspace]
-members = ["core", "browser", "camera"]
+members = ["core", "browser", "camera", "assistant"]
 resolver = "2"
 
 [profile.release]

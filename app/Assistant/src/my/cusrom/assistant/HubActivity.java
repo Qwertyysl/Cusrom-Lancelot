@@ -58,6 +58,9 @@ public class HubActivity extends Activity {
                 () -> open(new Intent("android.settings.SECURITY_SETTINGS")));
         Ui.nav(s, R.drawable.ic_m_info, getString(R.string.log_share), getString(R.string.log_share_sub),
                 () -> my.cusrom.assistant.about.LogShare.share(this));
+        Ui.toggle(s, R.drawable.ic_m_info, getString(R.string.blackbox_title), getString(R.string.blackbox_sub),
+                android.provider.Settings.Global.getInt(getContentResolver(), "cusrom_blackbox", 1) == 1,
+                on -> android.provider.Settings.Global.putInt(getContentResolver(), "cusrom_blackbox", on ? 1 : 0));
         Ui.note(root, getString(R.string.hub_hidden_note));
     }
 

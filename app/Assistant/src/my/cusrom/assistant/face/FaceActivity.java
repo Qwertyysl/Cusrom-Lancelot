@@ -186,10 +186,10 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
     }
 
     @Override
-    public void onFrame(int[] gray, int w, int h) {
-        if (flip) FaceScanService.rotate180(gray);
-        showPreview(gray, w, h);
-        FaceEngine.Result r = FaceEngine.extract(gray, w, h);
+    public void onFrame(int[] px, int w, int h) {
+        if (flip) FaceScanService.rotate180(px);
+        showPreview(px, w, h);
+        FaceEngine.Result r = FaceEngine.extract(px, w, h);
         if (r.feature == null) {
             // Orientasi sensor salah pada sesetengah firmware -> cuba terbalikkan sekali
             if (++noFace == 15 && mode == Mode.ENROLL) {
@@ -229,10 +229,7 @@ public class FaceActivity extends Activity implements CameraFrames.Listener {
         int sw = w / 2, sh = h / 2;
         int[] px = new int[sw * sh];
         for (int y = 0; y < sh; y++)
-            for (int x = 0; x < sw; x++) {
-                int v = g[(y * 2) * w + (w - 1 - x * 2)]; // cermin seperti kamera depan
-                px[y * sw + x] = 0xFF000000 | (v << 16) | (v << 8) | v;
-            }
+            for (int x = 0; x < sw; x++) px[y * sw + x] = g[(y * 2) * w + (w - 1 - x * 2)]; // cermin seperti kamera depan
         Bitmap bmp = Bitmap.createBitmap(px, sw, sh, Bitmap.Config.ARGB_8888);
         runOnUiThread(() -> { preview.setPadding(0, 0, 0, 0); preview.setImageTintList(null); preview.setImageBitmap(bmp); });
     }

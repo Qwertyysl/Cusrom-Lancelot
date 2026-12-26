@@ -135,7 +135,7 @@ public final class LogShare {
                 if (!DUMP_TAG.equals(e.getTag())) all.add(new Object[]{e.getTag(), t});
                 e.close();
             }
-            java.util.List<String> key = java.util.Arrays.asList("SYSTEM_LAST_KMSG", "SYSTEM_BOOT",
+            java.util.List<String> key = java.util.Arrays.asList("cusrom_blackbox", "SYSTEM_LAST_KMSG", "SYSTEM_BOOT",
                     "SYSTEM_RESTART", "system_server_watchdog", "system_server_anr", "system_server_crash",
                     "system_server_native_crash", "SYSTEM_TOMBSTONE", "SYSTEM_FSCK", "SYSTEM_RECOVERY_LOG");
             all.sort((x, y) -> {
@@ -148,7 +148,7 @@ public final class LogShare {
             long total = 0;
             int i = 0, written = 0;
             for (Object[] x : all) {
-                if (total >= 8L * 1024 * 1024) break;
+                if (total >= 16L * 1024 * 1024) break;
                 String tag = (String) x[0];
                 long tm = (Long) x[1];
                 e = db.getNextEntry(tag, tm - 1);
@@ -157,9 +157,10 @@ public final class LogShare {
                     if (in == null) continue;
                     z.putNextEntry(new ZipEntry(String.format(Locale.US, "dropbox/%03d-%s-%s.txt",
                             i++, fmt.format(new Date(tm)), tag)));
-                    long n = 0;
+                    // rakaman hang: bahagian akhir yang penting, jadi tidak dipotong pada 1 MB
+                    long n = 0, cap = "cusrom_blackbox".equals(tag) ? 8L << 20 : 1L << 20;
                     int r;
-                    while (n < 1024 * 1024 && (r = in.read(b)) > 0) { z.write(b, 0, r); n += r; }
+                    while (n < cap && (r = in.read(b)) > 0) { z.write(b, 0, r); n += r; }
                     z.closeEntry();
                     total += n;
                     written++;
