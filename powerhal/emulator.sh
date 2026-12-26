@@ -86,7 +86,10 @@ sleep 2; sh cat $T/log
 PID="$(sh pidof cusrom-power-service)"; [ -n "$PID" ]; ok $? "HAL hidup (pid $PID)"
 sh logcat -b all -c; sh start
 boot "boot dengan HAL Rust" || exit 1
-D="$(dump)"; echo "$D"
+# Diperiksa sebelum "drive": SurfaceFlinger emulator ranap sendiri tidak lama selepas itu
+for i in $(seq 20); do D="$(dump)"; grep -qE '^sesi [0-9]+ .* tag 1 .* laporan [1-9]' <<<"$D" && break; sleep 0.5; done
+echo "$D"
+has '^sesi [0-9]+ .* tag 1 .* laporan [1-9]' "sesi SurfaceFlinger melapor"
 has '^cusrom-powerhal \(Rust\)' "IPower/default ialah HAL ini"
 sh service call $NAME 16777215; sh dumpsys performance_hint | head -20
 
@@ -95,7 +98,6 @@ drive rust; RUST=$N
 D="$(dump)"; echo "$D"
 has '^hint INTERACTION x' "boost sentuh sampai"
 has '^hint LAUNCH x' "mod LAUNCH sampai"
-has '^sesi [0-9]+ .* tag 1 ' "sesi SurfaceFlinger"
 sh "grep -H . $T/n/*"
 
 echo "== klien ADPF"
