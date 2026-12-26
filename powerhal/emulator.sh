@@ -48,39 +48,55 @@ for i, n in enumerate(c["Nodes"]):
         n["Path"] = f"debug.cusrom.hal{i}"
     else:
         n["Path"] = f"{sys.argv[4]}/{n['Name']}"; mk.append(f"echo asal > {n['Path']}")
-n = c["Nodes"][0]
+n = next(n for n in c["Nodes"] if n["Name"] == "CPUBigClusterMinFreq")  # Values[0] bukan nilai lalainya
 c["Actions"].append({"PowerHint": "UJIAN_EXT", "Node": n["Name"], "Value": n["Values"][0], "Duration": 0})
 json.dump(c, open(sys.argv[2], "w")); open(sys.argv[3], "w").write("\n".join(mk) + "\n")
 P
 "$ADB" push /tmp/ujian.json /tmp/nod.sh $T/ >/dev/null; sh sh $T/nod.sh
 
-echo "== ganti HAL dan mulakan semula framework"
+# Pandu framework dan kira ranap sistem. Dijalankan dengan HAL asal dahulu (kawalan) supaya
+# ranap emulator sendiri tidak disalahkan pada HAL Rust, atau sebaliknya.
+CRASH='>>> (/system/bin/surfaceflinger|system_server|.*power.*) <<<'
+drive() {
+  sleep 10
+  sh input keyevent KEYCODE_WAKEUP; sh wm dismiss-keyguard
+  W=60 sh am start -W -a android.settings.SETTINGS | tail -4
+  for y in 1500 900 1500 900; do sh input swipe 500 $y 500 700 200; done
+  sh input tap 500 1200; sleep 15
+  sh logcat -d -b crash >"/tmp/ranap-$1"
+  N="$(grep -cE "$CRASH" "/tmp/ranap-$1")"
+  echo "ranap sistem ($1): $N"; grep -E "Abort message|$CRASH" "/tmp/ranap-$1" | cut -c1-300 | sort -k6 -u | head
+}
+# SurfaceFlinger juga guna sesi ADPF melalui FMQ
+restart() { sh setprop debug.sf.enable_adpf_cpu_hint true; sh setprop sys.boot_completed 0; sh stop; sleep 2; }
+
+echo "== kawalan: HAL asal"
 OLD="$(sh getprop | grep -oE 'init\.svc\.[^]]*power[^]]*' | sed 's/init\.svc\.//' | grep -v stats | sort -u)"
 echo "servis kuasa imej ini: $OLD"
-sh stop; for s in $OLD; do sh setprop ctl.stop "$s"; done
-sh setprop sys.boot_completed 0
-sleep 2
+restart; sh logcat -b all -c; sh start
+boot "boot semula dengan HAL asal" || exit 1
+drive asal; ASAL=$N
+
+echo "== ganti HAL dan mulakan semula framework"
+restart; for s in $OLD; do sh setprop ctl.stop "$s"; done
+sleep 1
 sh service check $NAME
 "$ADB" shell "nohup setsid $T/cusrom-power-service --config $T/ujian.json --no-wait >$T/log 2>&1 </dev/null &"
 sleep 2; sh cat $T/log
 PID="$(sh pidof cusrom-power-service)"; [ -n "$PID" ]; ok $? "HAL hidup (pid $PID)"
-sh logcat -c; sh start
+sh logcat -b all -c; sh start
 boot "boot dengan HAL Rust" || exit 1
-sleep 10
 D="$(dump)"; echo "$D"
 has '^cusrom-powerhal \(Rust\)' "IPower/default ialah HAL ini"
 sh service call $NAME 16777215; sh dumpsys performance_hint | head -20
 
 echo "== hint daripada framework"
-sh input keyevent KEYCODE_WAKEUP; sh wm dismiss-keyguard
-W=60 sh am start -W -a android.settings.SETTINGS | tail -4
-for y in 1500 900 1500 900; do sh input swipe 500 $y 500 700 200; done
-sh input tap 500 1200
+drive rust; RUST=$N
 D="$(dump)"; echo "$D"
 has '^hint INTERACTION x' "boost sentuh sampai"
 has '^hint LAUNCH x' "mod LAUNCH sampai"
+has '^sesi [0-9]+ .* tag 1 ' "sesi SurfaceFlinger"
 sh "grep -H . $T/n/*"
-sh "cat $T/n/*" | grep -qvx asal; ok $? "nod ditulis"
 
 echo "== klien ADPF"
 C="$(W=60 sh su 2000 $T/adpf-client adpf)"; echo "$C"
@@ -101,9 +117,11 @@ D="$(dump)"; ! grep -q 'uid 2000 ' <<<"$D"; ok $? "sesi klien mati dibuang"
 echo "== IPowerExt"
 C="$(sh $T/adpf-client ext)"; echo "$C"; grep -q "klien selesai" <<<"$C"; ok $? "IPowerExt"
 D="$(dump)"; has '^hint UJIAN_EXT x2' "mod dan boost IPowerExt dilaksana"
+V="$(python3 -c 'import json; print(next(n for n in json.load(open("/tmp/ujian.json"))["Nodes"] if n["Name"] == "CPUBigClusterMinFreq")["Values"][0])')"
+[ "$(sh cat $T/n/CPUBigClusterMinFreq)" = "$V" ]; ok $? "nod ditulis ($V)"
 
 [ "$(sh pidof cusrom-power-service)" = "$PID" ]; ok $? "HAL tidak pernah ranap"
-sh logcat -d -b crash | grep -iE "power|surfaceflinger|system_server" | head -20
+[ "$RUST" -le "$ASAL" ]; ok $? "ranap sistem tidak bertambah (asal $ASAL, Rust $RUST)"
 sh logcat -d -s cusrom-powerhal | tail -5; sh cat $T/log | tail -5
 "$ADB" emu kill >/dev/null 2>&1
 exit $FAIL
