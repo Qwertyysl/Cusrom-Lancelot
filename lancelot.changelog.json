@@ -1,8 +1,8 @@
 {
   "version": "20261226",
-  "name": "CusRom 20261226 R1",
-  "datetime": 1798243651,
-  "tag": "rom-20261226-69",
+  "name": "CusRom 20261226 R2",
+  "datetime": 1798328031,
+  "tag": "rom-20261226-70",
   "changelog": [
     "Browser ad filter, camera image processing (HDR+, night, colour looks) and the kernel torch dimmer maths now run on Rust code"
   ],
@@ -10,6 +10,14 @@
     "Penapis iklan Browser, pemprosesan imej kamera (HDR+, malam, gaya warna) dan pengiraan malap lampu suluh dalam kernel kini guna kod Rust"
   ],
   "history": [
+    {
+      "version": "20261226",
+      "name": "CusRom 20261226 R2",
+      "datetime": 1798328031,
+      "tag": "rom-20261226-70",
+      "changelog": [],
+      "changelog_ms": []
+    },
     {
       "version": "20261226",
       "name": "CusRom 20261226 R1",
