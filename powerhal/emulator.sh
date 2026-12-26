@@ -64,6 +64,9 @@ drive() {
   W=60 sh am start -W -a android.settings.SETTINGS | tail -4
   for y in 1500 900 1500 900; do sh input swipe 500 $y 500 700 200; done
   sh input tap 500 1200; sleep 15
+  ranap "$1"
+}
+ranap() {
   sh logcat -d -b crash >"/tmp/ranap-$1"
   N="$(grep -cE "$CRASH" "/tmp/ranap-$1")"
   # Setiap ranap mesti ranap grafik emulator yang diketahui; bilangan sama sahaja tidak cukup
@@ -105,7 +108,12 @@ has '^hint LAUNCH x' "mod LAUNCH sampai"
 sh "grep -H . $T/n/*"
 
 echo "== klien ADPF"
-C="$(W=60 sh su 2000 $T/adpf-client adpf)"; echo "$C"
+# Ranap grafik emulator memulakan semula system_server; ulang hanya jika itu benar-benar berlaku
+for i in 1 2 3; do
+  S="$(sh pidof system_server)"; C="$(W=60 sh su 2000 $T/adpf-client adpf)"; echo "$C"
+  [ -n "$S" ] && [ "$(sh pidof system_server)" = "$S" ] && break
+  echo "system_server ($S) berganti semasa ujian, cuba semula"; sleep 25
+done
 grep -q "klien selesai" <<<"$C"; ok $? "API ADPF tanpa ralat"
 [ "$(sed -n 's/^uclamp.min \([0-9]*\)$/\1/p' <<<"$C")" -gt 200 ] 2>/dev/null; ok $? "uclamp.min thread naik"
 grep -q "uclamp.min selepas tutup 0" <<<"$C"; ok $? "uclamp dilepaskan selepas sesi ditutup"
@@ -127,7 +135,8 @@ V="$(python3 -c 'import json; print(next(n for n in json.load(open("/tmp/ujian.j
 [ "$(sh cat $T/n/CPUBigClusterMinFreq)" = "$V" ]; ok $? "nod ditulis ($V)"
 
 [ "$(sh pidof cusrom-power-service)" = "$PID" ]; ok $? "HAL tidak pernah ranap"
-[ "$RUST" = 0 ]; ok $? "tiada ranap sistem selain ranap grafik emulator (kawalan: $ASAL)"
+ranap akhir  # seluruh larian dengan HAL Rust, bukan drive sahaja
+[ "$RUST" = 0 ] && [ "$LAIN" = 0 ]; ok $? "tiada ranap sistem selain ranap grafik emulator (kawalan: $ASAL)"
 sh logcat -d -s cusrom-powerhal | tail -5; sh cat $T/log | tail -5
 "$ADB" emu kill >/dev/null 2>&1
 exit $FAIL
