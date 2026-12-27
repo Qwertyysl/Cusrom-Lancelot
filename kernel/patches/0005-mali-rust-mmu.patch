@@ -1,0 +1,376 @@
+mali r32p1: jadual halaman GPU, kunci MMU dan pengira kitaran dalam Rust
+
+Bahagian pertama pemandu Mali-G52 yang ditulis semula dalam Rust (cusrom_mali.rs).
+Hanya pengiraan dan penulisan entri jadual halaman: kunci, daftar GPU dan struct kernel
+kekal dalam C. Tanpa CUSROM_MALI_RUSTC pada baris make, versi C asal dibina.
+Perlu 0004 (fail yang sama).
+
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/Kbuild
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/Kbuild
+@@ -194,6 +194,21 @@
+     mali_power_gpu_frequency_trace.o \
+     mali_kbase_trace_gpu_mem.o
+ 
++# CusRom: parts of the driver in Rust. CUSROM_MALI_RUSTC is given on the make command line once
++# kernel/rust-check.sh has accepted the object; without it the C version is built.
++ifdef CUSROM_MALI_RUSTC
++mali_kbase-y += cusrom_mali.o
++CFLAGS_mali_kbase_ccswe.o              += -DCUSROM_MALI_RUST
++CFLAGS_mali_kbase_mmu_hw_direct.o      += -DCUSROM_MALI_RUST
++CFLAGS_mali_kbase_mmu_mode_aarch64.o   += -DCUSROM_MALI_RUST
++
++quiet_cmd_cusrom_mali_rustc = RUSTC   $@
++      cmd_cusrom_mali_rustc = $(CUSROM_MALI_RUSTC) -o $@ $<
++
++$(obj)/cusrom_mali.o: $(src)/cusrom_mali.rs FORCE
++	$(call if_changed,cusrom_mali_rustc)
++endif
++
+ mali_kbase-$(CONFIG_MALI_CINSTR_GWT) += mali_kbase_gwt.o
+ 
+ mali_kbase-$(CONFIG_SYNC) += \
+diff --git a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali.rs b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali.rs
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali.rs
+@@ -0,0 +1,191 @@
++// SPDX-License-Identifier: GPL-2.0
++//! CusRom: parts of the Mali-G52 kernel driver (kbase r32p1) in Rust: GPU page table entries,
++//! the MMU lock region and the cycle estimator.
++//!
++//! 4.19 has no Rust support, so this is a freestanding object like cusrom_torch.rs: it calls
++//! nothing, holds no state and never sees a kernel struct. The C callers keep the locks, the
++//! register accesses and the function pointer table (CFI), and assert that the constants match.
++//! kernel/rust-check.sh rejects the object if that stops being true, and the build then uses
++//! the C version of the same functions.
++//! `.text` is named explicitly: without LTO the 4.19 linker script does not collect `.text.*`.
++#![no_std]
++
++const PAGE_SHIFT: u32 = 12;
++const PAGE_MASK: u64 = !0xfff;
++const EINVAL: i32 = 22;
++
++const LOCK_REGION_MIN_LOG2: u32 = 15;
++const LOCK_REGION_MAX_LOG2: u32 = 48;
++
++const BOTTOM_LEVEL: i32 = 3;
++
++const ENTRY_TYPE_MASK: u64 = 3;
++const ENTRY_IS_ATE_L3: u64 = 3;
++const ENTRY_IS_ATE_L02: u64 = 1;
++const ENTRY_IS_INVAL: u64 = 2;
++const ENTRY_IS_PTE: u64 = 3;
++const ENTRY_ACCESS_RW: u64 = 1 << 6;
++const ENTRY_ACCESS_RO: u64 = 3 << 6;
++const ENTRY_SHARE_BOTH: u64 = 2 << 8;
++const ENTRY_SHARE_INNER: u64 = 3 << 8;
++const ENTRY_ACCESS_BIT: u64 = 1 << 10;
++const ENTRY_NX_BIT: u64 = 1 << 54;
++/// Bits the GPU ignores. Entries 0..=2 of a table keep the number of valid entries there.
++const COUNT_SHIFT: u32 = 55;
++const COUNT_MASK: u64 = 0xf << COUNT_SHIFT;
++
++const REG_GPU_WR: u64 = 1 << 2;
++const REG_GPU_NX: u64 = 1 << 3;
++const REG_SHARE_IN: u64 = 1 << 9;
++const REG_SHARE_BOTH: u64 = 1 << 10;
++const REG_GPU_RD: u64 = 1 << 13;
++const REG_MEMATTR_SHIFT: u32 = 16;
++
++const NSEC_PER_SEC: i64 = 1_000_000_000;
++
++/// The smallest self-aligned power-of-two region holding `pages` pages from `pfn`, in the format
++/// of AS_LOCKADDR: base address, and log2(size) - 1 in the low bits.
++///
++/// # Safety
++/// `out` must be valid for writing a u64.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn cusrom_mali_lock_region(pfn: u64, pages: u32, out: *mut u64) -> i32 {
++    if pages == 0 {
++        return -EINVAL;
++    }
++    let start = pfn << PAGE_SHIFT;
++    let end = (pfn.wrapping_add(pages as u64) << PAGE_SHIFT).wrapping_sub(1);
++    // the highest differing bit decides the size
++    let log2 = u64::BITS - (start ^ end).leading_zeros();
++    if log2 > LOCK_REGION_MAX_LOG2 {
++        return -EINVAL;
++    }
++    let log2 = if log2 < LOCK_REGION_MIN_LOG2 { LOCK_REGION_MIN_LOG2 } else { log2 };
++    let base = start & !1u64.wrapping_shl(log2).wrapping_sub(1);
++    // SAFETY: the caller guarantees `out`.
++    unsafe { *out = base | (log2 - 1) as u64 };
++    0
++}
++
++/// The address translation entry (a mapped page) for physical address `phys`.
++#[no_mangle]
++#[link_section = ".text"]
++pub extern "C" fn cusrom_mali_ate(phys: u64, flags: u64, level: i32) -> u64 {
++    let mut e = phys | ((flags >> REG_MEMATTR_SHIFT) & 7) << 2 | ENTRY_ACCESS_BIT;
++    // stage 1 has no write-only access: writable means read/write
++    if flags & REG_GPU_WR != 0 {
++        e |= ENTRY_ACCESS_RW;
++    } else if flags & REG_GPU_RD != 0 {
++        e |= ENTRY_ACCESS_RO;
++    }
++    if flags & REG_GPU_NX != 0 {
++        e |= ENTRY_NX_BIT;
++    }
++    if flags & REG_SHARE_BOTH != 0 {
++        e |= ENTRY_SHARE_BOTH;
++    } else if flags & REG_SHARE_IN != 0 {
++        e |= ENTRY_SHARE_INNER;
++    }
++    e | if level == BOTTOM_LEVEL { ENTRY_IS_ATE_L3 } else { ENTRY_IS_ATE_L02 }
++}
++
++#[no_mangle]
++#[link_section = ".text"]
++pub extern "C" fn cusrom_mali_ate_is_valid(ate: u64, level: i32) -> i32 {
++    let kind = if level == BOTTOM_LEVEL { ENTRY_IS_ATE_L3 } else { ENTRY_IS_ATE_L02 };
++    (ate & ENTRY_TYPE_MASK == kind) as i32
++}
++
++/// Whether the entry points to a next-level table; there is none below the bottom level.
++#[no_mangle]
++#[link_section = ".text"]
++pub extern "C" fn cusrom_mali_pte_is_valid(pte: u64, level: i32) -> i32 {
++    (level != BOTTOM_LEVEL && pte & ENTRY_TYPE_MASK == ENTRY_IS_PTE) as i32
++}
++
++#[no_mangle]
++#[link_section = ".text"]
++pub extern "C" fn cusrom_mali_pte_to_phys(entry: u64) -> u64 {
++    if entry & 1 == 0 { 0 } else { entry & !COUNT_MASK & PAGE_MASK }
++}
++
++#[inline(always)]
++unsafe fn count(pgd: *const u64) -> u32 {
++    // SAFETY: the caller guarantees at least three entries.
++    let nibble = |i| (unsafe { *pgd.add(i) } & COUNT_MASK) >> COUNT_SHIFT;
++    (nibble(0) | nibble(1) << 4 | nibble(2) << 8) as u32
++}
++
++#[inline(always)]
++unsafe fn set_count(pgd: *mut u64, n: u32) {
++    let n = n as u64;
++    // SAFETY: the caller guarantees at least three entries.
++    let put = |i, v: u64| unsafe { *pgd.add(i) = *pgd.add(i) & !COUNT_MASK | (v & 0xf) << COUNT_SHIFT };
++    put(0, n);
++    put(1, n >> 4);
++    put(2, n >> 8);
++}
++
++/// # Safety
++/// `pgd` must point to a mapped GPU page table.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn cusrom_mali_count(pgd: *const u64) -> u32 {
++    // SAFETY: a page table has 512 entries.
++    unsafe { count(pgd) }
++}
++
++/// # Safety
++/// `pgd` must point to a mapped GPU page table that the caller has locked.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn cusrom_mali_set_count(pgd: *mut u64, n: u32) {
++    // SAFETY: a page table has 512 entries.
++    unsafe { set_count(pgd, n) }
++}
++
++/// Points entry `index` at the next-level table `phys` and counts it. Returns the new count.
++///
++/// # Safety
++/// `pgd` must point to a mapped GPU page table that the caller has locked, and `index` must be
++/// inside it.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn cusrom_mali_set_pte(pgd: *mut u64, index: u64, phys: u64) -> u32 {
++    // SAFETY: guaranteed by the caller. The GPU may be reading the table, so the entry is
++    // written with one store.
++    unsafe {
++        let n = count(pgd).wrapping_add(1);
++        pgd.add(index as usize)
++            .write_volatile(phys & PAGE_MASK | ENTRY_ACCESS_BIT | ENTRY_IS_PTE);
++        set_count(pgd, n);
++        n
++    }
++}
++
++/// # Safety
++/// `entry` must point to `n` entries of a mapped GPU page table that the caller has locked.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn cusrom_mali_invalidate(entry: *mut u64, n: u32) {
++    let mut i = 0;
++    while i < n as usize {
++        // SAFETY: i < n; one store per entry, because the GPU may be reading the table.
++        unsafe { entry.add(i).write_volatile(ENTRY_IS_INVAL) };
++        i += 1;
++    }
++}
++
++/// GPU cycles elapsed at `now`, `since` being the time of the last frequency change and `cycles`
++/// the estimate at that time. An earlier `now` is counted at the previous frequency.
++#[no_mangle]
++#[link_section = ".text"]
++pub extern "C" fn cusrom_mali_cycles(now: u64, since: u64, cycles: u64, hz: u32, prev_hz: u32) -> u64 {
++    let ns = now.wrapping_sub(since) as i64;
++    let hz = if ns > 0 { hz } else { prev_hz } as i64;
++    // split into seconds so that ns * hz fits
++    let whole = (ns / NSEC_PER_SEC).wrapping_mul(hz);
++    let rest = (ns % NSEC_PER_SEC).wrapping_mul(hz) / NSEC_PER_SEC;
++    cycles.wrapping_add(whole as u64).wrapping_add(rest as u64)
++}
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_ccswe.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_ccswe.c
+@@ -25,6 +25,19 @@
+ #include <linux/math64.h>
+ #include <linux/time.h>
+ 
++#ifdef CUSROM_MALI_RUST
++/* cusrom_mali.rs */
++u64 cusrom_mali_cycles(u64 now, u64 since, u64 cycles, u32 hz, u32 prev_hz);
++
++static u64 kbasep_ccswe_cycle_at_no_lock(
++	struct kbase_ccswe *self, u64 timestamp_ns)
++{
++	lockdep_assert_held(&self->access);
++
++	return cusrom_mali_cycles(timestamp_ns, self->timestamp_ns,
++			self->cycles_elapsed, self->gpu_freq, self->prev_gpu_freq);
++}
++#else
+ static u64 kbasep_ccswe_cycle_at_no_lock(
+ 	struct kbase_ccswe *self, u64 timestamp_ns)
+ {
+@@ -42,6 +55,7 @@
+ 	return self->cycles_elapsed + diff_s * gpu_freq
+ 		+ div_s64(diff_ns * gpu_freq, NSEC_PER_SEC);
+ }
++#endif
+ 
+ void kbase_ccswe_init(struct kbase_ccswe *self)
+ {
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_hw_direct.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_hw_direct.c
+@@ -26,6 +26,19 @@
+ #include <tl/mali_kbase_tracepoints.h>
+ #include <device/mali_kbase_device.h>
+ 
++#ifdef CUSROM_MALI_RUST
++/* cusrom_mali.rs */
++int cusrom_mali_lock_region(u64 pfn, u32 num_pages, u64 *lockaddr);
++
++static int lock_region(u64 pfn, u32 num_pages, u64 *lockaddr)
++{
++	BUILD_BUG_ON(PAGE_SHIFT != 12);
++	BUILD_BUG_ON(KBASE_LOCK_REGION_MIN_SIZE_LOG2 != 15);
++	BUILD_BUG_ON(KBASE_LOCK_REGION_MAX_SIZE_LOG2 != 48);
++
++	return cusrom_mali_lock_region(pfn, num_pages, lockaddr);
++}
++#else
+ /**
+  * lock_region() - Generate lockaddr to lock memory region in MMU
+  * @pfn:       Starting page frame number of the region to lock
+@@ -122,6 +135,7 @@
+ 
+ 	return 0;
+ }
++#endif
+ 
+ static int wait_ready(struct kbase_device *kbdev,
+ 		unsigned int as_nr)
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_mode_aarch64.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_mode_aarch64.c
+@@ -83,6 +83,78 @@
+ 	kbase_mmu_hw_configure(kbdev, as);
+ }
+ 
++#ifdef CUSROM_MALI_RUST
++/* cusrom_mali.rs. The table below holds these C wrappers, not the Rust functions, because CFI
++ * checks indirect calls.
++ */
++u64 cusrom_mali_pte_to_phys(u64 entry);
++int cusrom_mali_ate_is_valid(u64 ate, int level);
++int cusrom_mali_pte_is_valid(u64 pte, int level);
++u64 cusrom_mali_ate(u64 phys, u64 flags, int level);
++u32 cusrom_mali_count(const u64 *pgd);
++void cusrom_mali_set_count(u64 *pgd, u32 n);
++u32 cusrom_mali_set_pte(u64 *pgd, u64 index, u64 phys);
++void cusrom_mali_invalidate(u64 *entry, u32 n);
++
++static phys_addr_t pte_to_phy_addr(u64 entry)
++{
++	return cusrom_mali_pte_to_phys(entry);
++}
++
++static int ate_is_valid(u64 ate, int const level)
++{
++	return cusrom_mali_ate_is_valid(ate, level);
++}
++
++static int pte_is_valid(u64 pte, int const level)
++{
++	return cusrom_mali_pte_is_valid(pte, level);
++}
++
++static void entry_set_ate(u64 *entry,
++		struct tagged_addr phy,
++		unsigned long flags,
++		int const level)
++{
++	/* the constants that cusrom_mali.rs repeats */
++	BUILD_BUG_ON(PAGE_SHIFT != 12);
++	BUILD_BUG_ON(MIDGARD_MMU_BOTTOMLEVEL != 3);
++	BUILD_BUG_ON(KBASE_REG_GPU_WR != 1ul << 2);
++	BUILD_BUG_ON(KBASE_REG_GPU_NX != 1ul << 3);
++	BUILD_BUG_ON(KBASE_REG_SHARE_IN != 1ul << 9);
++	BUILD_BUG_ON(KBASE_REG_SHARE_BOTH != 1ul << 10);
++	BUILD_BUG_ON(KBASE_REG_GPU_RD != 1ul << 13);
++	BUILD_BUG_ON(KBASE_REG_MEMATTR_MASK != 7ul << 16);
++	BUILD_BUG_ON(SHARE_BOTH_BITS != 2ull << 8);
++	BUILD_BUG_ON(SHARE_INNER_BITS != 3ull << 8);
++
++	page_table_entry_set(entry,
++			cusrom_mali_ate(as_phys_addr_t(phy), flags, level));
++}
++
++static unsigned int get_num_valid_entries(u64 *pgd)
++{
++	return cusrom_mali_count(pgd);
++}
++
++static void set_num_valid_entries(u64 *pgd, unsigned int num_of_valid_entries)
++{
++	WARN_ON_ONCE(num_of_valid_entries > KBASE_MMU_PAGE_ENTRIES);
++
++	cusrom_mali_set_count(pgd, num_of_valid_entries);
++}
++
++static void entry_set_pte(u64 *pgd, u64 vpfn, phys_addr_t phy)
++{
++	WARN_ON_ONCE(cusrom_mali_set_pte(pgd, vpfn, phy) >
++			KBASE_MMU_PAGE_ENTRIES);
++}
++
++static void entries_invalidate(u64 *entry, u32 count)
++{
++	cusrom_mali_invalidate(entry, count);
++}
++#else
+ static phys_addr_t pte_to_phy_addr(u64 entry)
+ {
+ 	if (!(entry & 1))
+@@ -206,6 +278,7 @@
+ 	for (i = 0; i < count; i++)
+ 		page_table_entry_set(entry + i, ENTRY_IS_INVAL);
+ }
++#endif
+ 
+ static struct kbase_mmu_mode const aarch64_mode = {
+ 	.update = mmu_update,

@@ -97,9 +97,11 @@ jobs:
           ccache -z >/dev/null
           export KBUILD_BUILD_USER=CusRom KBUILD_BUILD_HOST=ProjectSiKucing
           ARGS="LOCALVERSION= O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
-          # bahagian Rust (kernel/patches/0003): hanya jika objeknya lulus semakan, jika tidak versi C
+          # bahagian Rust (kernel/patches/0003 torch, 0005 Mali): hanya jika objeknya lulus semakan, jika tidak versi C
           RUST="CUSROM_RUSTC=$PWD/cusrom-rustc"
-          bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc" || { RUST=""; echo "::warning::Bahagian Rust kernel ditolak, versi C dipakai"; }
+          bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc" torch || { RUST=""; echo "::warning::Bahagian Rust kernel ditolak, versi C dipakai"; }
+          RUSTM="CUSROM_MALI_RUSTC=$PWD/cusrom-rustc-mali"
+          bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc-mali" mali || { RUSTM=""; echo "::warning::Bahagian Rust driver Mali ditolak, versi C dipakai"; }
           cipver() { cat kernel-src/localversion-cip kernel-src/localversion-st 2>/dev/null | tr -d '\n'; }
           CIPV=$(cipver)
           build() {
@@ -108,14 +110,17 @@ jobs:
             cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config kernel-src/.cusrom-ksu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
-            make -C kernel-src $ARGS $RUST -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
+            make -C kernel-src $ARGS $RUST $RUSTM -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
           ok=0; ksufail=0
-          for round in 1 2 3 4; do
+          for round in 1 2 3 4 5; do
             if build; then ok=1; break; fi
             # ralat bahagian Rust bukan salah CIP: bina semula dengan versi C
             if [ -n "$RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_torch; then
               echo "::warning::Bahagian Rust kernel gagal dikompil/dipaut, versi C dipakai"; RUST=""; continue
+            fi
+            if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_mali; then
+              echo "::warning::Bahagian Rust driver Mali gagal dikompil/dipaut, versi C dipakai"; RUSTM=""; continue
             fi
             # ralat dalam KernelSU bukan salah CIP: jangan terbalikkan CIP, bina semula tanpa KernelSU
             if grep -qE "^>>> referenced by .*drivers/kernelsu/|drivers/kernelsu/.*: error:" make.log; then ksufail=1; break; fi
@@ -153,9 +158,11 @@ jobs:
           fi
           [ -f kernel-src/.cip-update.txt ] && cp kernel-src/.cip-update.txt kout/ || true
           cp cusrom-patches.txt kout/
-          if [ -n "$RUST" ] && clang/bin/llvm-nm kout/vmlinux | grep -q ' T cusrom_torch_on_us$'; then
-            echo "Rust dalam kernel: ya" | tee kout/rust.txt
-          fi
+          : > kout/rust.txt
+          clang/bin/llvm-nm kout/vmlinux > nm.txt
+          if [ -n "$RUST" ] && grep -q ' T cusrom_torch_on_us$' nm.txt; then echo "Rust dalam kernel: ya" >> kout/rust.txt; fi
+          if [ -n "$RUSTM" ] && grep -q ' T cusrom_mali_ate$' nm.txt; then echo "Rust dalam driver Mali: ya" >> kout/rust.txt; fi
+          cat kout/rust.txt
           grep -E "CONFIG_(LOCALVERSION|DEFAULT_TCP_CONG|UCLAMP_TASK)=" kout/.config
           ccache -s | sed -n '1,12p' || true
           # simpan cache hanya bila ada objek baharu (tiada perubahan = cache lama kekal)

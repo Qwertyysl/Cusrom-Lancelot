@@ -156,7 +156,8 @@
     "Updater: a partly downloaded update is no longer deleted after a restart when Resume was tapped without internet, and Pause responds quickly while the connection is down",
     "Freeze recorder: the system log is kept on the phone, so the cause of a freeze can be found even after a forced restart (Assistant, can be turned off)",
     "GPU power: heavy screen composition no longer holds the GPU at its maximum frequency; the frequency now follows the actual load",
-    "Whole-phone freezes (\"System UI isn't responding\"): the graphics driver no longer loses its \"cache flush done\" signal, the most likely cause. If the GPU still gets stuck, the driver tries to recover after about half a second instead of over ten"
+    "Whole-phone freezes (\"System UI isn't responding\"): the graphics driver no longer loses its \"cache flush done\" signal, the most likely cause. If the GPU still gets stuck, the driver tries to recover after about half a second instead of over ten",
+    "The first parts of the Mali-G52 kernel driver are now in Rust (GPU page tables, MMU lock region, cycle estimator), checked against the original code. No speed change is expected"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -314,6 +315,7 @@
     "Updater: kemas kini yang separuh dimuat turun tidak lagi dipadam selepas telefon dimulakan semula jika Sambung ditekan tanpa internet, dan Jeda cepat bertindak balas semasa sambungan putus",
     "Rakaman hang: log sistem disimpan dalam telefon supaya punca hang boleh dicari walaupun selepas mula semula paksa (Assistant, boleh dimatikan)",
     "Kuasa GPU: komposisi skrin yang berat tidak lagi menahan GPU pada frekuensi maksimum; frekuensi kini ikut beban sebenar",
-    "Seluruh telefon beku (\"System UI tidak bertindak balas\"): pemandu grafik tidak lagi kehilangan isyarat \"cache flush siap\", punca yang paling mungkin. Jika GPU tetap tersekat, pemandu cuba pulih selepas kira-kira setengah saat, bukan belasan saat"
+    "Seluruh telefon beku (\"System UI tidak bertindak balas\"): pemandu grafik tidak lagi kehilangan isyarat \"cache flush siap\", punca yang paling mungkin. Jika GPU tetap tersekat, pemandu cuba pulih selepas kira-kira setengah saat, bukan belasan saat",
+    "Bahagian pertama pemandu kernel Mali-G52 kini dalam Rust (jadual halaman GPU, kunci kawasan MMU, pengira kitaran), disemak dengan kod asal. Kelajuan dijangka sama"
   ]
 }

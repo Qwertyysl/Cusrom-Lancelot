@@ -5,7 +5,7 @@ name: Semak app
 on:
   push:
     branches: ["claude/**"]
-    paths: ["app/**", "repack/**", "kernel/patches/**", "kernel/rust-check.sh", ".github/workflows/check-app.yml"]
+    paths: ["app/**", "repack/**", "kernel/patches/**", "kernel/rust-check.sh", "kernel/tests/**", ".github/workflows/check-app.yml"]
 
 permissions:
   contents: read
@@ -24,7 +24,12 @@ jobs:
       - name: Objek Rust kernel selamat dipaut
         run: |
           git init -q ksrc && git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0003-cusrom-torch-pwm-rust.patch"
-          bash kernel/rust-check.sh ksrc "$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)" "$PWD/cusrom-rustc"
+          git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0005-mali-rust-mmu.patch"
+          for b in torch mali; do
+            bash kernel/rust-check.sh ksrc "$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)" "$PWD/cusrom-rustc" $b
+          done
+      - name: Driver Mali Rust sepadan dengan kod C asal
+        run: bash kernel/tests/mali-parity.sh "$(find ksrc -name cusrom_mali.rs)" 5000000
 
   app:
     runs-on: ubuntu-24.04
