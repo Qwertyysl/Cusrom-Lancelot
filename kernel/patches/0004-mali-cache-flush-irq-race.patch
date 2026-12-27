@@ -1,0 +1,168 @@
+mali r32p1: jangan hilang isyarat "cache flush siap", hadkan masa menunggu
+
+kbase_gpu_interrupt() membersihkan CLEAN_CACHES_COMPLETED tanpa hwaccess_lock.
+Jika CPU lain sedang dalam kbase_gpu_cache_flush_and_busy_wait(), isyarat siap
+untuk flush baharu itu turut terpadam dan CPU itu berpusing 100 juta kali dengan
+sampukan dimatikan (belasan saat) sebelum GPU direset. Seluruh phone beku
+(log 12, 18 dan 27 Dis 2026: "CLEAN_CACHES_COMPLETED bit stuck", GPU_STATUS=0).
+
+Turutan kunci diambil daripada driver Arm r49p1 (GPL-2.0). Had 500 ms ialah
+tambahan CusRom; r49p1 memakai kira-kira 170 ms pada 299 MHz.
+
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/device/backend/mali_kbase_device_hw_jm.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/device/backend/mali_kbase_device_hw_jm.c
+@@ -65,8 +65,13 @@
+ 	if (val & PRFCNT_SAMPLE_COMPLETED)
+ 		kbase_instr_hwcnt_sample_done(kbdev);
+ 
+-	KBASE_KTRACE_ADD(kbdev, CORE_GPU_IRQ_CLEAR, NULL, val);
+-	kbase_reg_write(kbdev, GPU_CONTROL_REG(GPU_IRQ_CLEAR), val);
++	/* Defer clearing CLEAN_CACHES_COMPLETED to kbase_clean_caches_done.
++	 * We need to acquire hwaccess_lock to avoid a race condition with
++	 * kbase_gpu_cache_flush_and_busy_wait
++	 */
++	KBASE_KTRACE_ADD(kbdev, CORE_GPU_IRQ_CLEAR, NULL, val & ~CLEAN_CACHES_COMPLETED);
++	kbase_reg_write(kbdev, GPU_CONTROL_REG(GPU_IRQ_CLEAR),
++			val & ~CLEAN_CACHES_COMPLETED);
+ 
+ 	/* kbase_pm_check_transitions (called by kbase_pm_power_changed) must
+ 	 * be called after the IRQ has been cleared. This is because it might
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/device/mali_kbase_device_hw.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/device/mali_kbase_device_hw.c
+@@ -78,26 +78,23 @@
+ 
+ static int busy_wait_cache_clean_irq(struct kbase_device *kbdev)
+ {
+-	/* Previously MMU-AS command was used for L2 cache flush on page-table update.
+-	 * And we're using the same max-loops count for GPU command, because amount of
+-	 * L2 cache flush overhead are same between them.
+-	 */
+-	unsigned int max_loops = KBASE_AS_INACTIVE_MAX_LOOPS;
++	const ktime_t end = ktime_add_ms(ktime_get_raw(), KBASE_BUSY_WAIT_TIMEOUT_MS);
++	bool expired = false;
+ 
+-	/* Wait for the GPU cache clean operation to complete */
+-	while (--max_loops &&
+-	       !(kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_IRQ_RAWSTAT)) &
++	/* Wait for the GPU cache clean operation to complete. The register is
++	 * read once more after the deadline before giving up.
++	 */
++	while (!(kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_IRQ_RAWSTAT)) &
+ 		 CLEAN_CACHES_COMPLETED)) {
+-		;
+-	}
+-
+-	/* reset gpu if time-out occurred */
+-	if (max_loops == 0) {
+-		dev_err(kbdev->dev,
+-			"CLEAN_CACHES_COMPLETED bit stuck, might be caused by slow/unstable GPU clock or possible faulty FPGA connector\n");
+-		if (kbase_prepare_to_reset_gpu_locked(kbdev, RESET_FLAGS_NONE))
+-			kbase_reset_gpu_locked(kbdev);
+-		return -EBUSY;
++		if (expired) {
++			/* reset gpu if time-out occurred */
++			dev_err(kbdev->dev,
++				"CLEAN_CACHES_COMPLETED bit stuck, might be caused by slow/unstable GPU clock or possible faulty FPGA connector\n");
++			if (kbase_prepare_to_reset_gpu_locked(kbdev, RESET_FLAGS_NONE))
++				kbase_reset_gpu_locked(kbdev);
++			return -EBUSY;
++		}
++		expired = ktime_after(ktime_get_raw(), end);
+ 	}
+ 
+ 	/* Clear the interrupt CLEAN_CACHES_COMPLETED bit. */
+@@ -119,17 +116,18 @@
+ 	 */
+ 	lockdep_assert_held(&kbdev->hwaccess_lock);
+ 
+-	/* 1. Check if CLEAN_CACHES_COMPLETED irq mask bit is set.
++	/* 1. Check if kbdev->cache_clean_in_progress is set.
+ 	 *    If it is set, it means there are threads waiting for
+-	 *    CLEAN_CACHES_COMPLETED irq to be raised.
++	 *    CLEAN_CACHES_COMPLETED irq to be raised and that the
++	 *    corresponding irq mask bit is set.
+ 	 *    We'll clear the irq mask bit and busy-wait for the cache
+ 	 *    clean operation to complete before submitting the cache
+ 	 *    clean command required after the GPU page table update.
+ 	 *    Pended flush commands will be merged to requested command.
+ 	 */
+-	irq_mask = kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_IRQ_MASK));
+-	if (irq_mask & CLEAN_CACHES_COMPLETED) {
++	if (kbdev->cache_clean_in_progress) {
+ 		/* disable irq first */
++		irq_mask = kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_IRQ_MASK));
+ 		kbase_reg_write(kbdev, GPU_CONTROL_REG(GPU_IRQ_MASK),
+ 				irq_mask & ~CLEAN_CACHES_COMPLETED);
+ 
+@@ -220,6 +218,17 @@
+ 
+ 	spin_lock_irqsave(&kbdev->hwaccess_lock, flags);
+ 
++	/* Already completed by kbase_gpu_cache_flush_and_busy_wait() */
++	if (!kbdev->cache_clean_in_progress)
++		goto out;
++
++	/* Clear the interrupt under hwaccess_lock, so that the completion of a
++	 * flush issued by kbase_gpu_cache_flush_and_busy_wait() is never lost.
++	 */
++	KBASE_KTRACE_ADD(kbdev, CORE_GPU_IRQ_CLEAR, NULL, CLEAN_CACHES_COMPLETED);
++	kbase_reg_write(kbdev, GPU_CONTROL_REG(GPU_IRQ_CLEAR),
++			CLEAN_CACHES_COMPLETED);
++
+ 	if (kbdev->cache_clean_queued) {
+ 		u32 pended_flush_op = kbdev->cache_clean_queued;
+ 
+@@ -238,6 +247,7 @@
+ 		kbase_gpu_cache_clean_wait_complete(kbdev);
+ 	}
+ 
++out:
+ 	spin_unlock_irqrestore(&kbdev->hwaccess_lock, flags);
+ }
+ 
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_defs.h
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mali_kbase_defs.h
+@@ -1951,4 +1951,10 @@
+ /* Maximum number of loops polling the GPU for an AS command to complete before we assume the GPU has hung */
+ #define KBASE_AS_INACTIVE_MAX_LOOPS     100000000
+ 
++/* Longest busy-wait for a GPU cache flush or an MMU command. The waits run with
++ * hwaccess_lock held and interrupts off, and the loop count above can take well
++ * over ten seconds, which freezes the whole device before the GPU is reset.
++ */
++#define KBASE_BUSY_WAIT_TIMEOUT_MS      500
++
+ #endif				/* _KBASE_DEFS_H_ */
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_hw_direct.c
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_hw_direct.c
+@@ -126,18 +126,19 @@
+ static int wait_ready(struct kbase_device *kbdev,
+ 		unsigned int as_nr)
+ {
+-	unsigned int max_loops = KBASE_AS_INACTIVE_MAX_LOOPS;
++	const ktime_t end = ktime_add_ms(ktime_get_raw(), KBASE_BUSY_WAIT_TIMEOUT_MS);
++	bool expired = false;
+ 
+-	/* Wait for the MMU status to indicate there is no active command. */
+-	while (--max_loops &&
+-	       kbase_reg_read(kbdev, MMU_AS_REG(as_nr, AS_STATUS)) &
+-		       AS_STATUS_AS_ACTIVE) {
+-		;
+-	}
+-
+-	if (max_loops == 0) {
+-		dev_err(kbdev->dev, "AS_ACTIVE bit stuck, might be caused by slow/unstable GPU clock or possible faulty FPGA connector\n");
+-		return -1;
++	/* Wait for the MMU status to indicate there is no active command. The
++	 * register is read once more after the deadline before giving up.
++	 */
++	while (kbase_reg_read(kbdev, MMU_AS_REG(as_nr, AS_STATUS)) &
++	       AS_STATUS_AS_ACTIVE) {
++		if (expired) {
++			dev_err(kbdev->dev, "AS_ACTIVE bit stuck, might be caused by slow/unstable GPU clock or possible faulty FPGA connector\n");
++			return -1;
++		}
++		expired = ktime_after(ktime_get_raw(), end);
+ 	}
+ 
+ 	return 0;

@@ -155,7 +155,8 @@
     "Browser ad filter, camera image processing (HDR+, night, colour looks) and the kernel torch dimmer maths now run on Rust code",
     "Updater: a partly downloaded update is no longer deleted after a restart when Resume was tapped without internet, and Pause responds quickly while the connection is down",
     "Freeze recorder: the system log is kept on the phone, so the cause of a freeze can be found even after a forced restart (Assistant, can be turned off)",
-    "GPU power: heavy screen composition no longer holds the GPU at its maximum frequency; the frequency now follows the actual load"
+    "GPU power: heavy screen composition no longer holds the GPU at its maximum frequency; the frequency now follows the actual load",
+    "Fixed whole-phone freezes (\"System UI isn't responding\") caused by the graphics driver losing its \"cache flush done\" signal. If the GPU does get stuck, the driver now recovers in about half a second instead of over ten"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -312,6 +313,7 @@
     "Penapis iklan Browser, pemprosesan imej kamera (HDR+, malam, gaya warna) dan pengiraan malap lampu suluh dalam kernel kini guna kod Rust",
     "Updater: kemas kini yang separuh dimuat turun tidak lagi dipadam selepas telefon dimulakan semula jika Sambung ditekan tanpa internet, dan Jeda cepat bertindak balas semasa sambungan putus",
     "Rakaman hang: log sistem disimpan dalam telefon supaya punca hang boleh dicari walaupun selepas mula semula paksa (Assistant, boleh dimatikan)",
-    "Kuasa GPU: komposisi skrin yang berat tidak lagi menahan GPU pada frekuensi maksimum; frekuensi kini ikut beban sebenar"
+    "Kuasa GPU: komposisi skrin yang berat tidak lagi menahan GPU pada frekuensi maksimum; frekuensi kini ikut beban sebenar",
+    "Dibaiki: seluruh telefon beku (\"System UI tidak bertindak balas\") kerana pemandu grafik kehilangan isyarat \"cache flush siap\". Jika GPU tetap tersekat, pemandu kini mencuba pulih dalam kira-kira setengah saat, bukan belasan saat"
   ]
 }
