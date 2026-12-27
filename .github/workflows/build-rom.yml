@@ -185,11 +185,11 @@ jobs:
           if [ -n "$RUST" ] && grep -q ' T cusrom_torch_on_us$' nm.txt; then echo "Rust dalam kernel: ya" >> kout/rust.txt; fi
           if [ -n "$RUSTM" ] && grep -q ' T cusrom_mali_ate$' nm.txt; then echo "Rust dalam driver Mali: ya" >> kout/rust.txt; fi
           if [ -n "$MALI_RUST" ]; then
-            # bukti, bukan andaian: setiap fail C yang diganti tiada, dan simbol Rust ada
+            # bukti, bukan andaian: 193 pembolehubah Rust, dan hanya mali_kbase_strings + mali_power_gpu_frequency_trace masih C
             n=$(grep -c ' cmr_' nm.txt || true)
-            u=$(find kout/drivers/gpu/mediatek/gpu_mali -name '*.o' -path '*midgard*' ! -path '*/rust/*' -printf '%f\n' | grep -c '^mali_kbase' || true)
-            [ "$n" -ge 150 ] || { echo "::error::mali_rust: hanya $n simbol Rust dalam vmlinux"; exit 1; }
-            [ "$u" -le 8 ] || { echo "::error::mali_rust: $u objek C pemandu masih dibina"; exit 1; }
+            u=$(find kout/drivers/gpu/mediatek/gpu_mali -name '*.o' -path '*midgard*' ! -path '*/rust/*' -printf '%f\n' | grep -c '^mali_' || true)
+            [ "$n" -ge 180 ] || { echo "::error::mali_rust: hanya $n simbol Rust dalam vmlinux"; exit 1; }
+            [ "$u" -eq 2 ] || { echo "::error::mali_rust: $u objek C pemandu masih dibina"; exit 1; }
             echo "Driver Mali penuh dalam Rust: $n simbol, $u objek C" | tee kout/mali-rust.txt >> kout/rust.txt
           fi
           cat kout/rust.txt
