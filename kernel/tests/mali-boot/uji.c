@@ -29,6 +29,8 @@
 #include <linux/types.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <stdint.h>
 typedef __u32 u32;
 #include <mali_kbase_ioctl.h>
 #include <mali_base_kernel.h>
@@ -96,7 +98,7 @@ static void *mem(int fd, u64 va, u64 com, u64 ext, u64 fl, u64 *gpu, int *err)
 
 		p = mmap(NULL, va * PG, prot, MAP_SHARED, fd, a.out.gpu_va);
 		if (p == MAP_FAILED) { if (err) *err = -errno; return NULL; }
-		*gpu = (u64)p; ingat(*gpu, va); return p;
+		*gpu = (u64)(uintptr_t)p; ingat(*gpu, va); return p;
 	}
 	*gpu = a.out.gpu_va;
 	return NULL;
@@ -128,7 +130,7 @@ static void kerja_tulis(void *p, u64 to, u64 v, u64 next)
 }
 static int hantar(int fd, struct base_jd_atom *a, int n)
 {
-	struct kbase_ioctl_job_submit s = { (u64)a, n, sizeof(*a) };
+	struct kbase_ioctl_job_submit s = { (u64)(uintptr_t)a, n, sizeof(*a) };
 
 	return io(fd, KBASE_IOCTL_JOB_SUBMIT, &s);
 }
@@ -185,7 +187,7 @@ static void uji_asas(void)
 	struct kbase_ioctl_context_priority_check pc;
 
 	T("open %d", fd >= 0); if (fd < 0) return;
-	n = io(fd, KBASE_IOCTL_GET_GPUPROPS, &g); b = malloc(n > 0 ? n : 1); g.buffer = (u64)b; g.size = n;
+	n = io(fd, KBASE_IOCTL_GET_GPUPROPS, &g); b = malloc(n > 0 ? n : 1); g.buffer = (u64)(uintptr_t)b; g.size = n;
 	T("gpuprops %d %d", n, io(fd, KBASE_IOCTL_GET_GPUPROPS, &g));
 	for (i = 0; i < n;) {	/* free memory at boot depends on the kernel's own size */
 		u32 key = *(u32 *)(b + i), z = 1 << (key & 3);
@@ -200,7 +202,7 @@ static void uji_asas(void)
 		while (i < n && k < 600) { u32 key = *(u32 *)(b + i), z = 1 << (key & 3); u64 x = 0; i += 4; memcpy(&x, b + i, z); i += z; k += sprintf(l + k, "%u:%llx ", key >> 2, x); }
 		T("props %s", l);
 	}
-	T("ddk size %d", n = io(fd, KBASE_IOCTL_GET_DDK_VERSION, &d)); d.version_buffer = (u64)v; d.size = 64;
+	T("ddk size %d", n = io(fd, KBASE_IOCTL_GET_DDK_VERSION, &d)); d.version_buffer = (u64)(uintptr_t)v; d.size = 64;
 	n = io(fd, KBASE_IOCTL_GET_DDK_VERSION, &d); T("ddk %d %s", n, v);
 	T("ctx id %d", io(fd, KBASE_IOCTL_GET_CONTEXT_ID, &c)); T("disjoint %d %u", io(fd, KBASE_IOCTL_DISJOINT_QUERY, &q), q.counter);
 	T("version again %d %u.%u", io(fd, KBASE_IOCTL_VERSION_CHECK, &vc), vc.major, vc.minor);
@@ -235,8 +237,8 @@ static void uji_mem(void)
 		if (!e && C[i]) { memset(p, i, C[i] * PG); T("fill %016llx", hash(p, C[i] * PG)); }
 	}
 	{	/* flags, sync, offsets */
-		struct kbase_ioctl_mem_flags_change fc = { g, BASE_MEM_DONT_NEED, BASE_MEM_DONT_NEED }; struct kbase_ioctl_mem_sync s = { g, (u64)p, PG, 1 };
-		union kbase_ioctl_mem_find_cpu_offset o = { .in = { g, (u64)p + 100, 50 } }; union kbase_ioctl_mem_find_gpu_start_and_offset s2 = { .in = { g + 3 * PG + 8, 16 } };
+		struct kbase_ioctl_mem_flags_change fc = { g, BASE_MEM_DONT_NEED, BASE_MEM_DONT_NEED }; struct kbase_ioctl_mem_sync s = { g, (u64)(uintptr_t)p, PG, 1 };
+		union kbase_ioctl_mem_find_cpu_offset o = { .in = { g, (u64)(uintptr_t)p + 100, 50 } }; union kbase_ioctl_mem_find_gpu_start_and_offset s2 = { .in = { g + 3 * PG + 8, 16 } };
 
 		T("dont need %d", io(fd, KBASE_IOCTL_MEM_FLAGS_CHANGE, &fc)); fc.flags = 0; T("need %d", io(fd, KBASE_IOCTL_MEM_FLAGS_CHANGE, &fc));
 		fc.mask = 1; T("bad change %d", io(fd, KBASE_IOCTL_MEM_FLAGS_CHANGE, &fc));
@@ -246,20 +248,20 @@ static void uji_mem(void)
 	}
 	{	/* alias and import */
 		u64 a; struct base_mem_aliasing_info ai[3] = { { { { 0 } }, 0, 4 }, { { { 0 } }, 2, 4 }, { { { 0 } }, 1, 1 } }; union kbase_ioctl_mem_alias al; char *q = mem(fd, 16, 16, 0, RW | BASE_MEM_COHERENT_LOCAL | BASE_MEM_SAME_VA, &a, &e);
-		char *u = mmap(NULL, 20 * PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); struct base_mem_import_user_buffer ub = { (u64)u, 9 * PG }; union kbase_ioctl_mem_import im;
+		char *u = mmap(NULL, 20 * PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); struct base_mem_import_user_buffer ub = { (u64)(uintptr_t)u, 9 * PG }; union kbase_ioctl_mem_import im;
 
 		for (i = 0; i < 16; i++) *(u64 *)(q + i * PG) = 1000 + i;
 		for (i = 0; i < 3; i++) memcpy(&ai[i].handle, &a, 8);
-		al.in.flags = RW | BASE_MEM_COHERENT_LOCAL; al.in.stride = 8; al.in.nents = 3; al.in.aliasing_info = (u64)ai;
+		al.in.flags = RW | BASE_MEM_COHERENT_LOCAL; al.in.stride = 8; al.in.nents = 3; al.in.aliasing_info = (u64)(uintptr_t)ai;
 		e = io(fd, KBASE_IOCTL_MEM_ALIAS, &al); T("alias %d flags %llx va %llx pages %llu", e, al.out.flags, al.out.gpu_va, al.out.va_pages);
-		if (!e) { u64 av = al.out.gpu_va; char *m = al.out.flags & BASE_MEM_NEED_MMAP ? mmap(NULL, al.out.va_pages * PG, PROT_READ, MAP_SHARED, fd, av) : NULL; T("alias map %d", m == MAP_FAILED ? errno : 0); if (m && m != MAP_FAILED) { av = (u64)m; ingat(av, al.out.va_pages); T("alias content %llx %llx", intai(av + PG), intai(av + 9 * PG)); } T("alias commit %llu free %d", tanya(fd, av, KBASE_MEM_QUERY_COMMIT_SIZE, &k), bebas(fd, av)); }
+		if (!e) { u64 av = al.out.gpu_va; char *m = al.out.flags & BASE_MEM_NEED_MMAP ? mmap(NULL, al.out.va_pages * PG, PROT_READ, MAP_SHARED, fd, av) : NULL; T("alias map %d", m == MAP_FAILED ? errno : 0); if (m && m != MAP_FAILED) { av = (u64)(uintptr_t)m; ingat(av, al.out.va_pages); T("alias content %llx %llx", intai(av + PG), intai(av + 9 * PG)); } T("alias commit %llu free %d", tanya(fd, av, KBASE_MEM_QUERY_COMMIT_SIZE, &k), bebas(fd, av)); }
 		for (i = 0; i < 20; i++) *(u64 *)(u + i * PG) = 7000 + i;
 		for (j = 0; j < 4; j++) {
-			static const u64 IF[4] = { RW, RW | BASE_MEM_IMPORT_SHARED, RW | BASE_MEM_COHERENT_SYSTEM, 0 }; memset(&im, 0, sizeof(im)); im.in.flags = IF[j]; im.in.phandle = (u64)&ub; im.in.type = BASE_MEM_IMPORT_TYPE_USER_BUFFER;
+			static const u64 IF[4] = { RW, RW | BASE_MEM_IMPORT_SHARED, RW | BASE_MEM_COHERENT_SYSTEM, 0 }; memset(&im, 0, sizeof(im)); im.in.flags = IF[j]; im.in.phandle = (u64)(uintptr_t)&ub; im.in.type = BASE_MEM_IMPORT_TYPE_USER_BUFFER;
 			e = io(fd, KBASE_IOCTL_MEM_IMPORT, &im); T("import %d -> %d flags %llx pages %llu", j, e, e ? 0 : im.out.flags, e ? 0 : im.out.va_pages);
-			if (!e) { u64 iv = im.out.gpu_va; if (im.out.flags & BASE_MEM_NEED_MMAP) { void *m = mmap(NULL, im.out.va_pages * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, iv); T("import map %d", m == MAP_FAILED ? errno : 0); if (m != MAP_FAILED) { iv = (u64)m; ingat(iv, im.out.va_pages); } } T("import free %d", bebas(fd, iv)); }
+			if (!e) { u64 iv = im.out.gpu_va; if (im.out.flags & BASE_MEM_NEED_MMAP) { void *m = mmap(NULL, im.out.va_pages * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, iv); T("import map %d", m == MAP_FAILED ? errno : 0); if (m != MAP_FAILED) { iv = (u64)(uintptr_t)m; ingat(iv, im.out.va_pages); } } T("import free %d", bebas(fd, iv)); }
 		}
-		memset(&im, 0, sizeof(im)); im.in.phandle = (u64)&(int){ 99 }; im.in.flags = RW; im.in.type = BASE_MEM_IMPORT_TYPE_UMM; T("import bad fd %d", io(fd, KBASE_IOCTL_MEM_IMPORT, &im));
+		memset(&im, 0, sizeof(im)); im.in.phandle = (u64)(uintptr_t)&(int){ 99 }; im.in.flags = RW; im.in.type = BASE_MEM_IMPORT_TYPE_UMM; T("import bad fd %d", io(fd, KBASE_IOCTL_MEM_IMPORT, &im));
 		T("alias src free %d", bebas(fd, a));
 	}
 	T("free big %d again %d", bebas(fd, g), bebas(fd, g));
@@ -274,12 +276,12 @@ static void uji_kerja(void)
 	kerja_null(jc, 0, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); T("null submit %d", hantar(fd, a, 1)); n = tunggu(fd, 1, c, 3000); T("null events %d code %x hdr %x", n, c[1], *(u32 *)jc);
 	model("after null");
 	/* one write to every page of a large buffer, as chains of 10 */
-	for (i = 0; i < 700; i++) kerja_tulis(jc + 64 + i * 64, (u64)d + i * PG + 8 * (i % 500), 0xabc0000 + i, i % 10 == 9 ? 0 : g + 64 + (i + 1) * 64);
+	for (i = 0; i < 700; i++) kerja_tulis(jc + 64 + i * 64, (u64)(uintptr_t)d + i * PG + 8 * (i % 500), 0xabc0000 + i, i % 10 == 9 ? 0 : g + 64 + (i + 1) * 64);
 	for (n = i = 0; i < 70; i += 35) { int k; for (k = 0; k < 35; k++) a[k] = atom(k + 1, g + 64 + (i + k) * 640, k & 1 ? BASE_JD_REQ_CS : BASE_JD_REQ_FS); e = hantar(fd, a, 35); n += tunggu(fd, 35, c, 5000); }
 	for (e = i = 0; i < 700; i++) e += *(u64 *)(d + i * PG + 8 * (i % 500)) == 0xabc0000ULL + i;
 	T("write chains events %d good pages %d data %016llx", n, e, hash(d, 700 * PG));
 	/* dependencies: each atom overwrites the same word */
-	for (i = 0; i < 40; i++) { kerja_tulis(jc + i * 64, (u64)d, i, 0); a[i] = atom(i + 1, g + i * 64, i % 3 == 0 ? BASE_JD_REQ_T : i % 3 == 1 ? BASE_JD_REQ_FS : BASE_JD_REQ_CS); a[i].prio = i % 4; if (i) { a[i].pre_dep[0].atom_id = i; a[i].pre_dep[0].dependency_type = i & 1 ? BASE_JD_DEP_TYPE_DATA : BASE_JD_DEP_TYPE_ORDER; } }
+	for (i = 0; i < 40; i++) { kerja_tulis(jc + i * 64, (u64)(uintptr_t)d, i, 0); a[i] = atom(i + 1, g + i * 64, i % 3 == 0 ? BASE_JD_REQ_T : i % 3 == 1 ? BASE_JD_REQ_FS : BASE_JD_REQ_CS); a[i].prio = i % 4; if (i) { a[i].pre_dep[0].atom_id = i; a[i].pre_dep[0].dependency_type = i & 1 ? BASE_JD_DEP_TYPE_DATA : BASE_JD_DEP_TYPE_ORDER; } }
 	T("dep submit %d", hantar(fd, a, 40)); n = tunggu(fd, 40, c, 5000); T("dep events %d last %llu", n, *(u64 *)d);
 	/* faults: unmapped, read only, bad job type, then a dependent atom */
 	r = mem(fd, 4, 4, 0, BASE_MEM_PROT_CPU_RD | BASE_MEM_PROT_CPU_WR | BASE_MEM_PROT_GPU_RD | BASE_MEM_SAME_VA, &ro, &e); T("ro alloc %d", e); (void)r;
@@ -290,7 +292,7 @@ static void uji_kerja(void)
 	fd = buka(); jc = mem(fd, 8, 8, 0, RW | BASE_MEM_SAME_VA, &g, &e); memset(jc, 0, 64); ((u32 *)jc)[4] = 1 | 99 << 1; a[0] = atom(1, g, BASE_JD_REQ_FS); a[1] = atom(2, 0, BASE_JD_REQ_DEP); a[1].pre_dep[0].atom_id = 1; a[1].pre_dep[0].dependency_type = 1; hantar(fd, a, 2); n = tunggu(fd, 2, c, 5000); T("bad type events %d codes %x %x", n, c[1], c[2]);
 	/* growable region: fault, grow, retry */
 	{ u64 com; union kbase_ioctl_mem_alloc al = { .in = { 1024, 1, 64, BASE_MEM_PROT_GPU_RD | BASE_MEM_PROT_GPU_WR | BASE_MEM_PROT_CPU_RD | BASE_MEM_GROW_ON_GPF | BASE_MEM_SAME_VA } }; char *m;
-	  e = io(fd, KBASE_IOCTL_MEM_ALLOC, &al); gr = al.out.gpu_va; m = e ? NULL : mmap(NULL, 1024 * PG, PROT_READ, MAP_SHARED, fd, gr); T("growable %d map %d", e, m == MAP_FAILED); if (m && m != MAP_FAILED) gr = (u64)m;
+	  e = io(fd, KBASE_IOCTL_MEM_ALLOC, &al); gr = al.out.gpu_va; m = e ? NULL : mmap(NULL, 1024 * PG, PROT_READ, MAP_SHARED, fd, gr); T("growable %d map %d", e, m == MAP_FAILED); if (m && m != MAP_FAILED) gr = (u64)(uintptr_t)m;
 	  for (i = 0; i < 6; i++) { static const int P[] = { 0, 1, 60, 200, 900, 1023 }; kerja_tulis(jc, gr + P[i] * PG, 0x600d0000 + i, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 5000); com = tanya(fd, gr, KBASE_MEM_QUERY_COMMIT_SIZE, &e); T("grow page %d events %d code %x commit %llu value %llx", P[i], n, c[1], com, n == 1 && c[1] == 1 ? *(u64 *)(m + P[i] * PG) : 0); }
 	  model("after grow"); }
 	/* invalid atoms */
@@ -316,15 +318,15 @@ static void uji_lembut(void)
 	/* fences */
 	st = io(fd, KBASE_IOCTL_STREAM_CREATE, &sc); T("stream %d", st >= 0);
 	{ struct base_fence *f = (void *)(m + 2048); struct kbase_ioctl_fence_validate v; f->basep.fd = -1; f->basep.stream_fd = st; kerja_null(m, 300000, 0);
-	  a[0] = atom(1, g, BASE_JD_REQ_CS); a[1] = atom(2, (u64)f, BASE_JD_REQ_SOFT_FENCE_TRIGGER); a[1].pre_dep[0].atom_id = 1; a[1].pre_dep[0].dependency_type = 1; T("fence submit %d", hantar(fd, a, 2)); fn = f->basep.fd; T("fence fd %d", fn >= 0); v.fd = fn; T("fence valid %d", io(fd, KBASE_IOCTL_FENCE_VALIDATE, &v)); v.fd = kmsg; T("fence invalid %d", io(fd, KBASE_IOCTL_FENCE_VALIDATE, &v));
+	  a[0] = atom(1, g, BASE_JD_REQ_CS); a[1] = atom(2, (u64)(uintptr_t)f, BASE_JD_REQ_SOFT_FENCE_TRIGGER); a[1].pre_dep[0].atom_id = 1; a[1].pre_dep[0].dependency_type = 1; T("fence submit %d", hantar(fd, a, 2)); fn = f->basep.fd; T("fence fd %d", fn >= 0); v.fd = fn; T("fence valid %d", io(fd, KBASE_IOCTL_FENCE_VALIDATE, &v)); v.fd = kmsg; T("fence invalid %d", io(fd, KBASE_IOCTL_FENCE_VALIDATE, &v));
 	  { struct pollfd p = { fn, POLLIN, 0 }; T("fence early %d", poll(&p, 1, 0)); }
-	  a[0] = atom(3, (u64)f, BASE_JD_REQ_SOFT_FENCE_WAIT); T("fence wait submit %d", hantar(fd, a, 1)); n = tunggu(fd, 3, c, 5000); { struct pollfd p = { fn, POLLIN, 0 }; T("fence events %d codes %x %x %x late %d", n, c[1], c[2], c[3], poll(&p, 1, 1000)); } close(fn); close(st); }
+	  a[0] = atom(3, (u64)(uintptr_t)f, BASE_JD_REQ_SOFT_FENCE_WAIT); T("fence wait submit %d", hantar(fd, a, 1)); n = tunggu(fd, 3, c, 5000); { struct pollfd p = { fn, POLLIN, 0 }; T("fence events %d codes %x %x %x late %d", n, c[1], c[2], c[3], poll(&p, 1, 1000)); } close(fn); close(st); }
 	/* external resource on a user buffer */
-	{ char *u = aligned_alloc(4096, 5 * PG); struct base_mem_import_user_buffer ub = { (u64)u, 5 * PG }; union kbase_ioctl_mem_import im = { .in = { RW, (u64)&ub, BASE_MEM_IMPORT_TYPE_USER_BUFFER } }; struct base_external_resource er; struct { u64 count; struct base_external_resource r; } *er2 = (void *)(m + 3000 / 8 * 8); u64 iv; void *mm;
-	  memset(u, 0, 5 * PG); e = io(fd, KBASE_IOCTL_MEM_IMPORT, &im); iv = im.out.gpu_va; mm = im.out.flags & BASE_MEM_NEED_MMAP ? mmap(NULL, im.out.va_pages * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, iv) : NULL; if (mm && mm != MAP_FAILED) { iv = (u64)mm; ingat(iv, im.out.va_pages); } T("extres import %d map %d", e, mm == MAP_FAILED);
-	  er.ext_resource = iv | BASE_EXT_RES_ACCESS_EXCLUSIVE; for (i = 0; i < 5; i++) { kerja_tulis(m, iv + i * PG + 16, 0xe000 + i, 0); a[0] = atom(1, g, BASE_JD_REQ_CS | BASE_JD_REQ_EXTERNAL_RESOURCES); a[0].nr_extres = 1; a[0].extres_list = (u64)&er; n = hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("extres write %d ev %d code %x value %llx", i, n, c[1], *(u64 *)(u + i * PG + 16)); }
-	  { struct kbase_ioctl_sticky_resource_map sm = { 1, (u64)&iv }; T("sticky map %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_MAP, &sm)); kerja_tulis(m, iv + 24, 0xf00, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("sticky write %x value %llx", c[1], *(u64 *)(u + 24)); T("sticky unmap %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm)); T("sticky unmap again %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm)); }
-	  er2->count = 1; er2->r.ext_resource = iv; a[0] = atom(1, (u64)er2, BASE_JD_REQ_SOFT_EXT_RES_MAP); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("soft extres map ev %d code %x", n, c[1]); a[0] = atom(1, (u64)er2, BASE_JD_REQ_SOFT_EXT_RES_UNMAP); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("soft extres unmap ev %d code %x", n, c[1]);
+	{ char *u = aligned_alloc(4096, 5 * PG); struct base_mem_import_user_buffer ub = { (u64)(uintptr_t)u, 5 * PG }; union kbase_ioctl_mem_import im = { .in = { RW, (u64)(uintptr_t)&ub, BASE_MEM_IMPORT_TYPE_USER_BUFFER } }; struct base_external_resource er; struct { u64 count; struct base_external_resource r; } *er2 = (void *)(m + 3000 / 8 * 8); u64 iv; void *mm;
+	  memset(u, 0, 5 * PG); e = io(fd, KBASE_IOCTL_MEM_IMPORT, &im); iv = im.out.gpu_va; mm = im.out.flags & BASE_MEM_NEED_MMAP ? mmap(NULL, im.out.va_pages * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, iv) : NULL; if (mm && mm != MAP_FAILED) { iv = (u64)(uintptr_t)mm; ingat(iv, im.out.va_pages); } T("extres import %d map %d", e, mm == MAP_FAILED);
+	  er.ext_resource = iv | BASE_EXT_RES_ACCESS_EXCLUSIVE; for (i = 0; i < 5; i++) { kerja_tulis(m, iv + i * PG + 16, 0xe000 + i, 0); a[0] = atom(1, g, BASE_JD_REQ_CS | BASE_JD_REQ_EXTERNAL_RESOURCES); a[0].nr_extres = 1; a[0].extres_list = (u64)(uintptr_t)&er; n = hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("extres write %d ev %d code %x value %llx", i, n, c[1], *(u64 *)(u + i * PG + 16)); }
+	  { struct kbase_ioctl_sticky_resource_map sm = { 1, (u64)(uintptr_t)&iv }; T("sticky map %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_MAP, &sm)); kerja_tulis(m, iv + 24, 0xf00, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("sticky write %x value %llx", c[1], *(u64 *)(u + 24)); T("sticky unmap %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm)); T("sticky unmap again %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm)); }
+	  er2->count = 1; er2->r.ext_resource = iv; a[0] = atom(1, (u64)(uintptr_t)er2, BASE_JD_REQ_SOFT_EXT_RES_MAP); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("soft extres map ev %d code %x", n, c[1]); a[0] = atom(1, (u64)(uintptr_t)er2, BASE_JD_REQ_SOFT_EXT_RES_UNMAP); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("soft extres unmap ev %d code %x", n, c[1]);
 	  T("extres free %d", bebas(fd, iv)); }
 	close(fd);
 }
@@ -338,10 +340,10 @@ static void uji_jit(void)
 	m = mem(fd, 32, 32, 0, RW | BASE_MEM_SAME_VA | BASE_MEM_CACHED_CPU, &g, &e);
 	/* just in time memory */
 	{ struct base_jit_alloc_info *ja = (void *)(m + 4096); 
-	  for (i = 0; i < 12; i++) { u64 *res = (u64 *)(m + 8192 + 8 * i); int k = i % 4; unsigned char *ids = (void *)(m + 12288); memset(ja, 0, sizeof(*ja)); ja->gpu_alloc_addr = (u64)res; ja->va_pages = 64 << k; ja->commit_pages = 8 << k; ja->extension = 32; ja->id = k + 1; ja->bin_id = k; ja->max_allocations = 4; ja->usage_id = i; *res = 0; ids[0] = k + 1;
-	    a[0] = atom(1, (u64)ja, BASE_JD_REQ_SOFT_JIT_ALLOC); a[0].nr_extres = 1; a[0].jit_id[0] = k + 1; T("jit alloc submit %d", hantar(fd, a, 1)); n = tunggu(fd, 1, c, 3000); T("jit alloc %d ev %d code %x va %llx commit %llu", i, n, c[1], *res, tanya(fd, *res, KBASE_MEM_QUERY_COMMIT_SIZE, &e));
+	  for (i = 0; i < 12; i++) { u64 *res = (u64 *)(m + 8192 + 8 * i); int k = i % 4; unsigned char *ids = (void *)(m + 12288); memset(ja, 0, sizeof(*ja)); ja->gpu_alloc_addr = (u64)(uintptr_t)res; ja->va_pages = 64 << k; ja->commit_pages = 8 << k; ja->extension = 32; ja->id = k + 1; ja->bin_id = k; ja->max_allocations = 4; ja->usage_id = i; *res = 0; ids[0] = k + 1;
+	    a[0] = atom(1, (u64)(uintptr_t)ja, BASE_JD_REQ_SOFT_JIT_ALLOC); a[0].nr_extres = 1; a[0].jit_id[0] = k + 1; T("jit alloc submit %d", hantar(fd, a, 1)); n = tunggu(fd, 1, c, 3000); T("jit alloc %d ev %d code %x va %llx commit %llu", i, n, c[1], *res, tanya(fd, *res, KBASE_MEM_QUERY_COMMIT_SIZE, &e));
 	    if (*res) { u64 w[3] = { *res, *res + (8UL << k) * PG, *res + ((64UL << k) - 1) * PG }; int z; for (z = 0; z < 3; z++) { kerja_tulis(m, w[z], 0x99, 0); a[0] = atom(2, g, BASE_JD_REQ_CS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("jit write %d ev %d code %x commit %llu", z, n, c[2], tanya(fd, *res, KBASE_MEM_QUERY_COMMIT_SIZE, &e)); } }
-	    a[0] = atom(3, (u64)ids, BASE_JD_REQ_SOFT_JIT_FREE); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("jit free ev %d code %x", n, c[3]); } }
+	    a[0] = atom(3, (u64)(uintptr_t)ids, BASE_JD_REQ_SOFT_JIT_FREE); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("jit free ev %d code %x", n, c[3]); } }
 	close(fd);
 }
 
@@ -390,14 +392,14 @@ static void uji_dmabuf(void)
 		static const int P[] = { 1, 33, 700, 2048 }; static const u64 F[] = { RW, RW | BASE_MEM_IMPORT_SHARED, RW | BASE_MEM_IMPORT_SYNC_ON_MAP_UNMAP, RW | BASE_MEM_COHERENT_LOCAL };
 		union kbase_ioctl_mem_import im; struct base_external_resource er; struct { u64 count; struct base_external_resource r; } *l = (void *)(m + 4096); u64 iv, off; char *p, *q;
 
-		b = dmabuf(P[j]); T("dmabuf %d pages %d", P[j], b > 0); memset(&im, 0, sizeof(im)); im.in.flags = F[j]; im.in.phandle = (u64)&b; im.in.type = BASE_MEM_IMPORT_TYPE_UMM;
+		b = dmabuf(P[j]); T("dmabuf %d pages %d", P[j], b > 0); memset(&im, 0, sizeof(im)); im.in.flags = F[j]; im.in.phandle = (u64)(uintptr_t)&b; im.in.type = BASE_MEM_IMPORT_TYPE_UMM;
 		e = io(fd, KBASE_IOCTL_MEM_IMPORT, &im); T("umm import %d flags %llx pages %llu", e, e ? 0 : im.out.flags, e ? 0 : im.out.va_pages); if (e) { close(b); continue; }
 		p = mmap(NULL, P[j] * PG, PROT_READ | PROT_WRITE, MAP_SHARED, b, 0); T("dmabuf map %d", p == MAP_FAILED); iv = im.out.gpu_va;
-		q = mmap(NULL, P[j] * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, iv); T("gpu map %d", q == MAP_FAILED ? errno : 0); if (q != MAP_FAILED) { iv = (u64)q; ingat(iv, P[j]); }
+		q = mmap(NULL, P[j] * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, iv); T("gpu map %d", q == MAP_FAILED ? errno : 0); if (q != MAP_FAILED && im.out.flags & BASE_MEM_NEED_MMAP) { iv = (u64)(uintptr_t)q; ingat(iv, P[j]); }
 		off = (P[j] - 1) * PG + 40; er.ext_resource = iv | (j & 1 ? BASE_EXT_RES_ACCESS_EXCLUSIVE : 0);
-		kerja_tulis(m, iv + off, 0xd00d + j, 0); a[0] = atom(1, g, BASE_JD_REQ_CS | BASE_JD_REQ_EXTERNAL_RESOURCES); a[0].nr_extres = 1; a[0].extres_list = (u64)&er; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("umm write ev %d code %x value %llx %llx", n, c[1], *(u64 *)(p + off), intai(iv + off));
-		{ struct kbase_ioctl_sticky_resource_map sm = { 1, (u64)&iv }; T("sticky map %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_MAP, &sm)); kerja_tulis(m, iv + 24, 0xf00 + j, 0); a[0] = atom(1, g, BASE_JD_REQ_FS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("sticky write %x value %llx", c[1], *(u64 *)(p + 24)); T("sticky unmap %d again %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm), io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm)); }
-		l->count = 1; l->r.ext_resource = iv; for (i = 0; i < 3; i++) { a[i] = atom(i + 1, i == 1 ? g : (u64)l, i == 0 ? BASE_JD_REQ_SOFT_EXT_RES_MAP : i == 1 ? BASE_JD_REQ_CS : BASE_JD_REQ_SOFT_EXT_RES_UNMAP); a[i].nr_extres = i != 1; if (i) { a[i].pre_dep[0].atom_id = i; a[i].pre_dep[0].dependency_type = 1; } }
+		kerja_tulis(m, iv + off, 0xd00d + j, 0); a[0] = atom(1, g, BASE_JD_REQ_CS | BASE_JD_REQ_EXTERNAL_RESOURCES); a[0].nr_extres = 1; a[0].extres_list = (u64)(uintptr_t)&er; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("umm write ev %d code %x value %llx %llx", n, c[1], *(u64 *)(p + off), intai((u64)(uintptr_t)q + off));
+		{ struct kbase_ioctl_sticky_resource_map sm = { 1, (u64)(uintptr_t)&iv }; T("sticky map %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_MAP, &sm)); kerja_tulis(m, iv + 24, 0xf00 + j, 0); a[0] = atom(1, g, BASE_JD_REQ_FS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("sticky write %x value %llx", c[1], *(u64 *)(p + 24)); T("sticky unmap %d again %d", io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm), io(fd, KBASE_IOCTL_STICKY_RESOURCE_UNMAP, &sm)); }
+		l->count = 1; l->r.ext_resource = iv; for (i = 0; i < 3; i++) { a[i] = atom(i + 1, i == 1 ? g : (u64)(uintptr_t)l, i == 0 ? BASE_JD_REQ_SOFT_EXT_RES_MAP : i == 1 ? BASE_JD_REQ_CS : BASE_JD_REQ_SOFT_EXT_RES_UNMAP); a[i].nr_extres = i != 1; if (i) { a[i].pre_dep[0].atom_id = i; a[i].pre_dep[0].dependency_type = 1; } }
 		kerja_tulis(m, iv + off, 0xbeef + j, 0); T("soft map submit %d", hantar(fd, a, 3)); n = tunggu(fd, 3, c, 3000); T("soft map ev %d codes %x %x %x value %llx", n, c[1], c[2], c[3], *(u64 *)(p + off));
 		munmap(p, P[j] * PG); close(b); if (j != 2) T("umm free %d", bebas(fd, iv));
 	}
@@ -417,6 +419,39 @@ static void uji_reset(void)
 	}
 }
 
+/* 32-bit clients only: GPU addresses that differ from the CPU's (custom VA and exec zones) */
+static void uji_zon(void)
+{
+	int fd = buka(), e, i, j, n; u64 g, h[6], v; u32 c[256] = { 0 }; struct base_jd_atom a[2]; struct kbase_ioctl_mem_exec_init x = { 1024 }; struct kbase_ioctl_mem_jit_init ji = { 4096, 16, 50, 0, { 0 }, 4096 }; char *jc, *p;
+	static const u64 F[6] = { RW, RW | BASE_MEM_CACHED_CPU, RW | BASE_MEM_COHERENT_LOCAL, RW | BASE_MEM_GROW_ON_GPF, RW | BASE_MEM_TILER_ALIGN_TOP | BASE_MEM_GROW_ON_GPF, BASE_MEM_PROT_CPU_RD | BASE_MEM_PROT_CPU_WR | BASE_MEM_PROT_GPU_RD | BASE_MEM_PROT_GPU_EX };
+
+	T("zone exec init %d again %d", io(fd, KBASE_IOCTL_MEM_EXEC_INIT, &x), io(fd, KBASE_IOCTL_MEM_EXEC_INIT, &x)); T("zone jit init %d", io(fd, KBASE_IOCTL_MEM_JIT_INIT, &ji));
+	jc = mem(fd, 8, 8, 0, RW | BASE_MEM_SAME_VA, &g, &e); T("zone jc %d", jc != NULL); if (!jc) return;
+	for (j = 0; j < 3; j++) {
+		for (i = 0; i < 6; i++) {
+			int grow = i == 3 || i == 4;
+
+			h[i] = 0; mem(fd, 300, grow ? 32 : 300, grow ? 32 : 0, F[i], &h[i], &e); T("zone %d.%d alloc %d va %llx", j, i, e, h[i]); if (e) continue;
+			p = mmap(NULL, 300 * PG, PROT_READ | PROT_WRITE, MAP_SHARED, fd, h[i]); T("zone map %d", p == MAP_FAILED ? errno : 0);
+			for (n = 0; n < 3 && i < 5; n++) { static const int P[] = { 0, 40, 299 }; v = h[i] + P[n] * PG + 32; kerja_tulis(jc, v, 0xcafe00 + n, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); hantar(fd, a, 1); e = tunggu(fd, 1, c, 9000); T("zone write %d ev %d code %x value %llx commit %llu", P[n], e, c[1], p == MAP_FAILED ? 0 : intai((u64)(uintptr_t)p + P[n] * PG + 32), tanya(fd, h[i], KBASE_MEM_QUERY_COMMIT_SIZE, &e)); }
+			{ struct kbase_ioctl_mem_commit m = { h[i], 9 }; T("zone shrink %d", io(fd, KBASE_IOCTL_MEM_COMMIT, &m)); if (p != MAP_FAILED) { T("zone past end %llx", intai((u64)(uintptr_t)p + 20 * PG)); T("zone unmap %d", munmap(p, 300 * PG)); } }
+		}
+		for (i = j & 1 ? 5 : 0; i >= 0 && i < 6; i += j & 1 ? -1 : 1) if (h[i]) T("zone free %d twice %d", bebas(fd, h[i]), bebas(fd, h[i]));
+	}
+	/* fill the zone with holes, then use them */
+	{ static u64 z[400]; u64 s = 0; for (i = 0; i < 400; i++) { z[i] = 0; mem(fd, 1 + i * 7 % 90, 1, 0, RW, &z[i], &e); s = s * 31 + z[i] + e; } for (i = 0; i < 400; i += 3) bebas(fd, z[i]); for (i = 0; i < 400; i += 3) { z[i] = 0; mem(fd, 1 + i * 5 % 40, 1, 0, RW, &z[i], &e); s = s * 31 + z[i] + e; } T("zone placement %016llx", s); for (e = i = 0; i < 400; i++) e += bebas(fd, z[i]); T("zone holes free %d", e); }
+	/* just in time memory lives in the custom zone */
+	{ struct base_jit_alloc_info *ja = (void *)(jc + 4096); unsigned char *ids = (void *)(jc + 12288); u64 *res = (void *)(jc + 8192); for (i = 0; i < 6; i++) { memset(ja, 0, sizeof(*ja)); ja->gpu_alloc_addr = g + 8192; ja->va_pages = 128; ja->commit_pages = 8 + i * 10; ja->extension = 32; ja->id = 1; ja->max_allocations = 4; *res = 0; ids[0] = 1; a[0] = atom(1, g + 4096, BASE_JD_REQ_SOFT_JIT_ALLOC); a[0].nr_extres = 1; a[0].jit_id[0] = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("zone jit %d ev %d code %x va %llx", i, n, c[1], *res); if (*res) { kerja_tulis(jc, *res + 127 * PG, 1, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("zone jit write %x commit %llu", c[1], tanya(fd, *res, KBASE_MEM_QUERY_COMMIT_SIZE, &e)); } a[0] = atom(1, g + 12288, BASE_JD_REQ_SOFT_JIT_FREE); a[0].nr_extres = 1; hantar(fd, a, 1); n = tunggu(fd, 1, c, 3000); T("zone jit free %x", c[1]); } }
+	close(fd);
+	/* a write to executable memory faults and the context loses its address space; which later jobs
+	 * still fail depends on when it is scheduled again, also in C, so only count those */
+	for (e = j = 0; j < 20; j++) {
+		fd = buka(); io(fd, KBASE_IOCTL_MEM_EXEC_INIT, &x); jc = mem(fd, 2, 2, 0, RW | BASE_MEM_SAME_VA, &g, &i); h[0] = 0; mem(fd, 4, 4, 0, F[5], &h[0], &i); T("exec alloc %d va %llx", i, h[0]);
+		for (n = 0; n < 6; n++) { kerja_tulis(jc, n ? g + 128 : h[0], 1, 0); a[0] = atom(1, g, BASE_JD_REQ_CS); hantar(fd, a, 1); c[1] = 0; i = tunggu(fd, 1, c, 9000); if (!n) T("exec write ev %d failed %d", i, c[1] != 1); else if (c[1] == 1) e++; if (n == 3) usleep(20000); }
+		close(fd);
+	}
+	I("jobs that worked after a fault: %d of 100", e);
+}
 /* same random sequence for both drivers; every result goes into one hash */
 static u64 rawak(u32 seed, int fd, int nops, int *bad)
 {
@@ -435,7 +470,7 @@ static u64 rawak(u32 seed, int fd, int nops, int *bad)
 		} else if (op < 6) {
 			struct kbase_ioctl_mem_commit m = { r[k].g, RN(r[k].va + 1) }; e = io(fd, KBASE_IOCTL_MEM_COMMIT, &m); MIX(e); if (!e) r[k].com = m.pages; MIX(tanya(fd, r[k].g, KBASE_MEM_QUERY_COMMIT_SIZE, &e));
 		} else if (r[k].com) {
-			int n = 1 + RN(30), j, got; for (j = 0; j < n; j++) { u64 off = RN(r[k].com) * PG + 8 * RN(512); kerja_tulis(jc + j * 64, (u64)r[k].p + off, seed, 0); a[j] = atom(j + 1, jg + j * 64, RN(2) ? BASE_JD_REQ_CS : BASE_JD_REQ_FS); a[j].prio = RN(3); if (j) { a[j].pre_dep[0].atom_id = j; a[j].pre_dep[0].dependency_type = 1; } }
+			int n = 1 + RN(30), j, got; for (j = 0; j < n; j++) { u64 off = RN(r[k].com) * PG + 8 * RN(512); kerja_tulis(jc + j * 64, (u64)(uintptr_t)r[k].p + off, seed, 0); a[j] = atom(j + 1, jg + j * 64, RN(2) ? BASE_JD_REQ_CS : BASE_JD_REQ_FS); a[j].prio = RN(3); if (j) { a[j].pre_dep[0].atom_id = j; a[j].pre_dep[0].dependency_type = 1; } }
 			memset(c, 0, sizeof(c)); MIX(hantar(fd, a, n)); got = tunggu(fd, n, c, 20000); MIX(got); for (j = 1; j <= n; j++) { MIX(c[j]); if (c[j] != 1) ++*bad; }
 			for (j = 0; j < n; j++) { u32 *q = (u32 *)(jc + j * 64); u64 to = q[8] | (u64)q[9] << 32; MIX(*(u64 *)to); }
 		}
@@ -526,14 +561,16 @@ int main(void)
 	f = fopen("/proc/misc", "r"); while (f && fgets(l, 100, f)) { int k; if (sscanf(l, "%d %59s", &k, n) == 2 && !strcmp(n, "mali0")) min = k; } if (f) fclose(f);
 	T("mali0 %s", min >= 0 ? "present" : "MISSING"); mknod("/dev/mali0", S_IFCHR | 0600, makedev(maj, min));
 	if (min >= 0) {
-		static void (*const F[])(void) = { uji_asas, uji_mem, uji_kerja, uji_lembut, uji_jit, uji_dmabuf, uji_henti, uji_ukur, uji_sysfs, uji_rawak, uji_reset };
-		static const char *const N[] = { "basic", "memory", "jobs", "soft jobs", "jit", "dma-buf", "stop", "counters", "sysfs", "random", "reset" }; unsigned i;
+		static void (*const F[])(void) = { uji_asas, uji_mem, uji_kerja, uji_lembut, uji_jit, uji_dmabuf, uji_henti, uji_ukur, uji_sysfs, uji_rawak, uji_zon, uji_reset };
+		static const char *const N[] = { "basic", "memory", "jobs", "soft jobs", "jit", "dma-buf", "stop", "counters", "sysfs", "random", "zones", "reset" }; unsigned i;
 
 		if (getenv("stres") || getenv("laju")) { pid_t p = fork(); int st; if (!p) { getenv("stres") ? uji_stres() : uji_laju(); _exit(0); } waitpid(p, &st, 0); T("extra exit %x", st); bersih("extra"); model("end"); T("END"); for (;;) pause(); }
 		/* one process each: a crash or a leak is contained and seen */
 		for (i = 0; i < sizeof(F) / sizeof(*F); i++) {
 			int st; pid_t p; u64 t = now();
 
+			if (F[i] == uji_zon && sizeof(long) == 8) continue;
+			if (getenv("kumpulan") && strcmp(getenv("kumpulan"), N[i])) continue;	/* one group only */
 			if (!(p = fork())) { F[i](); _exit(0); }
 			waitpid(p, &st, 0); T("== %s: exit %x", N[i], st); I("%s took %llu ms", N[i], now() - t); bersih(N[i]);
 		}
