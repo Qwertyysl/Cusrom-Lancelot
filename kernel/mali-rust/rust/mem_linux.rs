@@ -452,7 +452,7 @@ pub unsafe extern "C" fn kbase_mem_alloc(
                                     );
                                     if err < 0 as c_int {
                                         kbase_gpu_vm_unlock(kctx);
-                                        current_block = 17940603610080568137;
+                                        current_block = 12937335116664820362;
                                     } else {
                                         current_block = 11777552016271000781;
                                     }
@@ -460,7 +460,7 @@ pub unsafe extern "C" fn kbase_mem_alloc(
                                     current_block = 11777552016271000781;
                                 }
                                 match current_block {
-                                    17940603610080568137 => {}
+                                    12937335116664820362 => {}
                                     _ => {
                                         if *flags
                                             & ((1 as c_int as base_mem_alloc_flags) << 13 as c_int)
@@ -478,7 +478,7 @@ pub unsafe extern "C" fn kbase_mem_alloc(
                                                     c"No cookies available for allocation!".as_ptr(),
                                                 );
                                                 kbase_gpu_vm_unlock(kctx);
-                                                current_block = 17940603610080568137;
+                                                current_block = 12937335116664820362;
                                             } else {
                                                 cookie_nr = find_next_bit(
                                                     &raw mut (*kctx).cookies as *mut c_ulong,
@@ -520,13 +520,13 @@ pub unsafe extern "C" fn kbase_mem_alloc(
                                         {
                                             _dev_warn(dev, c"Failed to map memory on GPU".as_ptr());
                                             kbase_gpu_vm_unlock(kctx);
-                                            current_block = 17940603610080568137;
+                                            current_block = 12937335116664820362;
                                         } else {
                                             *gpu_va = (*reg).start_pfn << 12 as c_int;
                                             current_block = 15669289850109000831;
                                         }
                                         match current_block {
-                                            17940603610080568137 => {}
+                                            12937335116664820362 => {}
                                             _ => {
                                                 if *flags
                                                     & ((1 as c_int as base_mem_alloc_flags) << 29 as c_int)
@@ -726,11 +726,11 @@ pub unsafe extern "C" fn kbase_mem_query(
             }
             _ => {
                 *out = 0 as u64_0;
-                current_block = 13143201099138293825;
+                current_block = 13240197810144696415;
             }
         }
         match current_block {
-            13143201099138293825 => {}
+            13240197810144696415 => {}
             _ => {
                 ret = 0 as c_int;
             }
@@ -1022,22 +1022,22 @@ pub unsafe extern "C" fn kbase_mem_flags_change(
                         if atomic_read(&raw mut (*(*reg).cpu_alloc).gpu_mappings)
                             > 1 as c_int
                         {
-                            current_block = 16903933793607013885;
+                            current_block = 10874748571878731477;
                         } else if atomic_read(
                             &raw mut (*(*reg).cpu_alloc).kernel_mappings,
                         ) > 0 as c_int
                         {
-                            current_block = 16903933793607013885;
+                            current_block = 10874748571878731477;
                         } else if new_needed {
                             if (*(*reg).cpu_alloc).type_0 as c_uint
                                 != KBASE_MEM_TYPE_NATIVE as c_int as c_uint
                             {
                                 ret = -(22 as c_int);
-                                current_block = 16903933793607013885;
+                                current_block = 10874748571878731477;
                             } else {
                                 ret = kbase_mem_evictable_make((*reg).gpu_alloc);
                                 if ret != 0 {
-                                    current_block = 16903933793607013885;
+                                    current_block = 10874748571878731477;
                                 } else {
                                     current_block = 2232869372362427478;
                                 }
@@ -1050,7 +1050,7 @@ pub unsafe extern "C" fn kbase_mem_flags_change(
                         current_block = 2232869372362427478;
                     }
                     match current_block {
-                        16903933793607013885 => {}
+                        10874748571878731477 => {}
                         _ => {
                             if !((*(*reg).gpu_alloc).type_0 as c_uint
                                 != KBASE_MEM_TYPE_IMPORTED_UMM as c_int as c_uint)
@@ -1371,7 +1371,7 @@ pub unsafe extern "C" fn kbase_mem_umm_map(
                         (*alloc).nents,
                         (*kctx).as_nr,
                     );
-                    current_block = 15885415927960150395;
+                    current_block = 8649834825744150834;
                 } else {
                     current_block = 8457315219000651999;
                 }
@@ -1379,7 +1379,7 @@ pub unsafe extern "C" fn kbase_mem_umm_map(
                 current_block = 8457315219000651999;
             }
             match current_block {
-                15885415927960150395 => {}
+                8649834825744150834 => {}
                 _ => return 0 as c_int,
             }
         }
@@ -1563,7 +1563,7 @@ unsafe extern "C" fn kbase_mem_from_umm(
                         dma_buf,
                         err,
                     );
-                    current_block = 12182494375064319559;
+                    current_block = 9924541549780264370;
                 } else {
                     *flags |= ((1 as c_ulong) << 30 as c_int) as u64_0;
                     current_block = 6174974146017752131;
@@ -1572,7 +1572,7 @@ unsafe extern "C" fn kbase_mem_from_umm(
                 current_block = 6174974146017752131;
             }
             match current_block {
-                12182494375064319559 => {}
+                9924541549780264370 => {}
                 _ => return reg,
             }
         }
@@ -1629,7 +1629,7 @@ unsafe extern "C" fn kbase_mem_from_user_buffer(
                 c"User buffer is not cache line aligned and marked as GPU uncached\n"
                     .as_ptr(),
             );
-            current_block = 1703731503011282521;
+            current_block = 11218742633683367159;
         } else if *flags
             & ((1 as c_int as base_mem_alloc_flags) << 10 as c_int
                 | (1 as c_int as base_mem_alloc_flags) << 15 as c_int) as u64_0 != 0
@@ -1642,7 +1642,7 @@ unsafe extern "C" fn kbase_mem_from_user_buffer(
                 c"User buffer is not cache line aligned and no coherency enabled\n"
                     .as_ptr(),
             );
-            current_block = 1703731503011282521;
+            current_block = 11218742633683367159;
         }
     } else {
         current_block = 5399440093318478209;
@@ -1785,7 +1785,7 @@ unsafe extern "C" fn kbase_mem_from_user_buffer(
                                                     0 as c_ulong,
                                                 );
                                                 if dma_mapping_error(dev, dma_addr) != 0 {
-                                                    current_block = 18404307619294640982;
+                                                    current_block = 12564117933033635836;
                                                     break;
                                                 }
                                                 *(*user_buf).dma_addrs.offset(i as isize) = dma_addr;
@@ -1807,7 +1807,7 @@ unsafe extern "C" fn kbase_mem_from_user_buffer(
                                                 i += 1;
                                             }
                                             match current_block {
-                                                18404307619294640982 => {
+                                                12564117933033635836 => {
                                                     loop {
                                                         let fresh1 = i;
                                                         i = i - 1;
@@ -1826,7 +1826,7 @@ unsafe extern "C" fn kbase_mem_from_user_buffer(
                                                             0 as c_ulong,
                                                         );
                                                     }
-                                                    current_block = 11424786264491714402;
+                                                    current_block = 17786567411711524501;
                                                 }
                                                 _ => {
                                                     (*(*reg).gpu_alloc).nents = faulted_pages as size_t;
@@ -1837,7 +1837,7 @@ unsafe extern "C" fn kbase_mem_from_user_buffer(
                                             current_block = 6072622540298447352;
                                         }
                                         match current_block {
-                                            11424786264491714402 => {}
+                                            17786567411711524501 => {}
                                             _ => return reg,
                                         }
                                     }
@@ -1961,15 +1961,15 @@ pub unsafe extern "C" fn kbase_mem_alias(
                                                 if (*ai.offset(i as isize)).handle.basep.handle
                                                     != (4 as c_ulonglong) << 12 as c_int
                                                 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*ai.offset(i as isize)).length == 0 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*ai.offset(i as isize)).length > stride {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 (*(*(*reg).gpu_alloc)
@@ -1991,51 +1991,51 @@ pub unsafe extern "C" fn kbase_mem_alias(
                                                         >> 12 as c_int) << 12 as c_int,
                                                 );
                                                 if kbase_is_region_invalid_or_free(aliasing_reg) {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if kbase_is_region_shrinkable(aliasing_reg) {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if kbase_va_region_is_no_user_free(kctx, aliasing_reg) {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*aliasing_reg).flags & (1 as c_ulong) << 5 as c_int == 0
                                                 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*aliasing_reg).gpu_alloc.is_null() {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*(*aliasing_reg).gpu_alloc).type_0 as c_uint
                                                     != KBASE_MEM_TYPE_NATIVE as c_int as c_uint
                                                 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if coherent as c_int
                                                     != ((*aliasing_reg).flags & (1 as c_ulong) << 10 as c_int
                                                         != 0 as c_ulong) as c_int
                                                 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*ai.offset(i as isize)).length == 0 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*ai.offset(i as isize)).length > stride {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 alloc = (*aliasing_reg).gpu_alloc;
                                                 if (*ai.offset(i as isize)).offset > (*alloc).nents as __u64
                                                 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 if (*ai.offset(i as isize))
@@ -2043,7 +2043,7 @@ pub unsafe extern "C" fn kbase_mem_alias(
                                                     .wrapping_add((*ai.offset(i as isize)).length)
                                                     > (*alloc).nents as __u64
                                                 {
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                     break;
                                                 }
                                                 let ref mut fresh3 = (*(*(*reg).gpu_alloc)
@@ -2081,7 +2081,7 @@ pub unsafe extern "C" fn kbase_mem_alias(
                                                             (*(*kctx).kbdev).dev,
                                                             c"No cookies available for allocation!".as_ptr(),
                                                         );
-                                                        current_block = 17548648155832426905;
+                                                        current_block = 15395905763728720752;
                                                     } else {
                                                         gpu_va = find_next_bit(
                                                             &raw mut (*kctx).cookies as *mut c_ulong,
@@ -2124,13 +2124,13 @@ pub unsafe extern "C" fn kbase_mem_alias(
                                                         (*(*kctx).kbdev).dev,
                                                         c"Failed to map memory on GPU".as_ptr(),
                                                     );
-                                                    current_block = 17548648155832426905;
+                                                    current_block = 15395905763728720752;
                                                 } else {
                                                     gpu_va = (*reg).start_pfn << 12 as c_int;
                                                     current_block = 8835654301469918283;
                                                 }
                                                 match current_block {
-                                                    17548648155832426905 => {}
+                                                    15395905763728720752 => {}
                                                     _ => {
                                                         (*reg).flags &= !((1 as c_ulong) << 0 as c_int);
                                                         (*reg).flags &= !((1 as c_ulong) << 6 as c_int);
@@ -2279,7 +2279,7 @@ pub unsafe extern "C" fn kbase_mem_import(
                             64 as c_uint,
                         ) != 0
                         {
-                            current_block = 9717897455487098068;
+                            current_block = 7860689671463379292;
                         } else {
                             *gpu_va = find_next_bit(
                                 &raw mut (*kctx).cookies as *mut c_ulong,
@@ -2319,7 +2319,7 @@ pub unsafe extern "C" fn kbase_mem_import(
                             1 as size_t,
                         ) != 0 as c_int
                         {
-                            current_block = 9717897455487098068;
+                            current_block = 7860689671463379292;
                         } else {
                             *gpu_va = (*reg).start_pfn << 12 as c_int;
                             current_block = 1434579379687443766;
@@ -2332,13 +2332,13 @@ pub unsafe extern "C" fn kbase_mem_import(
                         1 as size_t,
                     ) != 0 as c_int
                     {
-                        current_block = 9717897455487098068;
+                        current_block = 7860689671463379292;
                     } else {
                         *gpu_va = (*reg).start_pfn << 12 as c_int;
                         current_block = 1434579379687443766;
                     }
                     match current_block {
-                        9717897455487098068 => {
+                        7860689671463379292 => {
                             kbase_gpu_vm_unlock(kctx);
                             kbase_mem_phy_alloc_put((*reg).cpu_alloc);
                             kbase_mem_phy_alloc_put((*reg).gpu_alloc);
@@ -2485,7 +2485,7 @@ pub unsafe extern "C" fn kbase_mem_commit(
                                                                 (*reg).cpu_alloc,
                                                                 delta as size_t,
                                                             );
-                                                            current_block = 16556083841310652841;
+                                                            current_block = 9436589294063479424;
                                                         } else {
                                                             current_block = 14359455889292382949;
                                                         }
@@ -2493,7 +2493,7 @@ pub unsafe extern "C" fn kbase_mem_commit(
                                                         current_block = 14359455889292382949;
                                                     }
                                                     match current_block {
-                                                        16556083841310652841 => {}
+                                                        9436589294063479424 => {}
                                                         _ => {
                                                             res = kbase_mem_grow_gpu_mapping(
                                                                 kctx,
@@ -2652,7 +2652,7 @@ unsafe extern "C" fn kbase_cpu_vm_fault(mut vmf: *mut vm_fault) -> vm_fault_t {
             1 as size_t,
         );
         if aliased.is_null() {
-            current_block = 3986321733799691533;
+            current_block = 2068031887316496903;
         } else {
             nents = (*aliased).length as size_t;
             pages = (*(*aliased).alloc).pages.offset((*aliased).offset as isize);
@@ -2773,7 +2773,7 @@ unsafe extern "C" fn kbase_cpu_mmap(
             if aliased.is_null() {
                 err = -(22 as c_int);
                 kfree(map as *const c_void);
-                current_block = 15890483420563447300;
+                current_block = 13515208054116802968;
             } else {
                 current_block = 13109137661213826276;
             }
@@ -2781,7 +2781,7 @@ unsafe extern "C" fn kbase_cpu_mmap(
             current_block = 13109137661213826276;
         }
         match current_block {
-            15890483420563447300 => {}
+            13515208054116802968 => {}
             _ => {
                 if (*reg).flags & (1 as c_ulong) << 4 as c_int == 0
                     && (*reg).flags
@@ -2958,13 +2958,18 @@ pub unsafe extern "C" fn kbase_context_mmap(
                 match (*vma).vm_pgoff {
                     0 | 4 => {
                         err = -(22 as c_int);
-                        current_block = 830140006431065885;
+                        current_block = 3990688320453908870;
                     }
                     1 => {
                         err = -(22 as c_int);
-                        current_block = 830140006431065885;
+                        current_block = 3990688320453908870;
                     }
-                    64 => {
+                    64 | 65 | 66 | 67 | 68 | 69 | 70 | 71 | 72 | 73 | 74 | 75 | 76 | 77
+                    | 78 | 79 | 80 | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91
+                    | 92 | 93 | 94 | 95 | 96 | 97 | 98 | 99 | 100 | 101 | 102 | 103 | 104
+                    | 105 | 106 | 107 | 108 | 109 | 110 | 111 | 112 | 113 | 114 | 115
+                    | 116 | 117 | 118 | 119 | 120 | 121 | 122 | 123 | 124 | 125 | 126
+                    | 127 => {
                         err = kbasep_reg_mmap(
                             kctx,
                             vma,
@@ -2973,10 +2978,10 @@ pub unsafe extern "C" fn kbase_context_mmap(
                             &raw mut aligned_offset,
                         );
                         if err != 0 as c_int {
-                            current_block = 830140006431065885;
+                            current_block = 3990688320453908870;
                         } else {
                             free_on_close = 1 as c_int;
-                            current_block = 1345366029464561491;
+                            current_block = 3229571381435211107;
                         }
                     }
                     _ => {
@@ -2992,7 +2997,7 @@ pub unsafe extern "C" fn kbase_context_mmap(
                                     )
                             {
                                 err = -(12 as c_int);
-                                current_block = 830140006431065885;
+                                current_block = 3990688320453908870;
                             } else if (*vma).vm_flags & 0x1 as c_ulong != 0
                                 && (*reg).flags & (1 as c_ulong) << 14 as c_int == 0
                                 || (*vma).vm_flags & 0x2 as c_ulong != 0
@@ -3003,9 +3008,9 @@ pub unsafe extern "C" fn kbase_context_mmap(
                                     dev,
                                     c"%s:%d inconsistent VM flags\n".as_ptr(),
                                     FAIL.as_ptr(),
-                                    2941 as c_int,
+                                    2940 as c_int,
                                 );
-                                current_block = 830140006431065885;
+                                current_block = 3990688320453908870;
                             } else if KBASE_MEM_TYPE_IMPORTED_UMM as c_int as c_uint
                                 == (*(*reg).cpu_alloc).type_0 as c_uint
                             {
@@ -3018,7 +3023,7 @@ pub unsafe extern "C" fn kbase_context_mmap(
                                         c"%s:%d attempt to do a partial map in a dma_buf: non-zero offset to dma_buf mapping!\n"
                                             .as_ptr(),
                                         FAIL.as_ptr(),
-                                        2950 as c_int,
+                                        2949 as c_int,
                                     );
                                 } else {
                                     err = dma_buf_mmap(
@@ -3028,7 +3033,7 @@ pub unsafe extern "C" fn kbase_context_mmap(
                                             as c_ulong,
                                     );
                                 }
-                                current_block = 830140006431065885;
+                                current_block = 3990688320453908870;
                             } else if (*(*reg).cpu_alloc).type_0 as c_uint
                                 == KBASE_MEM_TYPE_ALIAS as c_int as c_uint
                             {
@@ -3039,9 +3044,9 @@ pub unsafe extern "C" fn kbase_context_mmap(
                                 {
                                     err = -(22 as c_int);
                                     _dev_warn(dev, c"mmap aliased: invalid params!\n".as_ptr());
-                                    current_block = 830140006431065885;
+                                    current_block = 3990688320453908870;
                                 } else {
-                                    current_block = 1345366029464561491;
+                                    current_block = 3229571381435211107;
                                 }
                             } else {
                                 if ((*(*reg).cpu_alloc).nents as u64_0)
@@ -3060,16 +3065,16 @@ pub unsafe extern "C" fn kbase_context_mmap(
                                             ) as size_t;
                                     }
                                 }
-                                current_block = 1345366029464561491;
+                                current_block = 3229571381435211107;
                             }
                         } else {
                             err = -(12 as c_int);
-                            current_block = 830140006431065885;
+                            current_block = 3990688320453908870;
                         }
                     }
                 }
                 match current_block {
-                    830140006431065885 => {}
+                    3990688320453908870 => {}
                     _ => {
                         err = kbase_cpu_mmap(
                             kctx,

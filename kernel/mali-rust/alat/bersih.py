@@ -16,6 +16,10 @@ def bersih(ent,out,K):
         assert t.count(o)==2; t=t.replace(o,'for (cm_p = kbdev->js_data.ctx_list_unpullable[js][prio].next, cm_n = cm_p->next; cm_p != &kbdev->js_data.ctx_list_unpullable[js][prio]; cm_p = cm_n, cm_n = cm_p->next) {\n kctx = list_entry(cm_p - js, struct kbase_context, jctx.sched_info.ctx.ctx_list_entry[0]);')
         import re as _r
         t,k=_r.subn(r'struct kbase_context \*kctx, \*n;',r'struct kbase_context *kctx; struct list_head *cm_p, *cm_n;',t); assert k==1,k
+    if base=='mali_kbase_mem_linux':  # c2rust membuang hujung julat `case A ... B` tanpa amaran
+        o='case PFN_DOWN(BASE_MEM_COOKIE_BASE) ...\n\t     PFN_DOWN(BASE_MEM_FIRST_FREE_ADDRESS) - 1: {'
+        assert t.count(o)==1
+        t=t.replace(o,' '.join('case PFN_DOWN(BASE_MEM_COOKIE_BASE) + %d:'%k for k in range(64))+' BUILD_BUG_ON(PFN_DOWN(BASE_MEM_FIRST_FREE_ADDRESS) - PFN_DOWN(BASE_MEM_COOKIE_BASE) != 64); {')
     # prelude selepas setiap blok #include (makro kernel ditakrif semula setiap kali)
     depth=0; inc=False; hold=False; body=['#line 1 "%s"\n'%src]; pre=os.path.abspath('prelude.h'); cont=False
     L=t.splitlines(True)
@@ -68,6 +72,7 @@ def bersih(ent,out,K):
     for b,e,x in sorted(cuts,reverse=True):
         nl=s[b:e].count(b'\n'); s=s[:b]+x.encode()+s[e:]
     s=re.sub(rb'(?m)^#.*$',b'',s)
+    if re.search(rb'\bcase\b[^:;{}"]*\.\.\.',s): raise SystemExit('julat case dalam '+base)
     ci_=out+'/'+base+'.c'
     open(ci_,'wb').write(s)
     json.dump(inl,open(out+'/'+base+'.inl.json','w'))
