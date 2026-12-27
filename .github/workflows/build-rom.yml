@@ -126,6 +126,7 @@ jobs:
             cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config kernel-src/.cusrom-ksu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
+            { [ -z "$MALI_RUST" ] || bash kernel/mali-rust/semak-config.sh kout/.config || exit 1; } &&
             make -C kernel-src $ARGS $RUST $RUSTM $PENUH -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
           ok=0; ksufail=0

@@ -5,7 +5,7 @@ name: Semak app
 on:
   push:
     branches: ["claude/**"]
-    paths: ["app/**", "repack/**", "kernel/patches/**", "kernel/rust-check.sh", "kernel/tests/**", ".github/workflows/check-app.yml"]
+    paths: ["app/**", "repack/**", "kernel/patches/**", "kernel/rust-check.sh", "kernel/mali-rust/**", "kernel/tests/**", ".github/workflows/check-app.yml"]
 
 permissions:
   contents: read
@@ -39,6 +39,12 @@ jobs:
           git -C kasal sparse-checkout set $M
           bash kernel/tests/mali-hwcnt.sh kasal/$M "$RS" 200000
           CFLAGS="-fsanitize=address" bash kernel/tests/mali-hwcnt.sh kasal/$M "$RS" 20000
+      - name: Driver Mali penuh dalam Rust dapat dipasang dan dikompil
+        run: |
+          M=drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard
+          for p in 0004 0005 0006; do git -C kasal apply --include="$M/*" "$PWD"/kernel/patches/$p-*.patch; done
+          bash kernel/mali-rust/apply.sh kasal "$PWD/rustc-penuh"
+          bash kernel/mali-rust/semak-objek.sh "$PWD/rustc-penuh" "kasal/$M/rust" "$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)"
 
   app:
     runs-on: ubuntu-24.04

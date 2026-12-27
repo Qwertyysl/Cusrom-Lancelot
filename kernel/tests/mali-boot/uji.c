@@ -186,7 +186,14 @@ static void uji_asas(void)
 
 	T("open %d", fd >= 0); if (fd < 0) return;
 	n = io(fd, KBASE_IOCTL_GET_GPUPROPS, &g); b = malloc(n > 0 ? n : 1); g.buffer = (u64)b; g.size = n;
-	T("gpuprops %d %d hash %016llx", n, io(fd, KBASE_IOCTL_GET_GPUPROPS, &g), hash(b, n > 0 ? n : 0));
+	T("gpuprops %d %d", n, io(fd, KBASE_IOCTL_GET_GPUPROPS, &g));
+	for (i = 0; i < n;) {	/* free memory at boot depends on the kernel's own size */
+		u32 key = *(u32 *)(b + i), z = 1 << (key & 3);
+
+		if (key >> 2 == KBASE_GPUPROP_GPU_AVAILABLE_MEMORY_SIZE) memset(b + i + 4, 0, z);
+		i += 4 + z;
+	}
+	T("gpuprops hash %016llx", hash(b, n > 0 ? n : 0));
 	for (i = 0; i < n;) {	/* key/size pairs, as text, so a difference can be found */
 		char l[800]; int k = 0;
 
