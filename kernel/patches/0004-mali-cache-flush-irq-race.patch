@@ -2,8 +2,9 @@ mali r32p1: jangan hilang isyarat "cache flush siap", hadkan masa menunggu
 
 kbase_gpu_interrupt() membersihkan CLEAN_CACHES_COMPLETED tanpa hwaccess_lock.
 Jika CPU lain sedang dalam kbase_gpu_cache_flush_and_busy_wait(), isyarat siap
-untuk flush baharu itu turut terpadam dan CPU itu berpusing 100 juta kali dengan
-sampukan dimatikan (belasan saat) sebelum GPU direset. Seluruh phone beku
+untuk flush baharu itu boleh turut terpadam dan CPU itu berpusing 100 juta kali dengan
+sampukan dimatikan (belasan saat) sebelum GPU direset. Ini penjelasan terbaik
+(belum disahkan pada peranti) bagi phone yang beku
 (log 12, 18 dan 27 Dis 2026: "CLEAN_CACHES_COMPLETED bit stuck", GPU_STATUS=0).
 
 Turutan kunci diambil daripada driver Arm r49p1 (GPL-2.0). Had 500 ms ialah
@@ -29,7 +30,7 @@ tambahan CusRom; r49p1 memakai kira-kira 170 ms pada 299 MHz.
  	 * be called after the IRQ has been cleared. This is because it might
 --- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/device/mali_kbase_device_hw.c
 +++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/device/mali_kbase_device_hw.c
-@@ -78,26 +78,23 @@
+@@ -78,26 +78,30 @@
  
  static int busy_wait_cache_clean_irq(struct kbase_device *kbdev)
  {
@@ -63,6 +64,13 @@ tambahan CusRom; r49p1 memakai kira-kira 170 ms pada 299 MHz.
 +			/* reset gpu if time-out occurred */
 +			dev_err(kbdev->dev,
 +				"CLEAN_CACHES_COMPLETED bit stuck, might be caused by slow/unstable GPU clock or possible faulty FPGA connector\n");
++			/* the register dump of the reset comes after the irqs are masked */
++			dev_err(kbdev->dev,
++				"cache flush: rawstat=0x%08x mask=0x%08x status=0x%08x in_progress=%d queued=0x%x\n",
++				kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_IRQ_RAWSTAT)),
++				kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_IRQ_MASK)),
++				kbase_reg_read(kbdev, GPU_CONTROL_REG(GPU_STATUS)),
++				kbdev->cache_clean_in_progress, kbdev->cache_clean_queued);
 +			if (kbase_prepare_to_reset_gpu_locked(kbdev, RESET_FLAGS_NONE))
 +				kbase_reset_gpu_locked(kbdev);
 +			return -EBUSY;
@@ -71,7 +79,7 @@ tambahan CusRom; r49p1 memakai kira-kira 170 ms pada 299 MHz.
  	}
  
  	/* Clear the interrupt CLEAN_CACHES_COMPLETED bit. */
-@@ -119,17 +116,18 @@
+@@ -119,17 +123,18 @@
  	 */
  	lockdep_assert_held(&kbdev->hwaccess_lock);
  
@@ -94,7 +102,7 @@ tambahan CusRom; r49p1 memakai kira-kira 170 ms pada 299 MHz.
  		kbase_reg_write(kbdev, GPU_CONTROL_REG(GPU_IRQ_MASK),
  				irq_mask & ~CLEAN_CACHES_COMPLETED);
  
-@@ -220,6 +218,17 @@
+@@ -220,6 +225,17 @@
  
  	spin_lock_irqsave(&kbdev->hwaccess_lock, flags);
  
@@ -112,7 +120,7 @@ tambahan CusRom; r49p1 memakai kira-kira 170 ms pada 299 MHz.
  	if (kbdev->cache_clean_queued) {
  		u32 pended_flush_op = kbdev->cache_clean_queued;
  
-@@ -238,6 +247,7 @@
+@@ -238,6 +254,7 @@
  		kbase_gpu_cache_clean_wait_complete(kbdev);
  	}
  
