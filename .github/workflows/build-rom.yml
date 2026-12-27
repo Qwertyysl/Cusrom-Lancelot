@@ -119,7 +119,7 @@ jobs:
             if [ -n "$RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_torch; then
               echo "::warning::Bahagian Rust kernel gagal dikompil/dipaut, versi C dipakai"; RUST=""; continue
             fi
-            if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_mali; then
+            if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -qE "cusrom_mali|mali_kbase_(ccswe|mmu_hw_direct|mmu_mode_aarch64)"; then
               echo "::warning::Bahagian Rust driver Mali gagal dikompil/dipaut, versi C dipakai"; RUSTM=""; continue
             fi
             # ralat dalam KernelSU bukan salah CIP: jangan terbalikkan CIP, bina semula tanpa KernelSU
