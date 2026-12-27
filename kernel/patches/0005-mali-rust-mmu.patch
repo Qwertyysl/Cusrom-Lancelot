@@ -257,7 +257,7 @@ new file mode 100644
  {
 --- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_hw_direct.c
 +++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/mmu/mali_kbase_mmu_hw_direct.c
-@@ -26,6 +26,19 @@
+@@ -26,6 +26,20 @@
  #include <tl/mali_kbase_tracepoints.h>
  #include <device/mali_kbase_device.h>
  
@@ -265,19 +265,20 @@ new file mode 100644
 +/* cusrom_mali.rs */
 +int cusrom_mali_lock_region(u64 pfn, u32 num_pages, u64 *lockaddr);
 +
++/* The constants that cusrom_mali.rs repeats. BUILD_BUG_ON() would only fail at the final link. */
++_Static_assert(PAGE_SHIFT == 12, "cusrom_mali.rs");
++_Static_assert(KBASE_LOCK_REGION_MIN_SIZE_LOG2 == 15, "cusrom_mali.rs");
++_Static_assert(KBASE_LOCK_REGION_MAX_SIZE_LOG2 == 48, "cusrom_mali.rs");
++
 +static int lock_region(u64 pfn, u32 num_pages, u64 *lockaddr)
 +{
-+	BUILD_BUG_ON(PAGE_SHIFT != 12);
-+	BUILD_BUG_ON(KBASE_LOCK_REGION_MIN_SIZE_LOG2 != 15);
-+	BUILD_BUG_ON(KBASE_LOCK_REGION_MAX_SIZE_LOG2 != 48);
-+
 +	return cusrom_mali_lock_region(pfn, num_pages, lockaddr);
 +}
 +#else
  /**
   * lock_region() - Generate lockaddr to lock memory region in MMU
   * @pfn:       Starting page frame number of the region to lock
-@@ -122,6 +135,7 @@
+@@ -122,6 +136,7 @@
  
  	return 0;
  }
@@ -304,6 +305,18 @@ new file mode 100644
 +u32 cusrom_mali_set_pte(u64 *pgd, u64 index, u64 phys);
 +void cusrom_mali_invalidate(u64 *entry, u32 n);
 +
++/* The constants that cusrom_mali.rs repeats. BUILD_BUG_ON() would only fail at the final link. */
++_Static_assert(PAGE_SHIFT == 12, "cusrom_mali.rs");
++_Static_assert(MIDGARD_MMU_BOTTOMLEVEL == 3, "cusrom_mali.rs");
++_Static_assert(KBASE_REG_GPU_WR == 1ul << 2, "cusrom_mali.rs");
++_Static_assert(KBASE_REG_GPU_NX == 1ul << 3, "cusrom_mali.rs");
++_Static_assert(KBASE_REG_SHARE_IN == 1ul << 9, "cusrom_mali.rs");
++_Static_assert(KBASE_REG_SHARE_BOTH == 1ul << 10, "cusrom_mali.rs");
++_Static_assert(KBASE_REG_GPU_RD == 1ul << 13, "cusrom_mali.rs");
++_Static_assert(KBASE_REG_MEMATTR_MASK == 7ul << 16, "cusrom_mali.rs");
++_Static_assert(SHARE_BOTH_BITS == 2ull << 8, "cusrom_mali.rs");
++_Static_assert(SHARE_INNER_BITS == 3ull << 8, "cusrom_mali.rs");
++
 +static phys_addr_t pte_to_phy_addr(u64 entry)
 +{
 +	return cusrom_mali_pte_to_phys(entry);
@@ -324,18 +337,6 @@ new file mode 100644
 +		unsigned long flags,
 +		int const level)
 +{
-+	/* the constants that cusrom_mali.rs repeats */
-+	BUILD_BUG_ON(PAGE_SHIFT != 12);
-+	BUILD_BUG_ON(MIDGARD_MMU_BOTTOMLEVEL != 3);
-+	BUILD_BUG_ON(KBASE_REG_GPU_WR != 1ul << 2);
-+	BUILD_BUG_ON(KBASE_REG_GPU_NX != 1ul << 3);
-+	BUILD_BUG_ON(KBASE_REG_SHARE_IN != 1ul << 9);
-+	BUILD_BUG_ON(KBASE_REG_SHARE_BOTH != 1ul << 10);
-+	BUILD_BUG_ON(KBASE_REG_GPU_RD != 1ul << 13);
-+	BUILD_BUG_ON(KBASE_REG_MEMATTR_MASK != 7ul << 16);
-+	BUILD_BUG_ON(SHARE_BOTH_BITS != 2ull << 8);
-+	BUILD_BUG_ON(SHARE_INNER_BITS != 3ull << 8);
-+
 +	page_table_entry_set(entry,
 +			cusrom_mali_ate(as_phys_addr_t(phy), flags, level));
 +}

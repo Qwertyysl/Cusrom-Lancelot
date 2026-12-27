@@ -55,7 +55,7 @@ diff --git a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/a
 new file mode 100644
 --- /dev/null
 +++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_glue.c
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,151 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * CusRom: what cusrom_mali_hwcnt.rs needs from C: the kernel APIs that are macros or inline
@@ -73,118 +73,117 @@ new file mode 100644
 +unsigned long cusrom_mali_alloc_pages(size_t bytes, unsigned int *order);
 +void cusrom_mali_free_pages(unsigned long addr, unsigned int order);
 +
-+#define SIZE(type, size) BUILD_BUG_ON(sizeof(struct type) != (size))
-+#define AT(type, field, offset) \
-+	BUILD_BUG_ON(offsetof(struct type, field) != (offset) || \
-+		     sizeof(((struct type *)0)->field) != 8)
++/* _Static_assert, because BUILD_BUG_ON() only fails at the final link with clang on 4.19 */
++#define SAME(a, b) _Static_assert((a) == (b), "cusrom_mali_hwcnt.rs: " #a)
++#define SIZE(type, size) SAME(sizeof(struct type), size)
 +#define AT_SIZED(type, field, offset, size) \
-+	BUILD_BUG_ON(offsetof(struct type, field) != (offset) || \
-+		     sizeof(((struct type *)0)->field) != (size))
++	SAME(offsetof(struct type, field), offset); \
++	SAME(sizeof(((struct type *)0)->field), size)
++#define AT(type, field, offset) AT_SIZED(type, field, offset, 8)
 +
-+static inline void cusrom_mali_check_layout(void)
-+{
-+	SIZE(kbase_hwcnt_block_description, 32);
-+	AT(kbase_hwcnt_block_description, type, 0);
-+	AT(kbase_hwcnt_block_description, inst_cnt, 8);
-+	AT(kbase_hwcnt_block_description, hdr_cnt, 16);
-+	AT(kbase_hwcnt_block_description, ctr_cnt, 24);
++SIZE(kbase_hwcnt_block_description, 32);
++AT(kbase_hwcnt_block_description, type, 0);
++AT(kbase_hwcnt_block_description, inst_cnt, 8);
++AT(kbase_hwcnt_block_description, hdr_cnt, 16);
++AT(kbase_hwcnt_block_description, ctr_cnt, 24);
 +
-+	SIZE(kbase_hwcnt_group_description, 24);
-+	AT(kbase_hwcnt_group_description, type, 0);
-+	AT(kbase_hwcnt_group_description, blk_cnt, 8);
-+	AT(kbase_hwcnt_group_description, blks, 16);
++SIZE(kbase_hwcnt_group_description, 24);
++AT(kbase_hwcnt_group_description, type, 0);
++AT(kbase_hwcnt_group_description, blk_cnt, 8);
++AT(kbase_hwcnt_group_description, blks, 16);
 +
-+	SIZE(kbase_hwcnt_description, 32);
-+	AT(kbase_hwcnt_description, grp_cnt, 0);
-+	AT(kbase_hwcnt_description, grps, 8);
-+	AT(kbase_hwcnt_description, avail_mask, 16);
-+	AT_SIZED(kbase_hwcnt_description, clk_cnt, 24, 1);
++SIZE(kbase_hwcnt_description, 32);
++AT(kbase_hwcnt_description, grp_cnt, 0);
++AT(kbase_hwcnt_description, grps, 8);
++AT(kbase_hwcnt_description, avail_mask, 16);
++AT_SIZED(kbase_hwcnt_description, clk_cnt, 24, 1);
 +
-+	SIZE(kbase_hwcnt_block_metadata, 72);
-+	AT(kbase_hwcnt_block_metadata, type, 0);
-+	AT(kbase_hwcnt_block_metadata, inst_cnt, 8);
-+	AT(kbase_hwcnt_block_metadata, hdr_cnt, 16);
-+	AT(kbase_hwcnt_block_metadata, ctr_cnt, 24);
-+	AT(kbase_hwcnt_block_metadata, enable_map_index, 32);
-+	AT(kbase_hwcnt_block_metadata, enable_map_stride, 40);
-+	AT(kbase_hwcnt_block_metadata, dump_buf_index, 48);
-+	AT(kbase_hwcnt_block_metadata, dump_buf_stride, 56);
-+	AT(kbase_hwcnt_block_metadata, avail_mask_index, 64);
++SIZE(kbase_hwcnt_block_metadata, 72);
++AT(kbase_hwcnt_block_metadata, type, 0);
++AT(kbase_hwcnt_block_metadata, inst_cnt, 8);
++AT(kbase_hwcnt_block_metadata, hdr_cnt, 16);
++AT(kbase_hwcnt_block_metadata, ctr_cnt, 24);
++AT(kbase_hwcnt_block_metadata, enable_map_index, 32);
++AT(kbase_hwcnt_block_metadata, enable_map_stride, 40);
++AT(kbase_hwcnt_block_metadata, dump_buf_index, 48);
++AT(kbase_hwcnt_block_metadata, dump_buf_stride, 56);
++AT(kbase_hwcnt_block_metadata, avail_mask_index, 64);
 +
-+	SIZE(kbase_hwcnt_group_metadata, 48);
-+	AT(kbase_hwcnt_group_metadata, type, 0);
-+	AT(kbase_hwcnt_group_metadata, blk_cnt, 8);
-+	AT(kbase_hwcnt_group_metadata, blk_metadata, 16);
-+	AT(kbase_hwcnt_group_metadata, enable_map_index, 24);
-+	AT(kbase_hwcnt_group_metadata, dump_buf_index, 32);
-+	AT(kbase_hwcnt_group_metadata, avail_mask_index, 40);
++SIZE(kbase_hwcnt_group_metadata, 48);
++AT(kbase_hwcnt_group_metadata, type, 0);
++AT(kbase_hwcnt_group_metadata, blk_cnt, 8);
++AT(kbase_hwcnt_group_metadata, blk_metadata, 16);
++AT(kbase_hwcnt_group_metadata, enable_map_index, 24);
++AT(kbase_hwcnt_group_metadata, dump_buf_index, 32);
++AT(kbase_hwcnt_group_metadata, avail_mask_index, 40);
 +
-+	SIZE(kbase_hwcnt_metadata, 48);
-+	AT(kbase_hwcnt_metadata, grp_cnt, 0);
-+	AT(kbase_hwcnt_metadata, grp_metadata, 8);
-+	AT(kbase_hwcnt_metadata, enable_map_bytes, 16);
-+	AT(kbase_hwcnt_metadata, dump_buf_bytes, 24);
-+	AT(kbase_hwcnt_metadata, avail_mask, 32);
-+	AT_SIZED(kbase_hwcnt_metadata, clk_cnt, 40, 1);
++SIZE(kbase_hwcnt_metadata, 48);
++AT(kbase_hwcnt_metadata, grp_cnt, 0);
++AT(kbase_hwcnt_metadata, grp_metadata, 8);
++AT(kbase_hwcnt_metadata, enable_map_bytes, 16);
++AT(kbase_hwcnt_metadata, dump_buf_bytes, 24);
++AT(kbase_hwcnt_metadata, avail_mask, 32);
++AT_SIZED(kbase_hwcnt_metadata, clk_cnt, 40, 1);
 +
-+	SIZE(kbase_hwcnt_enable_map, 24);
-+	AT(kbase_hwcnt_enable_map, metadata, 0);
-+	AT(kbase_hwcnt_enable_map, hwcnt_enable_map, 8);
-+	AT(kbase_hwcnt_enable_map, clk_enable_map, 16);
++SIZE(kbase_hwcnt_enable_map, 24);
++AT(kbase_hwcnt_enable_map, metadata, 0);
++AT(kbase_hwcnt_enable_map, hwcnt_enable_map, 8);
++AT(kbase_hwcnt_enable_map, clk_enable_map, 16);
 +
-+	SIZE(kbase_hwcnt_dump_buffer, 24);
-+	AT(kbase_hwcnt_dump_buffer, metadata, 0);
-+	AT(kbase_hwcnt_dump_buffer, dump_buf, 8);
-+	AT(kbase_hwcnt_dump_buffer, clk_cnt_buf, 16);
++SIZE(kbase_hwcnt_dump_buffer, 24);
++AT(kbase_hwcnt_dump_buffer, metadata, 0);
++AT(kbase_hwcnt_dump_buffer, dump_buf, 8);
++AT(kbase_hwcnt_dump_buffer, clk_cnt_buf, 16);
 +
-+	SIZE(kbase_hwcnt_dump_buffer_array, 32);
-+	AT(kbase_hwcnt_dump_buffer_array, page_addr, 0);
-+	AT_SIZED(kbase_hwcnt_dump_buffer_array, page_order, 8, 4);
-+	AT(kbase_hwcnt_dump_buffer_array, buf_cnt, 16);
-+	AT(kbase_hwcnt_dump_buffer_array, bufs, 24);
++SIZE(kbase_hwcnt_dump_buffer_array, 32);
++AT(kbase_hwcnt_dump_buffer_array, page_addr, 0);
++AT_SIZED(kbase_hwcnt_dump_buffer_array, page_order, 8, 4);
++AT(kbase_hwcnt_dump_buffer_array, buf_cnt, 16);
++AT(kbase_hwcnt_dump_buffer_array, bufs, 24);
 +
-+	SIZE(kbase_hwcnt_physical_enable_map, 16);
-+	AT_SIZED(kbase_hwcnt_physical_enable_map, fe_bm, 0, 4);
-+	AT_SIZED(kbase_hwcnt_physical_enable_map, shader_bm, 4, 4);
-+	AT_SIZED(kbase_hwcnt_physical_enable_map, tiler_bm, 8, 4);
-+	AT_SIZED(kbase_hwcnt_physical_enable_map, mmu_l2_bm, 12, 4);
++SIZE(kbase_hwcnt_physical_enable_map, 16);
++AT_SIZED(kbase_hwcnt_physical_enable_map, fe_bm, 0, 4);
++AT_SIZED(kbase_hwcnt_physical_enable_map, shader_bm, 4, 4);
++AT_SIZED(kbase_hwcnt_physical_enable_map, tiler_bm, 8, 4);
++AT_SIZED(kbase_hwcnt_physical_enable_map, mmu_l2_bm, 12, 4);
 +
-+	SIZE(kbase_hwcnt_gpu_info, 32);
-+	AT(kbase_hwcnt_gpu_info, l2_count, 0);
-+	AT(kbase_hwcnt_gpu_info, core_mask, 8);
-+	AT_SIZED(kbase_hwcnt_gpu_info, clk_cnt, 16, 1);
-+	AT(kbase_hwcnt_gpu_info, prfcnt_values_per_block, 24);
++SIZE(kbase_hwcnt_gpu_info, 32);
++AT(kbase_hwcnt_gpu_info, l2_count, 0);
++AT(kbase_hwcnt_gpu_info, core_mask, 8);
++AT_SIZED(kbase_hwcnt_gpu_info, clk_cnt, 16, 1);
++AT(kbase_hwcnt_gpu_info, prfcnt_values_per_block, 24);
 +
-+	SIZE(kbase_hwcnt_curr_config, 16);
-+	AT(kbase_hwcnt_curr_config, num_l2_slices, 0);
-+	AT(kbase_hwcnt_curr_config, shader_present, 8);
++SIZE(kbase_hwcnt_curr_config, 16);
++AT(kbase_hwcnt_curr_config, num_l2_slices, 0);
++AT(kbase_hwcnt_curr_config, shader_present, 8);
 +
-+	BUILD_BUG_ON(MALI_USE_CSF);
-+	BUILD_BUG_ON(sizeof(enum kbase_hwcnt_set) != 4);
-+	BUILD_BUG_ON(sizeof(enum kbase_hwcnt_physical_set) != 4);
-+	BUILD_BUG_ON(KBASE_HWCNT_BLOCK_BYTE_ALIGNMENT / KBASE_HWCNT_VALUE_BYTES != 64);
-+	BUILD_BUG_ON(KBASE_HWCNT_V5_BLOCK_TYPE_COUNT != 4);
-+	BUILD_BUG_ON(KBASE_HWCNT_V5_HEADERS_PER_BLOCK != 4);
-+	BUILD_BUG_ON(KBASE_HWCNT_V5_PRFCNT_EN_HEADER != 2);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_GROUP_TYPE_V5 != 0);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_UNDEFINED != 0);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE != 1);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE2 != 2);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE3 != 3);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_TILER != 4);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC != 5);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC2 != 6);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC3 != 7);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_MEMSYS != 8);
-+	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_MEMSYS2 != 9);
-+	BUILD_BUG_ON(KBASE_HWCNT_SET_PRIMARY != 0 || KBASE_HWCNT_PHYSICAL_SET_PRIMARY != 0);
-+	BUILD_BUG_ON(KBASE_HWCNT_SET_SECONDARY != 1 || KBASE_HWCNT_PHYSICAL_SET_SECONDARY != 1);
-+	BUILD_BUG_ON(KBASE_HWCNT_SET_TERTIARY != 2 || KBASE_HWCNT_PHYSICAL_SET_TERTIARY != 2);
-+}
++SAME(MALI_USE_CSF, 0);
++SAME(sizeof(enum kbase_hwcnt_set), 4);
++SAME(sizeof(enum kbase_hwcnt_physical_set), 4);
++SAME(KBASE_HWCNT_BLOCK_BYTE_ALIGNMENT / KBASE_HWCNT_VALUE_BYTES, 64);
++SAME(KBASE_HWCNT_V5_BLOCK_TYPE_COUNT, 4);
++SAME(KBASE_HWCNT_V5_HEADERS_PER_BLOCK, 4);
++SAME(KBASE_HWCNT_V5_PRFCNT_EN_HEADER, 2);
++SAME(KBASE_HWCNT_GPU_GROUP_TYPE_V5, 0);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_UNDEFINED, 0);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE, 1);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE2, 2);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE3, 3);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_TILER, 4);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC, 5);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC2, 6);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC3, 7);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_MEMSYS, 8);
++SAME(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_MEMSYS2, 9);
++SAME(KBASE_HWCNT_SET_PRIMARY, 0);
++SAME(KBASE_HWCNT_PHYSICAL_SET_PRIMARY, 0);
++SAME(KBASE_HWCNT_SET_SECONDARY, 1);
++SAME(KBASE_HWCNT_PHYSICAL_SET_SECONDARY, 1);
++SAME(KBASE_HWCNT_SET_TERTIARY, 2);
++SAME(KBASE_HWCNT_PHYSICAL_SET_TERTIARY, 2);
 +
 +void cusrom_mali_warn(u32 line)
 +{
-+	cusrom_mali_check_layout();
 +	WARN(1, "cusrom_mali_hwcnt.rs:%u\n", line);
 +}
 +
