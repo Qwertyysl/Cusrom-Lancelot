@@ -280,6 +280,13 @@ void cusrom_mali_set_count(u64 *, u32);
 u32 cusrom_mali_set_pte(u64 *, u64, u64);
 void cusrom_mali_invalidate(u64 *, u32);
 
+/* dipakai oleh cusrom_mali_hwcnt.rs dalam objek yang sama; diuji oleh mali-hwcnt.c */
+void cusrom_mali_warn(u32 l) { abort(); }
+void *cusrom_mali_alloc(size_t n, bool z) { abort(); }
+void cusrom_mali_free(const void *p) { abort(); }
+unsigned long cusrom_mali_alloc_pages(size_t n, unsigned int *o) { abort(); }
+void cusrom_mali_free_pages(unsigned long a, unsigned int o) { abort(); }
+
 /* pembalut yang sama seperti dalam kernel */
 static void r_set_ate(u64 *e, struct tagged_addr p, unsigned long f, int l)
 { page_table_entry_set(e, cusrom_mali_ate(as_phys_addr_t(p), f, l)); }

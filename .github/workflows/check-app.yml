@@ -25,11 +25,20 @@ jobs:
         run: |
           git init -q ksrc && git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0003-cusrom-torch-pwm-rust.patch"
           git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0005-mali-rust-mmu.patch"
+          git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0006-mali-rust-hwcnt.patch"
           for b in torch mali; do
             bash kernel/rust-check.sh ksrc "$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)" "$PWD/cusrom-rustc" $b
           done
       - name: Driver Mali Rust sepadan dengan kod C asal
-        run: bash kernel/tests/mali-parity.sh "$(find ksrc -name cusrom_mali.rs)" 5000000
+        run: |
+          RS=$(find ksrc -name cusrom_mali.rs)
+          bash kernel/tests/mali-parity.sh "$RS" 5000000
+          # hanya folder driver daripada source kernel, untuk fail C asal
+          git clone -q --depth=1 --filter=blob:none --sparse -b lineage-24.0 https://github.com/LineageOS/android_kernel_xiaomi_mt6768 kasal
+          M=drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard
+          git -C kasal sparse-checkout set $M
+          bash kernel/tests/mali-hwcnt.sh kasal/$M "$RS" 200000
+          CFLAGS="-fsanitize=address" bash kernel/tests/mali-hwcnt.sh kasal/$M "$RS" 20000
 
   app:
     runs-on: ubuntu-24.04

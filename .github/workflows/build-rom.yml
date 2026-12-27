@@ -97,7 +97,7 @@ jobs:
           ccache -z >/dev/null
           export KBUILD_BUILD_USER=CusRom KBUILD_BUILD_HOST=ProjectSiKucing
           ARGS="LOCALVERSION= O=$PWD/kout ARCH=arm64 LLVM=1 LLVM_IAS=1 CLANG_TRIPLE=aarch64-linux-gnu- CC=clang LD=ld.lld"
-          # bahagian Rust (kernel/patches/0003 torch, 0005 Mali): hanya jika objeknya lulus semakan, jika tidak versi C
+          # bahagian Rust (kernel/patches/0003 torch, 0005 dan 0006 Mali): hanya jika objeknya lulus semakan, jika tidak versi C
           RUST="CUSROM_RUSTC=$PWD/cusrom-rustc"
           bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc" torch || { RUST=""; echo "::warning::Bahagian Rust kernel ditolak, versi C dipakai"; }
           RUSTM="CUSROM_MALI_RUSTC=$PWD/cusrom-rustc-mali"
@@ -119,7 +119,7 @@ jobs:
             if [ -n "$RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_torch; then
               echo "::warning::Bahagian Rust kernel gagal dikompil/dipaut, versi C dipakai"; RUST=""; continue
             fi
-            if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -qE "cusrom_mali|mali_kbase_(ccswe|mmu_hw_direct|mmu_mode_aarch64)"; then
+            if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -qE "cusrom_mali|kbase_hwcnt|mali_kbase_(ccswe|mmu_hw_direct|mmu_mode_aarch64)"; then
               echo "::warning::Bahagian Rust driver Mali gagal dikompil/dipaut, versi C dipakai"; RUSTM=""; continue
             fi
             # ralat dalam KernelSU bukan salah CIP: jangan terbalikkan CIP, bina semula tanpa KernelSU

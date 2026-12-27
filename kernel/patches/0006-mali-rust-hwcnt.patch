@@ -1,0 +1,1335 @@
+mali r32p1: pembilang prestasi GPU (hwcnt types + backend JM) dalam Rust
+
+Menggantikan mali_kbase_hwcnt_types.c dan mali_kbase_hwcnt_gpu.c sepenuhnya bagi GPU job
+manager. cusrom_mali_glue.c membalut API kernel dan menyuruh compiler C mengesahkan setiap
+saiz dan offset struct yang dicerminkan dalam Rust, jadi header yang berubah menggagalkan
+binaan (dan versi C dipakai) bukannya merosakkan ingatan. Perlu 0005.
+
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/Kbuild
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/Kbuild
+@@ -197,7 +197,8 @@
+ # CusRom: parts of the driver in Rust. CUSROM_MALI_RUSTC is given on the make command line once
+ # kernel/rust-check.sh has accepted the object; without it the C version is built.
+ ifdef CUSROM_MALI_RUSTC
+-mali_kbase-y += cusrom_mali.o
++mali_kbase-y := $(filter-out mali_kbase_hwcnt_types.o mali_kbase_hwcnt_gpu.o,$(mali_kbase-y))
++mali_kbase-y += cusrom_mali.o cusrom_mali_glue.o
+ CFLAGS_mali_kbase_ccswe.o              += -DCUSROM_MALI_RUST
+ CFLAGS_mali_kbase_mmu_hw_direct.o      += -DCUSROM_MALI_RUST
+ CFLAGS_mali_kbase_mmu_mode_aarch64.o   += -DCUSROM_MALI_RUST
+@@ -205,7 +206,7 @@
+ quiet_cmd_cusrom_mali_rustc = RUSTC   $@
+       cmd_cusrom_mali_rustc = $(CUSROM_MALI_RUSTC) -o $@ $<
+ 
+-$(obj)/cusrom_mali.o: $(src)/cusrom_mali.rs FORCE
++$(obj)/cusrom_mali.o: $(src)/cusrom_mali.rs $(src)/cusrom_mali_hwcnt.rs FORCE
+ 	$(call if_changed,cusrom_mali_rustc)
+ endif
+ 
+--- a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali.rs
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali.rs
+@@ -1,15 +1,19 @@
+ // SPDX-License-Identifier: GPL-2.0
+ //! CusRom: parts of the Mali-G52 kernel driver (kbase r32p1) in Rust: GPU page table entries,
+-//! the MMU lock region and the cycle estimator.
++//! the MMU lock region and the cycle estimator. The performance counters are in
++//! cusrom_mali_hwcnt.rs.
+ //!
+-//! 4.19 has no Rust support, so this is a freestanding object like cusrom_torch.rs: it calls
+-//! nothing, holds no state and never sees a kernel struct. The C callers keep the locks, the
++//! 4.19 has no Rust support, so this is a freestanding object like cusrom_torch.rs: it holds no
++//! state, calls only cusrom_mali_glue.c, and the code in this file never sees a kernel struct. The C callers keep the locks, the
+ //! register accesses and the function pointer table (CFI), and assert that the constants match.
+ //! kernel/rust-check.sh rejects the object if that stops being true, and the build then uses
+ //! the C version of the same functions.
+ //! `.text` is named explicitly: without LTO the 4.19 linker script does not collect `.text.*`.
+ #![no_std]
+ 
++#[path = "cusrom_mali_hwcnt.rs"]
++mod hwcnt;
++
+ const PAGE_SHIFT: u32 = 12;
+ const PAGE_MASK: u64 = !0xfff;
+ const EINVAL: i32 = 22;
+diff --git a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_glue.c b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_glue.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_glue.c
+@@ -0,0 +1,152 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * CusRom: what cusrom_mali_hwcnt.rs needs from C: the kernel APIs that are macros or inline
++ * functions, and the check that its structs still match the headers.
++ */
++#include <linux/bug.h>
++#include <linux/gfp.h>
++#include <linux/slab.h>
++#include "mali_kbase_hwcnt_types.h"
++#include "mali_kbase_hwcnt_gpu.h"
++
++void cusrom_mali_warn(u32 line);
++void *cusrom_mali_alloc(size_t bytes, bool zero);
++void cusrom_mali_free(const void *p);
++unsigned long cusrom_mali_alloc_pages(size_t bytes, unsigned int *order);
++void cusrom_mali_free_pages(unsigned long addr, unsigned int order);
++
++#define SIZE(type, size) BUILD_BUG_ON(sizeof(struct type) != (size))
++#define AT(type, field, offset) \
++	BUILD_BUG_ON(offsetof(struct type, field) != (offset) || \
++		     sizeof(((struct type *)0)->field) != 8)
++#define AT_SIZED(type, field, offset, size) \
++	BUILD_BUG_ON(offsetof(struct type, field) != (offset) || \
++		     sizeof(((struct type *)0)->field) != (size))
++
++static inline void cusrom_mali_check_layout(void)
++{
++	SIZE(kbase_hwcnt_block_description, 32);
++	AT(kbase_hwcnt_block_description, type, 0);
++	AT(kbase_hwcnt_block_description, inst_cnt, 8);
++	AT(kbase_hwcnt_block_description, hdr_cnt, 16);
++	AT(kbase_hwcnt_block_description, ctr_cnt, 24);
++
++	SIZE(kbase_hwcnt_group_description, 24);
++	AT(kbase_hwcnt_group_description, type, 0);
++	AT(kbase_hwcnt_group_description, blk_cnt, 8);
++	AT(kbase_hwcnt_group_description, blks, 16);
++
++	SIZE(kbase_hwcnt_description, 32);
++	AT(kbase_hwcnt_description, grp_cnt, 0);
++	AT(kbase_hwcnt_description, grps, 8);
++	AT(kbase_hwcnt_description, avail_mask, 16);
++	AT_SIZED(kbase_hwcnt_description, clk_cnt, 24, 1);
++
++	SIZE(kbase_hwcnt_block_metadata, 72);
++	AT(kbase_hwcnt_block_metadata, type, 0);
++	AT(kbase_hwcnt_block_metadata, inst_cnt, 8);
++	AT(kbase_hwcnt_block_metadata, hdr_cnt, 16);
++	AT(kbase_hwcnt_block_metadata, ctr_cnt, 24);
++	AT(kbase_hwcnt_block_metadata, enable_map_index, 32);
++	AT(kbase_hwcnt_block_metadata, enable_map_stride, 40);
++	AT(kbase_hwcnt_block_metadata, dump_buf_index, 48);
++	AT(kbase_hwcnt_block_metadata, dump_buf_stride, 56);
++	AT(kbase_hwcnt_block_metadata, avail_mask_index, 64);
++
++	SIZE(kbase_hwcnt_group_metadata, 48);
++	AT(kbase_hwcnt_group_metadata, type, 0);
++	AT(kbase_hwcnt_group_metadata, blk_cnt, 8);
++	AT(kbase_hwcnt_group_metadata, blk_metadata, 16);
++	AT(kbase_hwcnt_group_metadata, enable_map_index, 24);
++	AT(kbase_hwcnt_group_metadata, dump_buf_index, 32);
++	AT(kbase_hwcnt_group_metadata, avail_mask_index, 40);
++
++	SIZE(kbase_hwcnt_metadata, 48);
++	AT(kbase_hwcnt_metadata, grp_cnt, 0);
++	AT(kbase_hwcnt_metadata, grp_metadata, 8);
++	AT(kbase_hwcnt_metadata, enable_map_bytes, 16);
++	AT(kbase_hwcnt_metadata, dump_buf_bytes, 24);
++	AT(kbase_hwcnt_metadata, avail_mask, 32);
++	AT_SIZED(kbase_hwcnt_metadata, clk_cnt, 40, 1);
++
++	SIZE(kbase_hwcnt_enable_map, 24);
++	AT(kbase_hwcnt_enable_map, metadata, 0);
++	AT(kbase_hwcnt_enable_map, hwcnt_enable_map, 8);
++	AT(kbase_hwcnt_enable_map, clk_enable_map, 16);
++
++	SIZE(kbase_hwcnt_dump_buffer, 24);
++	AT(kbase_hwcnt_dump_buffer, metadata, 0);
++	AT(kbase_hwcnt_dump_buffer, dump_buf, 8);
++	AT(kbase_hwcnt_dump_buffer, clk_cnt_buf, 16);
++
++	SIZE(kbase_hwcnt_dump_buffer_array, 32);
++	AT(kbase_hwcnt_dump_buffer_array, page_addr, 0);
++	AT_SIZED(kbase_hwcnt_dump_buffer_array, page_order, 8, 4);
++	AT(kbase_hwcnt_dump_buffer_array, buf_cnt, 16);
++	AT(kbase_hwcnt_dump_buffer_array, bufs, 24);
++
++	SIZE(kbase_hwcnt_physical_enable_map, 16);
++	AT_SIZED(kbase_hwcnt_physical_enable_map, fe_bm, 0, 4);
++	AT_SIZED(kbase_hwcnt_physical_enable_map, shader_bm, 4, 4);
++	AT_SIZED(kbase_hwcnt_physical_enable_map, tiler_bm, 8, 4);
++	AT_SIZED(kbase_hwcnt_physical_enable_map, mmu_l2_bm, 12, 4);
++
++	SIZE(kbase_hwcnt_gpu_info, 32);
++	AT(kbase_hwcnt_gpu_info, l2_count, 0);
++	AT(kbase_hwcnt_gpu_info, core_mask, 8);
++	AT_SIZED(kbase_hwcnt_gpu_info, clk_cnt, 16, 1);
++	AT(kbase_hwcnt_gpu_info, prfcnt_values_per_block, 24);
++
++	SIZE(kbase_hwcnt_curr_config, 16);
++	AT(kbase_hwcnt_curr_config, num_l2_slices, 0);
++	AT(kbase_hwcnt_curr_config, shader_present, 8);
++
++	BUILD_BUG_ON(MALI_USE_CSF);
++	BUILD_BUG_ON(sizeof(enum kbase_hwcnt_set) != 4);
++	BUILD_BUG_ON(sizeof(enum kbase_hwcnt_physical_set) != 4);
++	BUILD_BUG_ON(KBASE_HWCNT_BLOCK_BYTE_ALIGNMENT / KBASE_HWCNT_VALUE_BYTES != 64);
++	BUILD_BUG_ON(KBASE_HWCNT_V5_BLOCK_TYPE_COUNT != 4);
++	BUILD_BUG_ON(KBASE_HWCNT_V5_HEADERS_PER_BLOCK != 4);
++	BUILD_BUG_ON(KBASE_HWCNT_V5_PRFCNT_EN_HEADER != 2);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_GROUP_TYPE_V5 != 0);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_UNDEFINED != 0);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE != 1);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE2 != 2);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_FE3 != 3);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_TILER != 4);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC != 5);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC2 != 6);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_SC3 != 7);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_MEMSYS != 8);
++	BUILD_BUG_ON(KBASE_HWCNT_GPU_V5_BLOCK_TYPE_PERF_MEMSYS2 != 9);
++	BUILD_BUG_ON(KBASE_HWCNT_SET_PRIMARY != 0 || KBASE_HWCNT_PHYSICAL_SET_PRIMARY != 0);
++	BUILD_BUG_ON(KBASE_HWCNT_SET_SECONDARY != 1 || KBASE_HWCNT_PHYSICAL_SET_SECONDARY != 1);
++	BUILD_BUG_ON(KBASE_HWCNT_SET_TERTIARY != 2 || KBASE_HWCNT_PHYSICAL_SET_TERTIARY != 2);
++}
++
++void cusrom_mali_warn(u32 line)
++{
++	cusrom_mali_check_layout();
++	WARN(1, "cusrom_mali_hwcnt.rs:%u\n", line);
++}
++
++void *cusrom_mali_alloc(size_t bytes, bool zero)
++{
++	return kmalloc(bytes, zero ? GFP_KERNEL | __GFP_ZERO : GFP_KERNEL);
++}
++
++void cusrom_mali_free(const void *p)
++{
++	kfree(p);
++}
++
++unsigned long cusrom_mali_alloc_pages(size_t bytes, unsigned int *order)
++{
++	*order = get_order(bytes);
++	return __get_free_pages(GFP_KERNEL | __GFP_ZERO, *order);
++}
++
++void cusrom_mali_free_pages(unsigned long addr, unsigned int order)
++{
++	free_pages(addr, order);
++}
+diff --git a/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_hwcnt.rs b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_hwcnt.rs
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/midgard/cusrom_mali_hwcnt.rs
+@@ -0,0 +1,1120 @@
++// SPDX-License-Identifier: GPL-2.0
++//! CusRom: the GPU performance counter types and the job manager GPU backend helpers of kbase
++//! r32p1, replacing mali_kbase_hwcnt_types.c and mali_kbase_hwcnt_gpu.c. The CSF functions of the
++//! latter are left out: the G52 has no CSF and nothing calls them.
++//!
++//! The structs mirror mali_kbase_hwcnt_types.h and mali_kbase_hwcnt_gpu.h. cusrom_mali_glue.c
++//! makes the C compiler check the same sizes and offsets, and wraps the kernel APIs.
++//! Loops are plain `while` and helpers are always inlined, so that no function ends up outside
++//! `.text`.
++
++use core::ffi::c_void;
++use core::mem::{offset_of, size_of};
++use core::ptr::{copy_nonoverlapping, null, null_mut, write_bytes};
++
++const EINVAL: i32 = 22;
++const ENOMEM: i32 = 12;
++
++/// Values per u64 of an enable map, which is also the alignment of a block in the dump buffer.
++const MAP_BITS: usize = 64;
++
++const BLOCK_TYPES: usize = 4;
++const HEADERS_PER_BLOCK: usize = 4;
++const PRFCNT_EN_HEADER: usize = 2;
++const GROUP_TYPE_V5: u64 = 0;
++
++const UNDEFINED: u64 = 0;
++const FE: u64 = 1;
++const FE3: u64 = 3;
++const TILER: u64 = 4;
++const SC: u64 = 5;
++const SC2: u64 = 6;
++const SC3: u64 = 7;
++const MEMSYS: u64 = 8;
++const MEMSYS2: u64 = 9;
++
++const SET_PRIMARY: u32 = 0;
++const SET_SECONDARY: u32 = 1;
++const SET_TERTIARY: u32 = 2;
++
++// SAFETY: these match cusrom_mali_glue.c. The one that only prints is safe.
++unsafe extern "C" {
++    safe fn cusrom_mali_warn(line: u32);
++    fn cusrom_mali_alloc(bytes: usize, zero: bool) -> *mut c_void;
++    fn cusrom_mali_free(p: *const c_void);
++    fn cusrom_mali_alloc_pages(bytes: usize, order: *mut u32) -> usize;
++    fn cusrom_mali_free_pages(addr: usize, order: u32);
++}
++
++/// WARN_ON(): reports a true condition with this file's line number and returns it.
++macro_rules! warn_on {
++    ($c:expr) => {{
++        let c: bool = $c;
++        if c {
++            cusrom_mali_warn(line!());
++        }
++        c
++    }};
++}
++
++#[repr(C)]
++#[derive(Clone, Copy)]
++pub struct BlockDescription {
++    kind: u64,
++    inst_cnt: usize,
++    hdr_cnt: usize,
++    ctr_cnt: usize,
++}
++
++#[repr(C)]
++pub struct GroupDescription {
++    kind: u64,
++    blk_cnt: usize,
++    blks: *const BlockDescription,
++}
++
++#[repr(C)]
++pub struct Description {
++    grp_cnt: usize,
++    grps: *const GroupDescription,
++    avail_mask: u64,
++    clk_cnt: u8,
++}
++
++#[repr(C)]
++pub struct BlockMetadata {
++    kind: u64,
++    inst_cnt: usize,
++    hdr_cnt: usize,
++    ctr_cnt: usize,
++    enable_map_index: usize,
++    enable_map_stride: usize,
++    dump_buf_index: usize,
++    dump_buf_stride: usize,
++    avail_mask_index: usize,
++}
++
++#[repr(C)]
++pub struct GroupMetadata {
++    kind: u64,
++    blk_cnt: usize,
++    blk_metadata: *const BlockMetadata,
++    enable_map_index: usize,
++    dump_buf_index: usize,
++    avail_mask_index: usize,
++}
++
++#[repr(C)]
++pub struct Metadata {
++    grp_cnt: usize,
++    grp_metadata: *const GroupMetadata,
++    enable_map_bytes: usize,
++    dump_buf_bytes: usize,
++    avail_mask: u64,
++    clk_cnt: u8,
++}
++
++#[repr(C)]
++pub struct EnableMap {
++    metadata: *const Metadata,
++    hwcnt_enable_map: *mut u64,
++    clk_enable_map: u64,
++}
++
++#[repr(C)]
++pub struct DumpBuffer {
++    metadata: *const Metadata,
++    dump_buf: *mut u32,
++    clk_cnt_buf: *mut u64,
++}
++
++#[repr(C)]
++pub struct DumpBufferArray {
++    page_addr: usize,
++    page_order: u32,
++    buf_cnt: usize,
++    bufs: *mut DumpBuffer,
++}
++
++#[repr(C)]
++pub struct PhysicalEnableMap {
++    fe_bm: u32,
++    shader_bm: u32,
++    tiler_bm: u32,
++    mmu_l2_bm: u32,
++}
++
++#[repr(C)]
++pub struct GpuInfo {
++    l2_count: usize,
++    core_mask: u64,
++    clk_cnt: u8,
++    prfcnt_values_per_block: usize,
++}
++
++#[repr(C)]
++pub struct CurrConfig {
++    num_l2_slices: usize,
++    shader_present: u64,
++}
++
++// The numbers cusrom_mali_glue.c checks against the C headers.
++macro_rules! layout {
++    ($t:ty, $size:expr $(, $f:ident $o:expr)*) => {
++        const _: () = assert!(size_of::<$t>() == $size $(&& offset_of!($t, $f) == $o)*);
++    };
++}
++layout!(BlockDescription, 32, kind 0, inst_cnt 8, hdr_cnt 16, ctr_cnt 24);
++layout!(GroupDescription, 24, kind 0, blk_cnt 8, blks 16);
++layout!(Description, 32, grp_cnt 0, grps 8, avail_mask 16, clk_cnt 24);
++layout!(BlockMetadata, 72, kind 0, inst_cnt 8, hdr_cnt 16, ctr_cnt 24, enable_map_index 32,
++    enable_map_stride 40, dump_buf_index 48, dump_buf_stride 56, avail_mask_index 64);
++layout!(GroupMetadata, 48, kind 0, blk_cnt 8, blk_metadata 16, enable_map_index 24,
++    dump_buf_index 32, avail_mask_index 40);
++layout!(Metadata, 48, grp_cnt 0, grp_metadata 8, enable_map_bytes 16, dump_buf_bytes 24,
++    avail_mask 32, clk_cnt 40);
++layout!(EnableMap, 24, metadata 0, hwcnt_enable_map 8, clk_enable_map 16);
++layout!(DumpBuffer, 24, metadata 0, dump_buf 8, clk_cnt_buf 16);
++layout!(DumpBufferArray, 32, page_addr 0, page_order 8, buf_cnt 16, bufs 24);
++layout!(PhysicalEnableMap, 16, fe_bm 0, shader_bm 4, tiler_bm 8, mmu_l2_bm 12);
++layout!(GpuInfo, 32, l2_count 0, core_mask 8, clk_cnt 16, prfcnt_values_per_block 24);
++layout!(CurrConfig, 16, num_l2_slices 0, shader_present 8);
++
++/// One instance of a block. The pointers come from metadata made by kbase_hwcnt_metadata_create(),
++/// which stays allocated for as long as any map or buffer refers to it.
++struct Instance<'a> {
++    group: &'a GroupMetadata,
++    block: &'a BlockMetadata,
++    index: usize,
++}
++
++impl Instance<'_> {
++    #[inline(always)]
++    fn values(&self) -> usize {
++        self.block.ctr_cnt + self.block.hdr_cnt
++    }
++
++    /// The number of values including the padding at the end of the block.
++    #[inline(always)]
++    fn padded_values(&self) -> usize {
++        self.values().next_multiple_of(MAP_BITS)
++    }
++
++    #[inline(always)]
++    fn map(&self, map: &EnableMap) -> *mut u64 {
++        map.hwcnt_enable_map.wrapping_add(
++            self.group.enable_map_index
++                + self.block.enable_map_index
++                + self.block.enable_map_stride * self.index,
++        )
++    }
++
++    #[inline(always)]
++    fn values_in(&self, buf: &DumpBuffer) -> *mut u32 {
++        buf.dump_buf.wrapping_add(
++            self.group.dump_buf_index
++                + self.block.dump_buf_index
++                + self.block.dump_buf_stride * self.index,
++        )
++    }
++
++    /// Whether the hardware has this instance.
++    #[inline(always)]
++    fn available(&self, md: &Metadata) -> bool {
++        let bit = self.group.avail_mask_index + self.block.avail_mask_index + self.index;
++        md.avail_mask & 1u64.wrapping_shl(bit as u32) != 0
++    }
++
++    /// Whether the map enables any value of this instance.
++    #[inline(always)]
++    unsafe fn enabled(&self, map: &EnableMap) -> bool {
++        let (bits, mut left) = (self.map(map), self.values());
++        let mut i = 0;
++        while left != 0 {
++            let mask = if left < MAP_BITS { (1u64 << left) - 1 } else { u64::MAX };
++            // SAFETY: the map has a bit for each value.
++            if unsafe { *bits.add(i) } & mask != 0 {
++                return true;
++            }
++            left = left.saturating_sub(MAP_BITS);
++            i += 1;
++        }
++        false
++    }
++}
++
++/// Calls `f` for every block instance in the order of the dump buffer.
++///
++/// # Safety
++/// `md` must come from kbase_hwcnt_metadata_create().
++#[inline(always)]
++unsafe fn for_each<F: FnMut(Instance)>(md: &Metadata, mut f: F) {
++    let (mut g, mut b, mut index) = (0, 0, 0);
++    // One flat loop, so that `f` has a single call site.
++    while g < md.grp_cnt {
++        // SAFETY: g and b are below the counts of the arrays.
++        let group = unsafe { &*md.grp_metadata.add(g) };
++        if b >= group.blk_cnt {
++            (g, b) = (g + 1, 0);
++            continue;
++        }
++        let block = unsafe { &*group.blk_metadata.add(b) };
++        if index >= block.inst_cnt {
++            (b, index) = (b + 1, 0);
++            continue;
++        }
++        f(Instance { group, block, index });
++        index += 1;
++    }
++}
++
++#[inline(always)]
++unsafe fn value_enabled(map: *const u64, i: usize) -> bool {
++    // SAFETY: the caller guarantees that the map covers value `i`.
++    unsafe { *map.add(i / MAP_BITS) >> (i % MAP_BITS) & 1 != 0 }
++}
++
++#[inline(always)]
++fn clock_enabled(map: &EnableMap, clk: usize) -> bool {
++    map.clk_enable_map >> (clk % 64) & 1 != 0
++}
++
++/// Copies the enabled values and zeroes the others.
++#[inline(always)]
++unsafe fn copy_strict(dst: *mut u32, src: *const u32, map: *const u64, n: usize) {
++    let mut i = 0;
++    while i < n {
++        // SAFETY: the caller guarantees n values and their enable bits.
++        unsafe { *dst.add(i) = if value_enabled(map, i) { *src.add(i) } else { 0 } };
++        i += 1;
++    }
++}
++
++/// Copies the headers and adds the counters, saturating.
++#[inline(always)]
++unsafe fn accumulate(dst: *mut u32, src: *const u32, headers: usize, counters: usize) {
++    // SAFETY: the caller guarantees headers + counters values in both blocks.
++    unsafe {
++        copy_nonoverlapping(src, dst, headers);
++        let mut i = headers;
++        while i < counters + headers {
++            *dst.add(i) = (*src.add(i)).saturating_add(*dst.add(i));
++            i += 1;
++        }
++    }
++}
++
++/// # Safety
++/// `desc` must be a valid description and `out` writable, or either may be null.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_metadata_create(
++    desc: *const Description,
++    out: *mut *const Metadata,
++) -> i32 {
++    if desc.is_null() || out.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: the caller guarantees the description and its arrays. Everything written below is
++    // inside the allocation, whose size is the sum of the same counts.
++    unsafe {
++        let desc = &*desc;
++        // the clock enable map is one u64
++        if desc.clk_cnt > 64 {
++            return -EINVAL;
++        }
++
++        let mut size = size_of::<Metadata>() + size_of::<GroupMetadata>() * desc.grp_cnt;
++        let mut g = 0;
++        while g < desc.grp_cnt {
++            size += size_of::<BlockMetadata>() * (*desc.grps.add(g)).blk_cnt;
++            g += 1;
++        }
++
++        // one allocation: metadata, groups, then the blocks of each group
++        let md = cusrom_mali_alloc(size, false) as *mut Metadata;
++        if md.is_null() {
++            return -ENOMEM;
++        }
++        let groups = md.add(1) as *mut GroupMetadata;
++        let mut blocks = groups.add(desc.grp_cnt) as *mut BlockMetadata;
++
++        let (mut map_total, mut dump_total, mut avail_total) = (0, 0, 0);
++        let mut g = 0;
++        while g < desc.grp_cnt {
++            let gd = &*desc.grps.add(g);
++            let (mut map, mut dump, mut avail) = (0, 0, 0);
++            let mut b = 0;
++            while b < gd.blk_cnt {
++                let bd = &*gd.blks.add(b);
++                let values = bd.hdr_cnt + bd.ctr_cnt;
++                let block = BlockMetadata {
++                    kind: bd.kind,
++                    inst_cnt: bd.inst_cnt,
++                    hdr_cnt: bd.hdr_cnt,
++                    ctr_cnt: bd.ctr_cnt,
++                    enable_map_index: map,
++                    enable_map_stride: (values + MAP_BITS - 1) / MAP_BITS,
++                    dump_buf_index: dump,
++                    dump_buf_stride: values.next_multiple_of(MAP_BITS),
++                    avail_mask_index: avail,
++                };
++                map += block.enable_map_stride * block.inst_cnt;
++                dump += block.dump_buf_stride * block.inst_cnt;
++                avail += block.inst_cnt;
++                blocks.add(b).write(block);
++                b += 1;
++            }
++            groups.add(g).write(GroupMetadata {
++                kind: gd.kind,
++                blk_cnt: gd.blk_cnt,
++                blk_metadata: blocks,
++                enable_map_index: map_total,
++                dump_buf_index: dump_total,
++                avail_mask_index: avail_total,
++            });
++            blocks = blocks.add(gd.blk_cnt);
++            map_total += map;
++            dump_total += dump;
++            avail_total += avail;
++            g += 1;
++        }
++
++        md.write(Metadata {
++            grp_cnt: desc.grp_cnt,
++            grp_metadata: groups,
++            enable_map_bytes: map_total * size_of::<u64>(),
++            dump_buf_bytes: dump_total * size_of::<u32>(),
++            avail_mask: desc.avail_mask,
++            clk_cnt: desc.clk_cnt,
++        });
++        warn_on!(size != blocks as usize - md as usize);
++        // the padding makes this exactly one enable bit per value
++        warn_on!(dump_total != map_total * MAP_BITS);
++        *out = md;
++    }
++    0
++}
++
++/// # Safety
++/// `md` must be null or come from kbase_hwcnt_metadata_create(), with no users left.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_metadata_destroy(md: *const Metadata) {
++    // SAFETY: guaranteed by the caller; kfree() accepts null.
++    unsafe { cusrom_mali_free(md as _) }
++}
++
++/// # Safety
++/// The pointers must be valid or null.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_enable_map_alloc(md: *const Metadata, map: *mut EnableMap) -> i32 {
++    if md.is_null() || map.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: both were checked.
++    unsafe {
++        let bytes = (*md).enable_map_bytes;
++        let mut bits = null_mut();
++        if bytes > 0 {
++            bits = cusrom_mali_alloc(bytes, true) as *mut u64;
++            if bits.is_null() {
++                return -ENOMEM;
++            }
++        }
++        // clk_enable_map is left to the caller, as in C
++        (*map).metadata = md;
++        (*map).hwcnt_enable_map = bits;
++    }
++    0
++}
++
++/// # Safety
++/// `map` must be null or a map that nothing uses any more.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_enable_map_free(map: *mut EnableMap) {
++    // SAFETY: guaranteed by the caller.
++    if let Some(map) = unsafe { map.as_mut() } {
++        unsafe { cusrom_mali_free(map.hwcnt_enable_map as _) };
++        map.hwcnt_enable_map = null_mut();
++        map.metadata = null();
++    }
++}
++
++/// # Safety
++/// The pointers must be valid or null.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_alloc(md: *const Metadata, buf: *mut DumpBuffer) -> i32 {
++    if md.is_null() || buf.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: both were checked.
++    unsafe {
++        let bytes = (*md).dump_buf_bytes;
++        // one allocation: values, then clock counts
++        let p = cusrom_mali_alloc(bytes + size_of::<u64>() * (*md).clk_cnt as usize, false) as *mut u8;
++        if p.is_null() {
++            return -ENOMEM;
++        }
++        buf.write(DumpBuffer { metadata: md, dump_buf: p as _, clk_cnt_buf: p.add(bytes) as _ });
++    }
++    0
++}
++
++/// # Safety
++/// `buf` must be null or a buffer that nothing uses any more.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_free(buf: *mut DumpBuffer) {
++    if !buf.is_null() {
++        // SAFETY: guaranteed by the caller.
++        unsafe {
++            cusrom_mali_free((*buf).dump_buf as _);
++            buf.write(DumpBuffer { metadata: null(), dump_buf: null_mut(), clk_cnt_buf: null_mut() });
++        }
++    }
++}
++
++/// # Safety
++/// The pointers must be valid or null.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_array_alloc(
++    md: *const Metadata,
++    n: usize,
++    out: *mut DumpBufferArray,
++) -> i32 {
++    if md.is_null() || out.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: both were checked, and the buffers are laid out inside the pages: all the values,
++    // then all the clock counts.
++    unsafe {
++        let bytes = (*md).dump_buf_bytes;
++        let clk_bytes = size_of::<u64>() * (*md).clk_cnt as usize;
++        let Some(array) = n.checked_mul(size_of::<DumpBuffer>()) else {
++            return -ENOMEM;
++        };
++        let bufs = cusrom_mali_alloc(array, false) as *mut DumpBuffer;
++        if bufs.is_null() {
++            return -ENOMEM;
++        }
++        let mut order = 0;
++        let addr = cusrom_mali_alloc_pages((bytes + clk_bytes) * n, &mut order);
++        if addr == 0 {
++            cusrom_mali_free(bufs as _);
++            return -ENOMEM;
++        }
++        out.write(DumpBufferArray { page_addr: addr, page_order: order, buf_cnt: n, bufs });
++        let mut i = 0;
++        while i < n {
++            bufs.add(i).write(DumpBuffer {
++                metadata: md,
++                dump_buf: (addr + bytes * i) as _,
++                clk_cnt_buf: (addr + bytes * n + clk_bytes * i) as _,
++            });
++            i += 1;
++        }
++    }
++    0
++}
++
++/// # Safety
++/// `array` must be null or an array that nothing uses any more.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_array_free(array: *mut DumpBufferArray) {
++    if !array.is_null() {
++        // SAFETY: guaranteed by the caller.
++        unsafe {
++            cusrom_mali_free((*array).bufs as _);
++            cusrom_mali_free_pages((*array).page_addr, (*array).page_order);
++            array.write(DumpBufferArray { page_addr: 0, page_order: 0, buf_cnt: 0, bufs: null_mut() });
++        }
++    }
++}
++
++/// The checks shared by the functions that take a buffer and a map: neither null, same metadata.
++macro_rules! buffer_and_map {
++    ($dst:expr, $map:expr) => {{
++        if warn_on!($dst.is_null()) || warn_on!($map.is_null()) {
++            return;
++        }
++        // SAFETY: not null, and valid by the callers' contract.
++        let (dst, map) = unsafe { (&*$dst, &*$map) };
++        if warn_on!(dst.metadata != map.metadata) {
++            return;
++        }
++        (dst, map, unsafe { &*dst.metadata })
++    }};
++}
++
++/// As above, with a source buffer that must differ from the destination.
++macro_rules! buffers_and_map {
++    ($dst:expr, $src:expr, $map:expr) => {{
++        if warn_on!($dst.is_null())
++            || warn_on!($src.is_null())
++            || warn_on!($map.is_null())
++            || warn_on!(core::ptr::eq($dst, $src))
++        {
++            return;
++        }
++        // SAFETY: not null, and valid by the callers' contract.
++        let (dst, src, map) = unsafe { (&*$dst, &*$src, &*$map) };
++        if warn_on!(dst.metadata != src.metadata) || warn_on!(dst.metadata != map.metadata) {
++            return;
++        }
++        (dst, src, map, unsafe { &*dst.metadata })
++    }};
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_zero(dst: *mut DumpBuffer, map: *const EnableMap) {
++    let (dst, map, md) = buffer_and_map!(dst, map);
++    // SAFETY: the buffer and the map were made from this metadata.
++    unsafe {
++        for_each(md, |b| {
++            if b.enabled(map) {
++                write_bytes(b.values_in(dst), 0, b.values());
++            }
++        });
++        write_bytes(dst.clk_cnt_buf, 0, md.clk_cnt as usize);
++    }
++}
++
++/// # Safety
++/// `dst` must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_zero_strict(dst: *mut DumpBuffer) {
++    if warn_on!(dst.is_null()) {
++        return;
++    }
++    // SAFETY: the buffer has the size its metadata says.
++    unsafe {
++        let md = &*(*dst).metadata;
++        write_bytes((*dst).dump_buf as *mut u8, 0, md.dump_buf_bytes);
++        write_bytes((*dst).clk_cnt_buf, 0, md.clk_cnt as usize);
++    }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_zero_non_enabled(dst: *mut DumpBuffer, map: *const EnableMap) {
++    let (dst, map, md) = buffer_and_map!(dst, map);
++    // SAFETY: the buffer and the map were made from this metadata.
++    unsafe {
++        for_each(md, |b| {
++            let (values, bits, n) = (b.values_in(dst), b.map(map), b.padded_values());
++            // a block the hardware does not have is zeroed entirely
++            let available = b.available(md);
++            let mut i = 0;
++            while i < n {
++                if !available || !value_enabled(bits, i) {
++                    *values.add(i) = 0;
++                }
++                i += 1;
++            }
++        });
++    }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_copy(
++    dst: *mut DumpBuffer,
++    src: *const DumpBuffer,
++    map: *const EnableMap,
++) {
++    let (dst, src, map, md) = buffers_and_map!(dst, src, map);
++    // SAFETY: the buffers and the map were made from this metadata.
++    unsafe {
++        for_each(md, |b| {
++            if b.enabled(map) {
++                copy_nonoverlapping(b.values_in(src), b.values_in(dst), b.values());
++            }
++        });
++        let mut clk = 0;
++        while clk < md.clk_cnt as usize {
++            if clock_enabled(map, clk) {
++                *dst.clk_cnt_buf.add(clk) = *src.clk_cnt_buf.add(clk);
++            }
++            clk += 1;
++        }
++    }
++}
++
++/// Copies the enabled values and clocks and zeroes the others. `md` describes `dst`.
++#[inline(always)]
++unsafe fn copy_all_strict(dst: &DumpBuffer, src: &DumpBuffer, map: &EnableMap, md: &Metadata) {
++    // SAFETY: the caller guarantees that both buffers cover this metadata.
++    unsafe {
++        // `src` may have its own, larger metadata
++        let (mut g, mut b, mut index) = (0, 0, 0);
++        while g < md.grp_cnt {
++            let (group, src_group) = (&*md.grp_metadata.add(g), &*(*src.metadata).grp_metadata.add(g));
++            if b >= group.blk_cnt {
++                (g, b) = (g + 1, 0);
++                continue;
++            }
++            let (block, src_block) = (&*group.blk_metadata.add(b), &*src_group.blk_metadata.add(b));
++            if index >= block.inst_cnt {
++                (b, index) = (b + 1, 0);
++                continue;
++            }
++            let to = Instance { group, block, index };
++            let from = Instance { group: src_group, block: src_block, index };
++            copy_strict(to.values_in(dst), from.values_in(src), to.map(map), to.padded_values());
++            index += 1;
++        }
++        let mut clk = 0;
++        while clk < md.clk_cnt as usize {
++            *dst.clk_cnt_buf.add(clk) = if clock_enabled(map, clk) { *src.clk_cnt_buf.add(clk) } else { 0 };
++            clk += 1;
++        }
++    }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_copy_strict(
++    dst: *mut DumpBuffer,
++    src: *const DumpBuffer,
++    map: *const EnableMap,
++) {
++    let (dst, src, map, md) = buffers_and_map!(dst, src, map);
++    // SAFETY: the buffers and the map were made from this metadata.
++    unsafe { copy_all_strict(dst, src, map, md) }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_accumulate(
++    dst: *mut DumpBuffer,
++    src: *const DumpBuffer,
++    map: *const EnableMap,
++) {
++    let (dst, src, map, md) = buffers_and_map!(dst, src, map);
++    // SAFETY: the buffers and the map were made from this metadata.
++    unsafe {
++        for_each(md, |b| {
++            if b.enabled(map) {
++                accumulate(b.values_in(dst), b.values_in(src), b.block.hdr_cnt, b.block.ctr_cnt);
++            }
++        });
++        let mut clk = 0;
++        while clk < md.clk_cnt as usize {
++            if clock_enabled(map, clk) {
++                *dst.clk_cnt_buf.add(clk) += *src.clk_cnt_buf.add(clk);
++            }
++            clk += 1;
++        }
++    }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_accumulate_strict(
++    dst: *mut DumpBuffer,
++    src: *const DumpBuffer,
++    map: *const EnableMap,
++) {
++    let (dst, src, map, md) = buffers_and_map!(dst, src, map);
++    // SAFETY: the buffers and the map were made from this metadata.
++    unsafe {
++        for_each(md, |b| {
++            let (to, from, bits) = (b.values_in(dst), b.values_in(src), b.map(map));
++            let (headers, end) = (b.block.hdr_cnt, b.padded_values());
++            copy_strict(to, from, bits, headers);
++            let mut i = headers;
++            while i < end {
++                let sum = (*from.add(i)).saturating_add(*to.add(i));
++                *to.add(i) = if value_enabled(bits, i) { sum } else { 0 };
++                i += 1;
++            }
++        });
++        let mut clk = 0;
++        while clk < md.clk_cnt as usize {
++            let to = dst.clk_cnt_buf.add(clk);
++            *to = if clock_enabled(map, clk) { *to + *src.clk_cnt_buf.add(clk) } else { 0 };
++            clk += 1;
++        }
++    }
++}
++
++/// The block types of front end, tiler, memory system and shader cores in a counter set of a job
++/// manager GPU. The front end and the tiler only have counters in the primary set.
++#[inline(always)]
++fn block_types(set: u32) -> [u64; BLOCK_TYPES] {
++    if set == SET_PRIMARY {
++        [FE, TILER, MEMSYS, SC]
++    } else if set == SET_SECONDARY {
++        [UNDEFINED, UNDEFINED, MEMSYS2, SC2]
++    } else {
++        warn_on!(set != SET_TERTIARY);
++        [UNDEFINED; BLOCK_TYPES]
++    }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_jm_metadata_create(
++    info: *const GpuInfo,
++    set: u32,
++    out: *mut *const Metadata,
++    out_bytes: *mut usize,
++) -> i32 {
++    if info.is_null() || out.is_null() || out_bytes.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: all three were checked.
++    unsafe {
++        let info = &*info;
++        // the availability mask has the front end, the tiler and the L2 slices before the cores
++        let others = 2 + info.l2_count;
++        // The core mask may have holes. The GPU leaves room for them in the dump, so what counts
++        // is the last core.
++        let cores = (u64::BITS - info.core_mask.leading_zeros()) as usize;
++        if cores + others > u64::BITS as usize {
++            return -EINVAL;
++        }
++
++        let kinds = block_types(set);
++        let block = |kind, inst_cnt| BlockDescription {
++            kind,
++            inst_cnt,
++            hdr_cnt: HEADERS_PER_BLOCK,
++            ctr_cnt: info.prfcnt_values_per_block - HEADERS_PER_BLOCK,
++        };
++        let blks = [
++            block(kinds[0], 1),
++            block(kinds[1], 1),
++            block(kinds[2], info.l2_count),
++            block(kinds[3], cores),
++        ];
++        let group = GroupDescription { kind: GROUP_TYPE_V5, blk_cnt: BLOCK_TYPES, blks: blks.as_ptr() };
++        let desc = Description {
++            grp_cnt: 1,
++            grps: &group,
++            avail_mask: 1u64.wrapping_shl(others as u32) - 1 | info.core_mask.wrapping_shl(others as u32),
++            clk_cnt: info.clk_cnt,
++        };
++        let mut md = null();
++        let err = kbase_hwcnt_metadata_create(&desc, &mut md);
++        if err != 0 {
++            return err;
++        }
++
++        // the abstraction must have the size and layout of what the GPU writes
++        let bytes = (others + cores) * info.prfcnt_values_per_block * size_of::<u32>();
++        warn_on!(bytes != (*md).dump_buf_bytes);
++        *out = md;
++        *out_bytes = bytes;
++    }
++    0
++}
++
++/// # Safety
++/// As kbase_hwcnt_metadata_destroy().
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_jm_metadata_destroy(md: *const Metadata) {
++    // SAFETY: guaranteed by the caller; kfree() accepts null.
++    unsafe { cusrom_mali_free(md as _) }
++}
++
++/// Makes metadata with 64 values per block from metadata with 128, for the older user API. There
++/// is nothing to do for 64, which is reported as null metadata.
++///
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_gpu_metadata_create_truncate_64(
++    out: *mut *const Metadata,
++    src: *const Metadata,
++) -> i32 {
++    if out.is_null() || src.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: checked before each use; the block count is checked before the blocks are read.
++    unsafe {
++        let src = &*src;
++        if src.grp_metadata.is_null() || src.grp_cnt != 1 {
++            return -EINVAL;
++        }
++        let g = &*src.grp_metadata;
++        if g.blk_metadata.is_null() || g.blk_cnt != BLOCK_TYPES {
++            return -EINVAL;
++        }
++        let first = &*g.blk_metadata;
++        let values = first.ctr_cnt + first.hdr_cnt;
++        let mut blks = [BlockDescription { kind: 0, inst_cnt: 0, hdr_cnt: 0, ctr_cnt: 0 }; BLOCK_TYPES];
++        let mut i = 0;
++        while i < BLOCK_TYPES {
++            let b = &*g.blk_metadata.add(i);
++            if b.ctr_cnt + b.hdr_cnt != values {
++                return -EINVAL;
++            }
++            blks[i] = BlockDescription {
++                kind: b.kind,
++                inst_cnt: b.inst_cnt,
++                hdr_cnt: b.hdr_cnt,
++                ctr_cnt: 64 - b.hdr_cnt,
++            };
++            i += 1;
++        }
++        if values == 64 {
++            *out = null();
++            return 0;
++        }
++        if values != 128 {
++            return -EINVAL;
++        }
++        let group = GroupDescription { kind: g.kind, blk_cnt: BLOCK_TYPES, blks: blks.as_ptr() };
++        let desc = Description {
++            grp_cnt: 1,
++            grps: &group,
++            avail_mask: src.avail_mask,
++            clk_cnt: src.clk_cnt,
++        };
++        kbase_hwcnt_metadata_create(&desc, out)
++    }
++}
++
++/// Copies from a buffer with more values per block than `dst`, dropping the extra ones.
++///
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_dump_buffer_copy_strict_narrow(
++    dst: *mut DumpBuffer,
++    src: *const DumpBuffer,
++    map: *const EnableMap,
++) {
++    if warn_on!(dst.is_null())
++        || warn_on!(src.is_null())
++        || warn_on!(map.is_null())
++        || warn_on!(core::ptr::eq(dst, src))
++    {
++        return;
++    }
++    // SAFETY: not null, and valid by the caller's contract.
++    unsafe {
++        let (dst, src, map) = (&*dst, &*src, &*map);
++        if warn_on!(dst.metadata == src.metadata) {
++            return;
++        }
++        let (md, src_md) = (&*dst.metadata, &*src.metadata);
++        if warn_on!(md.grp_cnt != src_md.grp_cnt) || warn_on!(src_md.grp_cnt != 1) {
++            return;
++        }
++        let (g, src_g) = (&*md.grp_metadata, &*src_md.grp_metadata);
++        if warn_on!(g.blk_cnt != src_g.blk_cnt)
++            || warn_on!(g.blk_cnt != BLOCK_TYPES)
++            || warn_on!((*g.blk_metadata).ctr_cnt > (*src_g.blk_metadata).ctr_cnt)
++        {
++            return;
++        }
++        copy_all_strict(dst, src, map, md);
++    }
++}
++
++/// Moves a raw dump of the GPU into `dst`, copying or accumulating the enabled blocks.
++///
++/// # Safety
++/// The pointers must be null or valid, and `src` must hold a dump for this configuration.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_jm_dump_get(
++    dst: *mut DumpBuffer,
++    src: *mut c_void,
++    map: *const EnableMap,
++    mut core_mask: u64,
++    config: *const CurrConfig,
++    accumulating: bool,
++) -> i32 {
++    if dst.is_null() || src.is_null() || map.is_null() {
++        return -EINVAL;
++    }
++    // SAFETY: not null, and valid by the caller's contract.
++    unsafe {
++        let (dst, map) = (&*dst, &*map);
++        if map.metadata != dst.metadata {
++            return -EINVAL;
++        }
++        let mut from = src as *const u32;
++        let mut l2_seen = 0;
++        for_each(&*dst.metadata, |b| {
++            let kind = b.block.kind;
++            let known = !warn_on!(b.group.kind != GROUP_TYPE_V5);
++            let shader = known && kind >= SC && kind <= SC3;
++            // The dump has no data for L2 slices beyond those allocated now.
++            let mut present = true;
++            if known && (kind == MEMSYS || kind == MEMSYS2) {
++                l2_seen += 1;
++                present = l2_seen <= (*config).num_l2_slices;
++            }
++            if b.enabled(map) {
++                let to = b.values_in(dst);
++                if present && (!shader || core_mask & 1 != 0) {
++                    if accumulating {
++                        accumulate(to, from, b.block.hdr_cnt, b.block.ctr_cnt);
++                    } else {
++                        copy_nonoverlapping(from, to, b.values());
++                    }
++                } else if !accumulating {
++                    write_bytes(to, 0, b.values());
++                }
++            }
++            if present {
++                from = from.wrapping_add(b.values());
++            }
++            if shader {
++                core_mask >>= 1;
++            }
++        });
++    }
++    0
++}
++
++/// The hardware enables counters in fours: bit n stands for values 4n to 4n + 3. Only the first
++/// 64 values have an enable bit.
++#[inline(always)]
++fn to_physical(map: u64) -> u32 {
++    let (mut phys, mut i) = (0, 0);
++    while i < 16 {
++        phys |= ((map >> (i * 4) & 0xf != 0) as u32) << i;
++        i += 1;
++    }
++    phys
++}
++
++#[inline(always)]
++fn from_physical(phys: u32) -> u64 {
++    let (mut map, mut i) = (0, 0);
++    while i < 16 {
++        map |= (phys as u64 >> i & 1) * 0xf << (i * 4);
++        i += 1;
++    }
++    map
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_gpu_enable_map_to_physical(
++    dst: *mut PhysicalEnableMap,
++    src: *const EnableMap,
++) {
++    if warn_on!(src.is_null()) || warn_on!(dst.is_null()) {
++        return;
++    }
++    let (mut fe, mut shader, mut tiler, mut l2) = (0, 0, 0, 0);
++    // SAFETY: not null, and valid by the caller's contract.
++    unsafe {
++        let src = &*src;
++        for_each(&*src.metadata, |b| {
++            let (kind, bits) = (b.block.kind, b.map(src));
++            if warn_on!(b.group.kind != GROUP_TYPE_V5) || kind == UNDEFINED {
++            } else if kind <= FE3 {
++                fe |= *bits;
++            } else if kind == TILER {
++                tiler |= *bits;
++            } else if kind <= SC3 {
++                shader |= *bits;
++            } else if !warn_on!(kind > MEMSYS2) {
++                l2 |= *bits;
++            }
++        });
++        dst.write(PhysicalEnableMap {
++            fe_bm: to_physical(fe),
++            shader_bm: to_physical(shader),
++            tiler_bm: to_physical(tiler),
++            mmu_l2_bm: to_physical(l2),
++        });
++    }
++}
++
++/// # Safety
++/// `dst` must be writable.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_gpu_set_to_physical(dst: *mut u32, set: u32) {
++    // the physical sets have the same numbers
++    if !warn_on!(set > SET_TERTIARY) {
++        // SAFETY: guaranteed by the caller.
++        unsafe { *dst = set };
++    }
++}
++
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_gpu_enable_map_from_physical(
++    dst: *mut EnableMap,
++    src: *const PhysicalEnableMap,
++) {
++    if warn_on!(src.is_null()) || warn_on!(dst.is_null()) {
++        return;
++    }
++    // SAFETY: not null, and valid by the caller's contract.
++    unsafe {
++        let (dst, src) = (&*dst, &*src);
++        let (fe, shader) = (from_physical(src.fe_bm), from_physical(src.shader_bm));
++        let (tiler, l2) = (from_physical(src.tiler_bm), from_physical(src.mmu_l2_bm));
++        for_each(&*dst.metadata, |b| {
++            let (kind, bits) = (b.block.kind, b.map(dst));
++            if warn_on!(b.group.kind != GROUP_TYPE_V5) || kind == UNDEFINED {
++            } else if kind <= FE3 {
++                *bits = fe;
++            } else if kind == TILER {
++                *bits = tiler;
++            } else if kind <= SC3 {
++                *bits = shader;
++            } else if !warn_on!(kind > MEMSYS2) {
++                *bits = l2;
++            }
++        });
++    }
++}
++
++/// Writes the enable mask into the header of every block, as the hardware would have done if only
++/// the counters of this map had been enabled.
++///
++/// # Safety
++/// The pointers must be null or valid.
++#[no_mangle]
++#[link_section = ".text"]
++pub unsafe extern "C" fn kbase_hwcnt_gpu_patch_dump_headers(buf: *mut DumpBuffer, map: *const EnableMap) {
++    let (buf, map, md) = buffer_and_map!(buf, map);
++    // SAFETY: the buffer and the map were made from this metadata.
++    unsafe {
++        for_each(md, |b| {
++            if !warn_on!(b.group.kind != GROUP_TYPE_V5) {
++                *b.values_in(buf).add(PRFCNT_EN_HEADER) = to_physical(*b.map(map));
++            }
++        });
++    }
++}
