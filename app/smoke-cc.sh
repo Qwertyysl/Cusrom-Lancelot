@@ -76,6 +76,9 @@ sh setenforce 0
 adb logcat -c
 halaman kunci_cerah "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
 adb logcat -d -s CusRomLock | tail -5
+# semua bentuk angka jam kaca
+sh settings put global auto_time 0
+for t in 1234 0756 2309 1058; do sh date "0103${t}2027.10" >/dev/null; sleep 2; gambar jam_$t; done
 adb logcat -d -s CusRomLock | grep -q "subjek true" || { echo "GAGAL: subjek tidak dikesan"; FAIL=1; }
 # tekan Apply: kertas dinding dipasang, subjek disimpan, dan SystemUI boleh membacanya melalui GlassProvider
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
@@ -89,6 +92,7 @@ V=$(sh settings get global cusrom_lock); echo "cusrom_lock=$V"; sh ls -l /data/d
 case "$V" in ''|0|null) echo "GAGAL: skrin kunci tidak dipasang"; FAIL=1;; esac
 sh ls /data/data/$PKG/files/subjek.webp >/dev/null 2>&1 || { echo "GAGAL: subjek tidak disimpan"; FAIL=1; }
 L=$(sh su 1000 content call --uri content://my.cusrom.assistant.glass --method lock 2>&1); echo "$L" | cut -c1-400   # uid sistem, seperti SystemUI
+sh su 2000 content call --uri content://my.cusrom.assistant.glass --method lock 2>&1 | grep -q "SecurityException: latar kaca" || { echo "GAGAL: GlassProvider membenarkan uid biasa"; FAIL=1; }
 for k in wall= subject= box= screen=; do echo "$L" | grep -q "$k" || { echo "GAGAL: GlassProvider lock tanpa $k"; FAIL=1; }; done
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3

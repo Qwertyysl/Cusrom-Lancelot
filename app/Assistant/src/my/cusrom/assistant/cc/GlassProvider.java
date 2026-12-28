@@ -26,7 +26,7 @@ import android.util.Log;
 
 /**
  * Kertas dinding skrin utama yang sudah dikaburkan (kira-kira 96x213 piksel), untuk latar kaca app CusRom dan
- * laci app. Hanya app yang ditandatangani kunci CusRom, atau launcher sistem, dibenarkan meminta.
+ * laci app. Hanya app yang ditandatangani kunci CusRom, sistem, atau launcher, Glimpse dan SystemUI bawaan ROM, dibenarkan meminta.
  */
 public final class GlassProvider extends ContentProvider {
     private static final int W = 96, RADIUS = 5;
@@ -37,7 +37,7 @@ public final class GlassProvider extends ContentProvider {
 
     private void enforce() {
         int uid = Binder.getCallingUid();
-        if (uid == Process.myUid()) return;
+        if (uid == Process.myUid() || uid == Process.SYSTEM_UID) return;   // sistem memang sudah boleh membaca kertas dinding
         PackageManager pm = getContext().getPackageManager();
         if (pm.checkSignatures(uid, Process.myUid()) == PackageManager.SIGNATURE_MATCH) return;
         String[] ps = pm.getPackagesForUid(uid);
