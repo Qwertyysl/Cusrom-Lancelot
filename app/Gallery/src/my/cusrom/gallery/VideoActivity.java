@@ -189,7 +189,8 @@ public class VideoActivity extends Tool {
             if (s != 0 && s > own) continue;
             r.addView(u.pill(s == 0 ? getString(R.string.original) : s + "p", side == s, v -> { side = s; fillPanel(); }), gap(this));
         }
-        c.addView(note, new LinearLayout.LayoutParams(-1, u.dp(24)));
+        note.setMinHeight(u.dp(24));
+        c.addView(note, new LinearLayout.LayoutParams(-1, -2));
         panel.addView(c);
         estimate();
     }
@@ -198,7 +199,7 @@ public class VideoActivity extends Tool {
         if (info == null) return;
         long d = trim.to() - trim.from(), bits = side == 0 ? info.bits : Transcode.rate(info, side) + (mute ? 0 : 160_000);
         note.setText(Media.time(d / 1000) + "  ·  ~" + Formatter.formatShortFileSize(this, bits * d / 8_000_000L)
-                + (side == 0 ? "  ·  " + getString(R.string.no_loss) : ""));
+                + (side == 0 ? "  ·  " + getString(trim.cut() ? R.string.no_loss_cut : R.string.no_loss) : ""));
     }
 
     @Override protected void cancel() { stop = true; }

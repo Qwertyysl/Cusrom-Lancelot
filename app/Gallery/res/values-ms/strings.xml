@@ -103,7 +103,8 @@
     <string name="f_sepia">Sepia</string>
     <string name="trim">Potong masa</string>
     <string name="mute">Senyap</string>
-    <string name="no_loss">kualiti asal, bermula pada bingkai kunci terdekat</string>
+    <string name="no_loss">kualiti asal</string>
+    <string name="no_loss_cut">kualiti asal, bermula pada bingkai kunci terdekat</string>
     <string name="wall3d">Kertas dinding 3D</string>
     <string name="wall3d_sub">Lapisan yang bergerak bila telefon dicondongkan</string>
 </resources>

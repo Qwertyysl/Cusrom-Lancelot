@@ -62,6 +62,8 @@ else:
   gagal "tiada '$1' pada skrin"; gambar "tiada_${1// /_}"; return 1
 }
 buka() { sh am start -W --activity-clear-task -n "$@" >/dev/null 2>&1; }
+# tunggu skrin pemprosesan ("Finding the subject") hilang
+siap() { local i; for i in $(seq 12); do sleep 4; adb shell uiautomator dump /sdcard/u.xml 2>&1 | grep -q "dumped" && ! adb exec-out cat /sdcard/u.xml | grep -q "Finding the subject" && return; done; }
 # tarik <images|video> <corak nama> <fail tempatan>: tunggu hasil simpanan sehingga siap
 tarik() {
   local i p
@@ -100,7 +102,7 @@ o = Image.open('/tmp/g/orang.jpg').crop((300, 0, 2700, 3000)).resize((1, 1), 4).
 assert abs(w / h - .8) < .01 and h == 3000 and o != e
 PY
 echo "== buang latar"
-buka "$G/.CutActivity $FOTO"; sleep 14; gambar potong
+buka "$G/.CutActivity $FOTO"; siap; gambar potong
 tekan Save 1
 tarik images _cut /tmp/g/cut.png && python3 - <<'PY' || gagal "hasil potongan salah"
 from PIL import Image
@@ -128,13 +130,14 @@ sh settings put system user_rotation 1; sleep 3
 buka $G/.MainActivity; sleep 4; gambar grid_landskap
 buka "$G/.ViewerActivity $FOTO"; sleep 3; gambar papar_landskap
 buka "$G/.EditActivity $FOTO"; sleep 5; tekan Adjust 1; gambar edit_landskap
-buka "$G/.CutActivity $FOTO"; sleep 14; gambar potong_landskap
+buka "$G/.CutActivity $FOTO"; siap; gambar potong_landskap
 buka "$G/.VideoActivity $KLIP"; sleep 6; gambar video_landskap
 sh settings put system user_rotation 0; sleep 2
 echo "== kertas dinding 3D"
 adb logcat -c
-W3="my.cusrom.assistant/.wall.Wall3dActivity $FOTO"
-buka "$W3 --grant-read-uri-permission"; sleep 14; gambar dinding3d_editor
+# melalui menu Galeri sendiri: kebenaran foto diberi seperti pada peranti (root tidak boleh memberi kebenaran URI)
+buka "$G/.ViewerActivity $FOTO"; sleep 3; tekan More 2; tekan "3D wallpaper" 4
+for i in $(seq 15); do adb logcat -d -s CusRom3D | grep -q lapisan && break; sleep 2; done; sleep 2; gambar dinding3d_editor
 adb logcat -d -s CusRom3D | tail -5
 adb logcat -d -s CusRom3D | grep -q lapisan || gagal "lapisan 3D tidak dibuat"
 sh settings put system user_rotation 1; sleep 4; gambar dinding3d_landskap; sh settings put system user_rotation 0; sleep 4

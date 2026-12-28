@@ -103,7 +103,8 @@
     <string name="f_sepia">Sepia</string>
     <string name="trim">Trim</string>
     <string name="mute">Mute</string>
-    <string name="no_loss">no quality loss, starts at the nearest key frame</string>
+    <string name="no_loss">no quality loss</string>
+    <string name="no_loss_cut">no quality loss, starts at the nearest key frame</string>
     <string name="wall3d">3D wallpaper</string>
     <string name="wall3d_sub">Layers that move as you tilt the phone</string>
 </resources>
