@@ -24,6 +24,12 @@ public final class Subjek {
     private static native boolean above(Bitmap photo, byte[] mask, Bitmap out);
     private static native int detect(byte[] model, Bitmap src, byte[] mask, int giliran);
     private static native void kini(int giliran);
+    private static native boolean kabur(Bitmap b, int r);
+
+    /** Kaburkan bitmap ARGB_8888 kecil di tempat; false = biarkan tanpa kabur. */
+    static boolean kaburkan(Bitmap b, int r) {
+        try { return ok && kabur(b, r); } catch (Throwable t) { Log.w("CusRomKunci", "kabur", t); return false; }
+    }
 
     private static final java.util.concurrent.atomic.AtomicInteger GILIRAN = new java.util.concurrent.atomic.AtomicInteger();
 

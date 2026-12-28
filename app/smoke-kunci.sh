@@ -97,8 +97,27 @@ kunci() {
 kunci; gambar kunci
 sh cmd uimode night yes; sleep 3; gambar kunci_gelap; sh cmd uimode night no; sleep 2
 sh "cmd notification post -t Ujian ujian 'Pemberitahuan di skrin kunci'" >/dev/null; sleep 1; kunci; gambar kunci_notif
+# ikon di bawah, kad naik bila diseret, jam tidak berubah
+uji_naik() {   # <nama>
+  local x y b
+  read -r x y < <(adb logcat -d -s CusRomKunci | grep -oE "ikon [1-9][0-9]* di [0-9]+ [0-9]+" | tail -1 | awk '{print $4, $5}')
+  [ -n "${y:-}" ] || { gagal "$1: tiada ikon notifikasi"; return; }
+  adb logcat -c; b=$(sh cmd notification list | grep -c .)
+  sh "input motionevent DOWN $x $y; for i in 1 2 3 4 5 6; do input motionevent MOVE $x \$(($y - i * 40)); done"; gambar "$1_seret"
+  sh "for i in 7 8 9 10; do input motionevent MOVE $x \$(($y - i * 45)); done; input motionevent UP $x $((y - 450))"; sleep 2; gambar "$1_naik"
+  adb logcat -d -s CusRomKunci | grep -q "kad naik" || { gagal "$1: kad tidak naik"; adb logcat -d -s CusRomKunci | tail; return; }
+  sh dumpsys window | grep -qE "(mKeyguardShowing|KeyguardShowing|showing)=true" || gagal "$1: seretan ikon membuka kunci"
+  # kad sebenar menerima sentuhan di tempat baharunya: leret ke sisi membuangnya
+  sh input swipe $((x - 150)) $((y - 20)) $((x + 350)) $((y - 20)) 200; sleep 2; gambar "$1_buang"
+  echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || gagal "$1: kad tidak menerima leretan"
+  sh "input motionevent DOWN $x $((y - 60)); for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE $x \$(($y - 60 + i * 28)); done; input motionevent UP $x $((y + 164))"; sleep 1.5; gambar "$1_turun"
+  adb logcat -d -s CusRomKunci | grep -q "kad turun" || gagal "$1: kad tidak turun"
+}
+for i in 1 2 3; do sh "cmd notification post -S bigtext -t Ujian$i ujian$i 'Pemberitahuan nombor $i di skrin kunci'" >/dev/null; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
+sh settings put system user_rotation 1; sleep 4; kunci; gambar kunci_landskap; uji_naik landskap; sh settings put system user_rotation 0; sleep 3; kunci
+adb logcat -d -s CusRomKunci:W | grep -v beginning | tail -5
 sh input swipe 540 1900 540 500 200; sleep 2; gambar utama
-sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh input keyevent 4
+sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh cmd statusbar expand-notifications; sleep 2; gambar panel; sh cmd statusbar collapse; sleep 1
 sh settings put global cusrom_lock 0; sleep 2; kunci; gambar kunci_android
 sh settings put global cusrom_lock 5; sleep 3
 [ "$(pidof_ui)" = "$B" ] || gagal "SystemUI dimulakan semula"

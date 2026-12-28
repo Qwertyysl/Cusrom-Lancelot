@@ -5,6 +5,7 @@ pub mod face;
 pub mod filters;
 pub mod grade;
 pub mod hdr;
+pub mod kabur;
 pub mod night;
 pub mod par;
 pub mod stack;

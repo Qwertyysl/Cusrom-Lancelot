@@ -34,7 +34,10 @@ public final class Muka extends View {
     private final RectF kotak = new RectF();
     private final AssetManager aset;
     private Jam jam = new Jam();
-    private Bitmap objek;
+    private Bitmap objek, latarKabur, objekKabur;
+    private float kabur;
+    private boolean tepi;
+    private final RectF ke = new RectF();
     private String jj = "", mm = "", lamaJ = "", lamaM = "", tarikh = "";
     private boolean tetap, rosak, ringkas;
     private float ringkasY, ringkasT;
@@ -62,6 +65,15 @@ public final class Muka extends View {
         if (di != null) objekDi.set(di);
         invalidate();
     }
+
+    /** Salinan kecil yang sudah kabur, sebesar skrin potret; objek null jika tiada depth. */
+    public void salinanKabur(Bitmap latar, Bitmap objek) { latarKabur = latar; objekKabur = objek; invalidate(); }
+
+    /** 0 = kertas dinding asal, 1 = kabur. Jam tidak berubah, dan tetap di belakang objek. */
+    public void kabur(float v) { if (v != kabur) { kabur = v; invalidate(); } }
+
+    /** Landskap: jam di sebelah kiri, notifikasi di kanan. */
+    public void tepi(boolean ya) { if (ya != tepi) { tepi = ya; invalidate(); } }
 
     /** Penapis warna foto (pratonton); dalam SystemUI objek sudah siap ditapis. */
     public void penapis(android.graphics.ColorFilter f) { gambar.setColorFilter(f); invalidate(); }
@@ -116,11 +128,28 @@ public final class Muka extends View {
         if (w == 0 || h == 0 || jj.isEmpty()) return;
         long t = SystemClock.uptimeMillis();
         float p = LEMBUT.getInterpolation(had((t - tukarPada) / (float) TUKAR)), penuh = ringkas ? 1 - p : p;
+        if (kabur > 0.004f) {
+            if (latarKabur != null) {
+                // potret: tepat sebesar skrin; landskap: tengahnya, dibesarkan memenuhi lebar
+                float z = Math.max(w / (float) latarKabur.getWidth(), h / (float) latarKabur.getHeight());
+                float lw = latarKabur.getWidth() * z / 2, lh = latarKabur.getHeight() * z / 2;
+                ke.set(w / 2f - lw, h / 2f - lh, w / 2f + lw, h / 2f + lh);
+                gambar.setAlpha(Math.round(255 * had(kabur)));
+                c.drawBitmap(latarKabur, null, ke, gambar);
+            } else c.drawColor(Math.round(56 * had(kabur)) << 24);
+        }
         if (penuh > 0.01f) {
             susun(jam, w, h, c, penuh, 0.92f + 0.08f * penuh, false);
             if (objek != null && !objek.isRecycled()) {
-                gambar.setAlpha(Math.round(255 * penuh));
+                // objek tajam kekal penuh sehingga salinan kaburnya menutupnya, supaya jam tidak tembus semasa bertukar
+                float kb = objekKabur == null || latarKabur == null ? 0 : had(kabur);
+                gambar.setAlpha(Math.round(255 * penuh * had(2 - 2 * kb)));
                 c.drawBitmap(objek, objekDi, gambar);
+                if (kb > 0.004f) {
+                    gambar.setAlpha(Math.round(255 * penuh * had(2 * kb)));
+                    ke.set(0, 0, w, h);
+                    c.drawBitmap(objekKabur, null, ke, gambar);
+                }
             }
         }
         if (penuh < 0.99f) susun(jam, w, h, c, 1 - penuh, 1f, true);
@@ -170,7 +199,7 @@ public final class Muka extends View {
         float hs = kecil ? u * 0.044f : j.susun == Jam.KIRI ? u * 0.05f : u * 0.047f, ht = j.tarikh ? hs * 1.75f : 0;
         if (!kecil) k = Math.min(k, (h * 0.72f - ht) / blok);
         float bw = lebar * k, bt = blok * k;
-        float x = kecil ? (w - bw) / 2 : Math.max(w * 0.03f, Math.min(w * 0.97f - bw, w * j.x - bw / 2));
+        float x = kecil ? (w - bw) / 2 : Math.max(w * 0.03f, Math.min(w * 0.97f - bw, w * (tepi ? 0.27f : j.x) - bw / 2));
         float y = kecil ? ringkasY : Math.max(0, Math.min(h * 0.86f - bt - ht, h * j.atas));
         boolean bawah = !kecil && j.susun == Jam.KIRI;             // majalah: tarikh di bawah angka
         float ay = bawah ? y : y + ht, hy = bawah ? y + bt + hs * 1.45f : y + hs;

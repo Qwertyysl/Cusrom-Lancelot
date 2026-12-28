@@ -71,6 +71,14 @@ impl T {
     assert!(!t.e.kembali(false));
 }
 
+#[test] fn jari_kedua_membatalkan() {
+    // Android masih menghantar gerak dan angkat selepas batal: tiada app boleh terbuka
+    let mut t = T::baharu();
+    let (x, y) = t.ruj(Ruj::Dok(0));
+    for (a, d) in [(0, 0.0), (3, 0.0), (1, 3.0), (1, 40.0), (2, 40.0)] { t.e.sentuh(a, x, y - d, t.t); t.langkah(); }
+    t.diam();
+    assert!(t.acara(p::LANCAR).is_none());
+}
 #[test] fn tarik_ke_bawah_buka_notifikasi_dan_laci_tutup() {
     let mut t = T::baharu();
     t.leret((200.0, 420.0), (200.0, 600.0));

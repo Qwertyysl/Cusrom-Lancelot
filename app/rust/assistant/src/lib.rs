@@ -110,4 +110,15 @@ mod kunci {
             Some(ok as jboolean)
         })
     }
+
+    /// Kaburkan bitmap kecil di tempat (latar skrin kunci).
+    #[no_mangle]
+    pub extern "system" fn Java_my_cusrom_assistant_lock_Subjek_kabur(env: JNIEnv, _: JClass, b: JObject, r: jint) -> jboolean {
+        guard(0, || {
+            let p = Pixels::lock(&env, &b)?;
+            // SAFETY: stride * tinggi bait dikunci selagi `p` hidup, dan tiada rujukan lain kepadanya.
+            let px = unsafe { std::slice::from_raw_parts_mut(p.ptr, p.len()) };
+            Some(cusrom_core::kabur::kabur(px, p.info.width as usize, p.info.height as usize, p.info.stride as usize, r.clamp(1, 32) as usize) as jboolean)
+        })
+    }
 }

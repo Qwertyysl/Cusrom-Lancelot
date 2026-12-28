@@ -48,6 +48,9 @@ public final class ScrimKunciView extends ScrimView {
     private boolean host, started, loading, again;
     private long loadAt;
     private Muka face;
+    private Naik naik;
+    private boolean naikGagal;
+    private int bawahJam, bawahJamW = -1;
     private ViewGroup keyguard;
     private PowerManager power;
     private Bitmap subject;
@@ -120,28 +123,35 @@ public final class ScrimKunciView extends ScrimView {
         loadAt = SystemClock.elapsedRealtime();
         new Thread(() -> {
             Bundle d = null;
-            Bitmap s = null;
+            Bitmap s = null, kl = null, ko = null;
             try {
                 d = cr().call("my.cusrom.assistant.kunci", "lock", null, null);
                 if (d != null) {
                     aset = getContext().createPackageContext("my.cusrom.assistant", 0).getAssets();
                     d.setClassLoader(Bitmap.class.getClassLoader());
-                    ParcelFileDescriptor p = d.getParcelable("subject", ParcelFileDescriptor.class);
-                    if (p != null) try (ParcelFileDescriptor q = p) {
-                        BitmapFactory.Options o = new BitmapFactory.Options();
-                        o.inPreferredConfig = Bitmap.Config.HARDWARE;
-                        s = BitmapFactory.decodeFileDescriptor(q.getFileDescriptor(), null, o);
-                    }
+                    s = gambar(d, "subject");
+                    kl = gambar(d, "kabur_latar");
+                    ko = gambar(d, "kabur_objek");
                 }
             } catch (Throwable t) { Log.w(TAG, "belum sedia: " + t); d = null; }
             final Bundle data = d;
-            final Bitmap cut = s;
+            final Bitmap cut = s, kabur = kl, kaburObjek = ko;
             main.post(() -> {
                 loading = false;
                 if (again) { again = false; reload(); return; }
-                if (data != null) try { show(data, cut); } catch (Throwable t) { fail("pasang", t); }
+                if (data != null) try { show(data, cut); if (face != null) face.salinanKabur(kabur, kaburObjek); } catch (Throwable t) { fail("pasang", t); }
             });
         }, "cusrom-lock").start();
+    }
+
+    private static Bitmap gambar(Bundle d, String kunci) throws java.io.IOException {
+        ParcelFileDescriptor p = d.getParcelable(kunci, ParcelFileDescriptor.class);
+        if (p == null) return null;
+        try (ParcelFileDescriptor q = p) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.HARDWARE;
+            return BitmapFactory.decodeFileDescriptor(q.getFileDescriptor(), null, o);
+        }
     }
 
     private void show(Bundle d, Bitmap cut) {
@@ -162,12 +172,37 @@ public final class ScrimKunciView extends ScrimView {
             p.addView(f, p.indexOfChild(this), new FrameLayout.LayoutParams(-1, -1));
             face = f;
         }
+        if (naik == null && !naikGagal) try {
+            View t = getRootView().findViewById(id("notification_stack_scroller"));
+            Naik n = new Naik(getContext(), (ViewGroup) t, getRootView().findViewById(id("keyguard_indication_area")));
+            FrameLayout p = (FrameLayout) getParent();
+            p.addView(n, new FrameLayout.LayoutParams(-1, -1));
+            naik = n;
+        } catch (Throwable t) { gagalNaik(t); }
         face.jam(Jam.dari(d.getBundle("jam")));
+        bawahJamW = -1;
         Log.i(TAG, "jam dipasang, objek " + (subject != null));
         invalidate();
     }
 
+    /** Notifikasi kembali ke tempat Android; jam kekal. */
+    private void gagalNaik(Throwable t) {
+        Log.w(TAG, "notifikasi", t);
+        naikGagal = true;
+        buangNaik();
+        if (face != null) { face.kabur(0); face.tepi(false); }
+    }
+
+    private void buangNaik() {
+        Naik n = naik;
+        naik = null;
+        if (n == null) return;
+        n.lepas();
+        if (n.getParent() instanceof ViewGroup) ((ViewGroup) n.getParent()).removeView(n);
+    }
+
     private void remove() {
+        buangNaik();
         Muka f = face;
         face = null;
         subject = null;
@@ -203,6 +238,7 @@ public final class ScrimKunciView extends ScrimView {
             boolean on = awake && keyguard.getVisibility() == VISIBLE && a > 0.01f;
             if (f.getVisibility() != (on ? VISIBLE : INVISIBLE)) f.setVisibility(on ? VISIBLE : INVISIBLE);
             if (!on) {
+                if (naik != null) { naik.lepas(); f.kabur(0); }
                 if (!awake) stock(1f);
                 return;
             }
@@ -221,6 +257,15 @@ public final class ScrimKunciView extends ScrimView {
                 }
                 f.objek(fit ? subject : null, m);
             }
+            if (naik != null) {
+                f.ringkas(false, 0, 0);
+                f.tepi(w > h);
+                if (bawahJamW != w) { bawahJamW = w; bawahJam = Math.round(f.kotak().bottom); }
+                float p = -1;
+                try { p = naik.ikut(a, bawahJam); } catch (Throwable t) { gagalNaik(t); }
+                if (p >= 0) f.kabur(p);
+                return;
+            }
             View small = keyguard.findViewById(hidden[1]), large = keyguard.findViewById(hidden[0]);
             boolean compact = small != null && small.getVisibility() == VISIBLE && small.getHeight() > 0
                     && (large == null || large.getVisibility() != VISIBLE);
@@ -235,6 +280,7 @@ public final class ScrimKunciView extends ScrimView {
     @Override public void onScreenStateChanged(int state) {
         super.onScreenStateChanged(state);
         if (!host || state != SCREEN_STATE_ON) return;
+        if (naik != null) naik.tutup();
         if (face != null) { face.detik(); face.masuk(); }
         else if (SystemClock.elapsedRealtime() - loadAt > RETRY_MS) reload();
     }

@@ -115,7 +115,63 @@ public final class KunciStore {
         }
         e.commit();
         out.recycle();
+        try { kabur(c, id); } catch (Exception x) { Log.w("CusRomKunci", "kabur", x); }
         setOn(c, true);
+    }
+
+    private static final int KECIL = 4;
+    private static File kabur(Context c, boolean objek) { return new File(c.getFilesDir(), objek ? "kabur-objek.webp" : "kabur-latar.webp"); }
+
+    /**
+     * Salinan 1/4 yang sudah kabur bagi kertas dinding skrin kunci dan subjeknya, untuk dipudarkan masuk bila kad notifikasi
+     * naik. Dikira sekali bagi setiap kertas dinding, termasuk yang tidak dipasang dari editor kita (tanpa subjek).
+     */
+    private static synchronized void kabur(Context c, int id) throws Exception {
+        SharedPreferences p = prefs(c);
+        int[] s = screen(c);
+        String kunci = id + " " + s[0] + "x" + s[1];
+        if (kunci.equals(p.getString("kabur", null))) return;
+        kabur(c, false).delete();
+        kabur(c, true).delete();
+        WallpaperManager wm = WallpaperManager.getInstance(c);
+        Bitmap w = null;
+        for (int f : new int[] {WallpaperManager.FLAG_LOCK, WallpaperManager.FLAG_SYSTEM}) {
+            if (wm.getWallpaperInfo(f) != null) break;                                       // kertas dinding hidup
+            try (ParcelFileDescriptor q = wm.getWallpaperFile(f)) {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = 2;
+                if (q != null) w = android.graphics.BitmapFactory.decodeFileDescriptor(q.getFileDescriptor(), null, o);
+            }
+            if (w != null) break;
+        }
+        Paint cat = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        int kw = s[0] / KECIL, kh = s[1] / KECIL;
+        if (w != null) {
+            Bitmap b = Bitmap.createBitmap(kw, kh, Bitmap.Config.ARGB_8888);
+            float z = Math.max(kw / (float) w.getWidth(), kh / (float) w.getHeight()) * zoom();
+            Matrix m = new Matrix();
+            m.setScale(z, z);
+            m.postTranslate((kw - w.getWidth() * z) / 2, (kh - w.getHeight() * z) / 2);
+            new Canvas(b).drawBitmap(w, m, cat);
+            w.recycle();
+            simpan(b, kabur(c, false));
+            Rect k = Rect.unflattenFromString(p.getString("box", ""));
+            Bitmap cut = k == null || id != p.getInt("wall", -1) ? null : android.graphics.BitmapFactory.decodeFile(file(c).getPath());
+            if (cut != null) {
+                Bitmap o = Bitmap.createBitmap(kw, kh, Bitmap.Config.ARGB_8888);
+                Canvas v = new Canvas(o);
+                v.scale(1f / KECIL, 1f / KECIL);
+                v.drawBitmap(cut, k.left, k.top, cat);
+                cut.recycle();
+                simpan(o, kabur(c, true));
+            }
+        }
+        p.edit().putString("kabur", kunci).commit();
+    }
+
+    private static void simpan(Bitmap b, File f) throws java.io.IOException {
+        if (Subjek.kaburkan(b, 2)) try (FileOutputStream os = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 30, os); }
+        b.recycle();
     }
 
     /** Kotak piksel yang tidak lut sinar; null jika kosong. */
@@ -150,6 +206,15 @@ public final class KunciStore {
             }
         } catch (Exception e) {
             Log.w("CusRomKunci", "data", e);
+        }
+        try {
+            WallpaperManager wm = WallpaperManager.getInstance(c);
+            int id = wm.getWallpaperId(WallpaperManager.FLAG_LOCK);
+            kabur(c, id > 0 ? id : wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM));
+            for (boolean o : new boolean[] {false, true}) if (kabur(c, o).length() > 0)
+                out.putParcelable(o ? "kabur_objek" : "kabur_latar", ParcelFileDescriptor.open(kabur(c, o), ParcelFileDescriptor.MODE_READ_ONLY));
+        } catch (Exception e) {
+            Log.w("CusRomKunci", "kabur", e);
         }
         return out;
     }
