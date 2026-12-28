@@ -20,7 +20,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ["repack/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "powerhal/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -417,7 +417,7 @@ jobs:
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"
           [ -z "$G" ] && echo "::warning::Pemacu PanVK gagal dibina — ROM tanpa pilihan PanVK"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --gallery app-out/Gallery.apk --files app-out/Files.apk --sysdex app-out/cusrom-services.dex --muat app-out/muat/arm64-v8a/libcusmuat.so --overlays app-out/themes $K $G
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --gallery app-out/Gallery.apk --files app-out/Files.apk --powerhal app-out/powerhal/cusrom-power-service --sysdex app-out/cusrom-services.dex --muat app-out/muat/arm64-v8a/libcusmuat.so --overlays app-out/themes $K $G
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)

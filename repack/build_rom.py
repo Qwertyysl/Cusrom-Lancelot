@@ -215,6 +215,34 @@ def ota_keys(work):
     return k, c
 
 
+def kuasa_rust(binari, vendor: Path, work: Path):
+    """Pasang power HAL Rust dengan HAL C++ sebagai sandaran. Apa-apa yang tidak dikenali -> HAL C++ kekal seorang."""
+    from kuasa import tukar
+    asal = "android.hardware.power-service.lineage-libperfmgr"
+    rc = subprocess.run(["debugfs", "-R", f"cat /etc/init/{asal}.rc", vendor], capture_output=True, text=True).stdout
+    st = subprocess.run(["debugfs", "-R", f"ea_get /bin/hw/{asal} security.selinux", vendor], capture_output=True, text=True).stdout
+    label = "u:object_r:hal_power_default_exec:s0"
+    if not binari or not Path(binari).is_file():
+        sys.exit("tuning.powerhal_rust=true tapi --powerhal tiada")
+    if Path(binari).read_bytes()[:20][18:20] != b"\xb7\x00":
+        sys.exit("--powerhal bukan binari arm64")
+    try:
+        if label not in st:
+            raise ValueError(f"label HAL asal berubah: {st.strip()}")
+        baharu = tukar(rc, "/vendor/bin/hw/cusrom-power-service")
+    except ValueError as e:
+        print(f"::warning::Power HAL Rust dilangkau ({e}); HAL C++ kekal", flush=True)
+        return
+    for sub, isi, lb in (("bin/hw/cusrom-power-service", Path(binari).read_bytes(), label),
+                         (f"etc/init/{asal}.rc", baharu.encode(), "u:object_r:vendor_configs_file:s0")):
+        akar = work / f"kuasa-{sub.split('/')[0]}"
+        f = akar / sub
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(isi)
+        run(*tool("ext4inject"), vendor, "--add", akar, "--label", lb)
+    print("   Power HAL: Rust, dengan HAL C++ sebagai sandaran")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=HERE / "rom.toml")
@@ -225,6 +253,7 @@ def main():
     ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
     ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
+    ap.add_argument("--powerhal", help="cusrom-power-service arm64 (power HAL Rust, /vendor/bin/hw)")
     ap.add_argument("--files", help="Files.apk (pengurus fail CusRom, /product/app/CusFiles)")
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
@@ -591,6 +620,8 @@ def main():
             "--label", "u:object_r:vendor_configs_file:s0")
         if profile == "laju":
             run(*tool("ext4inject"), imgs["product"], "--add", HERE.parent / "app" / "perf")
+        if cfg["tuning"].get("powerhal_rust", False):
+            kuasa_rust(a.powerhal, imgs["vendor"], work)
 
     # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (Updater verifyPackage)
     ota_key, ota_cert = ota_keys(work)

@@ -46,6 +46,12 @@ for abi in ${ABIS:-arm64-v8a}; do
   install -D -m 644 "$RT/$t/release/libcusmuat.so" "$OUT/muat/$abi/libcusmuat.so"
 done
 
+# Power HAL Rust (vendor); ABI pertama sahaja diperlukan oleh ROM
+P="$HERE/../powerhal"
+rustup target add aarch64-linux-android
+(cd "$P" && CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NBIN/aarch64-linux-android35-clang" cargo build --release --locked --target aarch64-linux-android)
+install -D -m 755 "${CARGO_TARGET_DIR:-$P/target}/aarch64-linux-android/release/cusrom-power-service" "$OUT/powerhal/cusrom-power-service"
+
 # build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust]
 build_apk() {
   local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" B="$W/$2"

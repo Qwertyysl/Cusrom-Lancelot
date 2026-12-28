@@ -1,11 +1,11 @@
 # Power HAL Rust: ujian hos (banding dengan jejak HAL C++), kemudian dijalankan sebagai
-# IPower/default sebenar dalam emulator. Tidak dimasukkan ke dalam ROM.
+# IPower/default sebenar dalam emulator, dan pertukaran ke HAL C++ oleh init.
 name: Power HAL Rust
 
 on:
   push:
     branches: ["claude/**"]
-    paths: ["powerhal/**", ".github/workflows/powerhal.yml"]
+    paths: ["powerhal/**", "repack/kuasa.py", ".github/workflows/powerhal.yml"]
 
 permissions:
   contents: read
@@ -36,3 +36,20 @@ jobs:
       - name: HAL dalam emulator
         timeout-minutes: 25
         run: bash powerhal/emulator.sh powerhal/target/x86_64-linux-android/release
+  init:
+    name: Sandaran oleh init (emulator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Bina
+        run: |
+          python3 repack/tests/test_kuasa.py
+          rustup target add x86_64-linux-android
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang"
+          cargo build --release --locked --target x86_64-linux-android --manifest-path powerhal/Cargo.toml
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Ranap, suis dan boot semula
+        run: bash powerhal/init-emulator.sh powerhal/target/x86_64-linux-android/release
