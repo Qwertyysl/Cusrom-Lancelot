@@ -229,7 +229,7 @@ fn resize(a: &Tensor, m: usize) -> Tensor {
 
 /// Gambar RGBA -> topeng 0..=255 saiz `w` x `h`. None jika model rosak atau tiada subjek yang jelas.
 pub fn detect(net: &Net, px: &[u8], w: usize, h: usize, stride: usize) -> Option<Vec<u8>> {
-    if w < 16 || h < 16 || stride < w * 4 || px.len() < stride * h {
+    if w < 16 || h < 16 || stride < w * 4 || px.len() < stride * (h - 1) + w * 4 {
         return None;
     }
     // purata kawasan ke 320x320

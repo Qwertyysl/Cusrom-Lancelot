@@ -790,6 +790,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     /** Thread imej: bingkai HDR+ disimpan (JPEG), digabung bila lengkap atau tamat masa. */
     @Override public void onHdrFrame(byte[] jpeg, int index, int count, Cam.Shot shot) {
         synchronized (hdrFrames) {
+            if (hdrLate(shot)) return;
             boolean first = hdrBegin(shot, count);
             hdrFrames.add(jpeg);
             hdrMerge.add(jpeg);
@@ -804,17 +805,21 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onHdrLost(Cam.Shot shot, int count) {
         synchronized (hdrFrames) {
+            if (hdrLate(shot)) return;
             hdrBegin(shot, count);
             hdrLostN++;
             hdrCheckDone();
         }
     }
 
+    /** Dalam kunci hdrFrames: burst tangkapan ini sudah disiapkan (tamat masa), bingkai yang lewat diabaikan. */
+    private boolean hdrLate(Cam.Shot shot) { return hdrShot == shot && hdrExpect <= 0; }
+
     /** Dalam kunci hdrFrames: keadaan baharu bila burst untuk tangkapan lain. */
     private boolean hdrBegin(Cam.Shot shot, int count) {
         if (hdrShot == shot && hdrExpect > 0) return false;
         hdrFrames.clear();
-        if (hdrMerge != null) hdrMerge.one.shutdown();   // burst lama ditinggalkan
+        if (hdrMerge != null) hdrMerge.drop();   // burst lama ditinggalkan
         hdrMerge = new HdrMerge();
         hdrShot = shot; hdrExpect = count; hdrLostN = 0;
         return true;
@@ -936,6 +941,13 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 }
             }
             hp.commit();
+        }
+
+        /** Burst ditinggalkan: bebaskan memori asli sebaik bingkai yang sedang diproses selesai. */
+        void drop() {
+            error = new IllegalStateException("ditinggalkan");
+            one.execute(() -> { if (hp != null) hp.close(); });
+            one.shutdown();
         }
 
         /** Tunggu semua bingkai; bitmap hasil dalam orientasi sensor (seperti mod malam), null jika tiada. */

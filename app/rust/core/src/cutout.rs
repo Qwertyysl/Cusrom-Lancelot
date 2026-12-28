@@ -41,6 +41,11 @@ pub fn find(net: &subject::Net, px: &[u8], w: usize, h: usize, stride: usize) ->
             }
         }
     }
+    // rangkaian memberi kelabu nipis pada benda di sebelah objek: tolak dahulu, penghalusan memulihkan tepi lembut
+    m.iter_mut().for_each(|v| {
+        let t = ((*v as f32 - 90.0) / 110.0).clamp(0.0, 1.0);
+        *v = (t * t * (3.0 - 2.0 * t) * 255.0 + 0.5) as u8;
+    });
     let r = (w.min(h) / 90).max(2);
     let core: Vec<f32> = m.iter().map(|&v| f32::from(v > 110)).collect();
     if !subject::refine(px, stride, &mut m, w, h, r) {

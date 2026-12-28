@@ -415,7 +415,7 @@ final class Saver {
         ContentValues v = new ContentValues();
         try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rwt");
              FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
-            b.compress(Bitmap.CompressFormat.JPEG, 95, os);
+            b.compress(Bitmap.CompressFormat.JPEG, 97, os);
             os.flush();
         }
         try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw")) {
