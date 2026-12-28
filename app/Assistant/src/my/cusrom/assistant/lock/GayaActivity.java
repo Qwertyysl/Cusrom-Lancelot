@@ -672,7 +672,7 @@ public final class GayaActivity extends Activity {
             utama.post(() -> {
                 if (isDestroyed()) return;
                 android.widget.ArrayAdapter<Object> isi = new android.widget.ArrayAdapter<Object>(this, 0, n.toArray()) {
-                    @Override public View getView(int i, View v, ViewGroup g) {
+                    @Override public View getView(int i, View v, android.view.ViewGroup g) {
                         TextView t = v != null ? (TextView) v : Ui.text(GayaActivity.this, "", 15, p.onSurface, false);
                         t.setText(nama.get(getItem(i)));
                         t.setPadding(dp(24), dp(10), dp(24), dp(10));
