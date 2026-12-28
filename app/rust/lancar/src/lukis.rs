@@ -610,9 +610,11 @@ impl Enjin {
                     self.kotak(b.dalam(9.0), [14.0, 9.0, 4.5][n as usize], if on { w::UTAMA } else { w::TEKS2 });
                     if hidup { self.sentuhan(b, Aksi::Bentuk(n), t::BENTUK, None); }
                 }
-                self.suis(x, y + 90.0, lebar, t::NAMA, tet.nama, Aksi::Togol(0), hidup);
-                self.suis(x, y + 134.0, lebar, t::TEMA, tet.tema, Aksi::Togol(1), hidup);
-                let b = R::b(x, y + 178.0, lebar, 44.0);
+                // landskap: helaian lebih rendah, jadi tiga baris bawah dirapatkan supaya semuanya muat
+                let j = ((r.y + r.h - y - 54.0) / 178.0).clamp(0.8, 1.0);
+                self.suis(x, y + 90.0 * j, lebar, t::NAMA, tet.nama, Aksi::Togol(0), hidup);
+                self.suis(x, y + 134.0 * j, lebar, t::TEMA, tet.tema, Aksi::Togol(1), hidup);
+                let b = R::b(x, y + 178.0 * j, lebar, 44.0);
                 self.teks(t::PEK, x, b.cy(), lebar * 0.45, 15.0, w::TEKS, KIRI);
                 self.teks(t::NAMA_PEK, x + lebar, b.cy(), lebar * 0.5, 15.0, w::UTAMA, KANAN + TEBAL);
                 if hidup { self.sentuhan(b, Aksi::Pek, t::PEK, None); }

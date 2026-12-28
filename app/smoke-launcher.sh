@@ -110,7 +110,7 @@ echo "== gelap dan landskap"
 sh cmd uimode night yes; sleep 3; gambar gelap; tarik $((W/2)) $((T*75/100)) $((W/2)) $((T*35/100)); sleep 2; gambar laci_gelap; sh input keyevent 4; sleep 1; sh cmd uimode night no; sleep 2
 sh settings put system user_rotation 1; sleep 4; gambar landskap
 tarik $((T/2)) $((W*70/100)) $((T/2)) $((W*20/100)); sleep 2; gambar landskap_laci; sh input keyevent 4; sleep 1
-xy=$(di "All apps"); read -r X Y <<<"$xy"; sh input swipe $((T*4/100)) $((W*55/100)) $((T*4/100)) $((W*55/100)) 900; sleep 1.5; gambar landskap_laras; sh input keyevent 4; sleep 1
+xy=$(di "All apps"); read -r X Y <<<"$xy"; sh input swipe $((T*4/100)) $((W*55/100)) $((T*4/100)) $((W*55/100)) 900; sleep 1.5; gambar landskap_laras; tekan Icons 1; gambar landskap_ikon; tekan "Icon pack" 2; gambar landskap_pek; sh input keyevent 4; sleep 1; sh input keyevent 4; sleep 1
 sh settings put system user_rotation 0; sleep 3
 
 echo "== kelicinan"
