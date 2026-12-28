@@ -80,7 +80,11 @@ if [ $LAPIS != 0 ]; then adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL; ex
 sleep 4; adb logcat -d -s CusRomKunci | grep "jam dipasang"
 adb logcat -d -s CusRomKunci | grep -q "jam dipasang, objek true" || gagal "SystemUI tidak menerima jam atau objek"
 B=$(pidof_ui)
-kunci() { sh input keyevent KEYCODE_SLEEP; sleep 2; sh input keyevent KEYCODE_WAKEUP; sleep 2.5; }
+sh svc power stayon false; sh settings put secure lock_screen_lock_after_timeout 0
+kunci() {
+  sh input keyevent KEYCODE_SLEEP; sleep 6; sh input keyevent KEYCODE_WAKEUP; sleep 3
+  sh dumpsys window | grep -qE "(mKeyguardShowing|KeyguardShowing|showing)=true" || { gagal "skrin tidak terkunci"; sh dumpsys window policy | grep -iE "keyguard|showing" | head -8; }
+}
 kunci; gambar kunci
 sh cmd uimode night yes; sleep 3; gambar kunci_gelap; sh cmd uimode night no; sleep 2
 sh "cmd notification post -t Ujian ujian 'Pemberitahuan di skrin kunci'" >/dev/null; sleep 1; kunci; gambar kunci_notif
