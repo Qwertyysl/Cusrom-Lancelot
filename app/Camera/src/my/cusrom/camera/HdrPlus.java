@@ -66,6 +66,18 @@ final class HdrPlus implements AutoCloseable {
         }
     }
 
+    /** Bingkai semasa terus dari bitmap; false = tiada enjin Rust atau format lain (guna argb()). */
+    boolean frame(android.graphics.Bitmap b) { return nat != null && Rs.hdrFrame(nat.h, b); }
+
+    /** Seperti finish(), tetapi hasil ditulis terus ke bitmap w x h; false = guna finish(). */
+    boolean finish(double ev, android.graphics.Bitmap out) {
+        if (nat == null) return false;
+        Rs.check(Rs.hdrFinish(nat.h, ev));
+        if (!Rs.hdrRenderFrame(nat.h, out)) return false;
+        note = Rs.hdrNote(nat.h);
+        return true;
+    }
+
     /** Bingkai semasa lengkap: gabungkan. */
     void commit() {
         if (nat != null) { Rs.check(Rs.hdrAdd(nat.h)); n++; return; }

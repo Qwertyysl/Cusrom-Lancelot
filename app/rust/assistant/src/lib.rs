@@ -48,68 +48,11 @@ pub extern "system" fn Java_my_cusrom_assistant_face_Rs_features(
 #[cfg(target_os = "android")]
 mod kaca {
     use super::guard;
+    use cusrom_bitmap::Pixels;
     use cusrom_core::{glass, subject};
     use jni::objects::{JByteArray, JClass, JObject};
     use jni::sys::{jboolean, jfloat, jint};
     use jni::JNIEnv;
-    use std::ffi::c_void;
-
-    /// AndroidBitmapInfo (android/bitmap.h).
-    #[repr(C)]
-    #[derive(Default)]
-    struct BitmapInfo {
-        width: u32,
-        height: u32,
-        stride: u32,
-        format: i32,
-        flags: u32,
-    }
-
-    const RGBA_8888: i32 = 1;
-
-    #[link(name = "jnigraphics")]
-    extern "C" {
-        fn AndroidBitmap_getInfo(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject, info: *mut BitmapInfo) -> i32;
-        fn AndroidBitmap_lockPixels(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject, px: *mut *mut c_void) -> i32;
-        fn AndroidBitmap_unlockPixels(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject) -> i32;
-    }
-
-    /// Piksel bitmap RGBA_8888 yang dikunci; dilepaskan semasa drop.
-    struct Pixels {
-        env: *mut jni::sys::JNIEnv,
-        bitmap: jni::sys::jobject,
-        ptr: *mut u8,
-        info: BitmapInfo,
-    }
-
-    impl Pixels {
-        fn lock(env: &JNIEnv, bitmap: &JObject) -> Option<Pixels> {
-            let (env, bitmap) = (env.get_raw(), bitmap.as_raw());
-            let mut info = BitmapInfo::default();
-            let mut ptr = std::ptr::null_mut();
-            // SAFETY: env dan rujukan bitmap sah sepanjang panggilan JNI ini; penunjuk keluar ialah pembolehubah tempatan.
-            unsafe {
-                if bitmap.is_null() || AndroidBitmap_getInfo(env, bitmap, &mut info) != 0 || info.format != RGBA_8888 {
-                    return None;
-                }
-                if AndroidBitmap_lockPixels(env, bitmap, &mut ptr) != 0 || ptr.is_null() {
-                    return None;
-                }
-            }
-            Some(Pixels { env, bitmap, ptr: ptr.cast(), info })
-        }
-
-        fn len(&self) -> usize {
-            self.info.stride as usize * self.info.height as usize
-        }
-    }
-
-    impl Drop for Pixels {
-        fn drop(&mut self) {
-            // SAFETY: dikunci dalam lock(), rujukan masih sah.
-            unsafe { AndroidBitmap_unlockPixels(self.env, self.bitmap) };
-        }
-    }
 
     /// `src` (gambar skrin) -> `out` (kecil): kecil, kabur, warna.
     #[no_mangle]

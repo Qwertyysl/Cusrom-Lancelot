@@ -89,6 +89,34 @@ pub extern "system" fn Java_my_cusrom_camera_Rs_hdrRender(
     })
 }
 
+/// Bingkai penuh terus dari Bitmap ARGB_8888 (tanpa salinan melalui int[]).
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_my_cusrom_camera_Rs_hdrFrame(
+    env: JNIEnv, _: JClass, h: jlong, bitmap: jni::objects::JObject,
+) -> jboolean {
+    guard(0, || {
+        let Some(mut b) = cusrom_bitmap::Pixels::lock(&env, &bitmap) else { return 0 };
+        let row = b.row();
+        // SAFETY: lihat atas.
+        unsafe { obj::<Hdr>(h) }.frame(b.px(), row).into()
+    })
+}
+
+/// Hasil penuh terus ke Bitmap ARGB_8888 bersaiz sama.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_my_cusrom_camera_Rs_hdrRenderFrame(
+    env: JNIEnv, _: JClass, h: jlong, bitmap: jni::objects::JObject,
+) -> jboolean {
+    guard(0, || {
+        let Some(mut b) = cusrom_bitmap::Pixels::lock(&env, &bitmap) else { return 0 };
+        let row = b.row();
+        // SAFETY: lihat atas.
+        unsafe { obj::<Hdr>(h) }.render_frame(b.px(), row).into()
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_my_cusrom_camera_Rs_hdrNote(env: JNIEnv, _: JClass, h: jlong) -> jstring {
     // SAFETY: lihat atas.

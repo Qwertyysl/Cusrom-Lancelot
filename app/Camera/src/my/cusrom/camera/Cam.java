@@ -178,6 +178,8 @@ final class Cam {
     private static final java.util.Set<String> hdrBad = Collections.synchronizedSet(new java.util.HashSet<>());
     static final int HDR_FRAMES = 4;
     static final double HDR_EV = 1.0;
+    /** Di bawah ISO ini pengurangan hingar berbilang bingkai (MFNR) tidak diminta. */
+    private static final int MFNR_ISO = 400;
     private boolean precapture;
     private long precaptureStart;
     private int openGen;
@@ -409,7 +411,7 @@ final class Cam {
                 main.post(() -> l.onError("session"));
             }
         });
-        if (useVendor() && info.kHdrSession != null && info.hdrVal >= 0) {
+        if (vendorHdrOn() && info.kHdrSession != null && info.hdrVal >= 0) {
             try {
                 CaptureRequest.Builder sb = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
                 sb.set(info.kHdrSession, new int[]{info.hdrVal});
@@ -465,14 +467,18 @@ final class Cam {
             // MFNR hanya pada tangkapan. Tiada semasa kilat. Adegan HDR standard hanya jika tiada
             // kunci HDR vendor (adegan boleh mengatasi mod AE/AF).
             try {
-                if (info.kHdr != null && info.hdrVal >= 0) {
+                if (!vendorHdrOn()) {
+                    if (info.kHdr != null) b.set(info.kHdr, new int[]{0});
+                } else if (info.kHdr != null && info.hdrVal >= 0) {
                     b.set(info.kHdr, new int[]{info.hdrVal});
                     if (info.kHdrSession != null && sessVendor) b.set(info.kHdrSession, new int[]{info.hdrVal});
                 } else if (info.sceneHdr && still) {
                     b.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_USE_SCENE_MODE);
                     b.set(CaptureRequest.CONTROL_SCENE_MODE, CameraMetadata.CONTROL_SCENE_MODE_HDR);
                 }
-                if (still && info.kMfb != null && info.mfbVal >= 0) b.set(info.kMfb, new int[]{info.mfbVal});
+                // cahaya cukup = hingar rendah: satu bingkai sama baiknya dan siap berkali ganda lebih cepat
+                if (still && info.kMfb != null && info.mfbVal >= 0)
+                    b.set(info.kMfb, new int[]{lastIso > 0 && lastIso < MFNR_ISO ? 0 : info.mfbVal});
             } catch (Exception e) {
                 Log.w(TAG, "tag vendor", e);
                 vendorOff = true;
@@ -492,6 +498,12 @@ final class Cam {
     private boolean useVendor() {
         return hdr && !vendorOff && kind == S_PHOTO && info != null && info.vendorHdr();
     }
+
+    /**
+     * HDR HAL hanya bila HDR+ kita tidak boleh berjalan. Kamera lancelot melaporkan mod [mati, hidup] tanpa auto,
+     * jadi menetapkannya bermakna SETIAP foto melalui HDR berbilang dedahan, termasuk adegan biasa.
+     */
+    private boolean vendorHdrOn() { return useVendor() && !hdrPlusPossible(); }
 
     private boolean flashFires() {
         return info.flash && kind == S_PHOTO && (flash == Prefs.FLASH_ON || flash == Prefs.FLASH_AUTO && lastIso >= 800);
@@ -722,7 +734,7 @@ final class Cam {
             b.set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY);
             final boolean vend = useVendor() && !flashFires();
             lastShotVendor = vend;
-            if (vend) Log.i(TAG, "tangkap HDR+: mfb=" + info.mfbVal + " hdr=" + info.hdrVal + " adegan=" + info.sceneHdr);
+            if (vend) Log.i(TAG, "tangkap: iso=" + lastIso + " mfnr=" + (lastIso >= MFNR_ISO) + " hdrVendor=" + vendorHdrOn());
             session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
                 @Override public void onCaptureFailed(CameraCaptureSession s, CaptureRequest r, android.hardware.camera2.CaptureFailure f) {
                     Log.e(TAG, "tangkapan gagal sebab=" + f.getReason() + " vendor=" + vend);

@@ -142,12 +142,24 @@ final class Saver {
                 u = null;
             }
             try {
-                Bitmap b = j.raw ? j.bitmap : prepare(j);
-                if (!j.raw) grade(b, j);
-                u = write(b, j);
-                int tw = 240, th = Math.max(1, b.getHeight() * tw / b.getWidth());
-                thumb = Bitmap.createScaledBitmap(b, tw, th, true);
+                // HDR+/malam tanpa gaya: piksel tidak diputar, orientasi ditulis dalam EXIF (seperti foto biasa)
+                boolean asIs = j.bitmap != null && !j.raw && j.output == null && unedited(j);
+                int rot = asIs ? rotation(j.shot) : 0;
+                Bitmap b = j.raw || asIs ? j.bitmap : prepare(j);
+                if (!j.raw && !asIs) grade(b, j);
+                long t1 = System.currentTimeMillis();
+                u = write(b, j, exifOrient(rot));
+                boolean side = rot % 180 != 0;
+                int bw = side ? b.getHeight() : b.getWidth(), bh = side ? b.getWidth() : b.getHeight();
+                int tw = 240, th = Math.max(1, bh * tw / bw);
+                thumb = Bitmap.createScaledBitmap(b, side ? th : tw, side ? tw : th, true);
+                if (rot != 0) {
+                    Matrix m = new Matrix();
+                    m.postRotate(rot);
+                    thumb = Bitmap.createBitmap(thumb, 0, 0, thumb.getWidth(), thumb.getHeight(), m, true);
+                }
                 b.recycle();
+                Log.i(TAG, "sedia " + (t1 - t0) + " ms, mampat dan tulis " + (System.currentTimeMillis() - t1) + " ms");
                 Log.i(TAG, "disimpan " + u + " dalam " + (System.currentTimeMillis() - t0) + " ms");
             } catch (Throwable e) {
                 Log.e(TAG, "simpan foto", e);
@@ -165,7 +177,12 @@ final class Saver {
 
     /** Tiada kesan yang perlu piksel diubah: boleh tulis bait JPEG HAL terus. */
     private static boolean plain(Job j) {
-        if (j.jpeg == null || j.output != null || j.raw || j.shot == null || j.square) return false;
+        return j.jpeg != null && j.output == null && !j.raw && unedited(j);
+    }
+
+    /** Tiada potongan, cermin atau gaya. */
+    private static boolean unedited(Job j) {
+        if (j.shot == null || j.square) return false;
         if (j.shot.front && j.mirror) return false;
         boolean anyLook = j.lut != null && j.mix > 0.001f && j.look != null && !"none".equals(j.look.id);
         return !anyLook && j.grain <= 0 && j.hal <= 0;
@@ -386,7 +403,7 @@ final class Saver {
 
     // ------------------------------------------------------------------ tulis
 
-    private Uri write(Bitmap b, Job j) throws Exception {
+    private Uri write(Bitmap b, Job j, int orientation) throws Exception {
         ContentResolver cr = c.getContentResolver();
         if (j.output != null) {
             try (OutputStream os = cr.openOutputStream(j.output, "wt")) {
@@ -398,11 +415,11 @@ final class Saver {
         ContentValues v = new ContentValues();
         try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rwt");
              FileOutputStream os = new FileOutputStream(pfd.getFileDescriptor())) {
-            b.compress(Bitmap.CompressFormat.JPEG, 97, os);
+            b.compress(Bitmap.CompressFormat.JPEG, 95, os);
             os.flush();
         }
         try (ParcelFileDescriptor pfd = cr.openFileDescriptor(u, "rw")) {
-            exif(new ExifInterface(pfd.getFileDescriptor()), j, ExifInterface.ORIENTATION_NORMAL, true);
+            exif(new ExifInterface(pfd.getFileDescriptor()), j, orientation, true);
         } catch (Exception e) { Log.w(TAG, "exif", e); }
         v.clear();
         v.put(MediaStore.Images.Media.IS_PENDING, 0);

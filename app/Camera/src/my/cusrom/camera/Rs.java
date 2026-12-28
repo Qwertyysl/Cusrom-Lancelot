@@ -55,6 +55,8 @@ final class Rs {
     static native boolean hdrFinish(long h, double ev);
     static native boolean hdrRender(long h, int y0, int[] out, int n);
     static native String hdrNote(long h);
+    static native boolean hdrFrame(long h, android.graphics.Bitmap b);
+    static native boolean hdrRenderFrame(long h, android.graphics.Bitmap out);
 
     static native long nightNew(int w, int h);
     static native void nightFree(long h);

@@ -34,6 +34,7 @@ dependencies = [
 name = "cusassistant"
 version = "0.1.0"
 dependencies = [
+ "cusrom-bitmap",
  "cusrom-core",
  "jni",
 ]
@@ -50,7 +51,15 @@ dependencies = [
 name = "cuscamera"
 version = "0.1.0"
 dependencies = [
+ "cusrom-bitmap",
  "cusrom-core",
+ "jni",
+]
+
+[[package]]
+name = "cusrom-bitmap"
+version = "0.1.0"
+dependencies = [
  "jni",
 ]
 

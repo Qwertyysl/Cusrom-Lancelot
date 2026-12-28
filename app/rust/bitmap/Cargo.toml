@@ -1,0 +1,8 @@
+[package]
+name = "cusrom-bitmap"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+jni = { version = "0.21", default-features = false }

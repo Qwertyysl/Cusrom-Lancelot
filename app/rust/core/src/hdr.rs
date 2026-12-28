@@ -17,9 +17,6 @@ const SELF_W: f32 = 0.04;
 struct Tables {
     degamma: Vec<f32>,
     engamma: Vec<u8>,
-    range: Vec<f32>,
-    log2m: Vec<f32>,
-    exp2f: Vec<f32>,
 }
 
 impl Tables {
@@ -40,12 +37,6 @@ impl Tables {
                     (g.clamp(0.0, 1.0) * 255.0 + 0.5).floor() as u8
                 })
                 .collect(),
-            range: lut(8 * WQ, &|i| {
-                let d = i / WQ as f64;
-                (-d * d / (2.0 * SIGMA * SIGMA)).exp()
-            }),
-            log2m: lut(1024, &|i| (1.0 + i / 1024.0).ln() * LOG2_E),
-            exp2f: lut(1024, &|i| 2f64.powf(i / 1024.0)),
         }
     }
 
@@ -58,26 +49,6 @@ impl Tables {
     #[inline]
     fn encode(&self, l: f32) -> i32 {
         self.engamma[((l * OUTQ as f32 + 0.5) as i32).clamp(0, OUTQ as i32) as usize].into()
-    }
-
-    #[inline]
-    fn weight(&self, d: f32) -> f32 {
-        self.range.get((d.abs() * WQ as f32) as usize).copied().unwrap_or(0.0)
-    }
-
-    #[inline]
-    fn log2(&self, v: f32) -> f32 {
-        let v = if v > 1e-6 { v } else { 1e-6 };
-        let bits = v.to_bits();
-        let e = ((bits >> 23) & 255) as i32 - 127;
-        let m = f32::from_bits((bits & 0x7F_FFFF) | 0x3F80_0000);
-        e as f32 + self.log2m[((m - 1.0) * 1024.0 + 0.5) as usize]
-    }
-
-    #[inline]
-    fn exp2(&self, v: f32) -> f32 {
-        let i = v.floor();
-        self.exp2f[((v - i) * 1024.0 + 0.5) as usize] * 2f32.powi(i as i32)
     }
 }
 
@@ -122,6 +93,36 @@ pub struct Hdr {
     note: String,
 }
 
+/// Piksel setiap langkah render(); mesti membahagi CELL / 2.
+const SPAN: usize = 16;
+
+/// log2 (polinomial darjah 5 pada mantissa, ralat < 2e-5). `v` positif dan biasa.
+#[inline]
+fn log2(v: f32) -> f32 {
+    let bits = v.to_bits();
+    let e = (bits >> 23) as i32 - 127;
+    let m = f32::from_bits((bits & 0x7F_FFFF) | 0x3F80_0000);
+    let p = 0.043_928_628 * m - 0.409_475_6;
+    e as f32 + ((((p * m + 1.610_177_6) * m - 3.520_218_8) * m + 5.069_756_3) * m - 2.794_153_7)
+}
+
+/// 2^v (polinomial darjah 4 pada pecahan, ralat relatif < 4e-6); terlalu kecil = 2^-126.
+#[inline]
+fn exp2(v: f32) -> f32 {
+    let v = v.clamp(-126.0, 126.0);
+    let i = (v + 127.0) as i32; // v + 127 >= 1, jadi pemotongan = lantai
+    let f = v + 127.0 - i as f32;
+    let p = ((0.013_683_983 * f + 0.051_717_736) * f + 0.241_621_32) * f + 0.692_969_55;
+    f32::from_bits((i as u32) << 23) * (p * f + 1.000_003_6)
+}
+
+/// Berat julat Gaussian untuk beza `d` stop. Beza dibulatkan ke bawah seperti jadual asal (HdrPlus.java).
+#[inline]
+fn weight(d: f32) -> f32 {
+    let d = (d.abs() * WQ as f32) as i32 as f32 / WQ as f32;
+    exp2(d * d * (-LOG2_E / (2.0 * SIGMA * SIGMA)) as f32)
+}
+
 #[inline]
 fn rgb(y: f32, u: f32, v: f32) -> [f32; 3] {
     [y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u]
@@ -163,28 +164,43 @@ impl Hdr {
         if !y0.is_multiple_of(2) || !n.is_multiple_of(2) || px.len() != n * w || y0 + n > self.st.h {
             return false;
         }
+        self.fill(y0, n, px, w, channels);
+        true
+    }
+
+    /// Bingkai penuh terus dari bitmap RGBA (`stride` piksel setiap baris; boleh lebih besar daripada w x h).
+    pub fn frame(&mut self, px: &[i32], stride: usize) -> bool {
+        if stride < self.st.w || px.len() < stride * self.st.h {
+            return false;
+        }
+        self.fill(0, self.st.h, px, stride, |p| [0, 8, 16].map(|s| ((p >> s) & 255) as f32));
+        true
+    }
+
+    fn fill(&mut self, y0: usize, n: usize, px: &[i32], stride: usize, rgb: impl Fn(i32) -> [f32; 3] + Sync) {
+        let w = self.st.w;
         let cw = w / 2;
         let ys = self.y[y0 * w..(y0 + n) * w].chunks_mut(2 * w);
         let cs = y0 / 2 * cw..(y0 + n) / 2 * cw;
         let us = self.u[cs.clone()].chunks_mut(cw);
         let vs = self.v[cs].chunks_mut(cw);
-        par::each(px.chunks(2 * w).zip(ys).zip(us.zip(vs)), || (), |_, ((px, y), (u, v))| {
-            for (o, &p) in y.iter_mut().zip(px) {
-                let [r, g, b] = channels(p);
-                *o = (0.299 * r + 0.587 * g + 0.114 * b + 0.5) as u8; // `as` mengapit ke 255
-            }
+        par::each(px.chunks(2 * stride).zip(ys).zip(us.zip(vs)), || (), |_, ((px, y), (u, v))| {
+            let (pa, pb) = (&px[..w], &px[stride..][..w]);
+            let (ya, yb) = y.split_at_mut(w);
             for x in 0..cw {
                 let (mut su, mut sv) = (0i32, 0i32);
-                for i in [2 * x, 2 * x + 1, w + 2 * x, w + 2 * x + 1] {
-                    let [r, g, b] = channels(px[i]);
-                    su += (-0.168736 * r - 0.331264 * g + 0.5 * b) as i32;
-                    sv += (0.5 * r - 0.418688 * g - 0.081312 * b) as i32;
+                for (row, out) in [(pa, &mut *ya), (pb, &mut *yb)] {
+                    for i in [2 * x, 2 * x + 1] {
+                        let [r, g, b] = rgb(row[i]);
+                        out[i] = (0.299 * r + 0.587 * g + 0.114 * b + 0.5) as u8; // `as` mengapit ke 255
+                        su += (-0.168736 * r - 0.331264 * g + 0.5 * b) as i32;
+                        sv += (0.5 * r - 0.418688 * g - 0.081312 * b) as i32;
+                    }
                 }
                 u[x] = (128 + jround(su as f32 / 4.0)).clamp(0, 255) as u8;
                 v[x] = (128 + jround(sv as f32 / 4.0)).clamp(0, 255) as u8;
             }
         });
-        true
     }
 
     /// Gabungkan bingkai semasa ke dalam timbunan.
@@ -223,7 +239,7 @@ impl Hdr {
                         f32::from(st.u[ci]) * inv - 128.0,
                         f32::from(st.v[ci]) * inv - 128.0,
                     );
-                    row[x / CELL] += t.log2(luma(c.map(|v| t.linear(v))));
+                    row[x / CELL] += log2(luma(c.map(|v| t.linear(v))).max(1e-6));
                     cnt[x / CELL] += 1.0;
                 }
             }
@@ -246,49 +262,89 @@ impl Hdr {
 
     /// Baris ARGB keluaran bermula di `y0`.
     pub fn render(&mut self, y0: usize, out: &mut [i32]) -> bool {
+        let w = self.st.w;
+        if !out.len().is_multiple_of(w) || y0 + out.len() / w > self.st.h {
+            return false;
+        }
+        self.draw(y0, out, w, |[r, g, b]| argb(r, g, b))
+    }
+
+    /// Hasil penuh terus ke bitmap RGBA (`stride` piksel setiap baris).
+    pub fn render_frame(&mut self, out: &mut [i32], stride: usize) -> bool {
+        if stride < self.st.w || out.len() < stride * self.st.h {
+            return false;
+        }
+        let n = stride * self.st.h;
+        self.draw(0, &mut out[..n], stride, |[r, g, b]| argb(b, g, r))
+    }
+
+    fn draw(&mut self, y0: usize, out: &mut [i32], stride: usize, pack: impl Fn([i32; 3]) -> i32 + Sync) -> bool {
         let (st, t) = (&self.st, &self.t);
         let (w, cw) = (st.w, st.cw);
         let Some(l) = &self.local else { return false };
-        if !out.len().is_multiple_of(w) || y0 + out.len() / w > st.h {
-            return false;
-        }
         let inv = 1.0 / st.n as f32;
-        let gains = par::rows(out, w, || (99f32, 0f32), |mm, r, line| {
+        let gains = par::rows(out, stride, || (99f32, 0f32), |mm, r, line| {
             let y = y0 + r;
             let (r0, r1, fy) = cell(y, l.gh);
             let (top, bot) = (&l.cells[r0 * l.gw..][..l.gw], &l.cells[r1 * l.gw..][..l.gw]);
             let ys = &st.y[y * w..][..w];
             let uv = &l.uv[y / 2 * cw..][..cw];
-            for (x, o) in line.iter_mut().enumerate() {
-                let [u, v] = uv[x / 2].map(|c| f32::from(c) * inv - 128.0);
-                let lin = rgb(f32::from(ys[x]) * inv, u, v).map(|v| t.linear(v));
-                let pl = t.log2(luma(lin));
-                let (c0, c1, fx) = cell(x, l.gw);
+            // sel berjiran sama untuk setiap SPAN piksel (sempadan sel jatuh pada gandaan CELL / 2), jadi gelung
+            // di bawah tiada jadual kecuali gamma dan boleh divektorkan oleh pengkompil
+            for (i, o) in line[..w].chunks_mut(SPAN).enumerate() {
+                let x0 = i * SPAN;
+                let n = o.len();
+                let mut lin = [[0f32; SPAN]; 3];
+                for x in 0..n {
+                    let [u, v] = uv[(x0 + x) / 2].map(|c| f32::from(c) * inv - 128.0);
+                    let c = rgb(f32::from(ys[x0 + x]) * inv, u, v);
+                    for (l, c) in lin.iter_mut().zip(c) {
+                        l[x] = t.linear(c);
+                    }
+                }
+                let mut pl = [0f32; SPAN];
+                for x in 0..SPAN {
+                    pl[x] = log2(luma([lin[0][x], lin[1][x], lin[2][x]]).max(1e-6));
+                }
                 // gandaan piksel sendiri (untuk piksel yang jauh berbeza dari semua sel berjiran)
-                let oi = ((pl + 24.0) * 64.0 + 0.5) as usize;
-                let og = l.own[oi.min(l.own.len() - 1)];
-                let near = [
-                    (top[c0], (1.0 - fx) * (1.0 - fy)),
-                    (top[c1], fx * (1.0 - fy)),
-                    (bot[c0], (1.0 - fx) * fy),
-                    (bot[c1], fx * fy),
-                ];
-                let (mut sw, mut sg) = (0f32, 0f32);
-                for ((b, g), k) in near {
-                    let k = k * t.weight(pl - b);
-                    sw += k;
-                    sg += k * g;
+                let (mut sw, mut sg) = ([SELF_W; SPAN], [0f32; SPAN]);
+                for x in 0..n {
+                    let oi = ((pl[x] + 24.0) * 64.0 + 0.5) as usize;
+                    sg[x] = SELF_W * l.own[oi.min(l.own.len() - 1)];
                 }
-                let g = t.exp2((sg + SELF_W * og) / (sw + SELF_W));
-                *mm = (mm.0.min(g), mm.1.max(g));
-                let mut c = lin.map(|v| v * g);
-                // terlebih putih: skala bersama (warna kekal), bukan klip setiap saluran
-                let mx = c[0].max(c[1]).max(c[2]);
-                if mx > 1.0 {
-                    c = c.map(|v| v / mx);
+                let (c0, c1, _) = cell(x0, l.gw);
+                let mut fx = [0f32; SPAN];
+                for (x, f) in fx.iter_mut().enumerate() {
+                    let g = ((x0 + x) as f32 + 0.5) / CELL as f32 - 0.5;
+                    *f = (g - c0 as f32).clamp(0.0, 1.0);
                 }
-                let [r, g, b] = c.map(|v| t.encode(v));
-                *o = argb(r, g, b);
+                for ((b, g), right, ky) in
+                    [(top[c0], 0f32, 1.0 - fy), (top[c1], 1.0, 1.0 - fy), (bot[c0], 0.0, fy), (bot[c1], 1.0, fy)]
+                {
+                    for x in 0..SPAN {
+                        let k = ky * (1.0 - right - fx[x] + 2.0 * right * fx[x]) * weight(pl[x] - b);
+                        sw[x] += k;
+                        sg[x] += k * g;
+                    }
+                }
+                let mut gn = [0f32; SPAN];
+                for x in 0..SPAN {
+                    gn[x] = exp2(sg[x] / sw[x]);
+                }
+                for g in &gn[..n] {
+                    *mm = (mm.0.min(*g), mm.1.max(*g));
+                }
+                for x in 0..SPAN {
+                    let c = [lin[0][x] * gn[x], lin[1][x] * gn[x], lin[2][x] * gn[x]];
+                    // terlebih putih: skala bersama (warna kekal), bukan klip setiap saluran
+                    let k = 1.0 / c[0].max(c[1]).max(c[2]).max(1.0);
+                    for i in 0..3 {
+                        lin[i][x] = c[i] * k;
+                    }
+                }
+                for (x, o) in o.iter_mut().enumerate() {
+                    *o = pack([t.encode(lin[0][x]), t.encode(lin[1][x]), t.encode(lin[2][x])]);
+                }
             }
         });
         for g in gains {

@@ -103,6 +103,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private int hdrSceneTicks;
     private volatile boolean hdrBusy;
     private final java.util.List<byte[]> hdrFrames = new java.util.ArrayList<>();
+    /** Dalam kunci hdrFrames: gabungan burst semasa. */
+    private HdrMerge hdrMerge;
     private Cam.Shot hdrShot;
     private int hdrExpect, hdrLostN;
     private boolean capturing;
@@ -737,6 +739,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     @Override public void onJpeg(byte[] jpeg, Cam.Shot shot) {
         main.removeCallbacks(photoTimeout);
+        Log.i(TAG, "JPEG dari HAL " + (System.currentTimeMillis() - shot.time) + " ms selepas shutter");
         Saver.Job j = baseJob(shot);
         j.jpeg = jpeg;
         main.post(() -> submit(j));
@@ -789,6 +792,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         synchronized (hdrFrames) {
             boolean first = hdrBegin(shot, count);
             hdrFrames.add(jpeg);
+            hdrMerge.add(jpeg);
             if (first) main.post(() -> {
                 main.removeCallbacks(photoTimeout);
                 main.removeCallbacks(hdrTimeout);
@@ -810,6 +814,8 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
     private boolean hdrBegin(Cam.Shot shot, int count) {
         if (hdrShot == shot && hdrExpect > 0) return false;
         hdrFrames.clear();
+        if (hdrMerge != null) hdrMerge.one.shutdown();   // burst lama ditinggalkan
+        hdrMerge = new HdrMerge();
         hdrShot = shot; hdrExpect = count; hdrLostN = 0;
         return true;
     }
@@ -838,11 +844,14 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
 
     /** Thread utama: gabung bingkai di thread latar; tangkapan seterusnya biasa sehingga siap. */
     private void hdrProcess() {
-        final java.util.List<byte[]> frames;
+        final HdrMerge merge;
+        final int frames;
         final Cam.Shot shot;
         synchronized (hdrFrames) {
             if (hdrFrames.isEmpty()) return;
-            frames = new java.util.ArrayList<>(hdrFrames);
+            frames = hdrFrames.size();
+            merge = hdrMerge;
+            hdrMerge = null;
             hdrFrames.clear();
             shot = hdrShot;
             hdrExpect = 0;
@@ -855,12 +864,13 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
             Bitmap out = null;
             long t0 = System.currentTimeMillis();
             try {
-                out = hdrMerge(frames);
+                out = merge.finish();
             } catch (Throwable t) {
                 Log.e(TAG, "HDR+: gabungan gagal", t);
             }
             final Bitmap res = out;
-            Log.i(TAG, "HDR+: " + frames.size() + " bingkai diproses dalam " + (System.currentTimeMillis() - t0) + " ms");
+            Log.i(TAG, "HDR+: " + frames + " bingkai, siap " + (System.currentTimeMillis() - t0) + " ms selepas bingkai terakhir, "
+                    + (shot == null ? 0 : System.currentTimeMillis() - shot.time) + " ms selepas shutter");
             main.post(() -> {
                 hdrBusy = false;
                 cam.setHdrScene(hdrSceneOn);
@@ -877,36 +887,71 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         }, "hdrplus").start();
     }
 
-    /** JPEG bingkai -> YUV -> HdrPlus. Bitmap hasil dalam orientasi sensor (seperti mod malam). */
-    private static Bitmap hdrMerge(java.util.List<byte[]> frames) {
-        HdrPlus hp = null;
-        int w = 0, h = 0;
-        final int step = 128;
-        try {
-        for (byte[] jpg : frames) {
-            Bitmap b = android.graphics.BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
-            if (b == null) continue;
+    /**
+     * Bingkai HDR+ dinyahkod sebaik tiba dan digabung mengikut urutan, serentak dengan tangkapan bingkai berikutnya:
+     * bila bingkai terakhir sampai, hampir semua kerja sudah siap. Paling banyak dua bitmap penuh hidup serentak.
+     */
+    private static final class HdrMerge {
+        private static final java.util.concurrent.ExecutorService DECODE = java.util.concurrent.Executors.newFixedThreadPool(2);
+        private final java.util.concurrent.ExecutorService one = java.util.concurrent.Executors.newSingleThreadExecutor();
+        private final java.util.concurrent.Semaphore room = new java.util.concurrent.Semaphore(2);
+        private HdrPlus hp;
+        private int w, h;
+        private volatile Throwable error;
+
+        void add(byte[] jpg) {
+            java.util.concurrent.Future<Bitmap> f = DECODE.submit(() -> {
+                room.acquire();
+                Bitmap b = null;
+                try { b = android.graphics.BitmapFactory.decodeByteArray(jpg, 0, jpg.length); }
+                finally { if (b == null) room.release(); }
+                return b;
+            });
+            one.execute(() -> {
+                Bitmap b = null;
+                try {
+                    b = f.get();
+                    if (b != null && error == null) merge(b);
+                } catch (Throwable t) {
+                    Log.e(TAG, "HDR+: bingkai", t);
+                    if (t instanceof OutOfMemoryError || t.getCause() instanceof OutOfMemoryError) error = t;
+                } finally {
+                    if (b != null) { b.recycle(); room.release(); }
+                }
+            });
+        }
+
+        private void merge(Bitmap b) {
             if (hp == null) {
                 w = b.getWidth() & ~1; h = b.getHeight() & ~1;
                 hp = new HdrPlus(w, h);
-            } else if (b.getWidth() < w || b.getHeight() < h) { b.recycle(); continue; }
-            int[] px = new int[w * step];
-            for (int y = 0; y < h; y += step) {
-                int rows = Math.min(step, h - y);
-                b.getPixels(px, 0, w, 0, y, w, rows);
-                hp.argb(y, rows, px);
+            } else if (b.getWidth() < w || b.getHeight() < h) return;
+            if (!hp.frame(b)) {
+                int step = 128;
+                int[] px = new int[w * step];
+                for (int y = 0; y < h; y += step) {
+                    int rows = Math.min(step, h - y);
+                    b.getPixels(px, 0, w, 0, y, w, rows);
+                    hp.argb(y, rows, px);
+                }
             }
-            b.recycle();
             hp.commit();
         }
-        if (hp == null || hp.frames() == 0) return null;
-        Bitmap out = Bitmap.createBitmap(hp.w, hp.h, Bitmap.Config.ARGB_8888);
-        final int ow = hp.w;
-        hp.finish(Cam.HDR_EV, (y, rows, px) -> out.setPixels(px, 0, ow, 0, y, ow, rows));
-        Log.i(TAG, "HDR+ (" + (Rs.OK ? "rust" : "java") + "):" + hp.note);
-        return out;
-        } finally {
-            if (hp != null) hp.close();
+
+        /** Tunggu semua bingkai; bitmap hasil dalam orientasi sensor (seperti mod malam), null jika tiada. */
+        Bitmap finish() throws Exception {
+            one.shutdown();
+            if (!one.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("gabungan tergantung");
+            try {
+                if (error != null || hp == null || hp.frames() == 0) return null;
+                Bitmap out = Bitmap.createBitmap(hp.w, hp.h, Bitmap.Config.ARGB_8888);
+                final int ow = hp.w;
+                if (!hp.finish(Cam.HDR_EV, out)) hp.finish(Cam.HDR_EV, (y, rows, px) -> out.setPixels(px, 0, ow, 0, y, ow, rows));
+                Log.i(TAG, "HDR+ (" + (Rs.OK ? "rust" : "java") + "):" + hp.note);
+                return out;
+            } finally {
+                if (hp != null) hp.close();
+            }
         }
     }
 
