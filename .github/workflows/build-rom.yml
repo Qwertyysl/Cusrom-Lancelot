@@ -505,8 +505,16 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           TAG=$(cat out/TAG); PRE=""; case "$TAG" in ujian-*) PRE="--prerelease";; esac
-          gh release create "$TAG" $PRE --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md \
-            out/*.zip out/*.img out/manifest.json out/SHA256SUMS
+          # Draf dahulu, muat naik satu-satu dengan cuba semula (GitHub kadang-kadang tamat masa), terbit bila semua ada
+          gh release create "$TAG" $PRE --draft --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md
+          for f in out/*.zip out/*.img out/manifest.json out/SHA256SUMS; do
+            for i in 1 2 3 4 5; do
+              gh release upload "$TAG" "$f" --clobber && continue 2
+              echo "::warning::muat naik $f gagal (cubaan $i)"; sleep $((i * 15))
+            done
+            gh release delete "$TAG" --yes || true; exit 1
+          done
+          gh release edit "$TAG" --draft=false
 
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
         if: "!(github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true')"
