@@ -176,6 +176,7 @@ public final class LockScreenActivity extends Activity {
                 s = Bitmap.createScaledBitmap(b, Math.max(16, Math.round(b.getWidth() * k)), Math.max(16, Math.round(b.getHeight() * k)), true);
             } catch (Throwable t) { Log.w("CusRomLock", "gambar", t); }
             final Bitmap full = b, sm = s;
+            final Matrix was = new Matrix();
             main.post(() -> {
                 if (me != load || isDestroyed()) return;
                 if (full == null || sm == null) { busy = false; say(R.string.lockscr_bad); return; }
@@ -183,14 +184,17 @@ public final class LockScreenActivity extends Activity {
                 small = sm;
                 mask = cut = null;
                 fit();
+                was.set(at);
                 refresh();
             });
             byte[] m = sm == null ? null : Subject.find(this, sm);
             Bitmap k = sm == null ? null : bitmap(m, sm.getWidth(), sm.getHeight());
+            float[] spot = sm == null ? null : Subject.place(m, sm.getWidth(), sm.getHeight());
             main.post(() -> {
                 if (me != load || isDestroyed() || k == null) return;
                 mask = k;
                 cut = null;
+                frame(spot, was);
                 busy = false;
                 say(m == null ? R.string.lockscr_none : R.string.lockscr_found);
                 refresh();
@@ -218,6 +222,18 @@ public final class LockScreenActivity extends Activity {
         float k = Math.max((v[2] - v[0]) / photo.getWidth(), (v[3] - v[1]) / photo.getHeight());
         at.setScale(k, k);
         at.postTranslate((screen[0] - photo.getWidth() * k) / 2, (screen[1] - photo.getHeight() * k) / 2);
+    }
+
+    /**
+     * Bingkai mula: subjek di tengah dan kepalanya menutup kira-kira suku bawah jam, setakat yang dibenarkan foto.
+     */
+    private void frame(float[] spot, Matrix was) {
+        if (spot == null || !at.equals(was)) return;   // sudah digerakkan pengguna
+        float want = (top + tall * 0.72f) * screen[1];
+        float[] p = {spot[0] * photo.getWidth(), spot[1] * photo.getHeight()};
+        at.mapPoints(p);
+        at.postTranslate(screen[0] / 2f - p[0], want - p[1]);
+        clamp();
     }
 
     private void clamp() {

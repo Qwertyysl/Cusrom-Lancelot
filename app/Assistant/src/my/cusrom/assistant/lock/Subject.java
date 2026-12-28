@@ -51,4 +51,18 @@ public final class Subject {
         c.drawBitmap(mask, null, r, p);
         return out;
     }
+
+    /** Bahagian foto yang diliputi subjek: tengah x dan atas (0..1); null jika tiada. */
+    public static float[] place(byte[] m, int w, int h) {
+        if (m == null) return null;
+        long n = 0, sx = 0;
+        int top = -1;
+        for (int y = 0; y < h; y++) {
+            int row = 0;
+            for (int x = 0, i = y * w; x < w; x++, i++) if (m[i] < 0) { row++; sx += x; }   // >= 128
+            n += row;
+            if (top < 0 && row > w / 50) top = y;
+        }
+        return n == 0 || top < 0 ? null : new float[] {sx / (float) n / w, top / (float) h};
+    }
 }

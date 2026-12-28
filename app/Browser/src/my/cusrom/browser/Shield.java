@@ -158,13 +158,23 @@ final class Shield {
 
     private static Filters build(Context c, String[][] lists, String seed, boolean download) {
         long t0 = System.currentTimeMillis();
+        if (download) for (String[] l : lists) {
+            File f = new File(dir(c), l[0] + ".txt");
+            if (!f.isFile() || System.currentTimeMillis() - f.lastModified() > DAY) fetch(l[1], f);
+        }
+        // hasil huraian disimpan: pembukaan seterusnya membacanya terus selagi senarai sama
+        File done = new File(dir(c), lists[0][0] + ".bin");
+        long key = key(c, lists, seed);
+        Filters old = Filters.restore(done, key);
+        if (old != null) {
+            Log.i(Glue.TAG, "penapis (rust, simpanan): " + old.ruleCount + " peraturan, " + old.hostCount() + " hos, " + (System.currentTimeMillis() - t0) + " ms");
+            return old;
+        }
         Filters.Builder b = new Filters.Builder();
         b.addText(seed);
+        boolean whole = true;
         for (String[] l : lists) {
             File f = new File(dir(c), l[0] + ".txt");
-            if (download && (!f.isFile() || System.currentTimeMillis() - f.lastModified() > DAY)) {
-                fetch(l[1], f);
-            }
             if (!f.isFile()) continue;
             try {
                 b.addFile(f);
@@ -172,13 +182,28 @@ final class Shield {
                 // Senarai rosak: buang supaya muat turun seterusnya mengganti, bukan gagal setiap kali.
                 Log.w(Glue.TAG, "senarai " + l[0] + ": " + e);
                 f.delete();
+                whole = false;
             }
         }
         Filters f = b.build();
         Log.i(Glue.TAG, "penapis (" + (Rs.OK ? "rust" : "java") + "): " + f.ruleCount + " peraturan, " + f.hostCount() + " hos, "
                 + f.genericCount() + " CSS umum (" + f.droppedGeneric + " mahal dibuang), "
                 + (System.currentTimeMillis() - t0) + " ms");
+        if (whole) f.save(done, key);
         return f;
+    }
+
+    /**
+     * Susunan senarai, saiznya dan benih. Kandungan baharu membuang simpanan itu sendiri (lihat fetch); tarikh fail
+     * tidak dipakai kerana ia diubah pada setiap semakan 304.
+     */
+    private static long key(Context c, String[][] lists, String seed) {
+        long k = seed.hashCode();
+        for (String[] l : lists) {
+            File f = new File(dir(c), l[0] + ".txt");
+            for (long v : new long[] {l[0].hashCode(), f.length()}) k = (k ^ v) * 0x100000001b3L + 0x9E3779B97F4A7C15L;
+        }
+        return k;
     }
 
     static final int FAIL = 0, SAME = 1, NEW = 2;
@@ -231,6 +256,9 @@ final class Shield {
                     o.write(buf, 0, r);
                 }
             }
+            // simpanan enjin dibuang SEBELUM senarai bertukar, jadi ia tidak pernah lebih lama daripada senarai
+            File[] done = out.getParentFile().listFiles((d, x) -> x.endsWith(".bin"));
+            if (done != null) for (File f : done) f.delete();
             boolean ok = tmp.renameTo(out);
             if (ok) {
                 out.setLastModified(System.currentTimeMillis());

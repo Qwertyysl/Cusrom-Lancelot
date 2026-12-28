@@ -35,5 +35,8 @@ final class Rs {
     static native int count(long h, int what);
     static native int decide(long h, String url, String host, String pageHost);
     static native boolean hostListed(long h, String host);
+    /** Enjin siap dari fail `save`; 0 jika tiada, rosak atau dibuat daripada senarai lain. */
+    static native long restore(String path, long key);
+    static native boolean save(long h, String path, long key);
     static native String hideCss(long h, String host, boolean generic);
 }

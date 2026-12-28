@@ -48,7 +48,47 @@ struct Index {
     rules: Vec<Rule>,
     /// (cincang token, indeks peraturan), tersusun.
     toks: Vec<(u64, u32)>,
-    untokened: Vec<u32>,
+    untokened: Vec<Loose>,
+}
+
+/// Peraturan tanpa token, dengan dua kepingan 3 bait yang mesti ada dalam URL (0 = tiada syarat).
+#[derive(Clone, Copy)]
+struct Loose {
+    rule: u32,
+    need: [u16; 2],
+}
+
+/// Set kepingan 3 bait dalam satu URL: menolak hampir semua peraturan tanpa token dengan satu semakan bit.
+struct Grams([u64; 128]);
+
+fn gram(b: &[u8]) -> u16 {
+    let v = u32::from(b[0]) | u32::from(b[1]) << 8 | u32::from(b[2]) << 16;
+    (v.wrapping_mul(0x9E37_79B1) >> 19) as u16
+}
+
+impl Grams {
+    fn of(u: &[u8]) -> Self {
+        let mut g = [0u64; 128];
+        for w in u.windows(3) {
+            let h = gram(w);
+            g[usize::from(h >> 6)] |= 1 << (h & 63);
+        }
+        g[0] |= 1; // 0 = tiada syarat
+        Self(g)
+    }
+
+    fn has(&self, h: u16) -> bool {
+        self.0[usize::from(h >> 6)] >> (h & 63) & 1 == 1
+    }
+}
+
+impl Loose {
+    fn new(rule: u32, pat: &str) -> Self {
+        // jujukan terpanjang tanpa `*` dan `^` mesti muncul seadanya dalam URL
+        let lit = pat.as_bytes().split(|c| matches!(c, b'*' | b'^')).max_by_key(|s| s.len()).unwrap_or(&[]);
+        let need = if lit.len() < 3 { [0; 2] } else { [gram(&lit[lit.len() / 2 - 1..]), gram(&lit[lit.len() - 3..])] };
+        Self { rule, need }
+    }
 }
 
 impl Index {
@@ -63,7 +103,9 @@ impl Index {
                 .iter()
                 .take_while(|e| e.0 == t)
                 .any(|e| self.rules[e.1 as usize].matches(arena, req))
-        }) || self.untokened.iter().any(|&i| self.rules[i as usize].matches(arena, req))
+        }) || self.untokened.iter().any(|l| {
+            l.need.iter().all(|&g| req.grams.has(g)) && self.rules[l.rule as usize].matches(arena, req)
+        })
     }
 
     fn finish(&mut self) {
@@ -77,6 +119,7 @@ struct Req<'a> {
     url: &'a str,
     page: Option<&'a str>,
     third: bool,
+    grams: Grams,
 }
 
 #[derive(Default)]
@@ -316,7 +359,7 @@ impl Builder {
         idx.rules.push(rule);
         match tok {
             Some(t) => idx.toks.push((t, i)),
-            None => idx.untokened.push(i),
+            None => idx.untokened.push(Loose::new(i, pat)),
         }
     }
 
@@ -369,6 +412,182 @@ impl Builder {
         css(&mut f.generic_css, out.iter().map(|s| s.as_str()));
         f.generic_css.shrink_to_fit();
         f
+    }
+}
+
+// ---------------------------------------------------------------------- simpan
+
+/// Naikkan setiap kali peraturan huraian atau susunan fail berubah.
+const MAGIC: u64 = 0x4355_5346_494c_0001;
+
+/// Semakan kandungan, 8 bait sekali.
+fn sum(b: &[u8]) -> u64 {
+    let c = b.chunks_exact(8);
+    let tail = c.remainder().iter().fold(b.len() as u64, |h, &x| h << 8 ^ u64::from(x));
+    c.fold(tail, |h, x| {
+        (h ^ u64::from_le_bytes(x.try_into().unwrap_or_default())).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
+    })
+}
+
+struct Out(Vec<u8>);
+
+impl Out {
+    fn n(&mut self, v: usize) {
+        self.0.extend((v as u32).to_le_bytes());
+    }
+    fn str(&mut self, s: &str) {
+        self.n(s.len());
+        self.0.extend(s.as_bytes());
+    }
+    fn longs(&mut self, v: &[u64]) {
+        self.n(v.len());
+        v.iter().for_each(|x| self.0.extend(x.to_le_bytes()));
+    }
+    fn strs<'a>(&mut self, n: usize, v: impl Iterator<Item = &'a Box<str>>) {
+        self.n(n);
+        v.for_each(|s| self.str(s));
+    }
+}
+
+/// Pembaca yang tidak pernah panik: fail rosak menjadi None dan senarai dihurai semula.
+struct In<'a>(&'a [u8]);
+
+impl<'a> In<'a> {
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let (a, b) = self.0.split_at_checked(n)?;
+        self.0 = b;
+        Some(a)
+    }
+    fn n(&mut self) -> Option<usize> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?) as usize)
+    }
+    fn u32(&mut self) -> Option<u32> {
+        Some(self.n()? as u32)
+    }
+    fn long(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
+    }
+    fn str(&mut self) -> Option<&'a str> {
+        let n = self.n()?;
+        std::str::from_utf8(self.take(n)?).ok()
+    }
+    fn longs(&mut self) -> Option<Vec<u64>> {
+        let n = self.n()?;
+        let b = self.take(n.checked_mul(8)?)?;
+        Some(b.chunks_exact(8).map(|x| u64::from_le_bytes(x.try_into().unwrap_or_default())).collect())
+    }
+    fn strs<C: FromIterator<Box<str>>>(&mut self) -> Option<C> {
+        (0..self.n()?).map(|_| self.str().map(Into::into)).collect()
+    }
+    fn span(&mut self, arena: &str) -> Option<Span> {
+        let s = Span(self.u32()?, self.u32()?);
+        arena.get(s.0 as usize..s.1 as usize).map(|_| s)
+    }
+}
+
+impl Index {
+    fn write(&self, o: &mut Out) {
+        o.n(self.rules.len());
+        for r in &self.rules {
+            o.n(r.pat.0 as usize);
+            o.n(r.pat.1 as usize);
+            let party = match r.party {
+                Party::Any => 0,
+                Party::Third => 1,
+                Party::First => 2,
+            };
+            o.0.push(
+                party | u8::from(r.host_anchor) << 2 | u8::from(r.start_anchor) << 3 | u8::from(r.end_anchor) << 4
+                    | u8::from(r.domains.is_some()) << 5,
+            );
+            if let Some(d) = &r.domains {
+                o.strs(d.inc.len(), d.inc.iter());
+                o.strs(d.exc.len(), d.exc.iter());
+            }
+        }
+        o.n(self.toks.len());
+        for t in &self.toks {
+            o.0.extend(t.0.to_le_bytes());
+            o.n(t.1 as usize);
+        }
+        o.n(self.untokened.len());
+        self.untokened.iter().for_each(|l| o.n(l.rule as usize));
+    }
+
+    fn read(i: &mut In, arena: &str) -> Option<Self> {
+        let mut x = Self::default();
+        for _ in 0..i.n()? {
+            let pat = i.span(arena)?;
+            let f = i.take(1)?[0];
+            x.rules.push(Rule {
+                pat,
+                host_anchor: f & 4 != 0,
+                start_anchor: f & 8 != 0,
+                end_anchor: f & 16 != 0,
+                party: [Party::Any, Party::Third, Party::First][usize::from(f & 3).min(2)],
+                domains: if f & 32 != 0 { Some(Box::new(Domains { inc: i.strs()?, exc: i.strs()? })) } else { None },
+            });
+        }
+        let n = x.rules.len() as u32;
+        for _ in 0..i.n()? {
+            x.toks.push((i.long()?, i.u32().filter(|&r| r < n)?));
+        }
+        for _ in 0..i.n()? {
+            let r = i.u32().filter(|&r| r < n)?;
+            x.untokened.push(Loose::new(r, x.rules[r as usize].pat.of(arena)));
+        }
+        Some(x)
+    }
+}
+
+impl Filters {
+    /// Enjin siap guna untuk dibaca semula oleh `restore`; `key` mengenal pasti senarai asalnya.
+    pub fn save(&self, key: u64) -> Vec<u8> {
+        let mut o = Out(Vec::with_capacity(self.arena.len() + self.hosts.len() * 8 + (1 << 20)));
+        o.str(&self.arena);
+        o.str(&self.generic_css);
+        for v in [&self.hosts, &self.hosts3p, &self.allow_hosts] {
+            o.longs(v);
+        }
+        for x in [&self.block, &self.except, &self.redirect] {
+            x.write(&mut o);
+        }
+        o.n(self.specific.len());
+        for (h, s) in &self.specific {
+            o.0.extend(h.to_le_bytes());
+            o.n(s.0 as usize);
+            o.n(s.1 as usize);
+        }
+        for v in [&self.no_generic, &self.no_cosmetic] {
+            o.strs(v.len(), v.iter());
+        }
+        for n in [self.rule_count, self.generic_count, self.dropped_generic] {
+            o.n(n);
+        }
+        let body = sum(&o.0);
+        [MAGIC, key, body].iter().flat_map(|v| v.to_le_bytes()).chain(o.0.iter().copied()).collect()
+    }
+
+    /// None jika fail rosak, versi lain, atau dibuat daripada senarai lain.
+    pub fn restore(data: &[u8], key: u64) -> Option<Self> {
+        let mut i = In(data);
+        if i.long()? != MAGIC || i.long()? != key || i.long()? != sum(i.0) {
+            return None;
+        }
+        let mut f = Self { arena: i.str()?.into(), generic_css: i.str()?.into(), ..Self::default() };
+        for v in [&mut f.hosts, &mut f.hosts3p, &mut f.allow_hosts] {
+            *v = i.longs()?;
+        }
+        for x in [&mut f.block, &mut f.except, &mut f.redirect] {
+            *x = Index::read(&mut i, &f.arena)?;
+        }
+        for _ in 0..i.n()? {
+            f.specific.push((i.long()?, i.span(&f.arena)?));
+        }
+        f.no_generic = i.strs()?;
+        f.no_cosmetic = i.strs()?;
+        (f.rule_count, f.generic_count, f.dropped_generic) = (i.n()?, i.n()?, i.n()?);
+        i.0.is_empty().then_some(f)
     }
 }
 
@@ -556,7 +775,7 @@ impl Filters {
         let url = url.to_lowercase();
         let toks: Vec<u64> =
             runs(&url).filter(|(s, e)| e - s >= 2).map(|(s, e)| hash(&url[s..e])).collect();
-        let req = Req { url: &url, page, third };
+        let req = Req { url: &url, page, third, grams: Grams::of(url.as_bytes()) };
         let hit = host_hit || self.block.any(&self.arena, &toks, &req);
         let rd = self.redirect.any(&self.arena, &toks, &req);
         if (!hit && !rd) || self.except.any(&self.arena, &toks, &req) {
@@ -719,4 +938,52 @@ pub fn site(host: &str) -> &str {
         return host[..prev].rfind('.').map_or(host, |p2| &host[p2 + 1..]);
     }
     &host[prev + 1..]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIST: &str = "||iklan.com^\n||jejak.net^$third-party\n@@||baik.iklan.com/js/\n/*xmtl$domain=a.com|~b.a.com\nbanner*ad.gif|\n\
+        ||x.com/a^$redirect=noopjs\n##.ad\na.com,b.my##.iklan\n@@||c.com^$generichide\n0.0.0.0 hos.my\n_x\n";
+
+    fn make() -> Filters {
+        let mut b = Builder::default();
+        b.add_bytes(LIST.as_bytes());
+        b.build()
+    }
+
+    #[test]
+    fn simpanan_sama_dan_fail_rosak_ditolak() {
+        let f = make();
+        let d = f.save(9);
+        let g = Filters::restore(&d, 9).unwrap();
+        for u in ["https://iklan.com/a", "https://q.a.com/z/1xmtl", "https://q.com/banner/1/ad.gif", "https://x.com/a?b", "https://baik.iklan.com/js/x", "https://z.com/a_x"] {
+            for p in [None, Some("a.com"), Some("b.a.com")] {
+                let h = &u[8..].split('/').next().unwrap();
+                assert_eq!(f.decide(u, h, p), g.decide(u, h, p));
+            }
+        }
+        assert_eq!(f.decide("https://q.a.com/z/1xmtl", "q.a.com", Some("a.com")), BLOCK);
+        assert_eq!(f.decide("https://z.com/a_x", "z.com", None), BLOCK); // corak 2 aksara tiada kepingan
+        for h in ["a.com", "c.com", "z.b.my"] {
+            assert_eq!(f.hide_css(h, true), g.hide_css(h, true));
+        }
+        assert!(Filters::restore(&d, 8).is_none());
+        for n in 0..d.len() {
+            assert!(Filters::restore(&d[..n], 9).is_none());
+            let mut x = d.clone();
+            x[n] ^= 0x41;
+            assert!(Filters::restore(&x, 9).is_none(), "bait {n}");
+            // isi rosak dengan semakan yang betul: ditolak atau dibaca, tidak pernah panik
+            if n >= 24 {
+                let s = sum(&x[24..]).to_le_bytes();
+                x[16..24].copy_from_slice(&s);
+                if let Some(f) = Filters::restore(&x, 9) {
+                    f.decide("https://iklan.com/a?banner=1", "iklan.com", Some("a.com"));
+                    f.hide_css("a.com", true);
+                }
+            }
+        }
+    }
 }

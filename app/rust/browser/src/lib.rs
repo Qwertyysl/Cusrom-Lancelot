@@ -66,6 +66,27 @@ pub extern "system" fn Java_my_cusrom_browser_Rs_build(_: JNIEnv, _: JClass, b: 
     })
 }
 
+/// Enjin siap yang disimpan oleh `save` untuk senarai yang sama; 0 = hurai semula.
+#[no_mangle]
+pub extern "system" fn Java_my_cusrom_browser_Rs_restore(mut env: JNIEnv, _: JClass, path: JString, key: jlong) -> jlong {
+    guard(0, || {
+        let f = text(&mut env, &path).and_then(|p| std::fs::read(p).ok()).and_then(|d| Filters::restore(&d, key as u64));
+        f.map_or(0, |f| Box::into_raw(Box::new(f)) as jlong)
+    })
+}
+
+/// Tulis melalui fail sementara supaya fail separuh siap tidak pernah dibaca.
+#[no_mangle]
+pub extern "system" fn Java_my_cusrom_browser_Rs_save(mut env: JNIEnv, _: JClass, h: jlong, path: JString, key: jlong) -> jboolean {
+    guard(0, || {
+        let Some(p) = text(&mut env, &path) else { return 0 };
+        let t = format!("{p}.baru");
+        // SAFETY: lihat `filters`.
+        let d = unsafe { filters(h) }.save(key as u64);
+        (std::fs::write(&t, d).is_ok() && std::fs::rename(&t, &p).is_ok()).into()
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_my_cusrom_browser_Rs_free(_: JNIEnv, _: JClass, h: jlong) {
     // SAFETY: dipanggil sekali oleh Cleaner.

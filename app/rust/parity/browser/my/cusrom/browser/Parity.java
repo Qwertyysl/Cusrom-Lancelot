@@ -56,7 +56,17 @@ public final class Parity {
         return b.toString();
     }
 
-    private static void dump(String name, Filters f, List<String> hosts, List<String> pages, int n) {
+    private static void dump(String name, Filters f, List<String> hosts, List<String> pages, int n) throws Exception {
+        if (Rs.OK) {   // keputusan diambil daripada enjin yang disimpan dan dibaca semula
+            File t = File.createTempFile("tapis", ".bin");
+            f.save(t, 7);
+            if (Filters.restore(t, 8) != null) throw new AssertionError("kunci salah diterima");
+            long t0 = System.nanoTime();
+            f = Filters.restore(t, 7);
+            if (f == null) throw new AssertionError("simpanan tidak dapat dibaca");
+            System.err.printf("%s: dibaca semula %d us, %d KB%n", name, (System.nanoTime() - t0) / 1000, t.length() / 1024);
+            t.delete();
+        }
         System.out.println("== " + name + " peraturan=" + f.ruleCount + " css=" + f.genericCount() + " buang=" + f.droppedGeneric);
         StringBuilder b = new StringBuilder();
         int[] tot = new int[3];

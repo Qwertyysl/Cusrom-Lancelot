@@ -65,6 +65,27 @@ final class Filters {
             "noopvast-2.0", "noop-vast2.xml", "noopvast-3.0", "noop-vast3.xml", "noopvast-4.0", "noop-vast4.xml",
             "noopvmap-1.0", "noop-vmap1.0.xml", "click2load.html"));
 
+    private void own(final long h) {
+        nat = h;
+        ruleCount = Rs.count(h, 0);
+        droppedGeneric = Rs.count(h, 3);
+        Rs.CLEANER.register(this, () -> Rs.free(h));
+    }
+
+    /** Enjin yang sudah dihurai pada pembukaan lalu; null = hurai semula. */
+    static Filters restore(File f, long key) {
+        long h = Rs.OK && f.isFile() ? Rs.restore(f.getPath(), key) : 0;
+        if (h == 0) return null;
+        Filters r = new Filters();
+        r.own(h);
+        return r;
+    }
+
+    void save(File f, long key) {
+        if (nat == 0) return;
+        try { Rs.save(nat, f.getPath(), key); } finally { Reference.reachabilityFence(this); }
+    }
+
     // ------------------------------------------------------------------ bina
     static final class Builder {
         private long nb = Rs.OK ? Rs.builderNew() : 0;
@@ -246,10 +267,7 @@ final class Filters {
                 final long h = Rs.build(nb);
                 nb = 0;
                 if (h == 0) return f;
-                f.nat = h;
-                f.ruleCount = Rs.count(h, 0);
-                f.droppedGeneric = Rs.count(h, 3);
-                Rs.CLEANER.register(f, () -> Rs.free(h));
+                f.own(h);
                 return f;
             }
             f.hosts = hosts.sorted();

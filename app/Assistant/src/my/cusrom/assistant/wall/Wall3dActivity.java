@@ -180,7 +180,9 @@ public final class Wall3dActivity extends Activity {
                 photo = full;
                 small = sm;
                 mask = k;
-                cx = cy = 0.5f;
+                float[] spot = Subject.place(m, sm.getWidth(), sm.getHeight());
+                cx = spot == null ? 0.5f : spot[0];   // subjek di tengah skrin
+                cy = 0.5f;
                 zoom = 1;
                 busy = false;
                 enable();
