@@ -45,7 +45,7 @@ public final class Gaya {
         }
     }
 
-    /** Warna fungsi; cukup pekat untuk ikon dan teks putih di atasnya. */
+    /** Warna fungsi gaya Kapsul; cukup pekat untuk ikon dan teks putih di atasnya. */
     private static int tone(String id) {
         switch (id) {
             case "wifi": case "bt": case "cast": return 0xFF1467E8;
@@ -54,25 +54,26 @@ public final class Gaya {
             case "focus": case "game": return 0xFF6A4BE0;
             case "rec": case "rot": return 0xFFD02F36;
             case "dns": return 0xFF08756F;
-            case "torch": return cur == KAPSUL ? 0xFFFFD257 : 0xFF2B2C33;
-            default: return cur == KAPSUL ? Cc.ON : 0xFF2B2C33;
+            case "torch": return 0xFFFFD257;
+            default: return Cc.ON;
         }
     }
 
     static int on(String id) {
         if (cur == PIXEL) return Cc.ON;
-        if (cur == IOS && dark) return 0xFFFFFFFF;   // gelap: butang putih, ikon berwarna; cerah: sebaliknya
+        // iOS: satu warna sahaja. Gelap: putih dengan ikon gelap; cerah: warna tema dengan ikon putih
+        if (cur == IOS) return dark ? 0xFFFFFFFF : Cc.ON;
         return tone(id);
     }
 
     static int onFg(String id) {
         if (cur == PIXEL) return Cc.ON_FG;
-        if (cur == IOS) return dark ? tone(id) : 0xFFFFFFFF;
+        if (cur == IOS) return dark ? 0xFF1B1C22 : Cc.ON_FG;
         int t = tone(id);
         return t == Cc.ON ? Cc.ON_FG : "torch".equals(id) ? 0xFF3B2A00 : 0xFFFFFFFF;
     }
 
     static int fill() { return cur != PIXEL && dark ? 0xFFF4F4F7 : Cc.ON; }
 
-    static int fillFg() { return cur != PIXEL && dark ? 0xFF555B6C : Cc.ON_FG; }
+    static int fillFg() { return cur != PIXEL && dark ? (cur == IOS ? 0xFF1B1C22 : 0xFF555B6C) : Cc.ON_FG; }
 }
