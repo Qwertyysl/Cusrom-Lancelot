@@ -36,6 +36,7 @@ public final class LockStore {
 
     static void setOn(Context c, boolean on) {
         int v = on ? (int) (System.currentTimeMillis() / 1000 & 0x7FFFFFFF) : 0;
+        Settings.Global.putInt(c.getContentResolver(), "cusrom_lock_try", 0);
         Settings.Global.putInt(c.getContentResolver(), KEY, v);
     }
 

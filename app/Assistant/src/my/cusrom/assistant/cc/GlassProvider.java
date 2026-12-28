@@ -42,7 +42,7 @@ public final class GlassProvider extends ContentProvider {
         if (pm.checkSignatures(uid, Process.myUid()) == PackageManager.SIGNATURE_MATCH) return;
         String[] ps = pm.getPackagesForUid(uid);
         if (ps != null) for (String p : ps) {
-            if (!p.equals("com.android.launcher3") && !p.equals("org.lineageos.glimpse")) continue;
+            if (!p.equals("com.android.launcher3") && !p.equals("org.lineageos.glimpse") && !p.equals("com.android.systemui")) continue;
             try {
                 if ((pm.getApplicationInfo(p, 0).flags & ApplicationInfo.FLAG_SYSTEM) != 0) return;
             } catch (PackageManager.NameNotFoundException ignored) { }

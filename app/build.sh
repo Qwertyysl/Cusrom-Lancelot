@@ -82,8 +82,9 @@ cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
 ls -l "$OUT/cusrom-services.dex"
 
 # Latar kaca app LineageOS: dex tambahan yang dipasang oleh repack/apkglass.py
-#   launcher -> laci app dan Recents; appglass -> galeri (Glimpse)
-for g in launcher appglass; do
+#   launcher -> laci app dan Recents; appglass -> galeri (Glimpse);
+#   sysui -> jam kaca skrin kunci dalam SystemUI
+for g in launcher appglass sysui; do
   mkdir -p "$W/$g/stub" "$W/$g/cls" "$W/$g/dex"
   javac --release 17 -cp "$JAR" -d "$W/$g/stub" $(find "$HERE/$g/stubs" -name '*.java')
   javac --release 17 -cp "$JAR:$W/$g/stub" -d "$W/$g/cls" $(find "$HERE/$g/src" "$HERE/shared/src" -name '*.java')

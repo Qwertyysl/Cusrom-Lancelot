@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Latar kaca app LineageOS: apkglass.py <launcher|galeri> <app.apk> <dex kita> <out.apk>
+"""Latar kaca app LineageOS: apkglass.py <launcher|galeri|sysui> <app.apk> <dex kita> <out.apk>
 
 - launcher: ScrimView dalam res/layout/launcher.xml -> kelas kita (laci app, Recents)
+- sysui: ScrimView dalam res/layout/super_notification_shade.xml -> kelas kita (jam kaca skrin kunci)
 - galeri: CoreComponentFactory dalam AndroidManifest.xml -> kilang kita (Glimpse)
 - nama baharu sama panjang, jadi XML binari kekal sah; dex kita ditambah sebagai classesN.dex berikutnya
 
@@ -23,6 +24,8 @@ TARGETS = {
                  "my.cusrom.glass.launcher.ScrimInGlass"),
     "galeri": ("AndroidManifest.xml", "androidx.core.app.CoreComponentFactory",
                "my.cusrom.glass.app.GlassComponentFact"),
+    "sysui": ("res/layout/super_notification_shade.xml", "com.android.systemui.scrim.ScrimView",
+              "my.cusrom.glass.sysui.ScrimGlassView"),
 }
 MAGIC = b"APK Sig Block 42"
 assert all(len(o) == len(n) for _, o, n in TARGETS.values())

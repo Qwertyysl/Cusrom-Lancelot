@@ -228,6 +228,7 @@ def main():
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
     ap.add_argument("--l3dex", help="cusrom-launcher.dex (latar kaca laci app dan Recents)")
+    ap.add_argument("--uidex", help="cusrom-sysui.dex (jam kaca skrin kunci dalam SystemUI)")
     ap.add_argument("--appdex", help="cusrom-appglass.dex (latar kaca galeri Glimpse)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
@@ -693,9 +694,9 @@ def main():
                 print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
 
     rec_note = "tidak"
-    if hide_rec:
-        # SystemUI: cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
-        log("Patch SystemUI (sorok cip rakam skrin)")
+    if hide_rec or a.uidex:
+        # SystemUI: jam kaca skrin kunci, dan cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
+        log("Patch SystemUI (sorok cip rakam skrin, jam kaca)")
         se = imgs["system_ext"]
         udir = "/priv-app/SystemUI"
         if "SystemUI.apk" in subprocess.run(["debugfs", "-R", f"ls -p {udir}", se],
@@ -704,15 +705,26 @@ def main():
             ut.mkdir(parents=True, exist_ok=True)
             uo = work / "SystemUI.orig.apk"
             run("debugfs", "-R", f"dump {udir}/SystemUI.apk {uo}", se)
-            rc = patch("sysuipatch", uo, ut / "SystemUI.apk")
+            un = ut / "SystemUI.apk"
+            chip = hide_rec and patch("sysuipatch", uo, un) == 0
+            glass = False
+            if a.uidex:
+                src = work / "SystemUI.kaca.apk"
+                shutil.copy(un if chip else uo, src)
+                glass = subprocess.run([sys.executable, "-I", HERE / "apkglass.py", "sysui", src, a.uidex, un]).returncode == 0
+                src.unlink()
+                if not glass:
+                    print("::warning::jam kaca skrin kunci tidak dipasang")
             uo.unlink()
-            if rc == 0:
+            if hide_rec and not chip:
+                print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
+            if chip or glass:
                 # odex/vdex lama tak sepadan -> buang; BootDexopt (sysservice) kompil semula selepas boot
                 stale = [f"{udir}/oat/{a}/SystemUI.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
                 run(*tool("ext4inject"), se, "--add", work / "suitree", "--remove", *stale)
-                rec_note = "ya"
+                rec_note = "ya" if chip else "tidak"
             else:
-                print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
+                shutil.rmtree(work / "suitree")
         else:
             print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
 

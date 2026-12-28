@@ -37,7 +37,7 @@ public final class LockFace extends View {
     private final Matrix subjectAt = new Matrix(), move = new Matrix();
     private Bitmap wall, subject;
     private String now = "", old = "", day = "";
-    private boolean fixed;
+    private boolean fixed, broken;
     private long enterAt = -ENTER * 9, rollAt = -ROLL * 9, sizeAt = -RESIZE * 9;
     /** Pecahan tinggi skrin: atas angka, tinggi angka. */
     private float top = 0.165f, tall = 0.25f, fromTop = top, fromTall = tall, toTop = top, toTall = tall;
@@ -123,7 +123,22 @@ public final class LockFace extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { glass.setShader(null); sweep = null; }
 
+    /** Lukisan gagal: pemanggil patut kembali kepada jam asal. */
+    public boolean broken() { return broken; }
+
     @Override protected void onDraw(Canvas c) {
+        if (broken) return;
+        int save = c.save();
+        try {
+            face(c);
+        } catch (Throwable t) {
+            android.util.Log.w("CusRomLock", "lukis", t);
+            broken = true;
+        }
+        c.restoreToCount(save);
+    }
+
+    private void face(Canvas c) {
         int w = getWidth(), h = getHeight(), n = now.length();
         if (w == 0 || h == 0 || n == 0) return;
         long t = SystemClock.uptimeMillis();
