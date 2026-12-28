@@ -3,7 +3,7 @@
 uji_kaca() {
   local H="$1/uji-kaca" X="$2" T=/tmp/ujikaca U=ujian.kaca JAR BT L
   JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar; BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
-  mkdir -p $T/cls $T/gen
+  rm -rf /tmp/ujikaca; mkdir -p $T/cls $T/gen
   "$BT/aapt2" compile --dir "$H/res" -o $T/res.zip && "$BT/aapt2" link -I "$JAR" --manifest "$H/AndroidManifest.xml" --java $T/gen -o $T/a.apk $T/res.zip &&
     javac -nowarn --release 17 -cp "$JAR" -d $T/cls $(find "$H/src" $T/gen -name '*.java') &&
     "$BT/d8" --min-api 33 --lib "$JAR" --output $T $(find $T/cls -name '*.class') &&

@@ -71,7 +71,7 @@ semua _gelap
 sh cmd uimode night no; sleep 3
 semua _cerah
 # pulau Live Activity: berapa bingkai dilukis semasa muzik dimainkan (kelihatan, dan dalam app skrin penuh)
-mkdir -p /tmp/w/m; cat > /tmp/w/Muzik.java <<'JAVA'
+rm -f /tmp/w/k.jks /tmp/w/m0.apk; mkdir -p /tmp/w/m; cat > /tmp/w/Muzik.java <<'JAVA'
 package ujian.muzik;
 import android.media.MediaMetadata;
 import android.media.session.*;
