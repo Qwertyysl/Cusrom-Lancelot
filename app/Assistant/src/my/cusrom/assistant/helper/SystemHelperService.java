@@ -38,6 +38,7 @@ public class SystemHelperService extends AccessibilityService {
                 lock.onScreenOff();
                 pocket.onScreenOff();
                 my.cusrom.assistant.notif.Pill.dropAll();   // tiada pil/kad di atas skrin kunci
+                my.cusrom.assistant.vol.Vol.screen(false);
                 try { my.cusrom.assistant.cc.Cc.screen(false); }   // Pusat Kawalan tidak kekal di atas skrin kunci
                 catch (Throwable t) { android.util.Log.w("CusRomCC", "skrin mati", t); }
                 my.cusrom.assistant.notif.CallUi.refresh();
@@ -76,6 +77,7 @@ public class SystemHelperService extends AccessibilityService {
         my.cusrom.assistant.notif.CallUi.attach(this);
         my.cusrom.assistant.notif.MediaPill.attach(this);
         try { my.cusrom.assistant.update.OtaProgressService.resumeIfActive(this); } catch (Throwable t) { android.util.Log.w("CusRomOta", "sambung", t); }
+        try { my.cusrom.assistant.vol.Vol.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomVol", "attach", t); }
         try { my.cusrom.assistant.cc.Cc.attach(this); } catch (Throwable t) { android.util.Log.w("CusRomCC", "attach", t); }
         my.cusrom.assistant.torch.Torch.ensureQsTile(this);
         my.cusrom.assistant.dns.DnsWidget.attach(this);
@@ -183,6 +185,7 @@ public class SystemHelperService extends AccessibilityService {
         my.cusrom.assistant.face.FaceLockUi.hide();
         sInstance = null;
         my.cusrom.assistant.notif.Pill.detach();
+        try { my.cusrom.assistant.vol.Vol.detach(); } catch (Throwable t) { android.util.Log.w("CusRomVol", "detach", t); }
         try { my.cusrom.assistant.cc.Cc.detach(); } catch (Throwable t) { android.util.Log.w("CusRomCC", "detach", t); }
         my.cusrom.assistant.notif.CallUi.detach();
         my.cusrom.assistant.notif.MediaPill.detach();

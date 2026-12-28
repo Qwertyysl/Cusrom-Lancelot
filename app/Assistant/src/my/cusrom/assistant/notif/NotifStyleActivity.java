@@ -12,6 +12,7 @@ import my.cusrom.assistant.cc.Gaya;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
+import my.cusrom.assistant.vol.Vol;
 
 /**
  * UI/UX: gaya notifikasi timbul (pil CusRom atau heads-up Android), Pusat Kawalan (CusRom gaya
@@ -21,7 +22,8 @@ import my.cusrom.assistant.ui.Ui;
 public class NotifStyleActivity extends Activity {
     private Ui.Row island, pill, android, ccCusrom, ccAndroid;
     private final Ui.Row[] looks = new Ui.Row[3];
-    private LinearLayout islandTypes;
+    private LinearLayout islandTypes, volOpts;
+    private final Ui.Row[] vols = new Ui.Row[7];
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -49,6 +51,22 @@ public class NotifStyleActivity extends Activity {
             Toast.makeText(this, R.string.cc_reset_done, Toast.LENGTH_SHORT).show();
         });
         Ui.note(root, getString(R.string.cc_note));
+
+        Ui.section(root, getString(R.string.vol_title));
+        LinearLayout v = Ui.group(root);
+        int[] vn = {R.string.vol_android, R.string.vol_ios, R.string.vol_pixel, R.string.vol_hyper, R.string.vol_honor, R.string.vol_oneui, R.string.vol_island};
+        int[] vs = {R.string.vol_android_sub, R.string.vol_ios_sub, R.string.vol_pixel_sub, R.string.vol_hyper_sub, R.string.vol_honor_sub, R.string.vol_oneui_sub, R.string.vol_island_sub};
+        for (int i = 0; i < vols.length; i++) {
+            final int k = i;
+            vols[i] = Ui.choice(v, getString(vn[i]), getString(vs[i]), () -> { Vol.set(this, Vol.STYLE, k); refresh(); tryVol(); });
+        }
+        volOpts = Ui.group(root);
+        volChips(R.string.vol_side, Vol.SIDE, 0, R.string.vol_right, R.string.vol_left);
+        volChips(R.string.vol_size, Vol.SIZE, 1, R.string.vol_small, R.string.vol_medium, R.string.vol_large);
+        volChips(R.string.vol_color, Vol.COLOR, 0, R.string.vol_color_theme, R.string.vol_color_white, R.string.vol_color_bright);
+        Ui.toggle(volOpts, R.drawable.ic_m_volume, getString(R.string.vol_pct), null, Vol.get(this, Vol.PCT, 1) == 1,
+                on -> { Vol.set(this, Vol.PCT, on ? 1 : 0); tryVol(); });
+        Ui.note(root, getString(R.string.vol_note));
 
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
@@ -92,6 +110,15 @@ public class NotifStyleActivity extends Activity {
         });
     }
 
+    private void volChips(int title, String key, int def, int... names) {
+        String[] n = new String[names.length];
+        for (int i = 0; i < n.length; i++) n[i] = getString(names[i]);
+        Ui.chips(volOpts, getString(title), n, Math.max(0, Math.min(n.length - 1, Vol.get(this, key, def))), i -> { Vol.set(this, key, i); tryVol(); });
+    }
+
+    /** Tunjuk panel sebaik sahaja pilihan berubah (selepas pemerhati tetapan berjalan). */
+    private void tryVol() { getWindow().getDecorView().postDelayed(Vol::preview, 250); }
+
     private void setCc(boolean on) {
         Cc.setEnabled(this, on);
         refresh();
@@ -117,6 +144,9 @@ public class NotifStyleActivity extends Activity {
         boolean cc = Cc.enabled(this);
         ccCusrom.mark(cc);
         ccAndroid.mark(!cc);
+        int vol = Vol.get(this, Vol.STYLE, 0);
+        for (int i = 0; i < vols.length; i++) vols[i].mark(vol == i);
+        volOpts.setAlpha(vol == 0 ? 0.5f : 1f);
         for (int i = 0; i < 3; i++) { looks[i].mark(Gaya.get(this) == i); looks[i].view.setAlpha(cc ? 1f : 0.5f); }
     }
 }

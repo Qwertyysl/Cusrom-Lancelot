@@ -169,7 +169,8 @@
     "CusRom Gallery is now the default gallery, and the LineageOS gallery (Glimpse) is removed. If Glimpse was on your home screen, add the new Gallery icon from the app drawer",
     "Control Centre: tiles always fill the width of the panel. As you add more, rows get lower and then the panel scrolls, and the media player rearranges itself so its buttons are never cut off, in portrait and landscape",
     "ROM updates are now downloaded by an engine written in Rust. The previous engine stays as a fallback and continues from the same progress",
-    "Control Centre: three looks to choose from (UI/UX page or edit mode). iOS: circles and pills with a second page for media; Pixel: tiles that change shape and a thick brightness bar; Capsule: colour spreads from your finger, with live battery and RAM tiles. Tiles now move on springs you can interrupt at any time, long-press lists grow out of their tile, and you can swipe between media players. Each look remembers its own layout"
+    "Control Centre: three looks to choose from (UI/UX page or edit mode). iOS: circles and pills with a second page for media; Pixel: tiles that change shape and a thick brightness bar; Capsule: colour spreads from your finger, with live battery and RAM tiles. Tiles now move on springs you can interrupt at any time, long-press lists grow out of their tile, and you can swipe between media players. Each look remembers its own layout",
+    "Volume buttons: the panel that appears can now follow iOS, Pixel, HyperOS, Honor, One UI or our Island, with side, size, colour and percentage settings (UI/UX page). It stays on the Android panel until you choose one, and goes back to it by itself if something fails"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -340,6 +341,7 @@
     "Galeri CusRom kini galeri lalai, dan galeri LineageOS (Glimpse) dibuang. Jika Glimpse ada pada skrin utama anda, tambah ikon Galeri baharu dari laci app",
     "Pusat Kawalan: jubin sentiasa memenuhi lebar panel. Bila jubin ditambah, baris jadi lebih rendah dan kemudian panel diskrol, dan pemain media menyusun semula dirinya supaya butang tidak terpotong, dalam potret dan landskap",
     "Kemas kini ROM kini dimuat turun oleh enjin yang ditulis dalam Rust. Enjin sebelum ini kekal sebagai sandaran dan menyambung dari kemajuan yang sama",
-    "Pusat Kawalan: tiga rupa untuk dipilih (halaman UI/UX atau mod suai). iOS: bulatan dan kapsul dengan halaman kedua untuk media; Pixel: jubin berubah bentuk dan bar kecerahan tebal; Kapsul: warna merebak dari jari, dengan jubin bateri dan RAM langsung. Jubin kini bergerak dengan spring yang boleh dipintas bila-bila masa, senarai tekan lama mengembang dari jubinnya, dan pemain media boleh dileret untuk bertukar. Setiap rupa mengingat susunannya sendiri"
+    "Pusat Kawalan: tiga rupa untuk dipilih (halaman UI/UX atau mod suai). iOS: bulatan dan kapsul dengan halaman kedua untuk media; Pixel: jubin berubah bentuk dan bar kecerahan tebal; Kapsul: warna merebak dari jari, dengan jubin bateri dan RAM langsung. Jubin kini bergerak dengan spring yang boleh dipintas bila-bila masa, senarai tekan lama mengembang dari jubinnya, dan pemain media boleh dileret untuk bertukar. Setiap rupa mengingat susunannya sendiri",
+    "Butang volume: panel yang muncul kini boleh ikut iOS, Pixel, HyperOS, Honor, One UI atau Pulau kita, dengan tetapan sisi, saiz, warna dan peratus (halaman UI/UX). Panel Android kekal selagi kau belum memilih, dan ia kembali sendiri jika ada masalah"
   ]
 }
