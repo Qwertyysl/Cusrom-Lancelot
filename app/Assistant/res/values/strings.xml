@@ -923,4 +923,15 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="lockscr_applying">Applying…</string>
     <string name="lockscr_done">Lock screen updated</string>
     <string name="lockscr_failed">Could not set the lock screen. Try another photo.</string>
+    <string name="w3_title">3D wallpaper</string>
+    <string name="w3_sub">Your photo in layers that move as you tilt the phone</string>
+    <string name="w3_strength">Depth</string>
+    <string name="w3_blur">Background blur</string>
+    <string name="w3_where">Use it on</string>
+    <string name="w3_home">Home screen</string>
+    <string name="w3_both">Home and lock</string>
+    <string name="w3_found">Tilt the phone to see the depth. Drag or pinch to frame the photo.</string>
+    <string name="w3_none">No clear subject, so the whole photo tilts as one scene. Choose Add to subject to bring something forward.</string>
+    <string name="w3_done">3D wallpaper set</string>
+    <string name="w3_failed">Could not set the wallpaper.</string>
 </resources>

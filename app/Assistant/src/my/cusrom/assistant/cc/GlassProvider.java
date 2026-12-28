@@ -75,7 +75,8 @@ public final class GlassProvider extends ContentProvider {
             Bundle out = my.cusrom.assistant.lock.LockStore.data(c);
             WallpaperManager wm = WallpaperManager.getInstance(c);
             boolean own = wm.getWallpaperId(WallpaperManager.FLAG_LOCK) > 0;
-            Bitmap src = own ? picture(wm, WallpaperManager.FLAG_LOCK) : null;
+            Bitmap src = !own ? null : ours(wm, WallpaperManager.FLAG_LOCK) ? my.cusrom.assistant.wall.Wall3d.still(c)
+                    : picture(wm, WallpaperManager.FLAG_LOCK);
             Bitmap b = src == null ? raw(c) : Glass.blurred(src, W, Math.round(W * screenRatio(c)), RADIUS);
             out.putParcelable("wall", b);
             return out;
@@ -114,7 +115,7 @@ public final class GlassProvider extends ContentProvider {
             boolean live = wm.getWallpaperInfo() != null;
             int id = live ? -2 : wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
             if (raw != null && id == rawId && !live) return raw;
-            Bitmap src = live ? colours(wm) : picture(wm, WallpaperManager.FLAG_SYSTEM);
+            Bitmap src = live ? live(c, wm) : picture(wm, WallpaperManager.FLAG_SYSTEM);
             if (src == null) src = colours(wm);
             Bitmap out = src == null ? null : Glass.blurred(src, W, Math.round(W * screenRatio(c)), RADIUS);
             if (out == null) return null;
@@ -158,6 +159,17 @@ public final class GlassProvider extends ContentProvider {
         d.setBounds(0, 0, b.getWidth(), b.getHeight());
         d.draw(new Canvas(b));
         return b;
+    }
+
+    private static boolean ours(WallpaperManager wm, int which) {
+        android.app.WallpaperInfo i = android.os.Build.VERSION.SDK_INT >= 34 ? wm.getWallpaperInfo(which) : wm.getWallpaperInfo();
+        return i != null && i.getServiceName().equals(my.cusrom.assistant.wall.Wall3dService.class.getName());
+    }
+
+    /** Kertas dinding hidup: gambar 3D kita sendiri, atau warna sahaja untuk yang lain. */
+    private static Bitmap live(Context c, WallpaperManager wm) {
+        Bitmap b = ours(wm, WallpaperManager.FLAG_SYSTEM) ? my.cusrom.assistant.wall.Wall3d.still(c) : null;
+        return b != null ? b : colours(wm);
     }
 
     /** Kertas dinding hidup: gradien daripada warnanya. */

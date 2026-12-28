@@ -51,6 +51,10 @@ public class NotifStyleActivity extends Activity {
                     () -> startActivity(new android.content.Intent(this, my.cusrom.assistant.lock.LockScreenActivity.class)));
         }
 
+        Ui.section(root, getString(R.string.w3_title));
+        Ui.nav(Ui.group(root), R.drawable.ic_m_palette, getString(R.string.w3_title), getString(R.string.w3_sub),
+                () -> startActivity(new android.content.Intent(this, my.cusrom.assistant.wall.Wall3dActivity.class)));
+
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
         island = Ui.choice(g, getString(R.string.pill_style_island), getString(R.string.pill_style_island_sub), () -> set("island"));

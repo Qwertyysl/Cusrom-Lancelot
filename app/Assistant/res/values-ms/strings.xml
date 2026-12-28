@@ -906,4 +906,15 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="lockscr_applying">Memasang…</string>
     <string name="lockscr_done">Skrin kunci dikemas kini</string>
     <string name="lockscr_failed">Skrin kunci tidak dapat dipasang. Cuba gambar lain.</string>
+    <string name="w3_title">Kertas dinding 3D</string>
+    <string name="w3_sub">Foto anda dalam lapisan yang bergerak bila telefon dicondongkan</string>
+    <string name="w3_strength">Kedalaman</string>
+    <string name="w3_blur">Kabur latar</string>
+    <string name="w3_where">Guna pada</string>
+    <string name="w3_home">Skrin utama</string>
+    <string name="w3_both">Utama dan kunci</string>
+    <string name="w3_found">Condongkan telefon untuk melihat kedalaman. Seret atau cubit untuk membingkai foto.</string>
+    <string name="w3_none">Tiada objek yang jelas, jadi seluruh foto condong sebagai satu pemandangan. Pilih Tambah subjek untuk menonjolkan sesuatu.</string>
+    <string name="w3_done">Kertas dinding 3D dipasang</string>
+    <string name="w3_failed">Kertas dinding tidak dapat dipasang.</string>
 </resources>

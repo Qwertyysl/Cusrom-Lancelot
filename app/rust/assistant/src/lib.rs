@@ -100,4 +100,36 @@ mod kaca {
             Some(1)
         })
     }
+
+    /// Lapisan kertas dinding 3D daripada `photo` (diubah menjadi subjek pradarab): latar tanpa subjek ke `back` dan
+    /// kedalaman subjek `dw x dh` ke `depth`.
+    #[no_mangle]
+    pub extern "system" fn Java_my_cusrom_assistant_wall_Wall3d_layers(
+        env: JNIEnv, _: JClass, photo: JObject, mask: JByteArray, back: JObject, depth: JByteArray, dw: jint, dh: jint,
+    ) -> jboolean {
+        guard(0, || {
+            if env.is_same_object(&photo, &back).ok()? || dw < 8 || dh < 8 {
+                return None;
+            }
+            let m = env.convert_byte_array(&mask).ok()?;
+            let (p, b) = (Pixels::lock(&env, &photo)?, Pixels::lock(&env, &back)?);
+            let (w, h, ps, bs) = (p.info.width as usize, p.info.height as usize, p.info.stride as usize, b.info.stride as usize);
+            if (b.info.width as usize, b.info.height as usize) != (w, h) {
+                return None;
+            }
+            // SAFETY: stride * tinggi bait dikunci untuk setiap bitmap, dan kedua-duanya objek berlainan.
+            let (pp, bp) = unsafe { (std::slice::from_raw_parts_mut(p.ptr, p.len()), std::slice::from_raw_parts_mut(b.ptr, b.len())) };
+            let d = cutout::depth(&m, w, h, dw as usize, dh as usize)?;
+            if env.get_array_length(&depth).ok()? as usize != d.len() || !cutout::fill(pp, ps, &m, w, h, bp, bs) {
+                return None;
+            }
+            let t = cutout::tone(pp, ps, &m, w, h)?;
+            if !cutout::cut(pp, ps, w, h, &m, &t) {
+                return None;
+            }
+            // SAFETY: i8 dan u8 sama susun atur.
+            env.set_byte_array_region(&depth, 0, unsafe { std::slice::from_raw_parts(d.as_ptr().cast::<i8>(), d.len()) }).ok()?;
+            Some(1)
+        })
+    }
 }

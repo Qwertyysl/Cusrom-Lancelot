@@ -41,7 +41,7 @@ public final class LockStore {
     }
 
     /** Saiz skrin potret sebenar. */
-    static int[] screen(Context c) {
+    public static int[] screen(Context c) {
         DisplayMetrics m = new DisplayMetrics();
         c.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(m);
         return new int[] {Math.min(m.widthPixels, m.heightPixels), Math.max(m.widthPixels, m.heightPixels)};

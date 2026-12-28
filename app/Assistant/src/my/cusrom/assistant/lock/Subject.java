@@ -11,7 +11,7 @@ import java.io.InputStream;
 import my.cusrom.assistant.R;
 
 /** Subjek gambar (app/rust/core/src/subject.rs): kesan sekali, kemudian topeng boleh dibetulkan dengan jari. */
-final class Subject {
+public final class Subject {
     private static final boolean LIB;
 
     static {
@@ -25,7 +25,7 @@ final class Subject {
     private static native boolean detect(byte[] model, Bitmap src, byte[] mask);
 
     /** Topeng lebar x tinggi; null jika tiada subjek yang jelas. Mengambil beberapa saat: jangan panggil pada thread UI. */
-    static byte[] find(Context c, Bitmap src) {
+    public static byte[] find(Context c, Bitmap src) {
         if (!LIB) return null;
         try (InputStream in = c.getResources().openRawResource(R.raw.subjek)) {
             byte[] m = new byte[src.getWidth() * src.getHeight()];
@@ -40,7 +40,7 @@ final class Subject {
     }
 
     /** Gambar x topeng (topeng boleh lebih kecil daripada gambar). */
-    static Bitmap cut(Bitmap src, Bitmap mask, Bitmap reuse) {
+    public static Bitmap cut(Bitmap src, Bitmap mask, Bitmap reuse) {
         Bitmap out = reuse != null ? reuse : Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         Rect r = new Rect(0, 0, out.getWidth(), out.getHeight());

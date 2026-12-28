@@ -121,8 +121,21 @@ buka "$G/.ViewerActivity $FOTO"; sleep 3; gambar papar_landskap
 buka "$G/.EditActivity $FOTO"; sleep 5; tekan Adjust 1; gambar edit_landskap
 buka "$G/.CutActivity $FOTO"; sleep 14; gambar potong_landskap
 buka "$G/.VideoActivity $KLIP"; sleep 6; gambar video_landskap
-sh settings put system user_rotation 0
-adb logcat -d -s CusRomGal | tail -30
+sh settings put system user_rotation 0; sleep 2
+echo "== kertas dinding 3D"
+adb logcat -c
+W3="my.cusrom.assistant/.wall.Wall3dActivity $FOTO"
+buka "$W3"; sleep 14; gambar dinding3d_editor
+adb logcat -d -s CusRom3D | tail -5
+adb logcat -d -s CusRom3D | grep -q lapisan || gagal "lapisan 3D tidak dibuat"
+sh settings put system user_rotation 1; sleep 4; gambar dinding3d_landskap; sh settings put system user_rotation 0; sleep 4
+# tanpa keistimewaan ROM, Apply membuka pratonton Android yang menjalankan servis sebenar
+tekan Apply 14; gambar dinding3d_kiri
+adb logcat -d -s CusRom3D | tail -8
+adb logcat -d -s CusRom3D | grep -q "enjin: gambar true + subjek" || gagal "enjin 3D tidak memuatkan pemandangan"
+adb emu sensor set acceleration 4:8:4 >/dev/null; sleep 1; gambar dinding3d_condong
+adb emu sensor set acceleration -4:8:4 >/dev/null; sleep 1; gambar dinding3d_kanan
+adb logcat -d -s CusRomGal CusRomLock | tail -30
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo RANAP; adb logcat -d -b crash | tail -40; FAIL=1; fi
 kill $EMU 2>/dev/null
 exit $FAIL
