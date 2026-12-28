@@ -27,6 +27,8 @@ for o in CusRomWallSettings CusRomWallLauncher; do timeout 60 "$ADB" push "$D/ov
 sh "chmod 755 /product/overlay/CusRomWall*; chmod 644 /product/overlay/CusRomWall*/*.apk; restorecon -R /product/overlay"
 hidup
 sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
+# skrin kunci boleh berputar, untuk ujian landskap (dibaca semasa SystemUI bermula)
+sh setprop lockscreen.rot_override true; sh 'kill $(pidof com.android.systemui)'; sleep 12
 pidof_ui() { sh pidof com.android.systemui | tr -d '\r'; }
 [ -n "$(pidof_ui)" ] || gagal "SystemUI yang ditampal tidak hidup"
 [ $LAPIS != 0 ] || [ "$(sh settings get global cusrom_lock_capable | tr -d '\r')" = 1 ] || { gagal "lapisan jam tidak dipasang dalam SystemUI"; adb logcat -d | grep -E "CusRomKunci|AndroidRuntime" | tail -30; }
@@ -96,12 +98,14 @@ kunci() {
 }
 kunci; gambar kunci
 sh cmd uimode night yes; sleep 3; gambar kunci_gelap; sh cmd uimode night no; sleep 2
-sh "cmd notification post -t Ujian ujian 'Pemberitahuan di skrin kunci'" >/dev/null; sleep 1; kunci; gambar kunci_notif
+sh pm grant com.android.shell android.permission.POST_NOTIFICATIONS
+hantar() { sh "su 2000 cmd notification post -S bigtext -t $1 $1 'Pemberitahuan di skrin kunci'" 2>&1 | tail -1; }   # root tidak dibenarkan menghantar
+hantar Ujian; sleep 2; sh cmd notification list | grep -q com.android.shell || gagal "notifikasi ujian tidak dihantar"; sleep 1; kunci; gambar kunci_notif
 # ikon di bawah, kad naik bila diseret, jam tidak berubah
 uji_naik() {   # <nama>
   local x y b
   read -r x y < <(adb logcat -d -s CusRomKunci | grep -oE "ikon [1-9][0-9]* di [0-9]+ [0-9]+" | tail -1 | awk '{print $4, $5}')
-  [ -n "${y:-}" ] || { gagal "$1: tiada ikon notifikasi"; return; }
+  [ -n "${y:-}" ] || { gagal "$1: tiada ikon notifikasi"; adb logcat -d -s CusRomKunci | tail -8 | cut -c1-200; return; }
   adb logcat -c; b=$(sh cmd notification list | grep -c .)
   sh "input motionevent DOWN $x $y; for i in 1 2 3 4 5 6; do input motionevent MOVE $x \$(($y - i * 40)); done"; gambar "$1_seret"
   sh "for i in 7 8 9 10; do input motionevent MOVE $x \$(($y - i * 45)); done; input motionevent UP $x $((y - 450))"; sleep 2; gambar "$1_naik"
@@ -113,8 +117,8 @@ uji_naik() {   # <nama>
   sh "input motionevent DOWN $x $((y - 60)); for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE $x \$(($y - 60 + i * 28)); done; input motionevent UP $x $((y + 164))"; sleep 1.5; gambar "$1_turun"
   adb logcat -d -s CusRomKunci | grep -q "kad turun" || gagal "$1: kad tidak turun"
 }
-for i in 1 2 3; do sh "cmd notification post -S bigtext -t Ujian$i ujian$i 'Pemberitahuan nombor $i di skrin kunci'" >/dev/null; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
-sh settings put system user_rotation 1; sleep 4; kunci; gambar kunci_landskap; uji_naik landskap; sh settings put system user_rotation 0; sleep 3; kunci
+for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
+sh settings put system user_rotation 1; sleep 4; kunci; gambar kunci_landskap; hantar UjianL; sleep 2; uji_naik landskap; sh settings put system user_rotation 0; sleep 3; kunci
 adb logcat -d -s CusRomKunci:W | grep -v beginning | tail -5
 sh input swipe 540 1900 540 500 200; sleep 2; gambar utama
 sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh cmd statusbar expand-notifications; sleep 2; gambar panel; sh cmd statusbar collapse; sleep 1

@@ -113,9 +113,8 @@ public final class KunciStore {
             }
             scr.recycle();
         }
-        e.commit();
-        out.recycle();
-        try { kabur(c, id); } catch (Exception x) { Log.w("CusRomKunci", "kabur", x); }
+        e.remove("kabur").commit();
+        try { kabur(c, id, out); } catch (Exception x) { Log.w("CusRomKunci", "kabur", x); }
         setOn(c, true);
     }
 
@@ -124,9 +123,9 @@ public final class KunciStore {
 
     /**
      * Salinan 1/4 yang sudah kabur bagi kertas dinding skrin kunci dan subjeknya, untuk dipudarkan masuk bila kad notifikasi
-     * naik. Dikira sekali bagi setiap kertas dinding, termasuk yang tidak dipasang dari editor kita (tanpa subjek).
+     * naik. `w`: gambar yang baru dipasang (dikitar semula di sini), null = baca daripada sistem. Dikira sekali bagi setiap kertas dinding, termasuk yang tidak dipasang dari editor kita (tanpa subjek).
      */
-    private static synchronized void kabur(Context c, int id) throws Exception {
+    private static synchronized void kabur(Context c, int id, Bitmap w) throws Exception {
         SharedPreferences p = prefs(c);
         int[] s = screen(c);
         String kunci = id + " " + s[0] + "x" + s[1];
@@ -134,9 +133,8 @@ public final class KunciStore {
         kabur(c, false).delete();
         kabur(c, true).delete();
         WallpaperManager wm = WallpaperManager.getInstance(c);
-        Bitmap w = null;
         for (int f : new int[] {WallpaperManager.FLAG_LOCK, WallpaperManager.FLAG_SYSTEM}) {
-            if (wm.getWallpaperInfo(f) != null) break;                                       // kertas dinding hidup
+            if (w != null || wm.getWallpaperInfo(f) != null) break;                                       // kertas dinding hidup
             try (ParcelFileDescriptor q = wm.getWallpaperFile(f)) {
                 android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
                 o.inSampleSize = 2;
@@ -210,7 +208,7 @@ public final class KunciStore {
         try {
             WallpaperManager wm = WallpaperManager.getInstance(c);
             int id = wm.getWallpaperId(WallpaperManager.FLAG_LOCK);
-            kabur(c, id > 0 ? id : wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM));
+            kabur(c, id > 0 ? id : wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM), null);
             for (boolean o : new boolean[] {false, true}) if (kabur(c, o).length() > 0)
                 out.putParcelable(o ? "kabur_objek" : "kabur_latar", ParcelFileDescriptor.open(kabur(c, o), ParcelFileDescriptor.MODE_READ_ONLY));
         } catch (Exception e) {
