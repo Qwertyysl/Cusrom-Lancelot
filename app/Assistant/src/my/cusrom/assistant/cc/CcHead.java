@@ -62,7 +62,7 @@ final class CcHead {
         pill = new LinearLayout(ctx);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(9), 0, dp(11), 0);
-        GradientDrawable pg = new GradientDrawable();
+        GradientDrawable pg = Glass.shape();
         pg.setColor(Cc.OFF);
         pg.setCornerRadius(dp(13));
         pill.setBackground(new android.graphics.drawable.RippleDrawable(

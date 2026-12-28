@@ -50,7 +50,7 @@ abstract class Tile extends FrameLayout {
     }
 
     GradientDrawable paint(View v, int color, float rad) {
-        GradientDrawable g = new GradientDrawable();
+        GradientDrawable g = Glass.shape();
         g.setColor(color);
         g.setCornerRadius(rad);
         v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, null) : g);

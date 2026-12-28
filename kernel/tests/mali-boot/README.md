@@ -14,6 +14,6 @@ sebagai `T: ...`. Baris `T:` pemandu C dan Rust mesti sama.
 
 Kernel dalam release: `simbol-rom.py <Image> <keluar>` menyenaraikan simbolnya, `but-rom.py <nama>` membutnya tanpa GPU.
 
-Driver ini lalai dalam setiap ROM. Input workflow `mali_c` membina driver C asal untuk perbandingan pada phone.
+Setiap ROM memakai driver ini. Jika LineageOS mengubah driver C, `apply.sh` memberi amaran dan menyimpan bezanya untuk diterjemah.
 
 Yang tidak dapat diuji di sini: jam, voltan dan kuasa GPU sebenar, shader sebenar, cache tidak koheren.

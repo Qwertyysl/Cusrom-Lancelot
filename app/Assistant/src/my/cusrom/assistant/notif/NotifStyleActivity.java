@@ -8,6 +8,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.cc.Cc;
+import my.cusrom.assistant.cc.Glass;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
@@ -18,7 +19,7 @@ import my.cusrom.assistant.ui.Ui;
  * Bertukar serta-merta.
  */
 public class NotifStyleActivity extends Activity {
-    private Ui.Row island, pill, android, ccCusrom, ccAndroid;
+    private Ui.Row island, pill, android, ccCusrom, ccAndroid, ccGlass, ccSolid;
     private LinearLayout islandTypes;
 
     @Override protected void onCreate(Bundle b) {
@@ -29,6 +30,9 @@ public class NotifStyleActivity extends Activity {
         LinearLayout c = Ui.group(root);
         ccCusrom = Ui.choice(c, getString(R.string.cc_style_cusrom), getString(R.string.cc_style_cusrom_sub), () -> setCc(true));
         ccAndroid = Ui.choice(c, getString(R.string.cc_style_android), getString(R.string.cc_style_android_sub), () -> setCc(false));
+        LinearLayout look = Ui.group(root);
+        ccGlass = Ui.choice(look, getString(R.string.cc_look_glass), getString(R.string.cc_look_glass_sub), () -> setGlass(true));
+        ccSolid = Ui.choice(look, getString(R.string.cc_look_solid), getString(R.string.cc_look_solid_sub), () -> setGlass(false));
         LinearLayout c2 = Ui.group(root);
         Ui.nav(c2, R.drawable.ic_m_edit, getString(R.string.cc_open), getString(R.string.cc_open_sub), () -> {
             if (Cc.openEditor()) finish();
@@ -87,6 +91,11 @@ public class NotifStyleActivity extends Activity {
         refresh();
     }
 
+    private void setGlass(boolean on) {
+        Glass.setEnabled(this, on);
+        refresh();
+    }
+
     private void set(String v) {
         Features.prefs(this).edit().putString(HeadsUpGate.KEY_STYLE, v).commit();
         HeadsUpGate.syncBatteryPct(this);
@@ -107,5 +116,8 @@ public class NotifStyleActivity extends Activity {
         boolean cc = Cc.enabled(this);
         ccCusrom.mark(cc);
         ccAndroid.mark(!cc);
+        boolean glass = Glass.enabled(this);
+        ccGlass.mark(glass);
+        ccSolid.mark(!glass);
     }
 }

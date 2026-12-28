@@ -18,10 +18,6 @@ on:
         description: 'UJIAN: driver GPU Mali r49p1 dalam kernel (perlu tampalan CVE dalam kernel/r49p1/cve)'
         type: boolean
         default: false
-      mali_c:
-        description: 'Kernel: guna driver GPU Mali C asal (lalai: driver Rust)'
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths: ["repack/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
@@ -91,12 +87,12 @@ jobs:
         if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
         run: bash kernel/r49p1/apply.sh kernel-src
 
-      # Lalai untuk semua ROM. Gagal di mana-mana semakan = driver C, bukan kernel asal LineageOS.
+      # Setiap ROM memakai driver Rust; tiada sandaran ke driver C (gpu_r49p1 ialah ujian berasingan)
       - name: Driver Mali r32p1 penuh dalam Rust
-        if: ${{ github.event.inputs.mali_c != 'true' && github.event.inputs.gpu_r49p1 != 'true' }}
+        if: ${{ github.event.inputs.gpu_r49p1 != 'true' }}
         run: |
-          if bash kernel/mali-rust/apply.sh kernel-src "$PWD/cusrom-rustc-penuh"; then echo "MALI_RUST=1" >> "$GITHUB_ENV"
-          else echo "::warning::Driver Mali Rust tidak dapat disediakan, versi C dipakai"; fi
+          bash kernel/mali-rust/apply.sh kernel-src "$PWD/cusrom-rustc-penuh"
+          echo "MALI_RUST=1" >> "$GITHUB_ENV"
 
       - name: Compile ProjectSiKucing
         run: |
@@ -113,11 +109,10 @@ jobs:
           bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc" torch || { RUST=""; echo "::warning::Bahagian Rust kernel ditolak, versi C dipakai"; }
           RUSTM="CUSROM_MALI_RUSTC=$PWD/cusrom-rustc-mali"
           bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc-mali" mali || { RUSTM=""; echo "::warning::Bahagian Rust driver Mali ditolak, versi C dipakai"; }
-          # driver Rust penuh: tanpa CUSROM_MALI_PENUHC, Kbuild yang sama membina driver C
           MALI_RUST="${MALI_RUST:-}"; PENUH=""
-          mali_c() { echo "::warning::Driver Mali Rust: $1, versi C dipakai"; MALI_RUST=""; PENUH=""; }
           if [ -n "$MALI_RUST" ]; then
-            if [ -n "$RUSTM" ]; then PENUH="CUSROM_MALI_PENUHC=$PWD/cusrom-rustc-penuh"; else mali_c "objek ditolak"; fi
+            [ -n "$RUSTM" ] || { echo "::error::Driver Mali Rust: objek ditolak"; exit 1; }
+            PENUH="CUSROM_MALI_PENUHC=$PWD/cusrom-rustc-penuh"
           fi
           # bukti, bukan andaian: 193 pembolehubah Rust, dan hanya mali_kbase_strings + mali_power_gpu_frequency_trace masih C
           mali_bukti() {
@@ -134,22 +129,19 @@ jobs:
             cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config kernel-src/.cusrom-ksu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
-            { [ -z "$MALI_RUST" ] || bash kernel/mali-rust/semak-config.sh kout/.config || mali_c "config kernel berubah"; } &&
+            { [ -z "$MALI_RUST" ] || bash kernel/mali-rust/semak-config.sh kout/.config || exit 1; } &&
             make -C kernel-src $ARGS $RUST $RUSTM $PENUH -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
           ok=0; ksufail=0
           for round in 1 2 3 4 5; do
-            if build; then
-              if [ -n "$MALI_RUST" ] && ! mali_bukti; then mali_c "hanya $n simbol, $u objek C"; continue; fi
-              ok=1; break
-            fi
+            if build; then ok=1; break; fi
             # ralat bahagian Rust bukan salah CIP: bina semula dengan versi C
             if [ -n "$RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_torch; then
               echo "::warning::Bahagian Rust kernel gagal dikompil/dipaut, versi C dipakai"; RUST=""; continue
             fi
             if [ -n "$MALI_RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q "/midgard/\|cusrom_mali"; then
               grep -E "error|>>>" make.log | grep "/midgard/\|cusrom_mali" | cut -c1-300 | head -20
-              mali_c "gagal dibina"; continue
+              echo "::error::Driver Mali Rust gagal dibina dengan kernel ini"; exit 1
             fi
             if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -qE "cusrom_mali|kbase_hwcnt|mali_kbase_(ccswe|mmu_hw_direct|mmu_mode_aarch64)"; then
               echo "::warning::Bahagian Rust driver Mali gagal dikompil/dipaut, versi C dipakai"; RUSTM=""; continue
@@ -195,7 +187,9 @@ jobs:
           clang/bin/llvm-nm kout/vmlinux > nm.txt
           if [ -n "$RUST" ] && grep -q ' T cusrom_torch_on_us$' nm.txt; then echo "Rust dalam kernel: ya" >> kout/rust.txt; fi
           if [ -n "$RUSTM" ] && grep -q ' T cusrom_mali_ate$' nm.txt; then echo "Rust dalam driver Mali: ya" >> kout/rust.txt; fi
-          if [ -n "$MALI_RUST" ] && mali_bukti; then
+          if [ -n "$MALI_RUST" ]; then
+            mali_bukti || { echo "::error::Driver Mali Rust: hanya $n simbol, $u objek C"; exit 1; }
+            cp kernel-src/.cusrom-mali-beza.patch kout/mali-beza.patch 2>/dev/null || true
             echo "Driver Mali penuh dalam Rust: $n simbol, $u objek C" | tee kout/mali-rust.txt >> kout/rust.txt
           fi
           cat kout/rust.txt
@@ -239,6 +233,7 @@ jobs:
             kout/cusrom-patches.txt
             kout/ksu.txt
             kout/mali-rust.txt
+            kout/mali-beza.patch
 
   gapps:
     name: GApps minimum
@@ -351,7 +346,7 @@ jobs:
   rom:
     name: Repack ROM
     needs: [kernel, gapps, app, gpudriver]
-    if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' && (github.event.inputs.kernel_compaction != 'true' || needs.kernel.result == 'success') }}
+    if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' && needs.kernel.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -418,7 +413,6 @@ jobs:
           CUSROM_DL_CACHE: ${{ github.workspace }}/dl-cache
         run: |
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
-          [ -z "$K" ] && echo "::warning::Kernel custom gagal/tiada — ROM guna kernel asal"
           G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"
           [ -z "$G" ] && echo "::warning::Pemacu PanVK gagal dibina — ROM tanpa pilihan PanVK"
           python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --sysdex app-out/cusrom-services.dex --overlays app-out/themes $K $G

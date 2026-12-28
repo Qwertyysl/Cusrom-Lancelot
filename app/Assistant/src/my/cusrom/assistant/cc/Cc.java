@@ -90,16 +90,19 @@ public final class Cc {
     private static final int DISABLE2_QS = 1;
 
     /**
-     * Warna panel (gaya C: legap, tanpa kabur), diambil dari palet Material You sistem setiap kali
-     * panel dibuka, jadi ia ikut warna kertas dinding dan mod terang/gelap.
+     * Warna panel, diambil dari palet Material You sistem setiap kali panel dibuka, jadi ia ikut warna
+     * kertas dinding dan mod terang/gelap. Tema kaca ({@link Glass}): jubin mati lut cahaya di atas latar kabur.
      */
-    static int BG, SCRIM, OFF, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET, ON_SHEET;
+    static int BG, SCRIM, OFF, OFF_SHEET, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET, ON_SHEET;
 
     static void theme(Context c) {
         my.cusrom.assistant.ui.Ui.Pal p = my.cusrom.assistant.ui.Ui.pal(c);
         BG = p.bg;
         SCRIM = p.bg | 0xFF000000;   // legap penuh: tiada apa-apa kelihatan di belakang panel
-        OFF = p.surfaceHi;
+        Glass.active = Glass.enabled(c);
+        Glass.dark = p.dark;
+        OFF_SHEET = p.surfaceHi;
+        OFF = !Glass.active ? p.surfaceHi : p.dark ? 0x26FFFFFF : 0x80FFFFFF;
         ON = p.primary;
         ON_FG = p.onPrimary;
         FG = p.onSurface;
@@ -323,8 +326,7 @@ public final class Cc {
         Cc c = sInst;
         if (c == null || !enabled(c.ctx)) return false;
         c.h.post(() -> {
-            c.show();
-            c.enterEdit();
+            if (c.root != null) c.enterEdit(); else c.show(true, c::enterEdit);
         });
         return true;
     }
@@ -556,8 +558,7 @@ public final class Cc {
                 boolean editing = panelEditing();
                 hideNow();
                 h.post(() -> {
-                    show(false);
-                    if (editing) enterEdit();
+                    show(false, editing ? Cc.this::enterEdit : null);
                 });
             }
         }
@@ -631,23 +632,48 @@ public final class Cc {
         hide();
     }
 
-    void show() { show(true); }
+    void show() { show(true, null); }
+
+    /** Nombor permintaan buka terkini; gambar kaca yang tiba selepas dibatalkan diabaikan. */
+    private int opening;
+    private boolean waiting;
 
     /**
-     * Buka panel. Gaya C: latar legap (tiada kabur), panel turun dari atas seperti tirai sementara
-     * lapisan belakang pudar masuk.
+     * Buka panel: turun dari atas seperti tirai sementara lapisan belakang pudar masuk. Tema kaca menunggu
+     * gambar skrin (paling lama {@link Glass#WAIT_MS}) sebelum tetingkap ditambah; lewat atau gagal = legap.
      */
-    void show(boolean animate) {
-        if (root != null) return;
-        closing = false;
+    void show(boolean animate, Runnable then) {
+        if (root != null || waiting) return;
         theme(ctx);
+        if (!Glass.active) { build(animate, null, then); return; }
+        final int id = ++opening;
+        waiting = true;
+        java.util.function.Consumer<android.graphics.Bitmap> go = b -> {
+            if (id != opening || !waiting) {
+                // panel mungkin sudah kelihatan dalam gambar yang lewat
+                if (root != null) Glass.forget();
+                return;
+            }
+            waiting = false;
+            if (b == null) {
+                Glass.active = false;
+                OFF = OFF_SHEET;
+            }
+            build(animate, b, then);
+        };
+        h.postDelayed(() -> { if (id == opening && waiting) { Log.w(TAG, "kaca: lewat"); go.accept(null); } }, Glass.WAIT_MS);
+        Glass.capture(svc, h, BG, !animate, go);
+    }
+
+    private void build(boolean animate, android.graphics.Bitmap glass, Runnable then) {
+        closing = false;
         root = new Root(ctx);
         Configuration conf = ctx.getResources().getConfiguration();
         orientation = conf.orientation;
         uiMode = conf.uiMode & Configuration.UI_MODE_NIGHT_MASK;
 
         scrim = new View(ctx);
-        scrim.setBackgroundColor(SCRIM);
+        if (glass != null) scrim.setBackground(new Glass.Backdrop(glass)); else scrim.setBackgroundColor(SCRIM);
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         int screenH = wm.getCurrentWindowMetrics().getBounds().height();
@@ -783,6 +809,7 @@ public final class Cc {
         h.postDelayed(ticker, 1000);
         my.cusrom.assistant.notif.MediaPill.refresh();
         Log.i(TAG, "dibuka");
+        if (then != null) then.run();
     }
 
     int navBarH() {
@@ -800,6 +827,10 @@ public final class Cc {
     }
 
     void hideNow() {
+        waiting = false;
+        opening++;
+        h.removeCallbacks(forgetGlass);
+        h.postDelayed(forgetGlass, Glass.REUSE_MS);
         h.removeCallbacks(ticker);
         if (head != null) head.stop();
         clearStatus();
@@ -818,6 +849,8 @@ public final class Cc {
         closing = false;
         my.cusrom.assistant.notif.MediaPill.refresh();
     }
+
+    private final Runnable forgetGlass = () -> { if (root == null && !waiting) Glass.forget(); };
 
     boolean panelEditing() { return grid != null && grid.editing(); }
 
@@ -886,7 +919,7 @@ public final class Cc {
         FrameLayout b = new FrameLayout(ctx);
         ImageView iv = Tile.icon(ctx, icon, FG, dp(20));
         b.addView(iv, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        GradientDrawable g = new GradientDrawable();
+        GradientDrawable g = Glass.shape();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(OFF);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -902,7 +935,7 @@ public final class Cc {
         TextView t = Tile.text(ctx, label, 14, primary ? ON_ACCENT : FG, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(16), 0, dp(16), 0);
-        GradientDrawable g = new GradientDrawable();
+        GradientDrawable g = Glass.shape();
         g.setColor(primary ? ACCENT : OFF);
         g.setCornerRadius(dp(20));
         t.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -1292,7 +1325,7 @@ public final class Cc {
         FrameLayout circ = new FrameLayout(ctx);
         ImageView iv = Tile.icon(ctx, icon, FG, dp(24));
         circ.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        GradientDrawable g = new GradientDrawable();
+        GradientDrawable g = Glass.shape();
         g.setShape(GradientDrawable.OVAL);
         circ.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(RIPPLE), g, null));

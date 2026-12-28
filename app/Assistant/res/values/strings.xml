@@ -699,6 +699,10 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_style_cusrom_sub">Swipe down from the top right for controls, from the left for notifications</string>
     <string name="cc_style_android">Standard Android</string>
     <string name="cc_style_android_sub">One panel for notifications and quick settings</string>
+    <string name="cc_look_glass">Glass</string>
+    <string name="cc_look_glass_sub">Blurred view of the screen behind clear tiles</string>
+    <string name="cc_look_solid">Solid</string>
+    <string name="cc_look_solid_sub">One colour from your system theme</string>
     <string name="cc_open">Arrange controls</string>
     <string name="cc_open_sub">Opens the Control Centre in edit mode</string>
     <string name="cc_reset_layout">Reset layout</string>
