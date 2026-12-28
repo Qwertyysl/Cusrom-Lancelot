@@ -18,6 +18,10 @@ on:
         description: 'UJIAN: driver GPU Mali r49p1 dalam kernel (perlu tampalan CVE dalam kernel/r49p1/cve)'
         type: boolean
         default: false
+      powerhal_rust:
+        description: 'UJIAN: power HAL Rust, dengan HAL C++ sebagai sandaran jika ia mati'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["repack/**", "powerhal/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
@@ -413,6 +417,7 @@ jobs:
           CUSROM_OTA_KEY: ${{ secrets.CUSROM_OTA_KEY }}
           CUSROM_OTA_CERT: ${{ secrets.CUSROM_OTA_CERT }}
           CUSROM_DL_CACHE: ${{ github.workspace }}/dl-cache
+          CUSROM_POWERHAL_RUST: ${{ github.event.inputs.powerhal_rust == 'true' && '1' || '' }}
         run: |
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"

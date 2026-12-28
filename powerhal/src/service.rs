@@ -370,14 +370,23 @@ pub fn main() {
         unreachable!();
     }
 
+    // Hidup tetapi tidak berdaftar akan menahan boot: keluar supaya init beralih ke HAL C++
+    static DAFTAR: AtomicBool = AtomicBool::new(false);
+    _ = std::thread::Builder::new().name("power-jaga".into()).spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        if !DAFTAR.load(SeqCst) {
+            fatal("pendaftaran tidak siap dalam 8 s");
+        }
+    });
     unsafe { (ndk().ABinderProcess_setThreadPoolMaxThreadCount)(0) };
     let (power, ext) = (Class::define::<Power>().object(0), Class::define::<Ext>().object(0));
     boost_calls(&power);
     boost_calls(&ext);
     match register(&power, &ext, "android.hardware.power.IPower/default") {
-        0 => log(&format!("IPower/default didaftar, {path}, idle_state: {}", hal().touch.uses_idle())),
+        0 => DAFTAR.store(true, SeqCst),
         e => fatal(&format!("pendaftaran gagal: {e}")),
     }
+    log(&format!("IPower/default didaftar, {path}, idle_state: {}", hal().touch.uses_idle()));
 
     let spawn = |name: &str, f: fn()| _ = std::thread::Builder::new().name(name.into()).spawn(f).unwrap_or_else(|e| fatal(&e.to_string()));
     if hal().adpf.is_some() {

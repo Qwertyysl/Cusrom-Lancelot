@@ -1493,6 +1493,7 @@ public final class Cc {
         if (needUnlock(null)) return;
         if (list != null) list.stop();
         list = null;
+        Log.i(TAG, "kad dibuka: " + kind);
         list = new CcList(this, sheet, kind, anchor);
     }
 

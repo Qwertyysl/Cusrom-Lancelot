@@ -53,12 +53,14 @@ fn salin_sama_bait_demi_bait() {
     let b = Bilik::baharu("salin");
     let (s, d) = (b.0.join("s"), b.0.join("d"));
     fs::create_dir(&d).unwrap();
+    fs::write(d.join(".cusfail-1-0.part"), "sisa").unwrap();
     pokok(&s);
     let k = jalan(|k| salin(k, &[s.clone()], &d, Dasar::DuaDua, false));
     assert_eq!((t(&k), k.gagal.load(Relaxed)), (SIAP, 0));
     assert_eq!(baca(&s), baca(&d.join("s")));
     assert_eq!(fs::metadata(d.join("s/a/f5.txt")).unwrap().mtime(), 1_600_000_000);
     assert_eq!(k.bait.load(Relaxed), k.jumlah.load(Relaxed));
+    assert!(!d.join(".cusfail-1-0.part").exists());
     // kali kedua: kedua-duanya disimpan
     jalan(|k| salin(k, &[s.clone()], &d, Dasar::DuaDua, false));
     assert_eq!(baca(&s), baca(&d.join("s (1)")));

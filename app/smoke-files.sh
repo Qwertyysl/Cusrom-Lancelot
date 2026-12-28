@@ -77,6 +77,7 @@ if [ -n "$SD" ]; then
   else echo "siap sebelum sempat dibatalkan"; fi
   echo "== pindah folder ke kad SD"
   adb logcat -c; folder "$A/Ujian/tuju"; tekan "Foto Kerja" 1 0 800; tekan Move 1; folder /storage/$SD; tekan "Move here" 0; tunggu 1 120
+  echo "pindah 302 fail (90 MB lebih) ke kad SD:"; adb logcat -d -v epoch -s CusRomFail | grep -E "mula 1|tamat op=1"
   [ "$(jum "/storage/$SD/Foto Kerja")" = "$B" ] || gagal "pindahan tidak sama"
   wujud "$A/Ujian/tuju/Foto Kerja" && gagal "asal masih ada selepas pindah"
   sleep 2; gambar kadsd

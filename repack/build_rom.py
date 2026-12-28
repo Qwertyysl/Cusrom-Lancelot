@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -230,6 +231,10 @@ def kuasa_rust(binari, vendor: Path, work: Path):
         if label not in st:
             raise ValueError(f"label HAL asal berubah: {st.strip()}")
         baharu = tukar(rc, "/vendor/bin/hw/cusrom-power-service")
+        sb = subprocess.run(["dumpe2fs", "-h", vendor], capture_output=True, text=True).stdout
+        kosong = int(re.search(r"Free blocks:\s+(\d+)", sb)[1]) * int(re.search(r"Block size:\s+(\d+)", sb)[1])
+        if kosong < Path(binari).stat().st_size + (256 << 10):
+            raise ValueError(f"ruang vendor tinggal {kosong >> 10} KB")
     except ValueError as e:
         print(f"::warning::Power HAL Rust dilangkau ({e}); HAL C++ kekal", flush=True)
         return
@@ -620,7 +625,7 @@ def main():
             "--label", "u:object_r:vendor_configs_file:s0")
         if profile == "laju":
             run(*tool("ext4inject"), imgs["product"], "--add", HERE.parent / "app" / "perf")
-        if cfg["tuning"].get("powerhal_rust", False):
+        if cfg["tuning"].get("powerhal_rust", False) or os.environ.get("CUSROM_POWERHAL_RUST"):
             kuasa_rust(a.powerhal, imgs["vendor"], work)
 
     # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (Updater verifyPackage)

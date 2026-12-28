@@ -157,6 +157,12 @@ struct Butir { dari: PathBuf, ke: PathBuf, saiz: u64, pautan: bool }
 /// `sumber` ke dalam folder `ke`. Pindah dalam storan yang sama ialah rename; antara storan, salin dan sahkan.
 pub fn salin(k: &Kerja, sumber: &[PathBuf], ke: &Path, dasar: Dasar, pindah: bool) -> Res<()> {
     let tuju = fs::canonicalize(ke)?;
+    // sisa proses yang dibunuh di tengah salinan (nama membawa pid, jadi kerja semasa tidak tersentuh)
+    let kita = format!(".cusfail-{}-", std::process::id());
+    for e in fs::read_dir(&tuju)?.flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.starts_with(".cusfail-") && n.ends_with(".part") && !n.starts_with(&kita) { let _ = fs::remove_file(e.path()); }
+    }
     let mut lambat: Vec<(PathBuf, PathBuf)> = vec![];
     for s in sumber {
         k.semak()?;

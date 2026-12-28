@@ -164,7 +164,7 @@ rupa() {   # akhiran
       titik() { adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "titik $1 [0-9]+ [0-9]+" | tail -1 | cut -d' ' -f3-; }
       local a b; a=$(titik rot); b=$(titik dns); [ -n "$a" ] && [ -n "$b" ] || { echo "GAGAL: rupa $k: jubin tidak dijumpai"; FAIL=1; }; echo "rupa $k: putar=$a dns=$b"
       [ -n "$a" ] && { sh input tap $a; gambar rupa${k}_tekan; sh input tap $a; sleep 1; }
-      [ -n "$b" ] && { sh input motionevent DOWN $b; sleep 1.5; sh input motionevent UP $b; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; sh input keyevent BACK; sleep 1; }
+      [ -n "$b" ] && { sh input motionevent DOWN $b; sleep 1.5; sh input motionevent UP $b; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; adb logcat -d -s CusRomCC | grep -q "kad dibuka" || { echo "GAGAL: rupa $k: tekan lama tidak membuka kad"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
       [ $k = 0 ] && { sh input keyevent BACK; sleep 2; sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 3; sh input swipe 540 1500 540 700 250; sleep 2; gambar rupa0_media; adb logcat -d -s CusRomCC | grep -q "halaman 2" || { echo "GAGAL: halaman media"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
     fi
     sh input keyevent BACK; sleep 1

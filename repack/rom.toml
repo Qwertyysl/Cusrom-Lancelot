@@ -106,7 +106,8 @@ system_ext = [
 profile = "laju"
 # Power HAL Rust (powerhal/). Jika ia ranap atau gagal bermula, init terus menjalankan HAL C++ asal (repack/kuasa.py).
 # Tukar tanpa flash: adb root; setprop persist.vendor.powerhal.enjin asal   (atau: rust)
-powerhal_rust = true
+# false sehingga diuji pada telefon; ROM ujian: input powerhal_rust pada workflow Build CusROM.
+powerhal_rust = false
 
 [apps]
 # CusROM Bateri: notifikasi semasa cas (watt, voltan, arus, suhu, masa penuh),
