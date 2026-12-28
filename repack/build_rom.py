@@ -259,6 +259,7 @@ def main():
     ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
     ap.add_argument("--powerhal", help="cusrom-power-service arm64 (power HAL Rust, /vendor/bin/hw)")
+    ap.add_argument("--uidex", help="cusrom-sysui.dex (jam skrin kunci CusRom dalam SystemUI)")
     ap.add_argument("--files", help="Files.apk (pengurus fail CusRom, /product/app/CusFiles)")
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
@@ -759,9 +760,12 @@ def main():
                 print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
 
     rec_note = "tidak"
-    if hide_rec:
-        # SystemUI: cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
-        log("Patch SystemUI (sorok cip rakam skrin)")
+    jam = cfg.get("framework", {}).get("lock_clock", False)
+    if jam and not a.uidex:
+        sys.exit("framework.lock_clock=true tapi --uidex tiada")
+    if hide_rec or jam:
+        # SystemUI: jam skrin kunci CusRom, dan cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
+        log("Patch SystemUI (sorok cip rakam skrin, jam skrin kunci)")
         se = imgs["system_ext"]
         udir = "/priv-app/SystemUI"
         if "SystemUI.apk" in subprocess.run(["debugfs", "-R", f"ls -p {udir}", se],
@@ -771,15 +775,24 @@ def main():
             uo = work / "SystemUI.orig.apk"
             run("debugfs", "-R", f"dump {udir}/SystemUI.apk {uo}", se)
             un = ut / "SystemUI.apk"
-            chip = patch("sysuipatch", uo, un) == 0
+            chip = hide_rec and patch("sysuipatch", uo, un) == 0
+            if jam:
+                src = work / "SystemUI.asal.apk"
+                shutil.copy(un if chip else uo, src)
+                jam = subprocess.run([sys.executable, "-I", HERE / "gantikelas.py", "sysui", src, a.uidex, un]).returncode == 0
+                src.unlink()
+                if not jam:
+                    print("::warning::jam skrin kunci CusRom tidak dipasang; jam Android kekal")
+                    if chip:
+                        chip = patch("sysuipatch", uo, un) == 0
             uo.unlink()
-            if not chip:
+            if hide_rec and not chip:
                 print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
-            if chip:
+            if chip or jam:
                 # odex/vdex lama tak sepadan -> buang; BootDexopt (sysservice) kompil semula selepas boot
                 stale = [f"{udir}/oat/{a}/SystemUI.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
                 run(*tool("ext4inject"), se, "--add", work / "suitree", "--remove", *stale)
-                rec_note = "ya"
+                rec_note = "ya" if chip else "tidak"
             else:
                 shutil.rmtree(work / "suitree")
         else:

@@ -123,8 +123,13 @@ R="$(sed -n 's/^sesi dibuat .*laporan binder \([0-9]*\) fmq \([0-9]*\)$/\1 \2/p'
 [ "${R#* }" -gt 0 ] 2>/dev/null; ok $? "laporan melalui FMQ"
 
 echo "== klien dibunuh, sesinya mesti hilang"
-"$ADB" shell "su 2000 $T/adpf-client adpf 60 >/dev/null 2>&1 &"; sleep 5
-D="$(dump)"; has 'uid 2000 ' "sesi klien hidup"
+for i in 1 2 3 4 5; do
+  S="$(sh pidof system_server)"; "$ADB" shell "su 2000 $T/adpf-client adpf 60 >/dev/null 2>&1 &"; sleep 5
+  D="$(dump)"; grep -q 'uid 2000 ' <<<"$D" && break
+  [ -n "$S" ] && [ "$(sh pidof system_server)" = "$S" ] && break
+  echo "system_server ($S) berganti semasa ujian, cuba semula"; sleep 25
+done
+has 'uid 2000 ' "sesi klien hidup"
 sh pkill -9 adpf-client; sleep 5
 D="$(dump)"; ! grep -q 'uid 2000 ' <<<"$D"; ok $? "sesi klien mati dibuang"
 

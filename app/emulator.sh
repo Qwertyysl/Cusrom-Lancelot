@@ -1,7 +1,7 @@
 # Emulator untuk ujian CI: `source app/emulator.sh` membut AVD dan menetapkan ADB serta EMU.
 SDK="${ANDROID_HOME:?}"
 BIN="$SDK/cmdline-tools/latest/bin"
-IMG="system-images;android-35;google_apis;x86_64"
+IMG="${EMU_IMG:-system-images;android-35;google_apis;x86_64}"
 ADB="$SDK/platform-tools/adb"
 export ANDROID_AVD_HOME="$HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
@@ -11,7 +11,7 @@ yes | "$BIN/sdkmanager" --licenses >/dev/null 2>&1
 ls -l /dev/kvm
 "$SDK/emulator/emulator" -accel-check || true
 echo no | "$BIN/avdmanager" create avd -n smoke -k "$IMG" -d pixel_5 --force || exit 1
-"$SDK/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot \
+"$SDK/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot ${EMU_OPT:-} \
     -gpu swiftshader_indirect -camera-back none -camera-front none -accel on >/tmp/emu.log 2>&1 &
 EMU=$!
 booted=0

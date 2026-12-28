@@ -137,7 +137,7 @@ public final class MainActivity extends Activity {
         if (p != null && p.startsWith("/storage/")) pergi(new Tempat(DIR, p, 0));
     }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); terus(i); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); sorokPapan(); terus(i); }
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);

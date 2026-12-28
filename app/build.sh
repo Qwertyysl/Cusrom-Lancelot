@@ -52,20 +52,20 @@ rustup target add aarch64-linux-android
 (cd "$P" && CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NBIN/aarch64-linux-android35-clang" cargo build --release --locked --target aarch64-linux-android)
 install -D -m 755 "${CARGO_TARGET_DIR:-$P/target}/aarch64-linux-android/release/cusrom-power-service" "$OUT/powerhal/cusrom-power-service"
 
-# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust]
+# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust] [folder aset] [source tambahan]
 build_apk() {
-  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" B="$W/$2"
+  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" ASET="${5:-}" MORE="${6:-}" B="$W/$2"
   mkdir -p "$B/classes" "$B/stubs"
   "$BT/aapt2" compile --dir "$APP/res" -o "$B/res.zip"
   "$BT/aapt2" link -I "$JAR" --manifest "$APP/AndroidManifest.xml" -o "$B/base.apk" \
-    --java "$B/gen" --min-sdk-version 33 --target-sdk-version 36 "$B/res.zip"
+    --java "$B/gen" --min-sdk-version 33 --target-sdk-version 36 ${ASET:+-A "$ASET"} "$B/res.zip"
   local CP="$JAR"
   if [ -n "$STUBS" ]; then
     # Stub @SystemApi — compile sahaja, TIDAK masuk APK
     javac --release 17 -cp "$JAR" -d "$B/stubs" $(find "$STUBS" -name '*.java')
     CP="$JAR:$B/stubs"
   fi
-  javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" "$B/gen" -name '*.java')
+  javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" $MORE "$B/gen" -name '*.java')
   "$BT/d8" --release --min-api 33 --lib "$JAR" --output "$B" $(find "$B/classes" -name '*.class')
   (cd "$B" && zip -q -j base.apk classes.dex)
   if [ -n "$JNI" ]; then
@@ -80,7 +80,11 @@ build_apk() {
   ls -l "$OUT/$NAME.apk"
 }
 
-build_apk "$HERE/Assistant" Assistant "$HERE/stubs" cusassistant
+# Kertas dinding & gaya: fon jam dan model pengesan objek (satu salinan sahaja dalam repo)
+mkdir -p "$W/aset/jam"
+cp "$HERE"/../overlays/fonts/{Outfit,Nunito,Lexend}-VF.ttf "$W/aset/jam/"
+cp "$HERE/Gallery/res/raw/subjek.bin" "$W/aset/"
+build_apk "$HERE/Assistant" Assistant "$HERE/stubs" cusassistant "$W/aset" "$HERE/shared/src"
 build_apk "$HERE/Camera" Camera "" cuscamera
 build_apk "$HERE/Browser" Browser "" cusbrowser
 build_apk "$HERE/Gallery" Gallery "" cusgallery
@@ -93,5 +97,12 @@ javac --release 17 -cp "$JAR:$W/ssstub" -d "$W/ss" $(find "$HERE/sysservice/src"
 "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ssstub" --output "$W/ssdex" $(find "$W/ss" -name '*.class')
 cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
 ls -l "$OUT/cusrom-services.dex"
+
+# Jam skrin kunci dalam SystemUI: dex tambahan yang dipasang oleh repack/gantikelas.py
+mkdir -p "$W/ui/stub" "$W/ui/cls" "$W/ui/dex"
+javac --release 17 -cp "$JAR" -d "$W/ui/stub" $(find "$HERE/sysui/stubs" -name '*.java')
+javac --release 17 -cp "$JAR:$W/ui/stub" -d "$W/ui/cls" $(find "$HERE/sysui/src" "$HERE/shared/src" -name '*.java')
+"$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ui/stub" --output "$W/ui/dex" $(find "$W/ui/cls" -name '*.class')
+cp "$W/ui/dex/classes.dex" "$OUT/cusrom-sysui.dex"
 
 rm -rf "$W"

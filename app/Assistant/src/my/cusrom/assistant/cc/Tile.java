@@ -981,7 +981,18 @@ abstract class Tile extends FrameLayout {
                 }
             }
             scrim.setVisibility(onArt ? View.VISIBLE : View.GONE);
-            bg.setVisibility(onArt ? View.VISIBLE : View.GONE);
+            // halaman media penuh tanpa seni album: lambang muzik mengisi ruang kosong
+            boolean blank = tall && b == null && getHeight() > dp(300);
+            if (blank) {
+                android.graphics.drawable.Drawable d = getContext().getDrawable(R.drawable.ic_m_music).mutate();
+                d.setTint(Cc.DIM);
+                bg.setImageDrawable(new android.graphics.drawable.InsetDrawable(d, 0) {
+                    @Override public int getIntrinsicWidth() { return dp(72); }
+                    @Override public int getIntrinsicHeight() { return dp(72); }
+                });
+            }
+            bg.setScaleType(blank ? ImageView.ScaleType.CENTER : ImageView.ScaleType.CENTER_CROP);
+            bg.setVisibility(onArt || blank ? View.VISIBLE : View.GONE);
             if (wave != null) wave.play(n != null && n.live && n.playing);
             if (n == null) {
                 tint(onArt ? 0xFFFFFFFF : Cc.FG, onArt ? 0xCCFFFFFF : Cc.DIM);

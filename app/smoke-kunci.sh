@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Kertas dinding & gaya dalam emulator (CI sahaja): pilih gaya, sunting, pasang, kemudian jam CusRom dalam SystemUI
+# emulator yang ditampal oleh repack/gantikelas.py, sama seperti dalam ROM. Guna: app/smoke-kunci.sh <folder apk>
+set -uo pipefail
+D="$1"; P=my.cusrom.assistant; FAIL=0
+H="$(cd "$(dirname "$0")" && pwd)"
+export EMU_IMG="system-images;android-36;google_apis;x86_64" EMU_OPT="-writable-system"
+source "$H/emulator.sh"
+gagal() { echo "GAGAL: $*"; FAIL=1; }
+hidup() {   # but semula dan tunggu
+  "$ADB" reboot; sleep 10; "$ADB" wait-for-device
+  local i; for i in $(seq 60); do [ "$(timeout 8 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+  "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device; sleep 8
+}
+"$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device
+timeout 90 "$ADB" remount; hidup; timeout 90 "$ADB" remount || exit 1
+U=$(sh pm path com.android.systemui | tr -d '\r' | sed 's/package://' | head -1); echo "SystemUI: $U"
+"$ADB" pull "$U" /tmp/ui.apk >/dev/null
+python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tmp/ui2.apk || exit 1
+timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null; sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
+timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
+sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
+hidup
+pidof_ui() { sh pidof com.android.systemui | tr -d '\r'; }
+[ -n "$(pidof_ui)" ] || gagal "SystemUI yang ditampal tidak hidup"
+[ "$(sh settings get global cusrom_lock_capable | tr -d '\r')" = 1 ] || { gagal "lapisan jam tidak dipasang dalam SystemUI"; adb logcat -d | grep -E "CusRomKunci|AndroidRuntime" | tail -30; }
+python3 - <<'PY'
+from PIL import Image, ImageDraw
+w, h = 1080, 2340
+im = Image.linear_gradient('L').resize((w, h)); im = Image.merge('RGB', [im.point(lambda v, k=k: int(v * k[0] + k[1])) for k in ((.55, 60), (.3, 90), (-.2, 150))])
+d = ImageDraw.Draw(im)
+d.ellipse((390, 900, 690, 1240), fill=(236, 190, 160)); d.pieslice((370, 850, 710, 1180), 180, 360, fill=(40, 28, 26))
+d.rectangle((490, 1200, 590, 1330), fill=(222, 174, 146)); d.rounded_rectangle((250, 1300, 830, 2400), 150, fill=(196, 60, 52))
+im.save('/tmp/orang.jpg', quality=92)
+PY
+adb push /tmp/orang.jpg /sdcard/Pictures/orang.jpg >/dev/null
+sh content call --method scan_volume --uri content://media --arg external_primary >/dev/null; sleep 3
+ID=$(sh "content query --uri content://media/external/images/media --projection _id --where \"_display_name='orang.jpg'\"" | grep -oE "_id=[0-9]+" | cut -d= -f2)
+sh settings put system accelerometer_rotation 0; sh settings put system screen_off_timeout 600000
+tekan() {   # <teks tepat> [tunggu] [ke berapa]
+  local xy i
+  for i in 1 2 3; do
+    sh uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    xy=$(adb exec-out cat /sdcard/u.xml | python3 -c "
+import sys,re,html
+n=[]
+for m in re.finditer(r'<node [^>]*>',sys.stdin.read()):
+    t=html.unescape(m[0]); g=lambda k:(re.search(k+r'=\"([^\"]*)\"',t) or [0,''])[1]
+    if sys.argv[1] in (g('text'),g('content-desc')):
+        b=list(map(int,re.findall(r'\d+',g('bounds')))); n.append(((b[0]+b[2])//2,(b[1]+b[3])//2))
+if n: print(*n[int(sys.argv[2])])" "$1" "${3:-0}")
+    [ -n "$xy" ] && { sh input tap $xy; sleep "${2:-1}"; return 0; }
+    sleep 1.5
+  done
+  gagal "tiada '$1' di skrin"; gambar tiada; return 1
+}
+buka() { sh am force-stop $P; adb logcat -c; sh am start -W -n $P/.lock.GayaActivity -d "content://media/external/images/media/$ID" --grant-read-uri-permission >/dev/null
+  local i; for i in $(seq 40); do adb logcat -d -s CusRomKunci | grep -q "sedia, objek" && break; sleep 1; done; sleep 2; }
+buka; adb logcat -d -s CusRomKunci | tail -4
+adb logcat -d -s CusRomKunci | grep -q "sedia, objek true" || gagal "objek tidak dikesan"
+gambar pilih
+sh cmd uimode night yes; sleep 3; gambar pilih_gelap; sh cmd uimode night no; sleep 3
+sh settings put system user_rotation 1; sleep 4; gambar pilih_landskap; sh settings put system user_rotation 0; sleep 3
+for g in Big Magazine Tall; do tekan "$g" 2; gambar "gaya_$g"; done
+tekan Big 2; tekan Clock 2; gambar sunting_jam
+sh settings put system user_rotation 1; sleep 4; gambar sunting_landskap; sh settings put system user_rotation 0; sleep 3
+tekan "Close panel" 1; gambar sunting
+sh input swipe 540 500 700 640 500; sleep 1; gambar tarik_jam
+tekan Colour 2; gambar warna; tekan "Close panel" 1; tekan Depth 2; gambar depth; tekan "Close panel" 1; tekan Photo 2; tekan "Warm" 1; gambar foto
+tekan "Close panel" 1; tekan Done 2; gambar siap
+tekan Apply 2; gambar tanya; tekan "Lock and home screen" 6
+adb logcat -d -s CusRomKunci | grep -q "pasang true" || gagal "tidak dipasang"
+sleep 4; adb logcat -d -s CusRomKunci | grep "jam dipasang"
+adb logcat -d -s CusRomKunci | grep -q "jam dipasang, objek true" || gagal "SystemUI tidak menerima jam atau objek"
+B=$(pidof_ui)
+kunci() { sh input keyevent KEYCODE_SLEEP; sleep 2; sh input keyevent KEYCODE_WAKEUP; sleep 2.5; }
+kunci; gambar kunci
+sh cmd uimode night yes; sleep 3; gambar kunci_gelap; sh cmd uimode night no; sleep 2
+sh "cmd notification post -t Ujian ujian 'Pemberitahuan di skrin kunci'" >/dev/null; sleep 1; kunci; gambar kunci_notif
+sh input swipe 540 1900 540 500 200; sleep 2; gambar utama
+sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh input keyevent 4
+sh settings put global cusrom_lock 0; sleep 2; kunci; gambar kunci_android
+sh settings put global cusrom_lock 5; sleep 3
+[ "$(pidof_ui)" = "$B" ] || gagal "SystemUI dimulakan semula"
+adb logcat -d -s CusRomKunci:W AndroidRuntime:E | grep -vE "beginning of" | tail -20
+adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1
+exit $FAIL

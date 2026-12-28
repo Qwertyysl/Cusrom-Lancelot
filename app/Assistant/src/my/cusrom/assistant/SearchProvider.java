@@ -45,6 +45,8 @@ public class SearchProvider extends SearchIndexablesProvider {
             "pc mode desktop komputer tetingkap window freeform taskbar bar tugas tetikus mouse dex miracast tv", ".pc.PcModeActivity"},
         {"cusrom_keyboard", R.string.keyboard_title, R.string.keyboard_sum,
             "papan kekunci keyboard gboard heliboard taip typing ime input", ".keyboard.KeyboardActivity"},
+        {"cusrom_wallpaper", R.string.kunci_title, R.string.kunci_sub,
+            "kertas dinding wallpaper gaya style skrin kunci lock screen jam clock foto photo depth", ".lock.GayaActivity"},
         {"cusrom_theme", R.string.theme_title, R.string.theme_fonts_list,
             "fon font tulisan typeface ikon icon bentuk shape tema theme", ".theme.ThemeActivity"},
         {"cusrom_optimize", R.string.opt_title, R.string.opt_apps_sub,
