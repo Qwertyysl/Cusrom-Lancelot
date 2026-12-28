@@ -168,7 +168,7 @@
     "Browser: the ad filter opens from a ready-made file instead of parsing every list again on each launch, and checks each request faster",
     "Less background work: while music plays, the Live Activity island draws 15 frames a second instead of 60 and stops completely when a full-screen app hides it; the modem service no longer writes hundreds of log lines a minute",
     "Fixed: the home screen (Trebuchet) kept closing on the previous build. If the home screen ever closes repeatedly after glass is switched on, glass now turns itself off for a day",
-    "Updater: the ROM download engine was rewritten. Each connection now reads long sections instead of reconnecting every 4 MB, connections that crawl are replaced quickly, and it recovers faster when Wi-Fi drops"
+    "Updater: the ROM download engine was rewritten. Connections that crawl are now replaced within seconds, each connection reads long sections instead of reconnecting every 4 MB, and the log records the download speed"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -338,6 +338,6 @@
     "Browser: penapis iklan dibuka daripada fail siap guna, bukan menghurai semula setiap senarai pada setiap pembukaan, dan memeriksa setiap permintaan lebih laju",
     "Kurang kerja latar: semasa muzik dimainkan, pulau Live Activity melukis 15 bingkai sesaat dan bukan 60, serta berhenti sepenuhnya bila app skrin penuh menyoroknya; servis modem tidak lagi menulis ratusan baris log seminit",
     "Dibaiki: skrin utama (Trebuchet) asyik tertutup pada binaan sebelum ini. Jika skrin utama tertutup berulang kali selepas kaca dihidupkan, kaca kini dimatikan sendiri selama sehari",
-    "Kemas kini: enjin muat turun ROM ditulis semula. Setiap sambungan kini membaca bahagian panjang dan tidak lagi menyambung semula setiap 4 MB, sambungan yang merangkak diganti dengan cepat, dan ia pulih lebih cepat bila Wi-Fi terputus"
+    "Kemas kini: enjin muat turun ROM ditulis semula. Sambungan yang merangkak kini diganti dalam beberapa saat, setiap sambungan membaca bahagian panjang dan tidak lagi menyambung semula setiap 4 MB, dan log merekod kelajuan muat turun"
   ]
 }

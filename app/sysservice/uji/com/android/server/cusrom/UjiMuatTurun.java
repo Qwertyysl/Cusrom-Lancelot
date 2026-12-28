@@ -152,7 +152,7 @@ public final class UjiMuatTurun {
         File dir = new File(a[0]);
         Set<String> only = a.length > 1 ? Set.of(java.util.Arrays.copyOfRange(a, 1, a.length)) : null;
         double k = Double.parseDouble(System.getProperty("had", "0"));   // pendaraban had masa; 0 = tiada had
-        for (String n : new String[] {"biasa", "jauh", "dihad", "merangkak", "putus", "jeda", "ditolak"}) {
+        for (String n : new String[] {"biasa", "jauh", "telefon", "dihad", "dihad2", "merangkak", "putus", "jeda", "ditolak"}) {
             if (only != null && !only.contains(n)) continue;
             Net c = new Net();
             c.size = Integer.getInteger("mb", 160) << 20;
@@ -161,13 +161,18 @@ public final class UjiMuatTurun {
             switch (n) {
                 case "biasa": max = 12; break;
                 case "jauh": c.delayMs = 900; c.rttMs = 250; max = 16; break;
-                case "dihad": c.capAfterMs = 5000; c.capped = 60 << 10; max = 24; break;
+                case "telefon": c.shared = 2 << 20; c.delayMs = 600; c.size = Math.min(c.size, 80 << 20); max = 50; break;
+                // enjin lama (cebisan 4 MB) tidak pernah terkena had ini: 12.2 s; bezanya ialah masa belajar, sekali sahaja
+                case "dihad": c.capAfterMs = 5000; c.capped = 60 << 10; max = 17; break;
+                // bahagian pendek dicuba panjang semula beberapa kali semasa had masih ada
+                case "dihad2": c.capAfterMs = 5000; c.capped = 60 << 10; max = 22; ChunkDownloader.spanWaitMs = 1000; break;
                 case "merangkak": c.crawl = Set.of(1, 4, 9); max = 19; break;
                 case "putus": c.dropAt = 3000; max = 22; break;
                 case "jeda": pause = 3000; max = 17; break;
                 default: c.deny = Set.of(0, 3, 7); max = 17;
             }
             run(n, c, dir, pause, max * k);
+            ChunkDownloader.spanWaitMs = 30_000;
         }
         System.out.println(ok ? "UJI MUAT TURUN: LULUS" : "UJI MUAT TURUN: GAGAL");
         System.exit(ok ? 0 : 1);

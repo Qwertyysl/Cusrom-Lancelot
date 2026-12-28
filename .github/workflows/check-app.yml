@@ -65,8 +65,8 @@ jobs:
         run: |
           javac -nowarn -d uji-dl app/sysservice/src/com/android/server/cusrom/ChunkDownloader.java $(find app/sysservice/uji -name '*.java')
           mkdir a b
-          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun a biasa jauh dihad & P=$!
-          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun b merangkak putus jeda ditolak
+          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun a biasa jauh telefon & P=$!
+          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun b merangkak putus jeda ditolak dihad dihad2
           wait $P
       - name: Benarkan KVM
         run: |

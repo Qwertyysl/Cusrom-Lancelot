@@ -82,7 +82,8 @@ final class ChunkDownloader {
     private final int[] wEnd = new int[WORKERS];
     private volatile int span = SPAN;
     /** Bahagian yang dipendekkan dicuba panjang semula selepas tempoh ini, digandakan setiap kali had itu terbukti. */
-    private volatile long spanAt, spanWait = 30_000, fleet;
+    static long spanWaitMs = 30_000;            // dipendekkan oleh ujian sahaja
+    private volatile long spanAt, spanWait = spanWaitMs, fleet;
     // ---- ukuran sambungan (ditulis pekerja sendiri, dibaca pekerja lain)
     private final AtomicLongArray wRate = new AtomicLongArray(WORKERS);
     private final long[] wOld = new long[WORKERS], wLived = new long[WORKERS];
