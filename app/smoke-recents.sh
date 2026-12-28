@@ -80,6 +80,18 @@ landskap() {
   done
   sh settings put system user_rotation 0; sleep 3
 }
+# masa bingkai launcher semasa masuk, menatal laju dan keluar; sama untuk setiap gaya, jadi boleh dibanding
+ukur() {
+  local g i; isi
+  for g in 0 2 1 0 2 1; do
+    sh settings put global cusrom_recents $g; sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 3
+    sh dumpsys gfxinfo "$L" reset >/dev/null; isyarat
+    for i in 1 2 3; do sh input swipe $((W*30/100)) $((T/2)) $((W*85/100)) $((T/2)) 120; sleep 0.9; done
+    for i in 1 2 3; do sh input swipe $((W*70/100)) $((T/2)) $((W*15/100)) $((T/2)) 120; sleep 0.9; done
+    echo "UKUR gaya $g: $(sh dumpsys gfxinfo "$L" | tr -d '\r' | grep -E "^(Total frames|Janky frames:|50th|90th|95th|50th gpu|90th gpu)" | sed 's/ percentile//;s/ rendered//' | tr '\n' ' ')"
+    sh input keyevent 3; sleep 1.5
+  done
+}
 n() { sh dumpsys activity recents | grep -c "Recent #"; }
 buang() {
   local X Y Z; sh settings put global cusrom_recents 1; sleep 1; isi; sh input keyevent 3; sleep 1; X=$(n); sh input keyevent KEYCODE_APP_SWITCH; sleep 3
@@ -93,6 +105,7 @@ sh cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.
 cuba "Android asal" asal
 SP=$(sihat); P=$(pl)
 for g in 1 2 3; do cuba "gaya $g" gaya $g; done
+cuba ukur ukur
 cuba gelap gelap; cuba landskap landskap; cuba "tutup dan buang semua" buang
 [ "$(sihat)" != "$SP" ] || [ "$(pl)" = "$P" ] || gagal "launcher dimulakan semula ($P -> $(pl))"
 adb logcat -d -s CusRomRecents:W | grep " W CusRomRecents" | tail -30 && FAIL=1
