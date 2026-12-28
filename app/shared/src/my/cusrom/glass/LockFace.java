@@ -37,7 +37,7 @@ public final class LockFace extends View {
     private final Matrix subjectAt = new Matrix(), move = new Matrix();
     private Bitmap wall, subject;
     private String now = "", old = "", day = "";
-    private boolean fixed, broken;
+    private boolean fixed, broken, bright;
     private long enterAt = -ENTER * 9, rollAt = -ROLL * 9, sizeAt = -RESIZE * 9;
     /** Pecahan tinggi skrin: atas angka, tinggi angka. */
     private float top = 0.165f, tall = 0.25f, fromTop = top, fromTall = tall, toTop = top, toTall = tall;
@@ -64,8 +64,22 @@ public final class LockFace extends View {
     // ---------------------------------------------------------------- kandungan
     public void wall(Bitmap b) {
         wall = b;
+        bright = bright(b);
         glass.setShader(null);
         invalidate();
+    }
+
+    /** Latar cerah di belakang jam: kaca digelapkan sedikit supaya angka masih terbaca. */
+    private boolean bright(Bitmap b) {
+        if (b == null) return false;
+        try {
+            int w = b.getWidth(), y = (int) (b.getHeight() * toTop), h = Math.max(1, (int) (b.getHeight() * toTall));
+            int[] px = new int[w * Math.min(h, b.getHeight() - y)];
+            b.getPixels(px, 0, w, 0, y, w, px.length / w);
+            long s = 0;
+            for (int c : px) s += (c >> 16 & 255) * 54 + (c >> 8 & 255) * 183 + (c & 255) * 19;
+            return s / px.length > 158 * 256;
+        } catch (RuntimeException e) { return false; }   // bitmap perkakasan: kekal putih
     }
 
     /** `at`: piksel subjek -> piksel paparan; null = tiada subjek. */
@@ -191,7 +205,8 @@ public final class LockFace extends View {
         build(d, x, y, w, h);
         int al = Math.round(255 * a);
         if (wall != null) { glass.setAlpha(al); c.drawPath(shape, glass); }
-        lift.setAlpha((wall != null ? 0x52 : 0x73) * al / 255);
+        lift.setColor(bright ? 0xFF1A1C22 : 0xFFFFFFFF);
+        lift.setAlpha((bright ? 0x4D : wall != null ? 0x52 : 0x73) * al / 255);
         c.drawPath(shape, lift);
         float s = (SystemClock.uptimeMillis() - enterAt - 250) / (float) (SHEEN - 250);
         if (s > 0f && s < 1f) {

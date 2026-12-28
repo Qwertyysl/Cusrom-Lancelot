@@ -190,16 +190,69 @@ public final class LockScreenActivity extends Activity {
             byte[] m = sm == null ? null : Subject.find(this, sm);
             Bitmap k = sm == null ? null : bitmap(m, sm.getWidth(), sm.getHeight());
             float[] spot = sm == null ? null : Subject.place(m, sm.getWidth(), sm.getHeight());
+            Bitmap[] more = null;
+            try { more = spot == null ? null : taller(full, sm, m, k, spot); } catch (Throwable t) { Log.w("CusRomLock", "sambung", t); }
+            final Bitmap[] add = more;
             main.post(() -> {
                 if (me != load || isDestroyed() || k == null) return;
                 mask = k;
                 cut = null;
-                frame(spot, was);
+                boolean still = at.equals(was);
+                if (add != null) {
+                    int up = add[0].getHeight() - photo.getHeight();
+                    at.preTranslate(0, -up);   // foto kekal di tempatnya; hanya ruang di atasnya bertambah
+                    spot[1] = (spot[1] * photo.getHeight() + up) / add[0].getHeight();
+                    photo = add[0];
+                    small = add[1];
+                    mask = add[2];
+                }
+                if (spot != null && still) frame(spot);   // belum digerakkan pengguna
                 busy = false;
-                say(m == null ? R.string.lockscr_none : R.string.lockscr_found);
+                boolean hides = m != null && covers() > 0.5f;
+                if (hides && subjectOn) { subjectOn = false; build(); }
+                say(m == null ? R.string.lockscr_none : hides ? R.string.lockscr_hides : R.string.lockscr_found);
                 refresh();
             });
         });
+    }
+
+    /** Foto, versi kecil dan topeng dengan latar disambung ke atas, jika kepala terlalu dekat dengan tepi atas untuk jam. */
+    private Bitmap[] taller(Bitmap full, Bitmap sm, byte[] m, Bitmap k, float[] spot) {
+        if (Subject.cropped(m, sm.getWidth(), sm.getHeight())) return null;
+        float[] v = cover();
+        float z = Math.max((v[2] - v[0]) / full.getWidth(), (v[3] - v[1]) / full.getHeight());
+        float need = (want() - v[1]) / z - spot[1] * full.getHeight(), unit = full.getHeight() / (float) sm.getHeight();
+        int pad = (int) Math.ceil(Math.min(need, full.getHeight()) / unit);
+        Bitmap s = pad < 2 ? null : Subject.above(sm, m, pad);
+        if (s == null) return null;
+        return new Bitmap[] {stack(s, full, Math.round(pad * unit)), stack(s, sm, pad), stack(null, k, pad)};
+    }
+
+    private static Bitmap stack(Bitmap top, Bitmap b, int pad) {
+        Bitmap out = Bitmap.createBitmap(b.getWidth(), b.getHeight() + pad, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        if (top != null) c.drawBitmap(top, null, new android.graphics.Rect(0, 0, b.getWidth(), pad), new Paint(Paint.FILTER_BITMAP_FLAG));
+        c.drawBitmap(b, 0, pad, null);
+        return out;
+    }
+
+    /** Pecahan kawasan angka jam yang ditutup subjek. */
+    private float covers() {
+        if (mask == null) return 0;
+        Matrix inv = new Matrix(), all = new Matrix();
+        all.setScale(photo.getWidth() / (float) small.getWidth(), photo.getHeight() / (float) small.getHeight());
+        all.postConcat(at);
+        if (!all.invert(inv)) return 0;
+        int hit = 0, n = 24;
+        float[] p = new float[2];
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+            p[0] = screen[0] * (0.1f + 0.8f * (x + 0.5f) / n);
+            p[1] = screen[1] * (top + tall * (y + 0.5f) / n);
+            inv.mapPoints(p);
+            int px = (int) p[0], py = (int) p[1];
+            if (px >= 0 && py >= 0 && px < mask.getWidth() && py < mask.getHeight() && mask.getPixel(px, py) >>> 24 > 127) hit++;
+        }
+        return hit / (float) (n * n);
     }
 
     private static Bitmap bitmap(byte[] m, int w, int h) {
@@ -224,15 +277,14 @@ public final class LockScreenActivity extends Activity {
         at.postTranslate((screen[0] - photo.getWidth() * k) / 2, (screen[1] - photo.getHeight() * k) / 2);
     }
 
-    /**
-     * Bingkai mula: subjek di tengah dan kepalanya menutup kira-kira suku bawah jam, setakat yang dibenarkan foto.
-     */
-    private void frame(float[] spot, Matrix was) {
-        if (spot == null || !at.equals(was)) return;   // sudah digerakkan pengguna
-        float want = (top + tall * 0.72f) * screen[1];
+    /** Kepala menutup kira-kira suku bawah jam. */
+    private float want() { return (top + tall * 0.72f) * screen[1]; }
+
+    /** Bingkai mula: subjek di tengah, kepalanya pada `want`, setakat yang dibenarkan foto. */
+    private void frame(float[] spot) {
         float[] p = {spot[0] * photo.getWidth(), spot[1] * photo.getHeight()};
         at.mapPoints(p);
-        at.postTranslate(screen[0] / 2f - p[0], want - p[1]);
+        at.postTranslate(screen[0] / 2f - p[0], want() - p[1]);
         clamp();
     }
 

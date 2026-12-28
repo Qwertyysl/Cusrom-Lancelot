@@ -22,6 +22,7 @@ public final class Subject {
 
     private Subject() { }
 
+    private static native boolean above(Bitmap photo, byte[] mask, Bitmap out);
     private static native boolean detect(byte[] model, Bitmap src, byte[] mask);
 
     /** Topeng lebar x tinggi; null jika tiada subjek yang jelas. Mengambil beberapa saat: jangan panggil pada thread UI. */
@@ -64,5 +65,19 @@ public final class Subject {
             if (top < 0 && row > w / 50) top = y;
         }
         return n == 0 || top < 0 ? null : new float[] {sx / (float) n / w, top / (float) h};
+    }
+
+    /** Kepala dipotong oleh tepi atas foto: latar tidak boleh disambung di atasnya. */
+    public static boolean cropped(byte[] m, int w, int h) {
+        int n = 0;
+        for (int x = 0, i = h / 100 * w; x < w; x++) if (m[i + x] < 0) n++;
+        return n > w / 10;
+    }
+
+    /** Latar tambahan setinggi `pad` piksel untuk diletak di atas `small`; null jika tidak dapat dibuat. */
+    public static Bitmap above(Bitmap small, byte[] m, int pad) {
+        if (!LIB || m == null || pad < 1) return null;
+        Bitmap out = Bitmap.createBitmap(small.getWidth(), pad, Bitmap.Config.ARGB_8888);
+        return above(small, m, out) ? out : null;
     }
 }

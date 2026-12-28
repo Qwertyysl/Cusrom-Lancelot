@@ -165,6 +165,54 @@ pub fn cut(px: &mut [u8], stride: usize, w: usize, h: usize, mask: &[u8], t: &To
     true
 }
 
+/// Sambungan latar di atas foto: `pad` baris daripada latar tanpa subjek yang dicermin di sempadan dan makin kabur ke atas.
+pub fn above(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut [u8], os: usize, pad: usize) -> bool {
+    if pad == 0 || h < 8 || os < w * 4 || out.len() < os * pad {
+        return false;
+    }
+    let mut back = vec![0u8; w * 4 * h];
+    if !fill(px, stride, mask, w, h, &mut back, w * 4) {
+        return false;
+    }
+    let band = h.min(w / 3 + 4);
+    let mut soft: Vec<f32> = back[..band * w * 4].iter().map(|&v| v as f32).collect();
+    let mut tmp = vec![0f32; soft.len()];
+    for _ in 0..3 {
+        let r = (w / 14).max(1) as isize;
+        // purata bergerak mendatar kemudian menegak, tepi diulang
+        for y in 0..band {
+            blur(&soft[y * w * 4..], &mut tmp[y * w * 4..], w, 4, r);
+        }
+        for x in 0..w {
+            blur(&tmp[x * 4..], &mut soft[x * 4..], band, w * 4, r);
+        }
+    }
+    for y in 0..pad {
+        let d = pad - 1 - y;
+        let sy = d.min(band - 1);
+        let t = (d as f32 / (w as f32 / 9.0)).min(1.0);
+        let t = t * t * (3.0 - 2.0 * t);
+        for i in 0..w * 4 {
+            let (a, b) = (back[sy * w * 4 + i] as f32, soft[sy * w * 4 + i]);
+            out[y * os + i] = if i % 4 == 3 { 255 } else { (a + (b - a) * t + 0.5) as u8 };
+        }
+    }
+    true
+}
+
+/// Purata bergerak `n` piksel (4 saluran) pada langkah `step`.
+fn blur(src: &[f32], out: &mut [f32], n: usize, step: usize, r: isize) {
+    let at = |i: isize| i.clamp(0, n as isize - 1) as usize * step;
+    let k = 1.0 / (2 * r + 1) as f32;
+    for c in 0..4 {
+        let mut sum: f32 = (-r..=r).map(|i| src[at(i) + c]).sum();
+        for i in 0..n as isize {
+            out[at(i) + c] = sum * k;
+            sum += src[at(i + r + 1) + c] - src[at(i - r) + c];
+        }
+    }
+}
+
 /// Latar tanpa subjek: kawasan subjek (dan pinggirnya) diisi daripada persekitaran, kasar ke halus.
 pub fn fill(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut [u8], os: usize) -> bool {
     if w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * h || os < w * 4 || out.len() < os * h {
@@ -354,5 +402,27 @@ mod tests {
         m[12] = 9;
         m[37] = 9;
         assert_eq!(bounds(&m, 10, 5), Some([2, 1, 8, 4]));
+    }
+
+    #[test]
+    fn sambungan_atas_bersambung_tanpa_subjek() {
+        let (w, h, pad) = (96usize, 128usize, 60usize);
+        let (mut px, mut m) = (vec![255u8; w * h * 4], vec![0u8; w * h]);
+        for y in 0..h {
+            for x in 0..w {
+                let on = y > 6 && (40..56).contains(&x);
+                let v = if on { [255, 0, 0] } else { [60 + x as u8, 120, 200 - y as u8 / 2] };
+                px[(y * w + x) * 4..][..3].copy_from_slice(&v);
+                m[y * w + x] = if on { 255 } else { 0 };
+            }
+        }
+        let mut out = vec![0u8; w * pad * 4];
+        assert!(above(&px, w * 4, &m, w, h, &mut out, w * 4, pad));
+        for x in 0..w {
+            let (a, b) = (&out[((pad - 1) * w + x) * 4..][..3], &px[x * 4..][..3]);
+            assert!(a.iter().zip(b).all(|(p, q)| p.abs_diff(*q) < 14), "{x}: {a:?} {b:?}");
+        }
+        assert!(out.chunks(4).all(|p| p[1] > 90 && p[3] == 255)); // merah subjek tidak naik ke latar
+        assert!(!above(&px, w * 4, &m, w, h, &mut out, w * 4, pad + 1));
     }
 }

@@ -918,6 +918,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="lockscr_off">Use the Android lock screen</string>
     <string name="lockscr_finding">Finding the subject…</string>
     <string name="lockscr_found">Subject found. Move or pinch the photo so it overlaps the clock.</string>
+    <string name="lockscr_hides">The subject covers most of the clock, so the clock is in front. Move the photo down to change that.</string>
     <string name="lockscr_none">No clear subject. Choose Add to subject and paint over it.</string>
     <string name="lockscr_bad">This photo could not be opened.</string>
     <string name="lockscr_applying">Applying…</string>

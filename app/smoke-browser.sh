@@ -41,6 +41,8 @@ echo "== buka semula (keadaan tersimpan)"
 timeout 60 "$ADB" shell am start -W -n "$PKG/.BrowserActivity"
 sleep 20
 check "buka semula"
+"$ADB" logcat -d -s CusBrowser 2>/dev/null | grep "penapis (rust"
+if "$ADB" logcat -d -s CusBrowser 2>/dev/null | grep -q "penapis (rust, simpanan)"; then echo "OK: penapis dibuka daripada simpanan"; else echo "GAGAL: simpanan penapis tidak dipakai"; FAIL=1; fi
 
 echo "== buka URL"
 timeout 60 "$ADB" shell am start -W -a android.intent.action.VIEW -d https://example.com "$PKG"

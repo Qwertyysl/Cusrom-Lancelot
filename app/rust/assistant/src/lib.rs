@@ -101,6 +101,25 @@ mod kaca {
         })
     }
 
+    /// Latar disambung ke atas foto (skrin kunci): `out` selebar foto, setinggi ruang tambahan.
+    #[no_mangle]
+    pub extern "system" fn Java_my_cusrom_assistant_lock_Subject_above(env: JNIEnv, _: JClass, photo: JObject, mask: JByteArray, out: JObject) -> jboolean {
+        guard(0, || {
+            if env.is_same_object(&photo, &out).ok()? {
+                return None;
+            }
+            let m = env.convert_byte_array(&mask).ok()?;
+            let (p, o) = (Pixels::lock(&env, &photo)?, Pixels::lock(&env, &out)?);
+            if o.info.width != p.info.width {
+                return None;
+            }
+            // SAFETY: stride * tinggi bait dikunci untuk setiap bitmap, dan kedua-duanya objek berlainan.
+            let (pp, op) = unsafe { (std::slice::from_raw_parts(p.ptr, p.len()), std::slice::from_raw_parts_mut(o.ptr, o.len())) };
+            let ok = cutout::above(pp, p.info.stride as usize, &m, p.info.width as usize, p.info.height as usize, op, o.info.stride as usize, o.info.height as usize);
+            Some(ok as jboolean)
+        })
+    }
+
     /// Lapisan kertas dinding 3D daripada `photo` (diubah menjadi subjek pradarab): latar tanpa subjek ke `back` dan
     /// kedalaman subjek `dw x dh` ke `depth`.
     #[no_mangle]
