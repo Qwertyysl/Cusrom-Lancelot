@@ -14,7 +14,6 @@ sebagai `T: ...`. Baris `T:` pemandu C dan Rust mesti sama.
 
 Kernel dalam release: `simbol-rom.py <Image> <keluar>` menyenaraikan simbolnya, `but-rom.py <nama>` membutnya tanpa GPU.
 
-Binaan ujian untuk phone: workflow `Build CusROM` dengan `mali_rust`, dan `base_build` sama dengan ROM sandaran
-(asas lebih baharu memasang recovery lebih baharu, yang boleh menolak ROM sandaran).
+Driver ini lalai dalam setiap ROM. Input workflow `mali_c` membina driver C asal untuk perbandingan pada phone.
 
 Yang tidak dapat diuji di sini: jam, voltan dan kuasa GPU sebenar, shader sebenar, cache tidak koheren.

@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tomllib
@@ -31,6 +32,44 @@ KPATCHES = ""
 def kpatch(name):
     """Tampalan kernel CusRom yang benar-benar masuk (kout/cusrom-patches.txt)."""
     return name in KPATCHES.split()
+
+
+def sync_profile(prof, before, after):
+    """Selaraskan checksum dex dalam profil ART (services.jar.prof) dengan jar yang ditampal.
+
+    odrefresh mengompil services.jar mengikut profil ini. ART mengabaikan data dex yang checksumnya (CRC
+    entri zip) berbeza, jadi tanpa penyelarasan semua kaedah panas dalam dex yang ditampal tidak dikompil.
+    Indeks profil merujuk jadual ID dex, maka jadual itu mesti sama bait demi bait. Pulang bait profil baharu."""
+    b = bytearray(prof)
+    if b[:8] != b"pro\0" b"015\0":
+        sys.exit(f"profil services.jar: format {bytes(b[:8])!r} tidak dikenali")
+    kind, off, size, inflated = struct.unpack_from("<IIII", b, 12)
+    if kind != 0 or inflated:
+        sys.exit("profil services.jar: bahagian DexFiles tiada di awal")
+    count, = struct.unpack_from("<H", b, off)
+    p, end, fixed, seen = off + 2, off + size, [], set()
+    with zipfile.ZipFile(before) as za, zipfile.ZipFile(after) as zb:
+        for _ in range(count):
+            crc, types, methods, n = struct.unpack_from("<IIIH", b, p)
+            key = bytes(b[p + 14:p + 14 + n]).decode()
+            dex = key.partition("!")[2] or "classes.dex"
+            seen.add(dex)
+            new = zb.getinfo(dex).CRC
+            if crc != new:
+                da, db = za.read(dex), zb.read(dex)
+                if za.getinfo(dex).CRC != crc:
+                    sys.exit(f"profil services.jar: {dex} asal pun tidak sepadan")
+                # string_ids hingga hujung class_defs: 0x3c = mula string_ids, 0x60/0x64 = class_defs
+                lo, (cn, co) = struct.unpack_from("<I", da, 0x3C)[0], struct.unpack_from("<II", da, 0x60)
+                if da[0x38:0x68] != db[0x38:0x68] or da[lo:co + 32 * cn] != db[lo:co + 32 * cn]:
+                    sys.exit(f"profil services.jar: jadual ID {dex} berubah, profil tidak boleh diselaraskan")
+                struct.pack_into("<I", b, p, new)
+                fixed.append(dex)
+            p += 14 + n
+    if p != end:
+        sys.exit("profil services.jar: saiz bahagian DexFiles tidak sepadan")
+    print(f"   profil services.jar: {len(seen)} dex, checksum diselaraskan: {', '.join(fixed) or 'tiada'}")
+    return bytes(b)
 
 
 API = "https://download.lineageos.org/api/v2/devices/{dev}/builds"
@@ -616,6 +655,12 @@ def main():
                     run(*tool("ext4inject"), imgs["product"], "--add", work / "gesturetree")
             if changed:
                 shutil.copy(sj, jt / "services.jar")
+                prof = work / "services.jar.prof"
+                subprocess.run(["debugfs", "-R", f"dump {root}/services.jar.prof {prof}", img], capture_output=True)
+                if prof.is_file() and prof.stat().st_size:
+                    (jt / "services.jar.prof").write_bytes(sync_profile(prof.read_bytes(), orig, sj))
+                else:
+                    print("   services.jar tiada profil: odrefresh mengompil penuh")
                 prefix = root.rsplit("/framework", 1)[0]  # "/system" atau ""
                 # odex/vdex lama tak sepadan dengan jar baru -> buang; ART kompil semula di phone
                 stale = [f"{root}/oat/{arch}/services.{ext}" for arch in ("arm64", "arm")

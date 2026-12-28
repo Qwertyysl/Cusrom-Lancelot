@@ -1,7 +1,6 @@
 #!/bin/bash
-# UJIAN: seluruh driver Mali r32p1 dalam Rust. Salin krat ke pokok kernel dan sediakan pembalut rustc.
-# Hanya untuk input workflow mali_rust. Tiada laluan sandaran: sebarang kegagalan mesti menggagalkan
-# build, supaya ROM berlabel Rust tidak pernah mengandungi driver C.
+# Seluruh driver Mali r32p1 dalam Rust. Salin krat ke pokok kernel dan sediakan pembalut rustc.
+# Pokok yang sama membina driver C jika CUSROM_MALI_PENUHC tidak diberi (sandaran workflow).
 # Guna: apply.sh <kernel-src> <pembalut>   lalu: make CUSROM_MALI_RUSTC=... CUSROM_MALI_PENUHC=<pembalut>
 set -euo pipefail
 SRC=$(realpath "$1"); WRAP=$(realpath -m "$2"); H=$(dirname "$(realpath "$0")")

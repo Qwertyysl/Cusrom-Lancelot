@@ -18,8 +18,8 @@ on:
         description: 'UJIAN: driver GPU Mali r49p1 dalam kernel (perlu tampalan CVE dalam kernel/r49p1/cve)'
         type: boolean
         default: false
-      mali_rust:
-        description: 'UJIAN: seluruh driver Mali r32p1 dalam Rust (release ujian-*, tiada OTA)'
+      mali_c:
+        description: 'Kernel: guna driver GPU Mali C asal (lalai: driver Rust)'
         type: boolean
         default: false
   push:
@@ -91,13 +91,14 @@ jobs:
         if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
         run: bash kernel/r49p1/apply.sh kernel-src
 
-      - name: UJIAN driver Mali r32p1 penuh dalam Rust
-        if: ${{ github.event.inputs.mali_rust == 'true' }}
-        run: bash kernel/mali-rust/apply.sh kernel-src "$PWD/cusrom-rustc-penuh"
+      # Lalai untuk semua ROM. Gagal di mana-mana semakan = driver C, bukan kernel asal LineageOS.
+      - name: Driver Mali r32p1 penuh dalam Rust
+        if: ${{ github.event.inputs.mali_c != 'true' && github.event.inputs.gpu_r49p1 != 'true' }}
+        run: |
+          if bash kernel/mali-rust/apply.sh kernel-src "$PWD/cusrom-rustc-penuh"; then echo "MALI_RUST=1" >> "$GITHUB_ENV"
+          else echo "::warning::Driver Mali Rust tidak dapat disediakan, versi C dipakai"; fi
 
       - name: Compile ProjectSiKucing
-        env:
-          MALI_RUST: ${{ github.event.inputs.mali_rust == 'true' && '1' || '' }}
         run: |
           # ccache menyamar sebagai clang (ccbin dahulu dalam PATH, clang sebenar selepasnya)
           mkdir -p ccbin && ln -sf "$(command -v ccache)" ccbin/clang
@@ -112,12 +113,19 @@ jobs:
           bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc" torch || { RUST=""; echo "::warning::Bahagian Rust kernel ditolak, versi C dipakai"; }
           RUSTM="CUSROM_MALI_RUSTC=$PWD/cusrom-rustc-mali"
           bash kernel/rust-check.sh kernel-src clang/bin "$PWD/cusrom-rustc-mali" mali || { RUSTM=""; echo "::warning::Bahagian Rust driver Mali ditolak, versi C dipakai"; }
-          # driver Rust penuh: tiada sandaran ke versi C
-          PENUH=""
+          # driver Rust penuh: tanpa CUSROM_MALI_PENUHC, Kbuild yang sama membina driver C
+          MALI_RUST="${MALI_RUST:-}"; PENUH=""
+          mali_c() { echo "::warning::Driver Mali Rust: $1, versi C dipakai"; MALI_RUST=""; PENUH=""; }
           if [ -n "$MALI_RUST" ]; then
-            [ -n "$RUSTM" ] || { echo "::error::mali_rust: objek Mali Rust ditolak"; exit 1; }
-            PENUH="CUSROM_MALI_PENUHC=$PWD/cusrom-rustc-penuh"
+            if [ -n "$RUSTM" ]; then PENUH="CUSROM_MALI_PENUHC=$PWD/cusrom-rustc-penuh"; else mali_c "objek ditolak"; fi
           fi
+          # bukti, bukan andaian: 193 pembolehubah Rust, dan hanya mali_kbase_strings + mali_power_gpu_frequency_trace masih C
+          mali_bukti() {
+            clang/bin/llvm-nm kout/vmlinux > nm.txt
+            n=$(grep -c ' cmr_' nm.txt || true)
+            u=$(find kout/drivers/gpu/mediatek/gpu_mali -name '*.o' -path '*midgard*' ! -path '*/rust/*' -printf '%f\n' | grep -c '^mali_' || true)
+            [ "$n" -ge 180 ] && [ "$u" -eq 2 ]
+          }
           cipver() { cat kernel-src/localversion-cip kernel-src/localversion-st 2>/dev/null | tr -d '\n'; }
           CIPV=$(cipver)
           build() {
@@ -126,19 +134,22 @@ jobs:
             cat kernel/custom.config $(ls kernel-src/.cusrom-gpu.config kernel-src/.cusrom-ksu.config 2>/dev/null) > kernel-src/arch/arm64/configs/vendor/custom.config
             rm -rf kout && mkdir -p kout && echo "$CIPV" > kout/cip.txt
             make -C kernel-src $ARGS vendor/mt6768_defconfig vendor/lancelot.config vendor/custom.config &&
-            { [ -z "$MALI_RUST" ] || bash kernel/mali-rust/semak-config.sh kout/.config || exit 1; } &&
+            { [ -z "$MALI_RUST" ] || bash kernel/mali-rust/semak-config.sh kout/.config || mali_c "config kernel berubah"; } &&
             make -C kernel-src $ARGS $RUST $RUSTM $PENUH -j$(nproc) Image.gz 2>&1 | tee make.log; return ${PIPESTATUS[0]}
           }
           ok=0; ksufail=0
           for round in 1 2 3 4 5; do
-            if build; then ok=1; break; fi
+            if build; then
+              if [ -n "$MALI_RUST" ] && ! mali_bukti; then mali_c "hanya $n simbol, $u objek C"; continue; fi
+              ok=1; break
+            fi
             # ralat bahagian Rust bukan salah CIP: bina semula dengan versi C
             if [ -n "$RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q cusrom_torch; then
               echo "::warning::Bahagian Rust kernel gagal dikompil/dipaut, versi C dipakai"; RUST=""; continue
             fi
             if [ -n "$MALI_RUST" ] && grep -E "error|\*\*\*|>>>" make.log | grep -q "/midgard/\|cusrom_mali"; then
               grep -E "error|>>>" make.log | grep "/midgard/\|cusrom_mali" | cut -c1-300 | head -20
-              echo "::error::mali_rust: driver Rust gagal dibina"; exit 1
+              mali_c "gagal dibina"; continue
             fi
             if [ -n "$RUSTM" ] && grep -E "error|\*\*\*|>>>" make.log | grep -qE "cusrom_mali|kbase_hwcnt|mali_kbase_(ccswe|mmu_hw_direct|mmu_mode_aarch64)"; then
               echo "::warning::Bahagian Rust driver Mali gagal dikompil/dipaut, versi C dipakai"; RUSTM=""; continue
@@ -184,12 +195,7 @@ jobs:
           clang/bin/llvm-nm kout/vmlinux > nm.txt
           if [ -n "$RUST" ] && grep -q ' T cusrom_torch_on_us$' nm.txt; then echo "Rust dalam kernel: ya" >> kout/rust.txt; fi
           if [ -n "$RUSTM" ] && grep -q ' T cusrom_mali_ate$' nm.txt; then echo "Rust dalam driver Mali: ya" >> kout/rust.txt; fi
-          if [ -n "$MALI_RUST" ]; then
-            # bukti, bukan andaian: 193 pembolehubah Rust, dan hanya mali_kbase_strings + mali_power_gpu_frequency_trace masih C
-            n=$(grep -c ' cmr_' nm.txt || true)
-            u=$(find kout/drivers/gpu/mediatek/gpu_mali -name '*.o' -path '*midgard*' ! -path '*/rust/*' -printf '%f\n' | grep -c '^mali_' || true)
-            [ "$n" -ge 180 ] || { echo "::error::mali_rust: hanya $n simbol Rust dalam vmlinux"; exit 1; }
-            [ "$u" -eq 2 ] || { echo "::error::mali_rust: $u objek C pemandu masih dibina"; exit 1; }
+          if [ -n "$MALI_RUST" ] && mali_bukti; then
             echo "Driver Mali penuh dalam Rust: $n simbol, $u objek C" | tee kout/mali-rust.txt >> kout/rust.txt
           fi
           cat kout/rust.txt
@@ -345,7 +351,7 @@ jobs:
   rom:
     name: Repack ROM
     needs: [kernel, gapps, app, gpudriver]
-    if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' && ((github.event.inputs.kernel_compaction != 'true' && github.event.inputs.mali_rust != 'true') || needs.kernel.result == 'success') }}
+    if: ${{ always() && needs.gapps.result == 'success' && needs.app.result == 'success' && (github.event.inputs.kernel_compaction != 'true' || needs.kernel.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -452,14 +458,14 @@ jobs:
           cat out/CHANGELOG.txt
 
       - name: Nota release
-        env: { UJIAN: "${{ github.event.inputs.mali_rust == 'true' }}" }
         run: |
           python3 - <<'EOF'
-          import json
+          import json, os
           m = json.load(open('out/manifest.json'))
+          gpu = 'Rust' if os.path.exists('kernel-out/mali-rust.txt') else 'C'
           log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
           notes = [f"## {m.get('build_name', m['name'] + ' ' + m['version'])} — Redmi 9 (lancelot)", "",
-                   f"- Android {m['android']} | kernel: **{m['kernel']}**",
+                   f"- Android {m['android']} | kernel: **{m['kernel']}** | driver GPU: **{gpu}**",
                    f"- Asas: `{m['base']['file']}`",
                    f"- GApps: {', '.join(m['gapps']) or 'tiada'}",
                    f"- Tuning prestasi: **{m.get('tuning','asal')}** | App: {', '.join(m.get('apps', [])) or 'tiada'}",
@@ -468,31 +474,18 @@ jobs:
                    "Tool akan download, semak checksum dan flash secara automatik.", "",
                    "### Perubahan"] + [f"- {l}" for l in log]
           open('out/NOTES.md', 'w').write("\n".join(notes))
-          import os
-          ujian = os.environ['UJIAN'] == 'true'
-          if ujian:   # tag ujian-*: lancelot-tool dan Updater hanya mengambil rom-*
-              kr = open('kernel-out/mali-rust.txt').read().strip()
-              notes[2:2] = ["**UJIAN. Bukan untuk kegunaan harian.** Seluruh driver GPU Mali dalam kernel ini ditulis dalam Rust dan "
-                            "belum pernah dijalankan pada phone sebenar. Sandarkan data dahulu.", "", f"- {kr}",
-                            "- Cara pasang: pasang release `rom-*` dengan asas yang sama dahulu, kemudian dalam fastboot "
-                            "`fastboot flash boot boot.img` dari release ini. lancelot-tool tidak memilih release ujian.",
-                            "- Jika tidak boot atau skrin hitam: `fastboot flash boot` dengan `boot.img` release `rom-*` itu.", ""]
-              j = notes.index("### Cara pasang"); notes[j:j + 4] = []
-              open('out/NOTES.md', 'w').write("\n".join(notes))
-          open('out/TAG', 'w').write(f"{'ujian-mali-rust' if ujian else 'rom'}-{m['version']}-{os.environ['GITHUB_RUN_NUMBER']}")
-          open('out/TITLE', 'w').write(m.get('build_name', 'CusROM') + (' UJIAN Mali Rust' if ujian else ''))
+          open('out/TAG', 'w').write(f"rom-{m['version']}-{os.environ['GITHUB_RUN_NUMBER']}")
+          open('out/TITLE', 'w').write(m.get('build_name', 'CusROM'))
           EOF
 
       - name: Terbitkan GitHub Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           TAG=$(cat out/TAG)
-          PRE=""; case "$TAG" in ujian-*) PRE="--prerelease --latest=false";; esac
-          gh release create "$TAG" $PRE --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md \
             out/*.zip out/*.img out/manifest.json out/SHA256SUMS
 
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
-        if: ${{ github.event.inputs.mali_rust != 'true' }}
         env:
           GH_TOKEN: "${{ github.token }}"
           # Kemas kini dari phone: Updater muat turun & sahkan (sijil CusRom dalam otacerts sistem),

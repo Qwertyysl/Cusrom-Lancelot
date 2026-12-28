@@ -14,8 +14,10 @@ import android.util.Slog;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
@@ -51,11 +53,40 @@ final class BootDexopt {
 
     BootDexopt(Context c) { ctx = c; }
 
+    /** App yang melukis UI sistem: dikompil penuh (seperti SystemUI), bukan hanya kaedah dalam profil. */
+    static final Set<String> FULL = Set.of("com.android.launcher3", ASSIST);
+
     void start() {
+        try { compileUiFully(); } catch (Throwable t) { Slog.w(TAG, "tapis kompil UI", t); }
         Thread t = new Thread(this::run, "cusrom-dexopt");
         t.setPriority(Thread.MIN_PRIORITY);
         t.setDaemon(true);
         t.start();
+    }
+
+    /**
+     * ART mengompil Launcher sebagai "speed-profile"; selepas flash ROM profilnya belum ada, jadi hasilnya
+     * hanya "verify" dan animasi berjalan melalui JIT. Callback ini terpakai pada semua dexopt (but, malam,
+     * pasang), termasuk work() di bawah.
+     */
+    private void compileUiFully() throws Exception {
+        Object art = manager("com.android.server.art.ArtManagerLocal");
+        Method set = art == null ? null : find(art.getClass(), "setAdjustCompilerFilterCallback", 2);
+        if (set == null) {
+            Slog.w(TAG, "setAdjustCompilerFilterCallback tiada");
+            return;
+        }
+        Class<?> type = set.getParameterTypes()[1];
+        Object cb = Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (self, m, args) -> {
+            switch (m.getName()) {
+                case "onAdjustCompilerFilter":
+                    return FULL.contains(args[0]) && "speed-profile".equals(args[1]) ? "speed" : args[1];
+                case "equals": return self == args[0];
+                case "hashCode": return System.identityHashCode(self);
+                default: return TAG;
+            }
+        });
+        set.invoke(art, (Executor) Runnable::run, cb);
     }
 
     private void run() {
