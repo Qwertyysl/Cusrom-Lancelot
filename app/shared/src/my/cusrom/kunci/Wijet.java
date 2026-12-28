@@ -274,7 +274,7 @@ public final class Wijet extends View {
         Intent i = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (i != null) {
             int s = i.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
-            boolean cas = s == BatteryManager.BATTERY_STATUS_CHARGING || s == BatteryManager.BATTERY_STATUS_FULL;
+            boolean cas = (s == BatteryManager.BATTERY_STATUS_CHARGING || s == BatteryManager.BATTERY_STATUS_FULL) && i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
             b.putInt("bateri", i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)));
             b.putBoolean("cas", cas);
             b.putInt("suhu", i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0));

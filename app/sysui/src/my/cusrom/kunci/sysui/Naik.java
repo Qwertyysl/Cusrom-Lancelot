@@ -74,7 +74,7 @@ final class Naik extends View {
     private static float had(float x) { return Math.max(0f, Math.min(1f, x)); }
     private static float campur(float a, float b, float t) { return a + (b - a) * t; }
 
-    private float tengahX, lebarX;
+    private float tengahX, lebarX, dasarLog;
     private int lebarAsal, lebarKita = -1;            // landskap: lebar susun atur senarai dipinjam supaya muat di sebelah jam
 
     private void lebar(int px) {
@@ -234,7 +234,7 @@ final class Naik extends View {
             if (t - k.lahir < 420) postInvalidateOnAnimation();
         }
         kiri = kiriSenarai;
-        if (baris.size() != bil) { bil = baris.size(); Log.i(TAG, "ikon " + bil + " di " + Math.round(tengah) + " " + Math.round(dasar - dp(17))); }
+        if (baris.size() != bil || dasar != dasarLog) { bil = baris.size(); dasarLog = dasar; Log.i(TAG, "ikon " + bil + " di " + Math.round(tengah) + " " + Math.round(dasar - dp(17))); }
     }
 
     /** Warna app, cukup gelap untuk ikon putih. */

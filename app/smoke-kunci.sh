@@ -26,7 +26,7 @@ timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
 for o in CusRomWallSettings CusRomWallLauncher; do timeout 60 "$ADB" push "$D/overlay/$o" /product/overlay/ >/dev/null || gagal "overlay $o"; done
 sh "chmod 755 /product/overlay/CusRomWall*; chmod 644 /product/overlay/CusRomWall*/*.apk; restorecon -R /product/overlay"
 hidup
-sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
+sh pm grant $P android.permission.WRITE_SECURE_SETTINGS; sh pm grant $P android.permission.READ_CALENDAR
 # skrin kunci boleh berputar, untuk ujian landskap (dibaca semasa SystemUI bermula)
 sh setprop lockscreen.rot_override true; sh 'kill $(pidof com.android.systemui)'; sleep 12
 pidof_ui() { sh pidof com.android.systemui | tr -d '\r'; }
@@ -112,14 +112,14 @@ sh cmd battery unplug; sh dumpsys battery set level 63
 sh am start -W -a android.intent.action.SET_ALARM --ei android.intent.extra.alarm.HOUR 6 --ei android.intent.extra.alarm.MINUTES 45 --ez android.intent.extra.alarm.SKIP_UI true >/dev/null; sleep 2; sh input keyevent 3
 KINI=$(($(sh date +%s | tr -d '\r') * 1000))
 sh content insert --uri "content://com.android.calendar/calendars?caller_is_syncadapter=true\&account_name=uji\&account_type=LOCAL" --bind account_name:s:uji --bind account_type:s:LOCAL --bind name:s:uji --bind calendar_displayName:s:uji --bind calendar_access_level:i:700 --bind ownerAccount:s:uji --bind visible:i:1 --bind sync_events:i:1
-CAL=$(sh content query --uri content://com.android.calendar/calendars --projection _id | grep -oE "_id=[0-9]+" | tail -1 | cut -d= -f2)
+UIUID=$(sh stat -c %u /proc/$(pidof_ui) | tr -d "\r"); CAL=$(sh content query --uri content://com.android.calendar/calendars --projection _id | grep -oE "_id=[0-9]+" | tail -1 | cut -d= -f2)
 sh "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$CAL --bind title:s:Mesyuarat --bind dtstart:l:$((KINI + 3600000)) --bind dtend:l:$((KINI + 7200000)) --bind eventTimezone:s:UTC"
 kunci; sleep 2; gambar kunci; adb logcat -d -s CusRomKunci | grep -E "app (dipasang|gagal|tidak)" | tail -3; adb logcat -d -s CusRomKunci | grep -q "app dipasang" || gagal "widget app lain tidak dipasang"; adb logcat -d -s CusRomKunci | grep "widget [0-9]" | tail -2
-sh content call --uri content://$P.kunci --method wijet | tr -d '\r' | cut -c1-400
-sh content call --uri content://$P.kunci --method wijet | grep -q Mesyuarat || gagal "acara kalendar tidak sampai kepada widget"
+sh su $UIUID content call --uri content://$P.kunci --method wijet | tr -d '\r' | cut -c1-400
+sh su $UIUID content call --uri content://$P.kunci --method wijet | grep -q Mesyuarat || gagal "acara kalendar tidak sampai kepada widget"
 adb logcat -d -s CusRomKunci | grep -q "widget [0-9]" || gagal "widget tiada di skrin kunci"
 adb logcat -d -s CusRomKunci:W | grep -E "widget|kalendar" | grep -v beginning && gagal "ralat widget"
-sh cmd uimode night yes; sleep 3; gambar kunci_gelap; sh cmd uimode night no; sleep 2
+sh cmd uimode night yes; sleep 3; kunci; gambar kunci_gelap; sh cmd uimode night no; sleep 2
 sh pm grant com.android.shell android.permission.POST_NOTIFICATIONS
 hantar() { sh "su 2000 cmd notification post -S bigtext -t $1 $1 'Pemberitahuan di skrin kunci'" 2>&1 | tail -1; }   # root tidak dibenarkan menghantar
 hantar Ujian; sleep 2; sh cmd notification list | grep -q com.android.shell || gagal "notifikasi ujian tidak dihantar"; sleep 1; kunci; gambar kunci_notif
@@ -137,7 +137,10 @@ uji_naik() {   # <nama>
   adb logcat -d -s CusRomKunci | grep -q "kad turun" || gagal "$1: kad tidak turun"
   sh input tap $x $y; sleep 2      # ketik ikon juga membuka kad
   # kad sebenar menerima sentuhan di tempat baharunya: leret ke sisi membuangnya
-  sh input swipe $((x - 400)) $((y - 20)) $((x + 400)) $((y - 20)) 250; sleep 2; gambar "$1_buang"
+  buang_kad() { sh input swipe $((x - 400)) $((y - 20)) $((x + 400)) $((y - 20)) 250; sleep 2; }
+  buang_kad; gambar "$1_buang"
+  # seretan ujian sebelumnya boleh dianggap sentuhan tak sengaja oleh Android selama 10 saat
+  [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || { echo "$1: cuba leret sekali lagi"; kunci; sh input tap $x $y; sleep 2; buang_kad; gambar "$1_buang2"; }
   echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || gagal "$1: kad tidak menerima leretan"
 }
 for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
