@@ -1,6 +1,6 @@
 //! Ukur masa laluan berat (gambar sintetik, tiga ulangan, masa terpantas) dan cap hasilnya, supaya dua versi kod boleh
 //! dibandingkan: `cargo run --release -p cusrom-core --example ukur <subjek.bin> [nama]`.
-use cusrom_core::{edit, face, filters::Builder, grade::Grade, hdr::Hdr, night::Night, stack::Plane, subject};
+use cusrom_core::{cutout, edit, face, filters::Builder, grade::Grade, hdr::Hdr, night::Night, stack::Plane, subject};
 use std::time::Instant;
 
 fn cap<T: Copy + Into<i64>>(v: &[T]) -> u64 {
@@ -41,6 +41,19 @@ fn main() {
     if let (Ok(p), false) = (std::env::var("UKUR_TOPENG"), m.is_empty()) { std::fs::write(p, &m).unwrap(); }
     if m.is_empty() { m = (0..w * h).map(|i| if (i / w) > h / 2 { 255 } else { 0 }).collect(); }
     ukur("subjek: kemas tepi 1080x1440", &mut || { let mut k = m.clone(); let (t, _) = masa(|| subject::refine(&px, w * 4, &mut k, w, h, 8)); (t, cap(&k)) });
+    // apa yang ditunggu oleh pengguna: cari objek (dua laluan), warna tepi, potong, isi latar
+    ukur("potong: cari 1080x1440", &mut || { let (t, r) = masa(|| cutout::find(&net, &px, w, h, w * 4).unwrap()); let c = cap(&r); (t, c) });
+    ukur("potong: warna tepi 1080x1440", &mut || {
+        let (t, r) = masa(|| cutout::tone(&px, w * 4, &m, w, h).unwrap());
+        let mut o = px.clone();
+        cutout::cut(&mut o, w * 4, w, h, &m, &r);
+        (t, cap(&o))
+    });
+    if let Some(r) = cutout::tone(&px, w * 4, &m, w, h) {
+        ukur("potong: potong 1080x1440", &mut || { let mut o = px.clone(); let (t, _) = masa(|| cutout::cut(&mut o, w * 4, w, h, &m, &r)); (t, cap(&o)) });
+    }
+    ukur("potong: isi latar 1080x1440", &mut || { let mut o = vec![0; px.len()]; let (t, _) = masa(|| assert!(cutout::fill(&px, w * 4, &m, w, h, &mut o, w * 4))); (t, cap(&o)) });
+    ukur("potong: sambung atas 1080x1440", &mut || { let mut o = vec![0; w * 4 * 400]; let (t, _) = masa(|| assert!(cutout::above(&px, w * 4, &m, w, h, &mut o, w * 4, 400))); (t, cap(&o)) });
     let (w, h) = (4000, 3000);
     let px = gambar(w, h);
     let par = |v: &[(usize, f32)]| { let mut p = [0f32; 14]; v.iter().for_each(|x| p[x.0] = x.1); edit::Params::new(&p).unwrap() };
@@ -77,6 +90,23 @@ fn main() {
         });
         (t, cap(&out))
     });
+    // peringkat: di mana masa dihabiskan (bingkai kedua dan seterusnya melalui penjajaran)
+    let mut t = [[f64::MAX; 5]; 2];
+    if "peringkat".contains(&pilih) {
+        for _ in 0..3 {
+            let mut n = Hdr::new(w, h).unwrap();
+            let (a, _) = masa(|| n.frame(&rgba, w)); n.add(); n.frame(&rgba, w);
+            let (b, _) = masa(|| n.add()); let (c, _) = masa(|| n.finish(1.0)); let (d, _) = masa(|| n.render_frame(&mut out, w));
+            let mut k = Night::new(w, h).unwrap();
+            let (e, _) = masa(|| { let (y, u, v) = satah(); k.add(y, u, v) });
+            let (f, _) = masa(|| { let (y, u, v) = satah(); k.add(y, u, v) });
+            let (g, _) = masa(|| k.finish(0.6)); let (i, _) = masa(|| k.render(0, &mut out));
+            for (o, v) in t.iter_mut().flatten().zip([a, b, c, d, 0.0, e, f, g, i, 0.0]) { *o = o.min(v); }
+        }
+        for (n, v) in ["HDR isi", "HDR gabung", "HDR siap", "HDR lukis", "", "malam bingkai 1", "malam gabung", "malam siap", "malam lukis", ""].iter().zip(t.iter().flatten()) {
+            if !n.is_empty() { println!("UKUR peringkat: {n}|{v:.1}|0"); }
+        }
+    }
     let mut kecil = vec![0i32; 480 * 640];
     ukur("muka: ciri", &mut || {
         let (t, f) = masa(|| {

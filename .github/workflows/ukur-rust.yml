@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  ASAS: 6e30bbd
+  ASAS: 6e1d330
 
 jobs:
   ukur:
@@ -20,27 +20,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - name: Bina kedua-dua versi
+      - name: Bina setiap varian
         run: |
+          echo "rustc runner: $(rustc -V)"
           git worktree add ../asas "$ASAS"
           for c in core fail; do mkdir -p ../asas/app/rust/$c/examples; cp app/rust/$c/examples/*.rs ../asas/app/rust/$c/examples/; done
-          # varian ketiga: kod baharu dengan f16 dimatikan, untuk melihat apa yang f16 sendiri beli
-          git worktree add ../f32 HEAD
-          sed -i 's/return std::arch::is_aarch64_feature_detected!("fp16");/return false;/' ../f32/app/rust/core/src/subject.rs; ! git -C ../f32 diff --quiet
-          (cd ../f32/app/rust && cargo build --release --locked -p cusrom-core --example ukur)
-          for d in .. .; do [ $d = . ] && r=$PWD || r=$PWD/../asas; (cd $r/app/rust && cargo build --release --locked -p cusrom-core --example ukur && cargo build --release --locked -p cusfail --example ukur_fail) & done; wait
+          (cd app/rust && { rustc -V || rustup toolchain install; } && rustc -V)
+          bina() { (cd "$1/app/rust" && CARGO_TARGET_DIR="$PWD/target/$2" cargo build --release --locked -p cusrom-core --example ukur -p cusfail --example ukur_fail); }
+          bina ../asas asas & a=$!; bina . baru & b=$!
+          RUSTFLAGS="-Ctarget-cpu=cortex-a55" bina . cpu & c=$!
+          wait $a && wait $b && wait $c
       - name: Ujian pada ARM64
         run: cd app/rust && cargo test --release --locked -p cusrom-core -p cusfail -- --nocapture
       - name: Sebelum dan selepas
         if: always()
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"; grep -m1 -oE "asimdhp" /proc/cpuinfo
-          for i in 1 2; do for v in asas baru; do
-            [ $v = asas ] && r=../asas || r=.
-            UKUR_TOPENG=$v.topeng $r/app/rust/target/release/examples/ukur app/Gallery/res/raw/subjek.bin > $v.$i
-            mkdir -p tmp-$v; $r/app/rust/target/release/examples/ukur_fail tmp-$v >> $v.$i; rm -rf "tmp-$v"
+          for i in 1 2; do for v in asas baru f32 cpu; do
+            t=$v r=.; [ $v = asas ] && r=../asas; [ $v = f32 ] && t=baru
+            e=UKUR_X; [ $v = f32 ] && e=UKUR_F32
+            env $e=1 UKUR_TOPENG=$v.topeng $r/app/rust/target/$t/release/examples/ukur app/Gallery/res/raw/subjek.bin > $v.$i
+            if [ $v != f32 ]; then mkdir -p tmp-$v; $r/app/rust/target/$t/release/examples/ukur_fail tmp-$v >> $v.$i; rm -rf "tmp-$v"; fi
           done; done
-          for i in 1 2; do UKUR_TOPENG=f32.topeng ../f32/app/rust/target/release/examples/ukur app/Gallery/res/raw/subjek.bin > f32.$i; done
           python3 - <<'PY'
           def baca(v):
               r = {}
@@ -49,13 +50,13 @@ jobs:
                       if l.startswith("UKUR "):
                           n, t, h = l[5:].strip().split("|"); r[n] = (min(float(t), r.get(n, (9e9,))[0]), h)
               return r
-          a, b = baca("asas"), baca("baru")
-          for n in a: print(f"UKUR {n}: {a[n][0]:.1f} -> {b[n][0]:.1f} ms ({a[n][0] / b[n][0]:.2f}x) {'sama' if a[n][1] == b[n][1] else 'berbeza'}")
-          c = baca("f32")
-          for n in c:
-              if n.startswith("subjek"): print(f"UKUR tanpa f16, {n}: {a[n][0]:.1f} -> {c[n][0]:.1f} ms ({a[n][0] / c[n][0]:.2f}x) {'sama' if a[n][1] == c[n][1] else 'berbeza'}")
-          for v in "baru", "f32":
-            p, q = open("asas.topeng", "rb").read(), open(v + ".topeng", "rb").read()
-            d = [abs(x - y) for x, y in zip(p, q)]
-            print(f"UKUR topeng {v}: beza purata {sum(d) / len(d):.3f}/255, paling besar {max(d)}, piksel bertukar pihak {sum((x > 127) != (y > 127) for x, y in zip(p, q))} daripada {len(d)}")
+          a, b, f, c = map(baca, ("asas", "baru", "f32", "cpu"))
+          print("UKUR nama | sebelum | selepas | laju | hasil | f32 | cortex-a55")
+          for n in a:
+              s, t = a[n], b[n]
+              print(f"UKUR {n} | {s[0]:.1f} | {t[0]:.1f} | {s[0] / max(t[0], 0.05):.2f}x | {'sama' if s[1] == t[1] else 'berbeza'} | {f.get(n, (0,))[0]:.1f} | {c[n][0]:.1f} {'' if c[n][1] == t[1] else 'berbeza'}")
+          q = open("f32.topeng", "rb").read()   # f32 = rujukan paling tepat
+          for v in "asas", "baru", "cpu":
+              d = [abs(x - y) for x, y in zip(open(v + ".topeng", "rb").read(), q)]
+              print(f"UKUR topeng {v} lawan f32: beza purata {sum(d) / len(d):.3f}/255, paling besar {max(d)}, lebih 8 tahap {sum(x > 8 for x in d)} daripada {len(d)}")
           PY

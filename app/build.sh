@@ -37,8 +37,8 @@ export AR_aarch64_linux_android="$NBIN/llvm-ar" AR_x86_64_linux_android="$NBIN/l
 RT="${CARGO_TARGET_DIR:-$HERE/rust/target}"
 for abi in ${ABIS:-arm64-v8a}; do
   case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
-  rustup target add "$t"
-  (cd "$HERE/rust" && cargo build --release --locked --target "$t")
+  # versi Rust dan sasarannya ditetapkan oleh rust/rust-toolchain.toml
+  (cd "$HERE/rust" && { rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install; } && rustc -V && cargo build --release --locked --target "$t")
   for l in cusbrowser cuscamera cusassistant cusgallery cusfail; do
     install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
   done

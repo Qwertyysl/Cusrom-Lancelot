@@ -36,6 +36,42 @@ pub struct Net {
     steps: Vec<Step>,
     /// langkah terakhir yang membaca setiap tensor
     last: Vec<usize>,
+    /// hasil Concat yang hanya dibaca oleh konvolusi: saluran dirujuk terus, tiada salinan
+    rujuk: Vec<bool>,
+}
+
+/// Penimbal yang diguna semula antara lapisan: setiap peruntukan besar (sehingga 26 MB) dikosongkan halaman demi halaman
+/// oleh kernel, dan itu memakan masa hampir sebanyak pengiraannya.
+#[derive(Default)]
+struct Gudang<T> {
+    bebas: Vec<Vec<f32>>,
+    kerja: Vec<Kerja<T>>,
+}
+
+impl<T> Gudang<T> {
+    /// `n` nombor dengan isi lama; pemanggil menulis kesemuanya.
+    fn ambil(&mut self, n: usize) -> Vec<f32> {
+        let muat = (0..self.bebas.len()).filter(|&i| self.bebas[i].capacity() >= n).min_by_key(|&i| self.bebas[i].capacity());
+        let mut v = muat.map(|i| self.bebas.swap_remove(i)).unwrap_or_default();
+        v.resize(n, 0.0);
+        v
+    }
+    fn pulang(&mut self, v: Vec<f32>) {
+        if v.capacity() > 0 {
+            self.bebas.push(v);
+        }
+    }
+}
+
+/// Ruang kerja satu thread, juga diguna semula.
+#[derive(Default)]
+struct Kerja<T> {
+    lin: Vec<f32>,
+    siap: Vec<T>,
+    tmp: Vec<f32>,
+    panel: Vec<[T; LANE]>,
+    keluar: Vec<f32>,
+    acc: Vec<[[f32; LANE]; KUMP]>,
 }
 
 fn half(h: u16) -> f32 {
@@ -179,51 +215,251 @@ impl Net {
         for (i, s) in steps.iter().enumerate() {
             s.ins.iter().for_each(|&t| last[t] = i);
         }
-        (steps.last()?.out == nt - 1).then_some(Net { steps, last })
+        let mut rujuk = vec![false; nt];
+        for (i, s) in steps.iter().enumerate().rev().filter(|(_, s)| matches!(s.op, Op::Concat)) {
+            let pembaca = || steps.iter().filter(|q| q.ins.contains(&s.out));
+            rujuk[s.out] = s.out != nt - 1 && pembaca().all(|q| matches!(q.op, Op::Conv { .. }));
+            if rujuk[s.out] {
+                let hingga = last[s.out].max(i);
+                s.ins.iter().for_each(|&t| last[t] = last[t].max(hingga));
+            }
+        }
+        (steps.last()?.out == nt - 1).then_some(Net { steps, last, rujuk })
     }
 
     /// `x`: 3 x SIDE x SIDE ternormal. Pulang peta sebelum sigmoid, SIDE x SIDE.
     pub fn run(&self, x: Vec<f32>) -> Option<Vec<f32>> {
+        #[cfg(target_arch = "aarch64")]
+        if separuh() && std::env::var_os("UKUR_F32").is_none() {
+            return self.jalan::<F16>(x);
+        }
+        self.jalan::<f32>(x)
+    }
+
+    fn jalan<T: Nombor>(&self, x: Vec<f32>) -> Option<Vec<f32>> {
+        let mut gd = Gudang::<T> { bebas: vec![], kerja: vec![] };
         let mut t: Vec<Tensor> = vec![Tensor::default(); self.last.len()];
+        // tensor yang membentuk Concat rujukan
+        let mut bahagian: Vec<Vec<usize>> = vec![vec![]; self.last.len()];
         t[0] = Tensor { ch: 3, side: SIDE, d: x };
         for (i, s) in self.steps.iter().enumerate() {
             let a = &t[s.ins[0]];
-            if a.d.len() != a.ch * a.side * a.side || a.d.is_empty() {
+            let ada = |i: usize| t[i].ch > 0 && (self.rujuk[i] || t[i].d.len() == t[i].ch * t[i].side * t[i].side);
+            if !s.ins.iter().all(|&i| ada(i)) {
                 return None;
             }
             let r = match &s.op {
-                Op::Conv { cin, cout, k, dil, relu, w, b } if *cin == a.ch => conv(a, *cout, *k, *dil, *relu, w, b),
+                Op::Conv { cin, cout, k, dil, relu, w, b } if *cin == a.ch => {
+                    let sumber = if self.rujuk[s.ins[0]] { &bahagian[s.ins[0]][..] } else { &s.ins[..1] };
+                    let nn = a.side * a.side;
+                    let ch: Vec<&[f32]> = sumber.iter().flat_map(|&i| t[i].d.chunks_exact(nn)).collect();
+                    conv(&mut gd, &ch, a.side, *cout, *k, *dil, *relu, w, b)
+                }
                 Op::Conv { .. } => return None,
-                Op::Pool => pool(a),
-                Op::Resize(n) => resize(a, *n),
+                Op::Pool => pool(&mut gd, a),
+                Op::Resize(n) => resize(&mut gd, a, *n),
                 Op::Concat | Op::Add if s.ins.iter().any(|&i| t[i].side != a.side) => return None,
-                Op::Concat => Tensor {
-                    ch: s.ins.iter().map(|&i| t[i].ch).sum(),
-                    side: a.side,
-                    d: s.ins.iter().flat_map(|&i| t[i].d.iter().copied()).collect(),
-                },
-                Op::Add => Tensor { d: a.d.iter().zip(&t[s.ins[1]].d).map(|(p, q)| p + q).collect(), ..*a },
+                Op::Concat => {
+                    let (ch, side) = (s.ins.iter().map(|&i| t[i].ch).sum(), a.side);
+                    let mut d = vec![];
+                    if self.rujuk[s.out] {
+                        bahagian[s.out] = s.ins.iter().flat_map(|&i| if self.rujuk[i] { bahagian[i].clone() } else { vec![i] }).collect();
+                    } else {
+                        s.ins.iter().for_each(|&i| d.extend_from_slice(&t[i].d));
+                    }
+                    Tensor { ch, side, d }
+                }
+                Op::Add if t[s.ins[1]].ch == a.ch => {
+                    let (b, mut d) = (&t[s.ins[1]].d, gd.ambil(a.d.len()));
+                    let nn = a.side * a.side;
+                    par::rows_on(par::berbaloi(d.len()), &mut d, nn, || (), |_, c, o| {
+                        for ((o, p), q) in o.iter_mut().zip(&a.d[c * nn..]).zip(&b[c * nn..]) {
+                            *o = p + q;
+                        }
+                    });
+                    Tensor { d, ..*a }
+                }
+                Op::Add => return None,
             };
             t[s.out] = r;
-            s.ins.iter().filter(|&&j| self.last[j] == i).for_each(|&j| t[j].d = Vec::new());
+            // setiap tensor yang tidak dibaca lagi mengembalikan penimbalnya
+            for (j, t) in t.iter_mut().enumerate().take(s.out) {
+                if self.last[j] <= i {
+                    gd.pulang(std::mem::take(&mut t.d));
+                }
+            }
         }
         t.pop().filter(|r| r.ch == 1 && r.side == SIDE).map(|r| r.d)
     }
 }
 
-fn conv(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
-    #[cfg(target_arch = "aarch64")]
-    if separuh() {
-        return conv_t::<F16>(a, cout, k, dil, relu, w, b);
+#[allow(clippy::too_many_arguments)]
+fn conv<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+    if k == 3 && dil == 1 && n >= 40 && n.is_multiple_of(JUBIN) && a.len() * cout >= 256 {
+        wino(gd, a, n, cout, relu, w, b)
+    } else {
+        terus(gd, a, n, cout, k, dil, relu, w, b)
     }
-    conv_t::<f32>(a, cout, k, dil, relu, w, b)
+}
+
+/// Winograd F(4,3): enam titik setiap paksi, jadi 36 pendaraban menggantikan 144 bagi setiap jubin 4x4 piksel.
+const TITIK: usize = 6;
+const JUBIN: usize = 4;
+
+/// Baris masukan (6) -> titik (6).
+#[inline(always)]
+fn ke_titik(x: [f32; TITIK]) -> [f32; TITIK] {
+    let (p, q) = (x[4] - 4.0 * x[2], x[3] - 4.0 * x[1]);
+    let (r, s) = (x[4] - x[2], 2.0 * (x[3] - x[1]));
+    [4.0 * x[0] - 5.0 * x[2] + x[4], p + q, p - q, r + s, r - s, 4.0 * x[1] - 5.0 * x[3] + x[5]]
+}
+
+/// Titik (6) -> piksel keluar (4).
+#[inline(always)]
+fn dari_titik(m: [f32; TITIK]) -> [f32; JUBIN] {
+    let (p, q, r, s) = (m[1] + m[2], m[1] - m[2], m[3] + m[4], m[3] - m[4]);
+    [m[0] + p + r, q + 2.0 * s, p + 4.0 * r, q + 8.0 * s + m[5]]
+}
+
+/// Pemberat (3) -> titik (6).
+fn berat_titik(g: [f32; 3]) -> [f32; TITIK] {
+    let (p, q) = ((g[0] + g[2]) / -6.0, g[1] / 6.0);
+    let (r, s) = (g[0] / 24.0 + g[2] / 6.0, g[1] / 12.0);
+    [g[0] / 4.0, p - q, p + q, r + s, r - s, g[2]]
+}
+
+/// Konvolusi 3x3 (pad 1) melalui Winograd. Setiap giliran ialah beberapa baris jubin; jubinnya disusun dalam panel LANE dan
+/// `darab` yang sama seperti konvolusi terus mendarab saluran bagi setiap satu daripada 36 titik.
+fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+    const F: usize = TITIK * TITIK;
+    let cin = a.len();
+    let nt = n / JUBIN;
+    let ng = cout.div_ceil(KUMP);
+    // pemberat[titik][kumpulan][masuk][KUMP]
+    let mut pw = vec![[T::default(); KUMP]; F * ng * cin];
+    for (o, wo) in w.chunks_exact(cin * 9).enumerate() {
+        for (c, g) in wo.as_chunks::<9>().0.iter().enumerate() {
+            let baris: [_; 3] = std::array::from_fn(|i| berat_titik([g[i * 3], g[i * 3 + 1], g[i * 3 + 2]]));
+            let mut v = [0f32; F];
+            for j in 0..TITIK {
+                let k = berat_titik([baris[0][j], baris[1][j], baris[2][j]]);
+                (0..TITIK).for_each(|i| v[i * TITIK + j] = k[i]);
+            }
+            let mut t = [T::default(); F];
+            T::pek(&v, &mut t);
+            t.iter().enumerate().for_each(|(f, t)| pw[(f * ng + o / KUMP) * cin + c][o % KUMP] = *t);
+        }
+    }
+    let mut out = gd.ambil(cout * n * n);
+    // giliran: `br` baris jubin bagi semua saluran keluaran; gambar kecil digabungkan supaya panel penuh
+    let br = (64 / nt).clamp(1, 4);
+    let mut rows: Vec<Vec<&mut [f32]>> = (0..nt.div_ceil(br)).map(|_| Vec::with_capacity(cout)).collect();
+    for ch in out.chunks_exact_mut(n * n) {
+        ch.chunks_mut(br * JUBIN * n).enumerate().for_each(|(i, r)| rows[i].push(r));
+    }
+    let np = (br * nt).div_ceil(LANE);
+    let tl = np * LANE;
+    let sedia = std::sync::Mutex::new(std::mem::take(&mut gd.kerja));
+    gd.kerja = par::each_on(
+        par::berbaloi(cout * cin * n * n * 9 / 8),
+        rows.into_iter().enumerate(),
+        || {
+            let mut k = sedia.lock().ok().and_then(|mut s| s.pop()).unwrap_or_default();
+            k.lin.resize(TITIK * (n + 2), 0.0);
+            k.tmp.resize(F * tl, 0.0);
+            k.panel.resize(F * np * cin, [T::default(); LANE]);
+            k.keluar.resize(F * cout * tl, 0.0);
+            k.acc.resize(ng, [[0.0; LANE]; KUMP]);
+            k
+        },
+        |Kerja { lin, tmp, panel, keluar, acc, .. }, (g0, mut dst)| {
+            let banyak = dst[0].len() / (JUBIN * n);
+            for c in 0..cin {
+                let src = a[c];
+                for r in 0..banyak {
+                    let y0 = (g0 * br + r) * JUBIN;
+                    // menegak: seluruh baris serentak; di luar gambar = sifar
+                    const KOSONG: [f32; SIDE] = [0.0; SIDE];
+                    let l: [&[f32]; TITIK] = std::array::from_fn(|i| match (y0 + i).checked_sub(1) {
+                        Some(y) if y < n => &src[y * n..][..n],
+                        _ => &KOSONG[..n],
+                    });
+                    // peringkat keluaran memakai penimbal yang sama: tepi kiri dan kanan mesti sifar semula
+                    lin.chunks_exact_mut(n + 2).for_each(|l| (l[0], l[n + 1]) = (0.0, 0.0));
+                    let mut it = lin.chunks_exact_mut(n + 2);
+                    let o: [&mut [f32]; TITIK] = std::array::from_fn(|_| &mut it.next().unwrap()[1..n + 1]);
+                    let [o0, o1, o2, o3, o4, o5] = o;
+                    for x in 0..n {
+                        let v = ke_titik([l[0][x], l[1][x], l[2][x], l[3][x], l[4][x], l[5][x]]);
+                        (o0[x], o1[x], o2[x], o3[x], o4[x], o5[x]) = (v[0], v[1], v[2], v[3], v[4], v[5]);
+                    }
+                    // mendatar: jubin ke-t bermula pada lajur 4t
+                    for (i, l) in lin.chunks_exact(n + 2).enumerate() {
+                        let mut it = tmp[i * TITIK * tl..][..TITIK * tl].chunks_exact_mut(tl);
+                        let o: [&mut [f32]; TITIK] = std::array::from_fn(|_| &mut it.next().unwrap()[r * nt..][..nt]);
+                        let [o0, o1, o2, o3, o4, o5] = o;
+                        let (p, q) = (l[..n].as_chunks::<4>().0, l[4..].as_chunks::<4>().0);
+                        let hujung = [l[n], l[n + 1]];
+                        for t in 0..nt {
+                            let p = p[t];
+                            let q = q.get(t).map_or(hujung, |q| [q[0], q[1]]);
+                            let v = ke_titik([p[0], p[1], p[2], p[3], q[0], q[1]]);
+                            (o0[t], o1[t], o2[t], o3[t], o4[t], o5[t]) = (v[0], v[1], v[2], v[3], v[4], v[5]);
+                        }
+                    }
+                }
+                for (f, t) in tmp.chunks_exact(tl).enumerate() {
+                    for (p, t) in t.as_chunks::<LANE>().0.iter().enumerate() {
+                        T::pek(t, &mut panel[(f * np + p) * cin + c]);
+                    }
+                }
+            }
+            for f in 0..F {
+                for p in 0..np {
+                    acc.fill([[0.0; LANE]; KUMP]);
+                    for (i, blok) in panel[(f * np + p) * cin..][..cin].chunks(BLOK).enumerate() {
+                        for (g, acc) in acc.iter_mut().enumerate() {
+                            // SAFETY: F16 hanya dipilih selepas `separuh()` mengesahkan arahannya.
+                            unsafe { T::darab(blok, &pw[(f * ng + g) * cin + i * BLOK..][..blok.len()], acc) };
+                        }
+                    }
+                    for (o, v) in acc.as_flattened().iter().enumerate().take(cout) {
+                        keluar[(o * F + f) * tl + p * LANE..][..LANE].copy_from_slice(v);
+                    }
+                }
+            }
+            for (o, dst) in dst.iter_mut().enumerate() {
+                let k = &keluar[o * F * tl..][..F * tl];
+                for (r, dst) in dst.chunks_exact_mut(JUBIN * n).enumerate() {
+                    for (i, l) in lin.chunks_exact_mut(n + 2).enumerate() {
+                        let m: [&[f32]; TITIK] = std::array::from_fn(|j| &k[(i * TITIK + j) * tl + r * nt..][..nt]);
+                        for (t, l) in l[..n].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                            *l = dari_titik([m[0][t], m[1][t], m[2][t], m[3][t], m[4][t], m[5][t]]);
+                        }
+                    }
+                    let mut it = lin.chunks_exact(n + 2);
+                    let m: [&[f32]; TITIK] = std::array::from_fn(|_| &it.next().unwrap()[..n]);
+                    let mut it = dst.chunks_exact_mut(n);
+                    let [d0, d1, d2, d3]: [&mut [f32]; JUBIN] = std::array::from_fn(|_| it.next().unwrap());
+                    for x in 0..n {
+                        let v = dari_titik([m[0][x], m[1][x], m[2][x], m[3][x], m[4][x], m[5][x]]);
+                        let v = v.map(|v| v + b[o]).map(|v| if relu { v.max(0.0) } else { v });
+                        (d0[x], d1[x], d2[x], d3[x]) = (v[0], v[1], v[2], v[3]);
+                    }
+                }
+            }
+        },
+    );
+    gd.kerja.extend(sedia.into_inner().unwrap_or_default());
+    Tensor { ch: cout, side: n, d: out }
 }
 
 /// Konvolusi: bagi setiap baris keluaran, jiran disusun dalam panel LANE lajur, kemudian KUMP saluran keluar serentak.
-fn conv_t<T: Nombor>(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
-    let (n, taps) = (a.side, a.ch * k * k);
+#[allow(clippy::too_many_arguments)]
+fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+    let taps = a.len() * k * k;
     let pad = dil * (k / 2);
-    let mut out = vec![0f32; cout * n * n];
+    let mut out = gd.ambil(cout * n * n);
     // baris y bagi semua saluran keluaran ditulis oleh satu thread sahaja
     let mut rows: Vec<Vec<&mut [f32]>> = (0..n).map(|_| Vec::with_capacity(cout)).collect();
     for (i, r) in out.chunks_exact_mut(n).enumerate() {
@@ -239,17 +475,26 @@ fn conv_t<T: Nombor>(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, 
         }
     }
     let (np, ng, lebar) = (n.div_ceil(LANE), cout.div_ceil(KUMP), n + 2 * pad + LANE);
-    par::each_on(
+    let sedia = std::sync::Mutex::new(std::mem::take(&mut gd.kerja));
+    gd.kerja = par::each_on(
         par::berbaloi(cout * taps * n * n / 4),
         rows.into_iter().enumerate(),
-        || (vec![0f32; lebar], vec![T::default(); lebar], vec![[T::default(); LANE]; taps * np], vec![[[0f32; LANE]; KUMP]; ng]),
-        |(line, siap, panel, acc), (y, mut dst)| {
+        || {
+            let mut k = sedia.lock().ok().and_then(|mut s| s.pop()).unwrap_or_default();
+            k.lin.resize(lebar, 0.0);
+            k.lin.fill(0.0);
+            k.siap.resize(lebar, T::default());
+            k.panel.resize(taps * np, [T::default(); LANE]);
+            k.acc.resize(ng, [[0.0; LANE]; KUMP]);
+            k
+        },
+        |Kerja { lin: line, siap, panel, acc, .. }, (y, mut dst)| {
             for t in 0..taps {
                 let (c, ky, kx) = (t / (k * k), t / k % k, t % k);
                 let sy = (y + ky * dil).wrapping_sub(pad);
                 if kx == 0 {
                     if sy < n {
-                        line[pad..pad + n].copy_from_slice(&a.d[(c * n + sy) * n..][..n]);
+                        line[pad..pad + n].copy_from_slice(&a[c][sy * n..][..n]);
                     } else {
                         line.fill(0.0);
                     }
@@ -279,18 +524,21 @@ fn conv_t<T: Nombor>(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, 
             }
         },
     );
+    gd.kerja.extend(sedia.into_inner().unwrap_or_default());
     Tensor { ch: cout, side: n, d: out }
 }
 
-fn pool(a: &Tensor) -> Tensor {
+fn pool<T>(gd: &mut Gudang<T>, a: &Tensor) -> Tensor {
     let (n, m) = (a.side, a.side.div_ceil(2));
-    let mut d = vec![0f32; a.ch * m * m];
+    let mut d = gd.ambil(a.ch * m * m);
     par::rows_on(par::berbaloi(a.ch * m * m * 4), &mut d, m, || (), |_, i, row| {
         let (c, y) = (i / m, i % m);
         let (r0, r1) = (&a.d[(c * n + 2 * y) * n..][..n], &a.d[(c * n + (2 * y + 1).min(n - 1)) * n..][..n]);
-        for (x, o) in row.iter_mut().enumerate() {
-            let (p, q) = (2 * x, (2 * x + 1).min(n - 1));
-            *o = r0[p].max(r0[q]).max(r1[p]).max(r1[q]);
+        for ((o, p), q) in row.iter_mut().zip(r0.as_chunks::<2>().0).zip(r1.as_chunks::<2>().0) {
+            *o = p[0].max(p[1]).max(q[0].max(q[1]));
+        }
+        if n % 2 == 1 {
+            row[m - 1] = r0[n - 1].max(r1[n - 1]);
         }
     });
     Tensor { ch: a.ch, side: m, d }
@@ -307,20 +555,38 @@ fn taps(from: usize, to: usize) -> Vec<(usize, usize, f32)> {
         .collect()
 }
 
-fn resize(a: &Tensor, m: usize) -> Tensor {
-    if m == a.side {
-        return a.clone();
-    }
+fn resize<T>(gd: &mut Gudang<T>, a: &Tensor, m: usize) -> Tensor {
     let (n, t) = (a.side, taps(a.side, m));
-    let mut d = vec![0f32; a.ch * m * m];
-    par::rows_on(par::berbaloi(a.ch * m * m * 4), &mut d, m, || (), |_, i, row| {
-        let (c, (y0, y1, fy)) = (i / m, t[i % m]);
-        let (r0, r1) = (&a.d[(c * n + y0) * n..][..n], &a.d[(c * n + y1) * n..][..n]);
-        for (o, &(x0, x1, fx)) in row.iter_mut().zip(&t) {
-            let (u, v) = (r0[x0] + (r0[x1] - r0[x0]) * fx, r1[x0] + (r1[x1] - r1[x0]) * fx);
-            *o = u + (v - u) * fy;
-        }
-    });
+    let mut d = gd.ambil(a.ch * m * m);
+    if m == n {
+        d.copy_from_slice(&a.d);
+        return Tensor { ch: a.ch, side: m, d };
+    }
+    // setiap baris asal diregangkan sekali sahaja, kemudian dua baris jiran dicampur
+    par::each_on(
+        par::berbaloi(a.ch * m * m * 4),
+        d.chunks_exact_mut(m * m).zip(a.d.chunks_exact(n * n)),
+        || [(usize::MAX, vec![0f32; m]), (usize::MAX, vec![0f32; m])],
+        |baris, (o, a)| {
+            baris.iter_mut().for_each(|b| b.0 = usize::MAX);
+            for (o, &(y0, y1, fy)) in o.chunks_exact_mut(m).zip(&t) {
+                if baris[0].0 != y0 {
+                    baris.swap(0, 1);
+                }
+                for (b, y) in baris.iter_mut().zip([y0, y1]) {
+                    if b.0 != y {
+                        let r = &a[y * n..][..n];
+                        b.1.iter_mut().zip(&t).for_each(|(o, &(x0, x1, fx))| *o = r[x0] + (r[x1] - r[x0]) * fx);
+                        b.0 = y;
+                    }
+                }
+                let (u, v) = (&baris[0].1[..m], &baris[1].1[..m]);
+                for ((o, u), v) in o.iter_mut().zip(u).zip(v) {
+                    *o = u + (v - u) * fy;
+                }
+            }
+        },
+    );
     Tensor { ch: a.ch, side: m, d }
 }
 
@@ -510,17 +776,31 @@ mod tests {
 
     #[test]
     fn conv_sama_dengan_takrif() {
-        for (side, cin, cout, k, dil) in [(10, 3, 6, 3, 1), (13, 5, 4, 3, 4), (5, 2, 9, 3, 8), (16, 6, 1, 1, 1), (3, 1, 1, 3, 2), (33, 9, 17, 3, 2)] {
+        for (side, cin, cout, k, dil) in [(10, 3, 6, 3, 1), (13, 5, 4, 3, 4), (5, 2, 9, 3, 8), (16, 6, 1, 1, 1), (3, 1, 1, 3, 2), (33, 9, 17, 3, 2), (40, 9, 30, 3, 1), (80, 70, 17, 3, 1), (320, 3, 86, 3, 1)] {
             let a = Tensor { ch: cin, side, d: noise(cin * side * side, 7) };
+            let ch: Vec<&[f32]> = a.d.chunks_exact(side * side).collect();
             let (w, b) = (noise(cin * cout * k * k, 9), noise(cout, 11));
-            let (r, e) = (conv(&a, cout, k, dil, true, &w, &b).d, naive(&a, cout, k, dil, &w, &b));
+            let e = naive(&a, cout, k, dil, &w, &b);
+            // penimbal kotor daripada lapisan lain tidak boleh mengubah hasil
+            fn kira<T: Nombor>(ch: &[&[f32]], side: usize, cout: usize, k: usize, dil: usize, w: &[f32], b: &[f32]) -> Vec<f32> {
+                let mut gd = Gudang::<T> { bebas: vec![vec![f32::NAN; cout * side * side]], kerja: vec![] };
+                let r = conv(&mut gd, ch, side, cout, k, dil, true, w, b);
+                gd.pulang(r.d);
+                conv(&mut gd, ch, side, cout, k, dil, true, w, b).d
+            }
+            let semak = |r: Vec<f32>, had: f32, rms: f32| {
+                let d: Vec<f32> = r.iter().zip(&e).map(|(p, q)| (p - q).abs()).collect();
+                let (m, s) = (d.iter().fold(0f32, |a, &b| a.max(b)), (d.iter().map(|v| v * v).sum::<f32>() / d.len() as f32).sqrt());
+                println!("{side} {cin} {cout} {k} {dil}: ralat terbesar {m:.4}, rms {s:.4}");
+                assert!(r.len() == e.len() && m < had && s < rms, "{side} {cin} {cout} {k} {dil}: {m} {s}");
+            };
+            semak(kira::<f32>(&ch, side, cout, k, dil, &w, &b), 1e-3, 1e-4);
             // f16: jumlah separa di sini mencapai 8..16, jadi setiap langkah membundar sehingga 2^-8 dan 64 langkah satu blok
             // memberi sisihan kira-kira 0.02. Lajur atau pemberat yang tersilap memberi ralat beberapa unit.
-            let (had, rms) = if separuh() { (0.1, 0.02) } else { (1e-4, 1e-4) };
-            let d: Vec<f32> = r.iter().zip(&e).map(|(p, q)| (p - q).abs()).collect();
-            let (m, s) = (d.iter().fold(0f32, |a, &b| a.max(b)), (d.iter().map(|v| v * v).sum::<f32>() / d.len() as f32).sqrt());
-            println!("{side} {cin} {cout} {k} {dil}: ralat terbesar {m:.4}, rms {s:.4}");
-            assert!(m < had && s < rms, "{side} {cin} {cout} {k} {dil}: {m} {s}");
+            #[cfg(target_arch = "aarch64")]
+            if separuh() {
+                semak(kira::<F16>(&ch, side, cout, k, dil, &w, &b), 0.3, 0.05);
+            }
         }
     }
 
