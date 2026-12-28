@@ -53,7 +53,7 @@ sh am start -W -n $P/.MainActivity >/dev/null; sleep 6; gambar utama
 sh cmd uimode night yes; sleep 3; gambar utama_gelap; sh cmd uimode night no; sleep 3
 sh settings put system user_rotation 1; sleep 4; gambar utama_landskap; sh settings put system user_rotation 0; sleep 3
 sh uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q 'text="Allow"' && { echo "GAGAL: kebenaran storan tidak diberi"; exit 1; }
-tekan Images 3; gambar kategori; sh input keyevent 4; sleep 1
+tekan Images 3 1; gambar kategori; sh input keyevent 4; sleep 1
 folder $A/Ujian; sleep 2; gambar senarai
 sh settings put system user_rotation 1; sleep 4; gambar senarai_landskap; sh settings put system user_rotation 0; sleep 3
 
@@ -82,6 +82,16 @@ if [ -n "$SD" ]; then
   wujud "$A/Ujian/tuju/Foto Kerja" && gagal "asal masih ada selepas pindah"
   sleep 2; gambar kadsd
 else gagal "kad SD maya tiada"; fi
+
+echo "== jeda dan batal salinan 2 GB"
+sh "cd $A/Ujian; head -c 250000000 /dev/urandom > filem.bin; for i in 1 2 3 4 5 6 7 8; do cat filem.bin; done > besar2.bin"
+adb logcat -c; folder $A/Ujian; tekan besar2.bin 1 0 800; tekan Copy 1; tekan tuju 2; tekan "Copy here" 0; tekan Pause 1; gambar jeda
+sh settings put system user_rotation 1; sleep 3; gambar jeda_landskap; sh settings put system user_rotation 0; sleep 3
+adb logcat -d -s CusRomFail | grep "tamat op=0" && gagal "salinan tamat walaupun dijeda"
+tekan Cancel 0; tunggu 0
+adb logcat -d -s CusRomFail | grep -q "tamat op=0 tahap=4" || gagal "salinan tidak dibatalkan"
+sh ls -A $A/Ujian/tuju | grep -E "besar2|cusfail" && gagal "sisa salinan selepas batal"
+sh rm $A/Ujian/besar2.bin; sleep 2
 
 echo "== zip dan ekstrak"
 adb logcat -c; folder $A/Ujian; tekan "Foto Kerja" 1 0 800; tekan More 2; gambar menu; tekan "Compress to zip" 0; tunggu 3

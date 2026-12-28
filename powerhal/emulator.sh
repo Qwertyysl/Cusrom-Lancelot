@@ -109,7 +109,7 @@ sh "grep -H . $T/n/*"
 
 echo "== klien ADPF"
 # Ranap grafik emulator memulakan semula system_server; ulang hanya jika itu benar-benar berlaku
-for i in 1 2 3; do
+for i in 1 2 3 4 5 6 7; do
   S="$(sh pidof system_server)"; C="$(W=60 sh su 2000 $T/adpf-client adpf)"; echo "$C"
   [ -n "$S" ] && [ "$(sh pidof system_server)" = "$S" ] && break
   echo "system_server ($S) berganti semasa ujian, cuba semula"; sleep 25

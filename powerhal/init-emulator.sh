@@ -48,7 +48,7 @@ sh setprop persist.vendor.powerhal.enjin asal; jangka stopped running "suis ke a
 jangka stopped running "suis asal kekal selepas boot"
 sh setprop persist.vendor.powerhal.enjin rust; jangka running stopped "kembali ke Rust"
 sh stop; sleep 2; sh start; boot "framework dimulakan semula"; jangka running stopped "Rust hidup selepas framework dimulakan semula"
-sh mv /vendor/etc/cusrom-uji.json /vendor/etc/cusrom-uji.x
+timeout 90 "$ADB" remount >/dev/null; sh mv /vendor/etc/cusrom-uji.json /vendor/etc/cusrom-uji.x
 sh setprop vendor.powerhal.config.debug z; sleep 2
 [ "$(svc $R)" = running ] && { echo "GAGAL: Rust hidup tanpa konfigurasi"; FAIL=1; } || echo "OK: konfigurasi rosak menghentikan Rust"
 "$ADB" emu kill >/dev/null 2>&1
