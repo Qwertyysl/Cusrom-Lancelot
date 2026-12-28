@@ -592,19 +592,25 @@ impl Enjin {
         Ok(())
     }
 
-    /// Median kadar sambungan lain yang sedang menerima; di hujung muat turun (hampir tiada lagi) = median terakhir.
+    /// Median kadar sambungan lain yang sedang menerima. Di hujung muat turun yang tinggal mungkin hanya yang merangkak,
+    /// jadi median mereka tidak dipercayai: median terakhir semasa kebanyakan pekerja masih menerima yang dipakai.
     fn peers(&self, w: usize) -> u64 {
         let mut r: Vec<u64> = (0..WORKERS)
             .filter(|o| *o != w && self.w[*o].state.load(Relaxed) == RECV)
             .map(|o| self.w[o].rate.load(Relaxed))
             .filter(|r| *r > 0)
             .collect();
-        if r.len() < 3 {
-            return self.fleet.load(Relaxed);
+        let fleet = self.fleet.load(Relaxed);
+        let ramai = r.len() > WORKERS / 2;
+        if r.len() < 3 || !ramai && fleet > 0 {
+            return fleet;
         }
         r.sort_unstable();
-        self.fleet.store(r[r.len() / 2], Relaxed);
-        r[r.len() / 2]
+        let m = r[r.len() / 2];
+        if ramai {
+            self.fleet.store(m, Relaxed);
+        }
+        m
     }
 
     /// Penggantian lepas berbaloi? Kesabaran dan panjang bahagian belajar daripada jawapannya.

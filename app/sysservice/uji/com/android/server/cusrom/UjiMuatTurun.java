@@ -171,7 +171,7 @@ public final class UjiMuatTurun {
         }
         Set<String> only = a.length > 1 ? Set.of(java.util.Arrays.copyOfRange(a, 1, a.length)) : null;
         double k = Double.parseDouble(System.getProperty("had", "0"));   // pendaraban had masa; 0 = tiada had
-        for (String n : new String[] {"biasa", "jauh", "telefon", "dihad", "dihad2", "merangkak", "putus", "jeda", "ditolak"}) {
+        for (String n : new String[] {"biasa", "jauh", "telefon", "dihad", "dihad2", "merangkak", "merangkak2", "putus", "jeda", "ditolak"}) {
             if (only != null && !only.contains(n)) continue;
             Net c = new Net();
             c.size = Integer.getInteger("mb", 160) << 20;
@@ -186,6 +186,8 @@ public final class UjiMuatTurun {
                 // bahagian pendek dicuba panjang semula beberapa kali semasa had masih ada
                 case "dihad2": c.capAfterMs = 5000; c.capped = 60 << 10; max = 22; ChunkDownloader.spanWaitMs = 1000; break;
                 case "merangkak": c.crawl = Set.of(1, 4, 9); max = 19; break;
+                // sambungan pengganti pun merangkak: di hujung hanya yang perlahan tinggal, tiada yang laju untuk dibanding
+                case "merangkak2": c.crawl = Set.of(1, 4, 8, 9, 10, 13); max = 24; break;
                 case "putus": c.dropAt = 3000; max = 22; break;
                 case "jeda": pause = 3000; max = 17; break;
                 default: c.deny = Set.of(0, 3, 7); max = 17;

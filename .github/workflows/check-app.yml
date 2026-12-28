@@ -77,9 +77,9 @@ jobs:
           U="-Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun"
           R="-Denjin=rust -Dcusmuat=$PWD/app/rust/target/release/libcusmuat.so"
           java $R $U a biasa jauh telefon & P=$!
-          java $R $U b merangkak putus jeda ditolak dihad dihad2 & Q=$!
+          java $R $U b merangkak merangkak2 putus jeda ditolak dihad dihad2 & Q=$!
           # sandaran Java, tanpa pustaka
-          java -Denjin=java $U c biasa merangkak putus jeda
+          java -Denjin=java $U c biasa merangkak merangkak2 putus jeda
           wait $P && wait $Q
           # TLS, lencongan dan pelayan sebenar: boot.img keluaran terakhir, disemak dengan SHA256SUMS keluaran itu
           curl -sfL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" > rel.json

@@ -528,14 +528,19 @@ final class ChunkDownloader {
         }
     }
 
-    /** Median kadar sambungan lain yang sedang menerima; di hujung muat turun (hampir tiada lagi) = median terakhir. */
+    /**
+     * Median kadar sambungan lain yang sedang menerima. Di hujung muat turun yang tinggal mungkin hanya yang merangkak,
+     * jadi median mereka tidak dipercayai: median terakhir semasa kebanyakan pekerja masih menerima yang dipakai.
+     */
     private long peers(int w) {
         long[] r = new long[WORKERS];
         int k = 0;
         for (int o = 0; o < WORKERS; o++) if (o != w && wState[o] == W_RECV && wRate.get(o) > 0) r[k++] = wRate.get(o);
-        if (k < 3) return fleet;
+        boolean ramai = k > WORKERS / 2;
+        if (k < 3 || !ramai && fleet > 0) return fleet;
         java.util.Arrays.sort(r, 0, k);
-        return fleet = r[k / 2];
+        if (ramai) fleet = r[k / 2];
+        return r[k / 2];
     }
 
     /** Penggantian lepas berbaloi? Kesabaran dan panjang bahagian belajar daripada jawapannya. */
