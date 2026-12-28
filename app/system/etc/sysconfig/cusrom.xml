@@ -6,6 +6,8 @@
     <allow-in-power-save package="my.cusrom.assistant" />
     <!-- API tersembunyi (ServiceManager untuk kapasiti bateri, GameManager) — app sistem sahaja -->
     <hidden-api-whitelisted-app package="my.cusrom.assistant" />
+    <!-- StatusBarManager.expandNotificationsPanel -->
+    <hidden-api-whitelisted-app package="my.cusrom.launcher" />
     <!-- Butang "Lumpuhkan" dalam Tetapan > Apl dikelabukan (komponen teras ROM) -->
     <prevent-disable package="my.cusrom.assistant" />
 </config>

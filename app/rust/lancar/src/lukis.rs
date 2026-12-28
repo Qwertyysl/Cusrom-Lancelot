@@ -13,7 +13,8 @@ fn had(x: f32) -> f32 { x.clamp(0.0, 1.0) }
 impl Enjin {
     /// true = masih bergerak, minta bingkai seterusnya.
     pub fn bingkai(&mut self, kini: f64) -> bool {
-        let dt = if self.kini == 0.0 { 0.0 } else { (kini - self.kini).clamp(0.0, 0.05) as f32 };
+        // selepas berehat, masa lama sejak bingkai terakhir bukan masa animasi
+        let dt = (kini - self.kini).clamp(0.0, if self.rehat { 1.0 / 60.0 } else { 0.05 }) as f32;
         self.kini = kini;
         self.bingkai = self.bingkai.wrapping_add(1);
         if self.mode == Mod::Tekan && kini - self.t0 > LAMA && (self.kena.is_some() || self.menu.is_none()) { self.tekan_lama(); if self.mode == Mod::Tekan { self.kena = None; } }
@@ -47,7 +48,8 @@ impl Enjin {
         let b = self.bingkai;
         self.tempat.retain(|_, v| v.bingkai == b);
         // sasaran baharu yang ditetapkan semasa melukis
-        hidup || self.tempat.values().any(|v| !v.x.diam() || !v.y.diam())
+        self.rehat = !(hidup || self.tempat.values().any(|v| !v.x.diam() || !v.y.diam()));
+        !self.rehat
     }
 
     // ------------------------------------------------------------ alat

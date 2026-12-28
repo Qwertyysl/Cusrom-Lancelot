@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bina Assistant.apk, Camera.apk, Browser.apk, Gallery.apk dan Files.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
+# Bina Assistant.apk, Camera.apk, Browser.apk, Gallery.apk, Files.apk dan Launcher.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
 # Guna:  app/build.sh <folder-output>
 # Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+, Rust + NDK (app/rust).
 # ABIS: ABI pustaka Rust (lalai arm64-v8a sahaja; CI menambah x86_64 untuk emulator).
@@ -39,7 +39,7 @@ for abi in ${ABIS:-arm64-v8a}; do
   case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
   # versi Rust dan sasarannya ditetapkan oleh rust/rust-toolchain.toml
   (cd "$HERE/rust" && { rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install; } && rustc -V && cargo build --release --locked --target "$t")
-  for l in cusbrowser cuscamera cusassistant cusgallery cusfail; do
+  for l in cusbrowser cuscamera cusassistant cusgallery cusfail cuslancar; do
     install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
   done
   # dimuat oleh system_server dari /system/lib64 (bukan pustaka app)
@@ -89,6 +89,8 @@ build_apk "$HERE/Camera" Camera "" cuscamera
 build_apk "$HERE/Browser" Browser "" cusbrowser
 build_apk "$HERE/Gallery" Gallery "" cusgallery
 build_apk "$HERE/Files" Files "" cusfail
+mkdir -p "$W/aset-lancar"; cp "$HERE/../overlays/fonts/Outfit-VF.ttf" "$W/aset-lancar/"
+build_apk "$HERE/Launcher" Launcher "" cuslancar "$W/aset-lancar"
 
 # Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
 mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"
@@ -108,5 +110,20 @@ dex_tambahan() {   # <folder> <nama dex> [source tambahan]
 }
 dex_tambahan sysui cusrom-sysui.dex "$HERE/shared/src"
 dex_tambahan recents cusrom-recents.dex
+# Bila launcher lalai bukan Launcher3, ia memakai paparan Recents lain: kod yang sama atas dua kelas induk itu.
+# Nama kelas mesti sama panjang dengan nama yang digantikan (gantikelas.py).
+varian() {   # <kelas induk> <kelas kita> <nama dex>
+  local d="$W/x-$2"; mkdir -p "$d/stub" "$d/src" "$d/cls" "$d/dex"
+  sed -e "s/LauncherRecentsView/$1/g; s/CusRomLauncherRecent/$2/g; s/com\.android\.quickstep\.views\.$1/com.android.quickstep.fallback.$1/; s/^package .*/package my.cusrom.recents.sandaran;/" \
+    "$HERE/recents/src/my/cusrom/recents/launcher/CusRomLauncherRecent.java" > "$d/src/$2.java"
+  sed -e "s/LauncherRecentsView/$1/g; s/^package .*/package com.android.quickstep.fallback;\nimport com.android.quickstep.views.*;/" \
+    "$HERE/recents/stubs/com/android/quickstep/views/LauncherRecentsView.java" > "$d/$1.java"
+  javac --release 17 -cp "$JAR:$W/x-recents/stub" -d "$d/stub" "$d/$1.java"
+  javac --release 17 -cp "$JAR:$W/x-recents/stub:$d/stub" -d "$d/cls" "$d/src/$2.java"
+  "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/x-recents/stub" --classpath "$d/stub" --output "$d/dex" $(find "$d/cls" -name '*.class')
+  cp "$d/dex/classes.dex" "$OUT/$3"
+}
+varian FallbackWindowRecentsView CusRomSandaranTetingkapRecent cusrom-recents-w.dex
+varian FallbackActivityRecentsView CusRomSandaranAktivitiKadRecent cusrom-recents-a.dex
 
 rm -rf "$W"

@@ -90,7 +90,7 @@ pub struct Enjin {
     hal: Pegas, laci: Pegas, laras: Pegas, fol: Pegas, menu_p: Pegas, turun: Pegas,
     buka: Buka, asal_folder: R, menu: Option<Menu>, tab: u8, cip: u8, q: String, hasil: Vec<usize>, kumpul: Vec<Vec<usize>>,
     skrol: Skrol, skrol_f: Skrol, mode: Mod, x0: f32, y0: f32, x: f32, y: f32, t0: f64, laju: Laju, mula: f32, kena: Option<Hit>, seret: Option<Seret>,
-    tempat: HashMap<u64, Tempat>, tanpa_gerak: bool, pub media: bool, pub main: bool, pub bateri: f32, pub penggera: bool, masuk: Pegas, pub ime: f32,
+    tempat: HashMap<u64, Tempat>, tanpa_gerak: bool, pub media: bool, pub main: bool, pub bateri: f32, pub penggera: bool, masuk: Pegas, pub ime: f32, rehat: bool,
 }
 
 const DP_GERAK: f32 = 9.0;
@@ -106,7 +106,7 @@ impl Enjin {
             hal: p(17.0, 0.95, 0.001), laci: p(17.0, 0.95, 0.001), laras: p(16.0, 0.9, 0.001), fol: p(17.0, 0.84, 0.001), menu_p: p(24.0, 0.85, 0.002), turun: p(20.0, 1.0, 0.002),
             buka: Buka::Tiada, asal_folder: R::default(), menu: None, tab: 0, cip: 0, q: String::new(), hasil: Vec::new(), kumpul: vec![Vec::new(); 6],
             skrol: Skrol::default(), skrol_f: Skrol::default(), mode: Mod::Tiada, x0: 0.0, y0: 0.0, x: 0.0, y: 0.0, t0: 0.0, laju: Laju::default(), mula: 0.0, kena: None, seret: None,
-            tempat: HashMap::new(), tanpa_gerak: false, media: false, main: false, bateri: 0.0, penggera: false, masuk: Pegas::baharu(1.0, 13.0, 0.9, 0.002), ime: 0.0 }
+            tempat: HashMap::new(), tanpa_gerak: false, media: false, main: false, bateri: 0.0, penggera: false, masuk: Pegas::baharu(1.0, 13.0, 0.9, 0.002), ime: 0.0, rehat: true }
     }
 
     // ------------------------------------------------------------ data

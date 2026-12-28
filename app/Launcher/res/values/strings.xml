@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CusRom Launcher</string>
+    <string name="t_cari">Search apps</string>
+    <string name="t_kerap">Most used</string>
+    <string name="t_sosial">Social</string>
+    <string name="t_kerja">Work</string>
+    <string name="t_media">Media</string>
+    <string name="t_main">Games</string>
+    <string name="t_alat">Tools</string>
+    <string name="t_laras">Home screen</string>
+    <string name="t_siap">Done</string>
+    <string name="t_susunan">Layout</string>
+    <string name="t_ikon">Icons</string>
+    <string name="t_grid">Grid</string>
+    <string name="t_laci">Drawer</string>
+    <string name="t_gaya_a">Daily</string>
+    <string name="t_gaya_b">One hand</string>
+    <string name="t_gaya_c">Board</string>
+    <string name="t_saiz">Size</string>
+    <string name="t_nama">App names</string>
+    <string name="t_tema">Icon colours follow the theme</string>
+    <string name="t_sebaris">Icons in a row</string>
+    <string name="t_latar">Dock background</string>
+    <string name="t_laci1">By letter</string>
+    <string name="t_laci2">By group</string>
+    <string name="t_bentuk">Shape</string>
+    <string name="t_info">App info</string>
+    <string name="t_alih">Remove</string>
+    <string name="t_nyah">Uninstall</string>
+    <string name="t_semua">All</string>
+    <string name="t_tiada">No apps found</string>
+    <string name="t_kertas">Wallpaper and style</string>
+    <string name="t_tukar_nama">Rename</string>
+    <string name="t_cadang">Most used</string>
+    <string name="t_web">Search the web</string>
+    <string name="t_tutup">Close</string>
+    <string name="t_sebelum">Previous</string>
+    <string name="t_mainkan">Play</string>
+    <string name="t_jeda">Pause</string>
+    <string name="t_seterus">Next</string>
+    <string name="t_buka_laci">All apps</string>
+    <string name="t_folder">Folder</string>
+    <string name="bateri">Battery</string>
+    <string name="cas">Charging</string>
+    <string name="muzik">Music</string>
+    <string name="muzik_tiada">Nothing playing</string>
+    <string name="folder_harian">Daily</string>
+    <string name="folder_kerja">Work</string>
+    <string name="simpan">Save</string>
+    <string name="batal">Cancel</string>
+    <string name="tak_buka">Can\'t open this app</string>
+    <string name="n4" translatable="false">4</string>
+    <string name="n5" translatable="false">5</string>
+    <string name="n6" translatable="false">6</string>
+</resources>

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Ganti satu kelas View dalam susun atur app LineageOS dengan subkelas kita: gantikelas.py <sysui|recents> <app.apk> <dex kita> <out.apk>
+"""Ganti satu kelas View dalam susun atur app LineageOS dengan subkelas kita: gantikelas.py <sasaran> <app.apk> <dex kita> <out.apk>
 
 - sysui: ScrimView dalam res/layout/super_notification_shade.xml -> kelas kita (jam skrin kunci CusRom)
 - recents: LauncherRecentsView dalam res/layout/overview_panel.xml -> kelas kita (gaya Recents)
+- recents_w, recents_a: paparan Recents yang dipakai oleh Launcher3 bila launcher lalai ialah app lain (dalam tetingkap atau aktiviti).
+  Kelas induknya `final`, jadi satu bit itu dipadam di tempat (dex tidak berubah saiz)
 - nama baharu sama panjang, jadi XML binari kekal sah; dex kita ditambah sebagai classesN.dex berikutnya
 - kelas induk mesti boleh diwarisi dan ada pembina (Context, AttributeSet), dan setiap nama yang kod kita cari mesti
   wujud: tanpa semakan ini kesilapan hanya kelihatan sebagai SystemUI yang ranap semasa boot
@@ -10,6 +12,7 @@
 Entri baharu diletak selepas entri sedia ada dan SEBELUM blok tandatangan, jadi sijil APK masih boleh dibaca
 (app di partition sistem: PackageManager membaca sijil sahaja). Data lain tidak berubah satu bait pun.
 Kod keluar 3 = APK tidak seperti dijangka, fail asal patut dipakai."""
+import hashlib
 import io
 import struct
 import sys
@@ -25,6 +28,10 @@ TARGETS = {
               "my.cusrom.kunci.sysui.ScrimKunciView"),
     "recents": ("res/layout/overview_panel.xml", "com.android.quickstep.views.LauncherRecentsView",
                 "my.cusrom.recents.launcher.CusRomLauncherRecent"),
+    "recents_w": ("res/layout/fallback_window_recents_view.xml", "com.android.quickstep.fallback.FallbackWindowRecentsView",
+                  "my.cusrom.recents.sandaran.CusRomSandaranTetingkapRecent"),
+    "recents_a": ("res/layout/fallback_activity_recents_view.xml", "com.android.quickstep.fallback.FallbackActivityRecentsView",
+                  "my.cusrom.recents.sandaran.CusRomSandaranAktivitiKadRecent"),
 }
 # nama yang dicari oleh kod kita semasa berjalan: (dalam mana-mana dex, dalam resources.arsc)
 PERLU = {
@@ -50,6 +57,9 @@ KAEDAH = {
                   ("Lcom/android/quickstep/TaskOverlayFactory;", "getEnabledShortcuts", False),
                   ("Lcom/android/launcher3/popup/SystemShortcut;", "setIconAndLabelFor", False)),
 }
+PERLU["recents_w"] = PERLU["recents_a"] = (("mRecentsViewModel", "updateVisibleTasks"), ("action_buttons", "recents_clear_all"))
+KAEDAH["recents_w"] = KAEDAH["recents_a"] = KAEDAH["recents"]
+BUKA_AKHIR = {"recents_w", "recents_a"}
 MAGIC = b"APK Sig Block 42"
 assert all(len(o) == len(n) for _, o, n in TARGETS.values())
 AWAM, AKHIR, PEMBINA = 0x1, 0x10, ["Landroid/content/Context;", "Landroid/util/AttributeSet;"]
@@ -119,6 +129,37 @@ def kelas(d, nama):
     return None
 
 
+def buka_akhir(buf, zin, nama):
+    """Padam bit `final` satu kelas dalam dex 'stored' di tempat; pulang (apk, nama dex yang berubah)."""
+    for i in zin.infolist():
+        if not (i.filename.startswith("classes") and i.filename.endswith(".dex")):
+            continue
+        d = bytearray(zin.read(i))
+        u = lambda o: struct.unpack_from("<I", d, o)[0]
+        so, to, n, co = u(60), u(68), u(96), u(100)
+        for k in range(n):
+            p = uleb(d, u(so + 4 * u(to + 4 * u(co + 32 * k))))[1]
+            if d[p:p + len(nama) + 1] != nama.encode() + b"\0":
+                continue
+            if not u(co + 32 * k + 4) & AKHIR:
+                return buf, None
+            if i.compress_type != zipfile.ZIP_STORED:
+                raise Unsafe(f"{i.filename} termampat")
+            struct.pack_into("<I", d, co + 32 * k + 4, u(co + 32 * k + 4) & ~AKHIR)
+            d[12:32] = hashlib.sha1(d[32:]).digest()
+            struct.pack_into("<I", d, 8, zlib.adler32(d[12:]) & 0xFFFFFFFF)
+            out = bytearray(buf)
+            nl, el = struct.unpack_from("<HH", out, i.header_offset + 26)
+            at = i.header_offset + 30 + nl + el
+            out[at:at + len(d)] = d
+            crc, c = zlib.crc32(d) & 0xFFFFFFFF, _central_entries(buf)[i.filename]
+            struct.pack_into("<I", out, c + 16, crc)
+            if not i.flag_bits & 8:
+                struct.pack_into("<I", out, i.header_offset + 14, crc)
+            return bytes(out), i.filename
+    raise Unsafe(f"kelas {nama} tiada dalam dex")
+
+
 def semak(zin, dexs, target, induk):
     """Semua yang kod kita harapkan daripada app sasaran."""
     k = next((x for x in (kelas(d, induk) for d in dexs) if x), None)
@@ -150,6 +191,9 @@ def build(buf, dex, target):
     names = zin.namelist()
     if dex[:4] != b"dex\n" or ours not in dex:
         raise Unsafe("dex kita tidak sah")
+    if target in BUKA_AKHIR:
+        buf, _ = buka_akhir(buf, zin, CLS)
+        zin = zipfile.ZipFile(io.BytesIO(buf))
     if LAYOUT not in names:
         raise Unsafe(f"{LAYOUT} tiada")
     xml = swap(zin.read(LAYOUT), OLD, NEW)
@@ -201,9 +245,15 @@ def check(old, new, dexname, dex, target):
     a, b = zipfile.ZipFile(io.BytesIO(old)), zipfile.ZipFile(io.BytesIO(new))
     if b.testzip() is not None or set(b.namelist()) != set(a.namelist()) | {dexname}:
         raise Unsafe("semakan zip gagal")
+    berubah = 0
     for i in a.namelist():
         want = swap(a.read(i), OLD, NEW) if i == LAYOUT else a.read(i)
-        if b.read(i) != want:
+        got = b.read(i)
+        if target in BUKA_AKHIR and i.endswith(".dex") and got != want and not berubah:
+            berubah = 1                                     # hanya satu bait kelas (selain cincangan dalam kepala dex)
+            if len(got) == len(want) and sum(x != y for x, y in zip(got[32:], want[32:])) == 1:
+                continue
+        if got != want:
             raise Unsafe(f"{i} berubah")
     if b.read(dexname) != dex:
         raise Unsafe("dex tidak sama")

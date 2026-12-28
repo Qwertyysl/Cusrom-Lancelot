@@ -263,6 +263,7 @@ def main():
     ap.add_argument("--uidex", help="cusrom-sysui.dex (jam skrin kunci CusRom dalam SystemUI)")
     ap.add_argument("--l3dex", help="cusrom-recents.dex (gaya Recents CusRom dalam Launcher3)")
     ap.add_argument("--files", help="Files.apk (pengurus fail CusRom, /product/app/CusFiles)")
+    ap.add_argument("--launcher", help="Launcher.apk (skrin utama CusRom, /system/priv-app/CusLauncher)")
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--muat", help="libcusmuat.so arm64 (enjin muat turun ROM; tanpanya enjin Java dipakai)")
@@ -429,6 +430,12 @@ def main():
         shutil.rmtree(tree, ignore_errors=True)
         (tree / "priv-app" / "Assistant").mkdir(parents=True)
         shutil.copy(a.apk, tree / "priv-app" / "Assistant" / "Assistant.apk")
+        # Launcher CusRom: priv-app untuk kad muzik (MEDIA_CONTENT_CONTROL). Launcher3 kekal: ia memiliki Recents dan gerak isyarat
+        if cfg.get("apps", {}).get("cusrom_launcher", False):
+            if not a.launcher or not Path(a.launcher).is_file():
+                sys.exit("apps.cusrom_launcher=true tapi --launcher tiada")
+            (tree / "priv-app" / "CusLauncher").mkdir(parents=True)
+            shutil.copy(a.launcher, tree / "priv-app" / "CusLauncher" / "CusLauncher.apk")
         shutil.copytree(APP_DIR / "etc", tree / "etc")
         # Papan kekunci (/product/app): Gboard jika gboard_url diisi, jika tidak HeliBoard.
         # APK prebuilt mungkin simpan .so termampat -> keluarkan ke lib/arm64 (app sistem tidak
@@ -844,6 +851,15 @@ def main():
                     done = True
                 elif label:
                     shutil.copy(src, l3)
+                # launcher CusRom jadi lalai: Launcher3 memakai paparan Recents sandaran, yang perlukan gaya yang sama
+                for t, d in (("recents_w", "w"), ("recents_a", "a")) if rc == 0 else ():
+                    shutil.copy(l3, src)
+                    x = subprocess.run([sys.executable, "-I", HERE / "gantikelas.py", t, src, Path(a.l3dex).with_name(f"cusrom-recents-{d}.dex"), l3]).returncode
+                    if x not in (0, 3):
+                        sys.exit(f"gantikelas.py gagal ({x})")
+                    if x:
+                        shutil.copy(src, l3)
+                        print(f"::warning::{t}: Recents dengan launcher lain memakai rupa Android")
                 src.unlink()
             if lbl_theme and not label:
                 print("::warning::patch label Launcher3 tidak selamat -> langkau (label ikut wallpaper)")

@@ -754,6 +754,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     private void pasangBar() {
         OverviewActionsView a = getActionsView();
         ViewGroup akar = getRootView().findViewById(android.R.id.content);
+        if (akar == null && getRootView() instanceof FrameLayout) akar = (ViewGroup) getRootView();   // Recents dalam tetingkap sendiri
         if (a == null || akar == null) { if (gaya > ASAL) utama.postDelayed(() -> { if (bar == null && gaya > ASAL && getActionsView() != null) pasangBar(); }, 500); return; }
         View asal = a.findViewById(getResources().getIdentifier("action_buttons", "id", getContext().getPackageName()));
         if (bar != null) { akar.removeView(bar); bar = null; }
