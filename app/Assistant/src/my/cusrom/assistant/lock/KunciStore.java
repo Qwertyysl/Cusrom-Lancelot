@@ -75,18 +75,15 @@ public final class KunciStore {
     }
 
     static Wijet.Pilihan wijet(Context c) {
-        Wijet.Pilihan w = new Wijet.Pilihan();
-        SharedPreferences p = prefs(c);
-        w.bulat = p.getBoolean("w_bulat", w.bulat);
-        w.kad = p.getBoolean("w_kad", w.kad);
-        w.isiBulat = p.getInt("w_isi_bulat", w.isiBulat);
-        w.isiKad = p.getInt("w_isi_kad", w.isiKad);
-        return w;
+        Bundle b = new Bundle();
+        for (String k : new String[] {"bulat", "kad", "nota"}) if (prefs(c).contains("w_" + k)) b.putString(k, prefs(c).getString("w_" + k, ""));
+        return Wijet.Pilihan.dari(b);
     }
 
     /** Berkuat kuasa terus: tidak perlu memasang kertas dinding semula. */
     static void simpan(Context c, Wijet.Pilihan w) {
-        prefs(c).edit().putBoolean("w_bulat", w.bulat).putBoolean("w_kad", w.kad).putInt("w_isi_bulat", w.isiBulat).putInt("w_isi_kad", w.isiKad).commit();
+        Bundle b = w.ke();
+        prefs(c).edit().putString("w_bulat", b.getString("bulat")).putString("w_kad", b.getString("kad")).putString("w_nota", b.getString("nota")).commit();
         if (on(c)) setOn(c, true);
     }
 

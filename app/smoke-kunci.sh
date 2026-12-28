@@ -78,7 +78,16 @@ sh cmd uimode night yes; sleep 3; gambar pilih_gelap; sh cmd uimode night no; sl
 adb logcat -d -s CusRomKunci | grep -q " subjek " && gagal "tema bertukar: objek dikesan semula"
 sh settings put system user_rotation 1; sleep 4; gambar pilih_landskap; sh settings put system user_rotation 0; sleep 3
 for g in Big Magazine Tall; do tekan "$g" 2; gambar "gaya_$g"; done
-tekan Widgets 2; gambar widget; tekan RAM 1 1; gambar widget_ram; tekan "Close panel" 1; tekan Done 2
+tekan Widgets 2; gambar widget
+tekan RAM 1; tekan "Battery temperature" 1; gambar widget_bulat   # buang satu, tambah satu
+tekan "At the bottom" 1; tekan "Widget from another app" 3; gambar widget_senarai_app
+JAMAPP=$(adb exec-out sh -c 'uiautomator dump /data/local/tmp/u.xml >/dev/null; cat /data/local/tmp/u.xml' | grep -oE 'text="Clock[^"]*"' | head -1); echo "app: $JAMAPP"
+if [ -n "$JAMAPP" ]; then JAMAPP=${JAMAPP#text=\"}; tekan "$(python3 -c "import html,sys;print(html.unescape(sys.argv[1]),end='')" "${JAMAPP%\"}")" 3; else gagal "tiada widget app Clock"; sh input keyevent 4; fi
+gambar widget_app
+adb logcat -c; seret_bulat() { sh "input motionevent DOWN $1 $2; for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE \$(($1 + ($3 - $1) * i / 8)) $2; done; input motionevent UP $3 $2"; }
+for y in 700 760 640 820 580 880 520; do seret_bulat 430 $y 650 $y; sleep 0.5; adb logcat -d -s CusRomKunci | grep -q susunan && break; done
+gambar widget_seret; adb logcat -d -s CusRomKunci | grep susunan | tail -1 || gagal "widget tidak boleh diseret"
+tekan "Close panel" 1; gambar widget_tutup; tekan Done 2
 sh settings put system user_rotation 1; sleep 4; tekan Widgets 2; gambar widget_landskap; sh settings put system user_rotation 0; sleep 3; tekan "Close panel" 1; tekan Cancel 2
 tekan Big 2; tekan Clock 2; gambar sunting_jam
 sh settings put system user_rotation 1; sleep 4; gambar sunting_landskap; sh settings put system user_rotation 0; sleep 3
@@ -105,7 +114,7 @@ KINI=$(($(sh date +%s | tr -d '\r') * 1000))
 sh content insert --uri "content://com.android.calendar/calendars?caller_is_syncadapter=true\&account_name=uji\&account_type=LOCAL" --bind account_name:s:uji --bind account_type:s:LOCAL --bind name:s:uji --bind calendar_displayName:s:uji --bind calendar_access_level:i:700 --bind ownerAccount:s:uji --bind visible:i:1 --bind sync_events:i:1
 CAL=$(sh content query --uri content://com.android.calendar/calendars --projection _id | grep -oE "_id=[0-9]+" | tail -1 | cut -d= -f2)
 sh "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$CAL --bind title:s:Mesyuarat --bind dtstart:l:$((KINI + 3600000)) --bind dtend:l:$((KINI + 7200000)) --bind eventTimezone:s:UTC"
-kunci; sleep 2; gambar kunci; adb logcat -d -s CusRomKunci | grep "widget [0-9]" | tail -2
+kunci; sleep 2; gambar kunci; adb logcat -d -s CusRomKunci | grep -E "app (dipasang|gagal|tidak)" | tail -3; adb logcat -d -s CusRomKunci | grep -q "app dipasang" || gagal "widget app lain tidak dipasang"; adb logcat -d -s CusRomKunci | grep "widget [0-9]" | tail -2
 sh content call --uri content://$P.kunci --method wijet | tr -d '\r' | cut -c1-400
 sh content call --uri content://$P.kunci --method wijet | grep -q Mesyuarat || gagal "acara kalendar tidak sampai kepada widget"
 adb logcat -d -s CusRomKunci | grep -q "widget [0-9]" || gagal "widget tiada di skrin kunci"

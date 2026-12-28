@@ -183,7 +183,7 @@
     "The first start switches the home screen to the CusRom launcher once; your old launcher layout is not carried over. You can switch back in Settings > Apps > Default apps > Home app",
     "Recents keeps the CusRom styles, RAM information and Clear all when another launcher is the default",
     "Lock screen with a CusRom clock: notifications wait as icons at the bottom. Drag the icons up, or tap them, and the cards rise while the wallpaper blurs slightly. The clock keeps its size and place behind the subject. Swiping up anywhere else still unlocks",
-    "Lock screen widgets: small circles under the clock and cards at the bottom that move aside when notifications rise. Choose battery, alarm, next calendar event, blocked ads, storage or RAM in Wallpaper & style > Widgets, or turn either one off. The calendar event needs your permission first. Portrait and landscape",
+    "Lock screen widgets you arrange yourself, under the clock and at the bottom: battery, alarm, calendar event, date, note, blocked ads, storage, RAM, battery temperature, uptime, and widgets from other apps. Add them in Wallpaper & style > Widgets, drag to arrange, tap to resize or remove. Bottom widgets move aside when notifications rise. Portrait and landscape",
     "Updater: a ROM download no longer gets stuck at a few KB/s near the end when the last connections left are all slow ones; they are now compared with the speed the download had before and replaced"
   ],
   "ms": [
@@ -369,7 +369,7 @@
     "Permulaan pertama menukar skrin utama kepada launcher CusRom sekali sahaja; susunan launcher lama tidak dibawa. Boleh ditukar semula dalam Tetapan > Apl > Apl lalai > Apl skrin utama",
     "Recents mengekalkan gaya CusRom, maklumat RAM dan Kosongkan semua apabila launcher lain menjadi lalai",
     "Skrin kunci dengan jam CusRom: notifikasi menunggu sebagai ikon di bawah. Seret ikon ke atas, atau ketik, dan kad naik sementara kertas dinding kabur sedikit. Jam kekal saiz dan tempatnya di belakang objek. Leret ke atas di tempat lain masih membuka kunci",
-    "Widget skrin kunci: bulatan kecil di bawah jam dan kad di bahagian bawah yang beralih bila notifikasi naik. Pilih bateri, penggera, acara kalendar seterusnya, iklan disekat, storan atau RAM dalam Kertas dinding & gaya > Widget, atau matikan mana-mana satu. Acara kalendar perlu kebenaran anda dahulu. Potret dan landskap",
+    "Widget skrin kunci yang anda susun sendiri, di bawah jam dan di bahagian bawah: bateri, penggera, acara kalendar, tarikh, nota, iklan disekat, storan, RAM, suhu bateri, masa hidup, dan widget daripada app lain. Tambah dalam Kertas dinding & gaya > Widget, seret untuk susun, ketik untuk tukar saiz atau buang. Widget bawah beralih bila notifikasi naik. Potret dan landskap",
     "Kemas kini: muat turun ROM tidak lagi tersekat pada beberapa KB/s berhampiran penghujung bila sambungan yang tinggal semuanya perlahan; ia kini dibanding dengan kelajuan muat turun sebelum itu dan diganti"
   ]
 }

@@ -25,50 +25,103 @@ import android.util.Log;
 import android.view.View;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
- * Widget skrin kunci: baris bulat di bawah jam dan kad di atas ikon notifikasi. Seperti Muka, kelas yang sama dipakai oleh
- * editor dan SystemUI. Ia hanya melukis: sentuhan terus kepada skrin kunci. Benda yang tiada datanya tidak dipaparkan.
+ * Widget skrin kunci: baris bulat di bawah jam dan kad di atas ikon notifikasi. Pengguna menyusun sendiri kedua-dua senarai.
+ * Seperti Muka, kelas yang sama dipakai oleh editor dan SystemUI. Ia hanya melukis: sentuhan terus kepada skrin kunci, dan
+ * widget app lain ("app:pakej/kelas") hanya diberi tempat; SystemUI meletakkan paparan sebenarnya. Benda tanpa data tidak dipapar.
+ *
+ * Widget baharu: tambah satu baris dalam KATALOG dan isinya dalam isi(). Kunci yang tidak dikenali dilangkau, jadi susunan
+ * lama atau baharu sentiasa selamat dibaca.
  */
 public final class Wijet extends View {
-    public static final int BATERI = 1, PENGGERA = 2, ACARA = 4, SEKAT = 8, STORAN = 16, RAM = 32;
-    public static final int[] SEMUA = {BATERI, PENGGERA, ACARA, SEKAT, STORAN, RAM};
-    /** Nama rentetan (dan sebahagian ikon) dalam sumber Assistant, ikut susunan SEMUA. */
-    public static final String[] NAMA = {"kw_bateri", "kw_penggera", "kw_acara", "kw_sekat", "kw_storan", "kw_ram"};
-    public static final int MAKS_BULAT = 4, MAKS_KAD = 3;
+    /** Kunci, nama rentetan, ikon, boleh jadi bulatan. */
+    public static final class Jenis {
+        public final String kunci, nama, ikon;
+        public final boolean bulat;
+        Jenis(String k, String n, String i, boolean b) { kunci = k; nama = n; ikon = i; bulat = b; }
+    }
+
+    public static final List<Jenis> KATALOG = Collections.unmodifiableList(Arrays.asList(
+            new Jenis("bateri", "kw_bateri", "ic_m_battery", true),
+            new Jenis("penggera", "kw_penggera", "ic_m_alarm", true),
+            new Jenis("acara", "kw_acara", "ic_m_event", true),
+            new Jenis("tarikh", "kw_tarikh", "ic_m_event", true),
+            new Jenis("nota", "kw_nota", "ic_m_edit", false),
+            new Jenis("sekat", "kw_sekat", "ic_m_shield", true),
+            new Jenis("storan", "kw_storan", "ic_m_storage", true),
+            new Jenis("ram", "kw_ram", "ic_m_memory", true),
+            new Jenis("suhu", "kw_suhu", "ic_m_thermo", true),
+            new Jenis("hidup", "kw_hidup", "ic_m_timer", true)));
+    public static final String APP = "app:";
+    public static final int MAKS_BULAT = 4, MAKS_KAD = 8;
     private static final String PAKEJ = "my.cusrom.assistant";
     private static final long MASUK = 520;
+    private static final float TINGGI = 68, TINGGI_APP = 118;
 
-    /** Pilihan pengguna. */
+    private static Jenis jenis(String k) {
+        for (Jenis j : KATALOG) if (j.kunci.equals(k)) return j;
+        return null;
+    }
+
+    /** Susunan pengguna: "kunci" atau "kunci|2" (kad selebar skrin). */
     public static final class Pilihan {
-        public boolean bulat = true, kad = true;
-        /** Asal: tiada maklumat berulang antara bulatan dan kad. */
-        public int isiBulat = PENGGERA | STORAN | RAM, isiKad = ACARA | BATERI | SEKAT;
+        public final ArrayList<String> bulat = new ArrayList<>(Arrays.asList("penggera", "storan", "ram"));
+        public final ArrayList<String> kad = new ArrayList<>(Arrays.asList("acara|2", "bateri", "sekat"));
+        public String nota = "";
 
         public Bundle ke() {
             Bundle b = new Bundle();
-            b.putBoolean("bulat", bulat);
-            b.putBoolean("kad", kad);
-            b.putInt("isiBulat", isiBulat);
-            b.putInt("isiKad", isiKad);
+            b.putString("bulat", String.join("\n", bulat));
+            b.putString("kad", String.join("\n", kad));
+            b.putString("nota", nota);
             return b;
         }
 
         public static Pilihan dari(Bundle b) {
             Pilihan p = new Pilihan();
             if (b == null) return p;
-            p.bulat = b.getBoolean("bulat", true);
-            p.kad = b.getBoolean("kad", true);
-            p.isiBulat = b.getInt("isiBulat", p.isiBulat) & 63;
-            p.isiKad = b.getInt("isiKad", p.isiKad) & 63;
+            baca(p.bulat, b.getString("bulat"));
+            baca(p.kad, b.getString("kad"));
+            p.nota = b.getString("nota", "");
             return p;
         }
 
+        private static void baca(ArrayList<String> l, String s) {
+            if (s == null) return;
+            l.clear();
+            for (String x : s.split("\n")) if (!x.isEmpty() && l.size() < MAKS_KAD) l.add(x);
+        }
+
+        public static String kunci(String s) { return s.endsWith("|2") ? s.substring(0, s.length() - 2) : s; }
+        public static boolean penuh(String s) { return s.endsWith("|2"); }
+
+        public ArrayList<String> senarai(boolean bulatan) { return bulatan ? bulat : kad; }
+
+        public int cari(boolean bulatan, String k) {
+            ArrayList<String> l = senarai(bulatan);
+            for (int i = 0; i < l.size(); i++) if (kunci(l.get(i)).equals(k)) return i;
+            return -1;
+        }
+
         public Pilihan salin() { return dari(ke()); }
-        public boolean sama(Pilihan q) { return bulat == q.bulat && kad == q.kad && isiBulat == q.isiBulat && isiKad == q.isiKad; }
+        public boolean sama(Pilihan q) { return bulat.equals(q.bulat) && kad.equals(q.kad) && nota.equals(q.nota); }
+    }
+
+    /** Satu widget yang dipapar. */
+    public static final class Petak {
+        public final String kunci;
+        public final boolean bulat;
+        public final RectF r = new RectF();
+        float x, y;
+        Petak(String k, boolean b) { kunci = k; bulat = b; }
     }
 
     private final Context asal;
@@ -77,11 +130,17 @@ public final class Wijet extends View {
     private final Paint cat = new Paint(Paint.ANTI_ALIAS_FLAG), cincin = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF(), jam = new RectF();
     private final HashMap<String, Drawable> ikon = new HashMap<>();
-    private final ArrayList<Integer> bulat = new ArrayList<>(), separuh = new ArrayList<>();
+    private final ArrayList<Petak> petak = new ArrayList<>();
+    private final HashMap<String, Drawable> gambarApp = new HashMap<>();
+    private final HashMap<String, String> namaApp = new HashMap<>();
+    private Set<String> app = Collections.emptySet();
     private Pilihan pilih = new Pilihan();
     private Bundle d = new Bundle();
-    private boolean contoh, landskap, rosak, acaraKad, bulatIkutKad, adaBulat;
-    private float dasar, tengahKad, lebarKad, u, bulatX, bulatY, bulatD, bulatJ, kadX, kadY, kadW, kadT, naik;
+    private boolean contoh, landskap, rosak, bulatIkutKad;
+    private float dasar, tengahKad, lebarKad, u, naik, seretX, seretY;
+    private String seretK;
+    private boolean seretBulat;
+    private int versi;
     private long masukPada = -9999;
     private int kadLatar, kadHuruf, kadSub, kadAksen, bulatLatar, bulatAksen;
 
@@ -113,8 +172,43 @@ public final class Wijet extends View {
 
     public boolean rosak() { return rosak; }
 
+    /** Bertambah setiap kali susunan berubah. */
+    public int versi() { return versi; }
+    public List<Petak> petak() { return petak; }
+    public float unit() { return u; }
+    public static float pudar(float naik) { return 1 - had(had(naik) * 1.7f); }
+    public float turun(float naik) { return had(naik) * 46 * u; }
+
+    /** SystemUI: widget app lain yang berjaya dihoskan. */
+    public void app(Set<String> kunci) { app = kunci; kira(); }
+
+    /** Editor: gambar contoh widget app lain. */
+    public void app(String kunci, String nama, Drawable d) { gambarApp.put(kunci, d); namaApp.put(kunci, nama); invalidate(); }
+
     /** Tepi bawah baris bulat jika ia di bawah jam; 0 jika tidak. */
-    public float bawahBulat() { return adaBulat && !bulatIkutKad && bulatY > jam.top ? bulatY + bulatD : 0; }
+    public float bawahBulat() {
+        for (Petak p : petak) if (p.bulat) return !bulatIkutKad && p.r.top > jam.top ? p.r.bottom : 0;
+        return 0;
+    }
+
+    public Petak di(float x, float y) {
+        for (Petak p : petak) if (p.r.contains(x, y)) return p;
+        return null;
+    }
+
+    public boolean muat(boolean bulatan, String k) {
+        for (Petak p : petak) if (p.bulat == bulatan && p.kunci.equals(k)) return true;
+        return false;
+    }
+
+    /** Editor: widget yang diangkat mengikut jari; null = letak. */
+    public void seret(Petak p, float x, float y) {
+        seretK = p == null ? null : p.kunci;
+        seretBulat = p != null && p.bulat;
+        seretX = x;
+        seretY = y;
+        invalidate();
+    }
 
     /** `kotakJam` dan `dasar` (tepi bawah yang boleh dipakai kad) dalam piksel paparan ini; landskap: kad berpusat di `tengah`. */
     public void letak(RectF kotakJam, float dasar, float tengah, float lebar) {
@@ -157,15 +251,21 @@ public final class Wijet extends View {
         });
     }
 
-    private boolean ada(int apa) {
+    private boolean ada(String k, boolean bulatan) {
+        if (k.startsWith(APP)) return !bulatan && (contoh || app.contains(k));
+        Jenis j = jenis(k);
+        if (j == null || bulatan && !j.bulat) return false;
         if (contoh) return true;
-        switch (apa) {
-            case BATERI: return d.getInt("bateri", -1) >= 0;
-            case PENGGERA: return d.getLong("penggera") > System.currentTimeMillis();
-            case ACARA: return d.getLong("acara_tamat") > System.currentTimeMillis();
-            case SEKAT: return d.getLong("sekat", -1) >= 0;
-            case STORAN: return d.getLong("storan_semua") > 0;
-            default: return d.getLong("ram_semua") > 0;
+        switch (k) {
+            case "bateri": return d.getInt("bateri", -1) >= 0;
+            case "penggera": return d.getLong("penggera") > System.currentTimeMillis();
+            case "acara": return d.getLong("acara_tamat") > System.currentTimeMillis();
+            case "sekat": return d.getLong("sekat", -1) >= 0;
+            case "storan": return d.getLong("storan_semua") > 0;
+            case "ram": return d.getLong("ram_semua") > 0;
+            case "suhu": return d.getInt("suhu") != 0;
+            case "nota": return !pilih.nota.isEmpty();
+            default: return true;
         }
     }
 
@@ -177,6 +277,7 @@ public final class Wijet extends View {
             boolean cas = s == BatteryManager.BATTERY_STATUS_CHARGING || s == BatteryManager.BATTERY_STATUS_FULL;
             b.putInt("bateri", i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)));
             b.putBoolean("cas", cas);
+            b.putInt("suhu", i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0));
             try {
                 java.time.Duration t = cas ? null : c.getSystemService(PowerManager.class).getBatteryDischargePrediction();
                 b.putLong("baki", cas ? c.getSystemService(BatteryManager.class).computeChargeTimeRemaining() : t == null ? -1 : t.toMillis());
@@ -199,58 +300,83 @@ public final class Wijet extends View {
         if (w == 0 || h == 0 || jam.isEmpty()) return;
         landskap = w > h;
         u = Math.min(w, h) / 360f;
-        bulat.clear();
-        separuh.clear();
-        acaraKad = false;
-        if (pilih.bulat) for (int i : SEMUA) if ((pilih.isiBulat & i) != 0 && bulat.size() < MAKS_BULAT && ada(i)) bulat.add(i);
-        if (pilih.kad) {
-            acaraKad = (pilih.isiKad & ACARA) != 0 && ada(ACARA);
-            for (int i : SEMUA) if (i != ACARA && (pilih.isiKad & i) != 0 && separuh.size() < 2 && ada(i)) separuh.add(i);
+        ArrayList<Petak> lama = new ArrayList<>(petak), bulat = new ArrayList<>();
+        ArrayList<ArrayList<Petak>> baris = new ArrayList<>();
+        petak.clear();
+        for (String s : pilih.bulat) {
+            String k = Pilihan.kunci(s);
+            if (bulat.size() < MAKS_BULAT && ada(k, true)) bulat.add(new Petak(k, true));
         }
-        bulatD = (landskap ? 50 : 64) * u;
-        bulatJ = (landskap ? 8 : 12) * u;
-        kadW = landskap ? Math.min(lebarKad, 330 * u) : w - 32 * u;
-        kadX = (landskap ? tengahKad : w / 2f) - kadW / 2;
-        adaBulat = !bulat.isEmpty();
-        bulatIkutKad = false;
+        boolean buka = false;   // baris akhir masih ada ruang separuh
+        for (String s : pilih.kad) {
+            String k = Pilihan.kunci(s);
+            if (!ada(k, false)) continue;
+            if (Pilihan.penuh(s) || !buka) baris.add(new ArrayList<>());
+            baris.get(baris.size() - 1).add(new Petak(k, false));
+            buka = !Pilihan.penuh(s) && !buka;
+        }
+        float bulatD = (landskap ? 50 : 64) * u, bulatJ = (landskap ? 8 : 12) * u;
+        float kadW = landskap ? Math.min(lebarKad, 330 * u) : w - 32 * u, kadX = (landskap ? tengahKad : w / 2f) - kadW / 2;
         float lebar = bulat.size() * bulatD + (bulat.size() - 1) * bulatJ;
-        bulatX = Math.max(w * 0.03f, Math.min(w * 0.97f - lebar, (landskap ? jam.centerX() : w / 2f) - lebar / 2));
-        bulatY = jam.bottom + 14 * u;
-        kadT = tinggiKad();
+        float bulatX = Math.max(w * 0.03f, Math.min(w * 0.97f - lebar, (landskap ? jam.centerX() : w / 2f) - lebar / 2));
+        float bulatY = jam.bottom + 14 * u, kadY;
+        bulatIkutKad = false;
+        // yang terakhir dalam senarai mengalah dahulu apabila ruang tidak cukup
         if (landskap) {
             kadY = 46 * u;
-            if (kadY + kadT > dasar) buangBaris();
+            while (!baris.isEmpty() && kadY + tinggi(baris) > dasar) baris.remove(baris.size() - 1);
             // jam dua baris memenuhi tinggi skrin: bulatan pindah ke bawah kad di sebelah kanan
-            if (adaBulat && bulatY + bulatD > h - 24 * u) {
+            if (!bulat.isEmpty() && bulatY + bulatD > h - 24 * u) {
                 bulatIkutKad = true;
-                bulatY = kadY + kadT + (kadT > 0 ? 10 * u : 0);
+                bulatY = kadY + tinggi(baris) + (baris.isEmpty() ? 0 : 10 * u);
                 bulatX = tengahKad - lebar / 2;
-                if (bulatY + bulatD > dasar) adaBulat = false;
+                if (bulatY + bulatD > dasar) bulat.clear();
             }
         } else {
-            // jam boleh ditarik ke mana-mana: kad acara mengalah dahulu, kemudian semua kad, kemudian bulatan naik ke atas jam
-            kadY = dasar - kadT;
+            // jam boleh ditarik ke mana-mana: tiada ruang di bawahnya, bulatan naik ke atas jam
             boolean atas = false;
-            if (adaBulat && bulatY + bulatD > (kadT > 0 ? kadY - 10 * u : dasar)) {
+            if (!bulat.isEmpty() && bulatY + bulatD > dasar - (baris.isEmpty() ? 0 : TINGGI * u + 10 * u)) {
                 float y = jam.top - bulatD - 12 * u;
                 if (y > 40 * u) { bulatY = y; atas = true; }
+                else if (bulatY + bulatD > dasar) bulat.clear();
             }
-            float had = adaBulat && !atas ? bulatY + bulatD + 10 * u : jam.bottom + 10 * u;
-            while (kadT > 0 && kadY < had) { buangBaris(); kadY = dasar - kadT; }
-            if (adaBulat && !atas && bulatY + bulatD > dasar) adaBulat = false;
+            float had = bulat.isEmpty() || atas ? jam.bottom + 10 * u : bulatY + bulatD + 10 * u;
+            while (!baris.isEmpty() && dasar - tinggi(baris) < had) baris.remove(baris.size() - 1);
+            kadY = dasar - tinggi(baris);
         }
+        for (int i = 0; i < bulat.size(); i++) {
+            float x = bulatX + i * (bulatD + bulatJ);
+            bulat.get(i).r.set(x, bulatY, x + bulatD, bulatY + bulatD);
+            petak.add(bulat.get(i));
+        }
+        for (ArrayList<Petak> b : baris) {
+            float t = tinggiBaris(b), sw = b.size() == 2 ? (kadW - 10 * u) / 2 : kadW;
+            for (int i = 0; i < b.size(); i++) {
+                float x = kadX + i * (sw + 10 * u);
+                b.get(i).r.set(x, kadY, x + sw, kadY + t);
+                petak.add(b.get(i));
+            }
+            kadY += t + 10 * u;
+        }
+        for (Petak p : petak) {
+            p.x = p.r.left;
+            p.y = p.r.top;
+            // editor: jiran bergerak ke tempat baharu, bukan melompat
+            if (contoh) for (Petak q : lama) if (q.bulat == p.bulat && q.kunci.equals(p.kunci)) { p.x = q.x; p.y = q.y; }
+        }
+        versi++;
         invalidate();
     }
 
-    private float tinggiKad() {
-        float a = acaraKad ? 60 * u : 0, b = separuh.isEmpty() ? 0 : 68 * u;
-        return a + b + (a > 0 && b > 0 ? 10 * u : 0);
+    private float tinggiBaris(ArrayList<Petak> b) {
+        for (Petak p : b) if (p.kunci.startsWith(APP)) return TINGGI_APP * u;
+        return TINGGI * u;
     }
 
-    private void buangBaris() {
-        if (acaraKad && !separuh.isEmpty()) acaraKad = false;
-        else { acaraKad = false; separuh.clear(); }
-        kadT = tinggiKad();
+    private float tinggi(ArrayList<ArrayList<Petak>> baris) {
+        float t = 0;
+        for (ArrayList<Petak> b : baris) t += tinggiBaris(b) + 10 * u;
+        return Math.max(0, t - 10 * u);
     }
 
     // ---------------------------------------------------------------- lukisan
@@ -267,28 +393,57 @@ public final class Wijet extends View {
 
     private void lukis(Canvas c) {
         long t = SystemClock.uptimeMillis() - masukPada;
-        float turun = had(naik), pudarKad = 1 - had(turun * 1.7f);
-        if (adaBulat) {
-            float ikut = bulatIkutKad ? pudarKad : 1f;
-            for (int i = 0; i < bulat.size() && ikut > 0.01f; i++) {
-                float m = lembut((t - 60 * i) / (float) MASUK), x = bulatX + i * (bulatD + bulatJ), y = bulatY + (1 - m) * 14 * u;
-                int s = lapis(c, x, y, x + bulatD, y + bulatD, m * ikut);
-                bulatan(c, bulat.get(i), x + bulatD / 2, y + bulatD / 2, bulatD / 2);
-                c.restoreToCount(s);
+        float pudarKad = pudar(naik), turun = turun(naik);
+        int b = 0, k = 0;
+        boolean gerak = t < MASUK + 60L * petak.size() + 120;
+        Petak angkat = null;
+        for (Petak p : petak) {
+            float ikut = p.bulat && !bulatIkutKad ? 1f : pudarKad;
+            float m = lembut((t - (p.bulat ? 60 * b++ : 120 + 50 * k++)) / (float) MASUK);
+            if (seretK != null && p.bulat == seretBulat && p.kunci.equals(seretK)) {
+                p.x = seretX - p.r.width() / 2;
+                p.y = seretY - p.r.height() / 2;
+                angkat = p;
+                continue;
             }
+            if (p.x != p.r.left || p.y != p.r.top) {
+                p.x += (p.r.left - p.x) * 0.28f;
+                p.y += (p.r.top - p.y) * 0.28f;
+                if (Math.abs(p.x - p.r.left) + Math.abs(p.y - p.r.top) < 1) { p.x = p.r.left; p.y = p.r.top; }
+                gerak = true;
+            }
+            if (m * ikut > 0.01f) satu(c, p, p.y + (1 - m) * (p.bulat ? 14 : 22) * u + (p.bulat ? 0 : turun), m * ikut);
         }
-        if (kadT > 0 && pudarKad > 0.01f) {
-            float m = lembut((t - 120) / (float) MASUK), y = kadY + (1 - m) * 22 * u + turun * 46 * u;
-            int s = lapis(c, kadX, y, kadX + kadW, y + kadT, m * pudarKad);
-            // potret: acara di atas dua kad kecil; landskap: sebaliknya
-            float ya = landskap && !separuh.isEmpty() ? y + 78 * u : y;
-            if (acaraKad) acara(c, kadX, ya, kadW, 60 * u);
-            if (acaraKad && ya == y) y += 70 * u;
-            float sw = separuh.size() == 2 ? (kadW - 10 * u) / 2 : kadW;
-            for (int i = 0; i < separuh.size(); i++) kad(c, separuh.get(i), kadX + i * (sw + 10 * u), y, sw, 68 * u);
-            c.restoreToCount(s);
+        if (angkat != null) {
+            c.save();
+            c.scale(1.06f, 1.06f, angkat.x + angkat.r.width() / 2, angkat.y + angkat.r.height() / 2);
+            satu(c, angkat, angkat.y, 0.9f);
+            c.restore();
         }
-        if (t < MASUK + 60 * MAKS_BULAT) postInvalidateOnAnimation();
+        if (gerak) postInvalidateOnAnimation();
+    }
+
+    private void satu(Canvas c, Petak p, float y, float a) {
+        float w = p.r.width(), h = p.r.height();
+        int s = lapis(c, p.x, y, p.x + w, y + h, a);
+        if (p.bulat) bulatan(c, p.kunci, p.x + w / 2, y + h / 2, w / 2);
+        else if (!p.kunci.startsWith(APP)) kad(c, p.kunci, p.x, y, w, h);
+        else if (contoh) contohApp(c, p.kunci, p.x, y, w, h);
+        c.restoreToCount(s);
+    }
+
+    private void contohApp(Canvas c, String k, float x, float y, float w, float h) {
+        latar(c, x, y, w, h);
+        Drawable v = gambarApp.get(k);
+        float bawah = y + h - 28 * u, atas = y + 10 * u;
+        if (v != null && v.getIntrinsicWidth() > 0) {
+            float s = Math.min((w - 24 * u) / v.getIntrinsicWidth(), (bawah - atas) / Math.max(1, v.getIntrinsicHeight()));
+            float gw = v.getIntrinsicWidth() * s / 2, gh = v.getIntrinsicHeight() * s / 2, cx = x + w / 2, cy = (atas + bawah) / 2;
+            v.setBounds(Math.round(cx - gw), Math.round(cy - gh), Math.round(cx + gw), Math.round(cy + gh));
+            v.draw(c);
+        }
+        String n = namaApp.get(k);
+        teks(c, nipis, n == null ? "" : n, x + w / 2, y + h - 11 * u, 12.5f * u, w - 24 * u, kadSub, Paint.Align.CENTER);
     }
 
     /** Lapisan hanya semasa pudar. */
@@ -329,11 +484,10 @@ public final class Wijet extends View {
         return DateFormat.format(DateFormat.is24HourFormat(getContext()) ? "HH:mm" : "h:mm", t).toString();
     }
 
-    private float pecah(int apa) {
+    private float pecah(String apa) {
         switch (apa) {
-            case BATERI: return Math.max(0, d.getInt("bateri")) / 100f;
-            case STORAN: return bahagi("storan");
-            case RAM: return bahagi("ram");
+            case "bateri": return Math.max(0, d.getInt("bateri")) / 100f;
+            case "storan": case "ram": return bahagi(apa);
             default: return -1;
         }
     }
@@ -342,29 +496,29 @@ public final class Wijet extends View {
 
     private String peratus(float v) { return NumberFormat.getPercentInstance(bahasa()).format(Math.round(v * 100) / 100.0); }
 
-    private static String ikonBagi(int apa) {
-        switch (apa) {
-            case BATERI: return "ic_m_battery";
-            case PENGGERA: return "ic_m_alarm";
-            case SEKAT: return "ic_m_shield";
-            case STORAN: return "ic_m_storage";
-            default: return "ic_m_memory";
-        }
-    }
+    private String derajat() { return String.format(bahasa(), "%d\u00b0", Math.round(d.getInt("suhu") / 10f)); }
 
-    private void bulatan(Canvas c, int apa, float cx, float cy, float j) {
+    private void bulatan(Canvas c, String apa, float cx, float cy, float j) {
         cat.setColor(bulatLatar);
         c.drawCircle(cx, cy, j, cat);
         float k = j / 32, dalam = j * 1.62f, nilai = pecah(apa);
         if (nilai >= 0) lingkar(c, cx, cy, j - 5 * k, 4 * k, nilai, bulatAksen, 0x30FFFFFF);
-        if (apa == ACARA) {
-            teks(c, tebal, waktu(d.getLong("acara_mula"), true), cx, cy + 2 * k, 17 * k, dalam, 0xFFFFFFFF, Paint.Align.CENTER);
-            teks(c, nipis, tajuk(), cx, cy + 15 * k, 10 * k, dalam * 0.86f, 0xFFFFFFFF, Paint.Align.CENTER);
+        boolean tarikh = apa.equals("tarikh");
+        if (tarikh || apa.equals("acara")) {
+            long kini = System.currentTimeMillis();
+            teks(c, tebal, tarikh ? DateFormat.format("d", kini).toString() : waktu(d.getLong("acara_mula"), true), cx, cy + 2 * k, (tarikh ? 21 : 17) * k, dalam, 0xFFFFFFFF, Paint.Align.CENTER);
+            teks(c, nipis, tarikh ? DateFormat.format("EEE", kini).toString() : tajuk(), cx, cy + 15 * k, (tarikh ? 11.5f : 10) * k, dalam * 0.86f, 0xFFFFFFFF, Paint.Align.CENTER);
             return;
         }
-        gambar(c, ikonBagi(apa), cx, cy - 9 * k, 18 * k, 0xFFFFFFFF);
-        String s = apa == PENGGERA ? waktu(d.getLong("penggera"), true) : apa == SEKAT ? ringkas(Math.max(0, d.getLong("sekat")))
-                : String.format(bahasa(), "%d", Math.round(nilai * 100));
+        gambar(c, jenis(apa).ikon, cx, cy - 9 * k, 18 * k, 0xFFFFFFFF);
+        String s;
+        switch (apa) {
+            case "penggera": s = waktu(d.getLong("penggera"), true); break;
+            case "sekat": s = ringkas(Math.max(0, d.getLong("sekat"))); break;
+            case "suhu": s = derajat(); break;
+            case "hidup": s = tempoh(SystemClock.elapsedRealtime()); break;
+            default: s = String.format(bahasa(), "%d", Math.round(nilai * 100));
+        }
         teks(c, tebal, s, cx, cy + 15 * k, 15 * k, dalam * (nilai >= 0 ? 0.8f : 0.92f), 0xFFFFFFFF, Paint.Align.CENTER);
     }
 
@@ -385,49 +539,66 @@ public final class Wijet extends View {
         latar(c, x, y, w, h);
         long a = d.getLong("acara_mula"), b = d.getLong("acara_tamat");
         cat.setColor(kadAksen);
-        c.drawRoundRect(x + 14 * u, y + 15 * u, x + 18 * u, y + h - 15 * u, 2 * u, 2 * u, cat);
+        c.drawRoundRect(x + 14 * u, y + 17 * u, x + 18 * u, y + h - 17 * u, 2 * u, 2 * u, cat);
         String bila = b == 0 ? kata("kw_tiada_acara") : d.getBoolean("acara_hari") ? kata("kw_sepanjang_hari")
                 : DateUtils.formatDateRange(getContext(), a, b, DateUtils.FORMAT_SHOW_TIME | (DateUtils.isToday(a) ? 0 : DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_ALL));
-        teks(c, tebal, tajuk(), x + 28 * u, y + 27 * u, 15.5f * u, w - 44 * u, kadHuruf, Paint.Align.LEFT);
-        teks(c, nipis, bila, x + 28 * u, y + 45 * u, 13 * u, w - 44 * u, kadSub, Paint.Align.LEFT);
+        teks(c, tebal, tajuk(), x + 28 * u, y + h / 2 - 3 * u, 15.5f * u, w - 44 * u, kadHuruf, Paint.Align.LEFT);
+        teks(c, nipis, bila, x + 28 * u, y + h / 2 + 15 * u, 13 * u, w - 44 * u, kadSub, Paint.Align.LEFT);
     }
 
-    private void kad(Canvas c, int apa, float x, float y, float w, float h) {
+    private void kad(Canvas c, String apa, float x, float y, float w, float h) {
+        if (apa.equals("acara")) { acara(c, x, y, w, h); return; }
         latar(c, x, y, w, h);
+        if (apa.equals("nota")) { nota(c, x, y, w, h); return; }
         float nilai = pecah(apa), cy = y + h / 2, cx = x + 34 * u;
         int trek = kadSub & 0xFFFFFF | 0x33000000;
         if (nilai >= 0) lingkar(c, cx, cy, 19 * u, 4 * u, nilai, kadAksen, trek);
-        gambar(c, apa == BATERI && d.getBoolean("cas") ? "ic_m_bolt" : ikonBagi(apa), cx, cy, (nilai >= 0 ? 18 : 26) * u, nilai >= 0 ? kadHuruf : kadAksen);
+        gambar(c, apa.equals("bateri") && d.getBoolean("cas") ? "ic_m_bolt" : jenis(apa).ikon, cx, cy, (nilai >= 0 ? 18 : 26) * u, nilai >= 0 ? kadHuruf : kadAksen);
         String a, b;
         switch (apa) {
-            case BATERI: {
+            case "bateri": {
                 long t = d.getLong("baki", -1);
                 boolean cas = d.getBoolean("cas");
                 a = peratus(nilai);
                 b = t <= 0 ? kata(cas ? "kw_mengecas" : "kw_bateri") : kata(cas ? "kw_penuh_dalam" : "kw_baki", tempoh(t));
                 break;
             }
-            case PENGGERA: {
+            case "penggera": {
                 long t = d.getLong("penggera");
                 a = waktu(t, false);
-                b = t == 0 ? kata("kw_penggera") : DateUtils.isToday(t) ? kata("kw_penggera")
-                        : DateFormat.format(DateFormat.getBestDateTimePattern(bahasa(), "EEEE"), t).toString();
+                b = t == 0 || DateUtils.isToday(t) ? kata("kw_penggera") : hari(t, "EEEE");
                 break;
             }
-            case SEKAT: a = NumberFormat.getIntegerInstance(bahasa()).format(Math.max(0, d.getLong("sekat"))); b = kata("kw_sekat_hari"); break;
-            default: {
-                String k = apa == STORAN ? "storan" : "ram";
+            case "tarikh": a = hari(System.currentTimeMillis(), "dMMMM"); b = hari(System.currentTimeMillis(), "EEEE"); break;
+            case "sekat": a = NumberFormat.getIntegerInstance(bahasa()).format(Math.max(0, d.getLong("sekat"))); b = kata("kw_sekat_hari"); break;
+            case "suhu": a = derajat() + "C"; b = kata("kw_suhu"); break;
+            case "hidup": a = tempoh(SystemClock.elapsedRealtime()); b = kata("kw_hidup_sub"); break;
+            default:
                 a = peratus(nilai);
-                b = kata("kw_bebas", android.text.format.Formatter.formatShortFileSize(sumber, d.getLong(k + "_bebas")));
-            }
+                b = kata("kw_bebas", android.text.format.Formatter.formatShortFileSize(sumber, d.getLong(apa + "_bebas")));
         }
         float tx = x + 62 * u, tw = w - 74 * u;
         teks(c, tebal, a, tx, cy - 1 * u, 17 * u, tw, kadHuruf, Paint.Align.LEFT);
         teks(c, nipis, b, tx, cy + 16 * u, 12.5f * u, tw, kadSub, Paint.Align.LEFT);
     }
 
+    private String hari(long t, String corak) { return DateFormat.format(DateFormat.getBestDateTimePattern(bahasa(), corak), t).toString(); }
+
+    private void nota(Canvas c, float x, float y, float w, float h) {
+        nipis.setTextSize(14.5f * u);
+        nipis.setColor(kadHuruf);
+        nipis.setTextAlign(Paint.Align.LEFT);
+        String s = pilih.nota.isEmpty() ? kata("kw_nota") : pilih.nota;
+        android.text.StaticLayout l = android.text.StaticLayout.Builder.obtain(s, 0, s.length(), nipis, Math.max(1, Math.round(w - 32 * u)))
+                .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build();
+        c.save();
+        c.translate(x + 16 * u, y + (h - l.getHeight()) / 2);
+        l.draw(c);
+        c.restore();
+    }
+
     private String tempoh(long ms) {
         long m = Math.max(1, ms / 60000);
-        return m < 60 ? kata("kw_minit", m) : kata("kw_jam", Math.round(m / 60f));
+        return m < 60 ? kata("kw_minit", m) : m < 48 * 60 ? kata("kw_jam", Math.round(m / 60f)) : kata("kw_hari", Math.round(m / 1440f));
     }
 }

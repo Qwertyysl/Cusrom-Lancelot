@@ -101,7 +101,7 @@ cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
 ls -l "$OUT/cusrom-services.dex"
 # ujian emulator sahaja, tidak masuk ROM
 mkdir -p "$W/ujir" "$W/ujirdex"
-javac --release 17 -cp "$JAR:$W/ssstub:$W/ss" -d "$W/ujir" "$HERE/sysservice/uji/com/android/server/cusrom/UjiRumah.java"
+javac --release 17 -cp "$JAR:$W/ssstub:$W/ss" -d "$W/ujir" "$HERE/sysservice/uji-android/com/android/server/cusrom/UjiRumah.java"
 "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ss" --output "$W/ujirdex" $(find "$W/ujir" -name '*.class')
 cp "$W/ujirdex/classes.dex" "$OUT/uji-rumah.dex"
 

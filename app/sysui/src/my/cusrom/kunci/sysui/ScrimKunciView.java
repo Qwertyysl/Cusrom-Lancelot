@@ -51,6 +51,7 @@ public final class ScrimKunciView extends ScrimView {
     private Muka face;
     private Naik naik;
     private Wijet wijet;
+    private AppWijet appWijet;
     private boolean naikGagal, wijetGagal, wijetMuat;
     private long wijetPada;
     private int gembokW = -1, idGembok;
@@ -202,7 +203,9 @@ public final class ScrimKunciView extends ScrimView {
                 p.addView(v, p.indexOfChild(face) + 1, new FrameLayout.LayoutParams(-1, -1));
                 wijet = v;
             }
-            wijet.pilihan(Wijet.Pilihan.dari(d.getBundle("wijet")));
+            Wijet.Pilihan q = Wijet.Pilihan.dari(d.getBundle("wijet"));
+            susunApp(q);
+            wijet.pilihan(q);
             isiWijet(0);
         } catch (Throwable t) { gagalWijet(t); }
         bawahJamW = -1;
@@ -234,7 +237,36 @@ public final class ScrimKunciView extends ScrimView {
         buangWijet();
     }
 
+    /** Widget app lain; kegagalannya tidak menyentuh widget kita. */
+    private void susunApp(Wijet.Pilihan q) {
+        boolean ada = false;
+        for (String s : q.kad) ada |= s.startsWith(Wijet.APP);
+        try {
+            if (appWijet == null && ada) {
+                appWijet = new AppWijet(getContext());
+                FrameLayout p = (FrameLayout) getParent();
+                p.addView(appWijet, p.indexOfChild(wijet) + 1, new FrameLayout.LayoutParams(-1, -1));
+            }
+            if (appWijet != null) wijet.app(appWijet.susun(q.kad));
+        } catch (Throwable t) { gagalApp(t); }
+    }
+
+    private void gagalApp(Throwable t) {
+        Log.w(TAG, "app widget", t);
+        buangApp();
+        if (wijet != null) wijet.app(java.util.Collections.emptySet());
+    }
+
+    private void buangApp() {
+        AppWijet v = appWijet;
+        appWijet = null;
+        if (v == null) return;
+        try { v.sorok(); } catch (Throwable t) { Log.w(TAG, "app widget", t); }
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
     private void buangWijet() {
+        buangApp();
         Wijet v = wijet;
         wijet = null;
         if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
@@ -280,6 +312,7 @@ public final class ScrimKunciView extends ScrimView {
         }
         v.letak(kotakJam, dasar, naik.tengah(), naik.lebar());
         v.naik(p);
+        if (appWijet != null) try { appWijet.ikut(v, a, p); } catch (Throwable t) { gagalApp(t); }
         if (gembokW != w || dasarKad != dasar) { gembokW = w; dasarKad = dasar; Log.i(TAG, "widget " + w + "x" + h + ", dasar " + Math.round(dasar)); }
     }
 
@@ -323,6 +356,7 @@ public final class ScrimKunciView extends ScrimView {
             if (!on) {
                 if (naik != null) { naik.lepas(); f.kabur(0); }
                 if (wijet != null && wijet.getVisibility() != INVISIBLE) wijet.setVisibility(INVISIBLE);
+                if (appWijet != null) try { appWijet.sorok(); } catch (Throwable t) { gagalApp(t); }
                 if (!awake) stock(1f);
                 return;
             }

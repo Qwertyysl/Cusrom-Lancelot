@@ -95,6 +95,8 @@ public final class GayaActivity extends Activity {
     private int lamaPenapis;
     private Wijet.Pilihan wijet, lamaWijet;
     private Bundle isiWijet = new Bundle();
+    private boolean wBulat = true;
+    private final java.util.HashMap<String, Object[]> contoh = new java.util.HashMap<>();
 
     private Ui.Pal p;
     private boolean landskap;
@@ -119,6 +121,7 @@ public final class GayaActivity extends Activity {
         if (l != null) sambung(l);
         bina();
         dataWijet();
+        contohApp();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::undur);
         if (foto != null) {
             Bitmap f = foto;
@@ -155,6 +158,7 @@ public final class GayaActivity extends Activity {
         wijet = l.wijet;
         lamaWijet = l.lamaWijet;
         isiWijet = l.isiWijet;
+        wBulat = l.wBulat;
         sibuk = l.sibuk;
         memasang = l.memasang;
         kata = l.kata;
@@ -343,6 +347,7 @@ public final class GayaActivity extends Activity {
 
         lembar = lajur(true);
         lembar.setClickable(true);
+        lembar.addOnLayoutChangeListener((v, a, b, c, d, e, f, g, h) -> { if (b != f || d != h) v.post(this::kecilkan); });
         if (landskap) {
             luar = lajur(false);
             luar.setTag("isi");
@@ -391,8 +396,22 @@ public final class GayaActivity extends Activity {
         bina();
     }
 
+    /** Menyusun widget: seluruh skrin mesti kelihatan di atas helaian, jadi pratonton mengecil. */
+    private void kecilkan() {
+        if (kad == null || lembar == null || landskap || kad.getHeight() == 0) return;
+        boolean k = helaian == S_WIJET;
+        android.view.WindowInsets in = akar.getRootWindowInsets();
+        float atas = (in == null ? 0 : in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).top) + dp(64);
+        float s = k ? Math.max(0.3f, (lembar.getTop() - atas - dp(10)) / kad.getHeight()) : 1f;
+        kad.setPivotX(kad.getWidth() / 2f);
+        kad.setPivotY(0);
+        kad.setClipToOutline(k);
+        kad.animate().scaleX(s).scaleY(s).translationY(k ? atas : 0).setDuration(320).setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.25f, 1f)).start();
+    }
+
     private void helaian(int h) {
         helaian = h;
+        kecilkan();
         if (h != S_DEPTH) mod = GERAK;
         isiLembar();
         pemegang.invalidate();
@@ -409,7 +428,7 @@ public final class GayaActivity extends Activity {
             int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth, R.string.kunci_widget};
             for (int i = 0; i < 5; i++) {
                 final int k = i + 1;
-                boolean on = k == S_DEPTH && depth && topeng != null || k == S_WIJET && (wijet.bulat || wijet.kad);
+                boolean on = k == S_DEPTH && depth && topeng != null || k == S_WIJET && !(wijet.bulat.isEmpty() && wijet.kad.isEmpty());
                 TextView t = pil(getString(nm[i]), on ? p.primary : landskap ? p.surfaceHi : 0xE61B1E29, on ? p.onPrimary : landskap ? p.onSurface : 0xFFFFFFFF, () -> helaian(k));
                 t.setPadding(dp(12), 0, dp(12), 0);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -515,11 +534,18 @@ public final class GayaActivity extends Activity {
                 break;
             }
             case S_WIJET: {
-                Ui.toggle(l, 0, getString(R.string.kunci_w_bulat), null, wijet.bulat, on -> { wijet.bulat = on; tunjuk(); });
-                pilihWijet(l, true);
-                Ui.toggle(l, 0, getString(R.string.kunci_w_kad), getString(R.string.kunci_w_kad_sub), wijet.kad, on -> { wijet.kad = on; tunjuk(); });
-                pilihWijet(l, false);
-                if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                TextView t = Ui.text(this, getString(R.string.kunci_w_petua), 13, p.onSurfaceVar, false);
+                t.setPadding(dp(20), 0, dp(20), 0);
+                l.addView(t);
+                Ui.chips(l, null, new String[] {getString(R.string.kunci_w_bulat), getString(R.string.kunci_w_kad)}, wBulat ? 0 : 1, i -> { wBulat = i == 0; isiLembar(); });
+                galeriWijet(l);
+                if (!wBulat) {
+                    LinearLayout b = lajur(true);
+                    b.setPadding(dp(20), 0, dp(20), dp(8));
+                    Ui.button(b, getString(R.string.kunci_w_app), Ui.BTN_TONAL, this::pilihApp);
+                    l.addView(b);
+                }
+                if (wijet.cari(wBulat, "acara") >= 0 && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     LinearLayout b = lajur(true);
                     b.setPadding(dp(20), 0, dp(20), dp(8));
                     Ui.button(b, getString(R.string.kunci_w_kalendar), Ui.BTN_TONAL, () -> requestPermissions(new String[] {android.Manifest.permission.READ_CALENDAR}, KALENDAR));
@@ -541,22 +567,144 @@ public final class GayaActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- widget
-    private void pilihWijet(LinearLayout l, boolean bulatan) {
-        int n = Wijet.SEMUA.length, had = bulatan ? Wijet.MAKS_BULAT : Wijet.MAKS_KAD, isi = bulatan ? wijet.isiBulat : wijet.isiKad;
-        String[] nm = new String[n];
-        boolean[] on = new boolean[n];
-        for (int i = 0; i < n; i++) {
-            nm[i] = getString(getResources().getIdentifier(Wijet.NAMA[i], "string", getPackageName()));
-            on[i] = (isi & Wijet.SEMUA[i]) != 0;
+    /** Semua widget sedia ada: ketik untuk tambah, ketik lagi untuk buang. */
+    private void galeriWijet(LinearLayout l) {
+        java.util.ArrayList<Wijet.Jenis> n = new java.util.ArrayList<>();
+        for (Wijet.Jenis j : Wijet.KATALOG) if (j.bulat || !wBulat) n.add(j);
+        String[] nm = new String[n.size()];
+        boolean[] on = new boolean[nm.length];
+        for (int i = 0; i < nm.length; i++) {
+            nm[i] = getString(getResources().getIdentifier(n.get(i).nama, "string", getPackageName()));
+            on[i] = wijet.cari(wBulat, n.get(i).kunci) >= 0;
         }
+        boolean b = wBulat;
         Ui.cipBanyak(l, nm, on, i -> {
-            int m = bulatan ? wijet.isiBulat : wijet.isiKad, b = m ^ Wijet.SEMUA[i];
-            // kad: satu acara penuh dan dua separuh
-            boolean penuh = b > m && (Integer.bitCount(b) > had || !bulatan && Integer.bitCount(b & ~Wijet.ACARA) > 2);
-            if (penuh) { Toast.makeText(this, getString(R.string.kunci_w_penuh, bulatan ? had : 2), Toast.LENGTH_SHORT).show(); return false; }
-            if (bulatan) wijet.isiBulat = b; else wijet.isiKad = b;
+            String k = n.get(i).kunci;
+            if (wijet.cari(b, k) >= 0) { buangWijet(b, k); return false; }
+            boolean ok = tambahWijet(b, k);
+            if (ok && k.equals("acara")) isiLembar();   // butang kebenaran kalendar
+            if (ok && k.equals("nota")) tulisNota();
+            return ok;
+        });
+    }
+
+    private boolean tambahWijet(boolean b, String k) {
+        boolean ruang = !b || wijet.bulat.size() < Wijet.MAKS_BULAT;
+        if (ruang) {
+            wijet.senarai(b).add(k);
             tunjuk();
-            return b > m;
+            ruang = kad.widget.muat(b, k);
+            // baris terakhir mengalah dahulu: yang baharu tidak boleh menyorokkan yang lama
+            for (String s : wijet.senarai(b)) ruang &= kad.widget.muat(b, Wijet.Pilihan.kunci(s));
+            if (!ruang) buangWijet(b, k);
+        }
+        if (!ruang) Toast.makeText(this, R.string.kunci_w_penuh, Toast.LENGTH_SHORT).show();
+        return ruang;
+    }
+
+    private void buangWijet(boolean b, String k) {
+        int i = wijet.cari(b, k);
+        if (i >= 0) wijet.senarai(b).remove(i);
+        tunjuk();
+    }
+
+    /** Widget dalam pratonton diketik. */
+    private void ketikWijet(boolean b, String k) {
+        java.util.ArrayList<String> nm = new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> r = new java.util.ArrayList<>();
+        int i = wijet.cari(b, k);
+        if (i < 0) return;
+        if (!b) {
+            boolean penuh = Wijet.Pilihan.penuh(wijet.kad.get(i));
+            nm.add(getString(penuh ? R.string.kunci_w_kecil : R.string.kunci_w_lebar));
+            r.add(() -> {
+                String lama = wijet.kad.get(i);
+                wijet.kad.set(i, penuh ? k : k + "|2");
+                tunjuk();
+                for (String s : wijet.kad) if (!kad.widget.muat(false, Wijet.Pilihan.kunci(s))) {
+                    wijet.kad.set(i, lama);
+                    tunjuk();
+                    Toast.makeText(this, R.string.kunci_w_penuh, Toast.LENGTH_SHORT).show();
+                    break;
+                }
+            });
+        }
+        if (k.equals("nota")) { nm.add(getString(R.string.kunci_w_tulis)); r.add(this::tulisNota); }
+        nm.add(getString(R.string.kunci_w_buang));
+        r.add(() -> { buangWijet(b, k); isiLembar(); });
+        new AlertDialog.Builder(this).setItems(nm.toArray(new String[0]), (d, n) -> r.get(n).run()).show();
+    }
+
+    private void tulisNota() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setText(wijet.nota);
+        e.setMaxLines(3);
+        e.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(120)});
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.addView(e);
+        new AlertDialog.Builder(this).setTitle(R.string.kw_nota).setView(f).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, n) -> { wijet.nota = e.getText().toString().trim(); tunjuk(); }).show();
+    }
+
+    private static String kunciApp(android.appwidget.AppWidgetProviderInfo a) { return Wijet.APP + a.provider.flattenToString(); }
+
+    /** Widget Android yang boleh terus dipapar; yang wajib ditetapkan dahulu dalam appnya tidak disenaraikan. */
+    private void pilihApp() {
+        kerja.execute(() -> {
+            java.util.ArrayList<android.appwidget.AppWidgetProviderInfo> n = new java.util.ArrayList<>();
+            java.util.HashMap<Object, String> nama = new java.util.HashMap<>();
+            java.util.HashMap<Object, Drawable> ikon = new java.util.HashMap<>();
+            for (android.appwidget.AppWidgetProviderInfo a : android.appwidget.AppWidgetManager.getInstance(this).getInstalledProviders()) {
+                if (a.configure != null && (a.widgetFeatures & android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) == 0) continue;
+                if (wijet.cari(false, kunciApp(a)) >= 0) continue;
+                String app = "";
+                try {
+                    android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(a.provider.getPackageName(), 0);
+                    app = getPackageManager().getApplicationLabel(ai).toString();
+                    ikon.put(a, getPackageManager().getApplicationIcon(ai));
+                } catch (Exception e) { Log.i("CusRomKunci", "ikon app: " + e); }
+                String w = a.loadLabel(getPackageManager());
+                nama.put(a, app.equals(w) ? app : app + "\n" + w);
+                n.add(a);
+            }
+            n.sort(java.util.Comparator.comparing(a -> nama.get(a).toLowerCase()));
+            utama.post(() -> {
+                if (isDestroyed()) return;
+                android.widget.ArrayAdapter<Object> isi = new android.widget.ArrayAdapter<Object>(this, 0, n.toArray()) {
+                    @Override public View getView(int i, View v, ViewGroup g) {
+                        TextView t = v != null ? (TextView) v : Ui.text(GayaActivity.this, "", 15, p.onSurface, false);
+                        t.setText(nama.get(getItem(i)));
+                        t.setPadding(dp(24), dp(10), dp(24), dp(10));
+                        t.setMinHeight(dp(60));
+                        t.setGravity(Gravity.CENTER_VERTICAL);
+                        t.setCompoundDrawablePadding(dp(16));
+                        Drawable d = ikon.get(getItem(i));
+                        if (d != null) d.setBounds(0, 0, dp(36), dp(36));
+                        t.setCompoundDrawablesRelative(d, null, null, null);
+                        return t;
+                    }
+                };
+                AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.kunci_w_app).setNegativeButton(android.R.string.cancel, null);
+                if (n.isEmpty()) b.setMessage(R.string.kunci_w_app_tiada);
+                else b.setAdapter(isi, (d, i) -> { if (tambahWijet(false, kunciApp(n.get(i)))) contohApp(); });
+                b.show();
+            });
+        });
+    }
+
+    /** Gambar contoh bagi widget app dalam susunan. */
+    private void contohApp() {
+        Wijet.Pilihan w = wijet.salin();
+        kerja.execute(() -> {
+            for (android.appwidget.AppWidgetProviderInfo a : android.appwidget.AppWidgetManager.getInstance(this).getInstalledProviders()) {
+                String k = kunciApp(a);
+                if (w.cari(false, k) < 0 || contoh.containsKey(k)) continue;
+                Drawable d = a.loadPreviewImage(this, 0);
+                Drawable g = d != null ? d : a.loadIcon(this, 0);
+                String s = a.loadLabel(getPackageManager());
+                utama.post(() -> { contoh.put(k, new Object[] {s, g}); tunjuk(); });
+            }
         });
     }
 
@@ -878,12 +1026,10 @@ public final class GayaActivity extends Activity {
             widget.contoh();
             addView(widget);
             setBackgroundColor(0xFF101114);
-            if (!penuh || landskap) {
-                setOutlineProvider(new ViewOutlineProvider() {
-                    @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(28)); }
-                });
-                setClipToOutline(true);
-            }
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(28)); }
+            });
+            setClipToOutline(!penuh || landskap);
         }
 
         float keSkrin() { return skrin[0] / (float) Math.max(1, getWidth()); }
@@ -910,6 +1056,7 @@ public final class GayaActivity extends Activity {
 
         void tunjuk() {
             muka.jam(gaya < 0 ? jam() : siap[gaya]);
+            contoh.forEach((k, v) -> widget.app(k, (String) v[0], (Drawable) v[1]));
             widget.pilihan(wijet);
             widget.data(isiWijet);
             widget.letak(muka.kotak(), getHeight() * 0.82f, getWidth() / 2f, getWidth());
@@ -1018,6 +1165,8 @@ public final class GayaActivity extends Activity {
         private float lx, ly, x0, y0, saiz0, jarak0;
         private int sasaran;
         private boolean dua, bergerak, tengah;
+        private Wijet.Petak angkat;
+        private String tukar;
 
         Pemegang(Context c) {
             super(c);
@@ -1053,6 +1202,13 @@ public final class GayaActivity extends Activity {
 
         @Override protected void onDraw(Canvas c) {
             if (mod != GERAK) return;
+            if (helaian == S_WIJET) {
+                for (Wijet.Petak q : kad.widget.petak()) if (angkat == null || !q.kunci.equals(angkat.kunci) || q.bulat != angkat.bulat) {
+                    float j = q.bulat ? q.r.width() / 2 : 22 * kad.widget.unit();
+                    c.drawRoundRect(q.r, j, j, garis);
+                }
+                return;
+            }
             RectF r = kotak();
             c.drawRoundRect(r, dp(22), dp(22), garis);
             c.drawCircle(r.right - dp(6), r.bottom - dp(6), dp(9), bulatan);
@@ -1077,6 +1233,7 @@ public final class GayaActivity extends Activity {
         @SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouchEvent(MotionEvent e) {
             float x = e.getX(), y = e.getY();
+            if (helaian == S_WIJET) return susun(e, x, y);
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 RectF r = kotak();
                 sasaran = mod != GERAK ? GBR : Math.hypot(x - r.right + dp(6), y - r.bottom + dp(6)) < dp(30) ? SAIZ : r.contains(x, y) ? JAM : GBR;
@@ -1100,9 +1257,56 @@ public final class GayaActivity extends Activity {
                     ly = y;
                     break;
                 case MotionEvent.ACTION_UP:
-                    if (mod == GERAK && !bergerak && !dua) { if (sasaran != GBR) helaian(S_JAM); else if (helaian != TIADA) helaian(TIADA); }
+                    if (mod == GERAK && !bergerak && !dua && kad.widget.di(x, y) != null) { wBulat = kad.widget.di(x, y).bulat; helaian(S_WIJET); }
+                    else if (mod == GERAK && !bergerak && !dua) { if (sasaran != GBR) helaian(S_JAM); else if (helaian != TIADA) helaian(TIADA); }
                     else if (depth && topeng != null) kata(litupan() > 0.5f ? R.string.kunci_litup : 0);
                     break;
+                default:
+            }
+            return true;
+        }
+
+        /** Seret untuk menukar tempat, ketik untuk saiz dan buang. */
+        private boolean susun(MotionEvent e, float x, float y) {
+            Wijet w = kad.widget;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    angkat = w.di(x, y);
+                    bergerak = false;
+                    tukar = null;
+                    x0 = x;
+                    y0 = y;
+                    break;
+                case MotionEvent.ACTION_MOVE: {
+                    if (angkat == null) break;
+                    if (!bergerak && Math.hypot(x - x0, y - y0) * kad.getScaleX() > slop) { bergerak = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); }
+                    if (!bergerak) break;
+                    w.seret(angkat, x, y);
+                    Wijet.Petak q = w.di(x, y);
+                    String k = q == null || q.bulat != angkat.bulat ? null : q.kunci;
+                    if (k != null && !k.equals(angkat.kunci) && !k.equals(tukar)) {
+                        java.util.ArrayList<String> l = wijet.senarai(angkat.bulat);
+                        int a = wijet.cari(angkat.bulat, angkat.kunci), b = wijet.cari(angkat.bulat, k);
+                        if (a >= 0 && b >= 0) {
+                            l.add(b, l.remove(a));
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            GayaActivity.this.tunjuk();
+                        }
+                    }
+                    tukar = k;
+                    invalidate();
+                    break;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    Wijet.Petak q = angkat;
+                    angkat = null;
+                    w.seret(null, 0, 0);
+                    if (q != null && !bergerak && e.getActionMasked() == MotionEvent.ACTION_UP) ketikWijet(q.bulat, q.kunci);
+                    if (bergerak) Log.i("CusRomKunci", "susunan " + wijet.bulat + " " + wijet.kad);
+                    invalidate();
+                    break;
+                }
                 default:
             }
             return true;
