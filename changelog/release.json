@@ -160,7 +160,8 @@
     "More of the Mali-G52 kernel driver is now in Rust (GPU page tables, MMU lock region, cycle estimator, performance counters), checked against the original code. No change in game speed is expected",
     "Smoother system after installing: a build mistake left many core system functions uncompiled, so they ran slower than they should. They are now compiled in full, together with the launcher and Control Centre",
     "The Mali GPU driver in the kernel is now the Rust version in every ROM",
-    "Control Centre: new glass look. The screen behind the panel is blurred and tiles are see-through with a light edge. Switch back to the solid look in UI/UX"
+    "Control Centre: new glass look. The screen behind the panel is blurred and tiles are see-through with a light edge. Switch back to the solid look in UI/UX",
+    "Glass look everywhere: besides the Control Centre, CusRom Assistant, Browser, Camera menus, the app drawer and Recents now use a blurred version of your wallpaper. It is prepared once in Rust and then drawn as a plain picture, with no live blur. Turn it off in Assistant > UI/UX > Solid"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -322,6 +323,7 @@
     "Lebih banyak bahagian pemandu kernel Mali-G52 kini dalam Rust (jadual halaman GPU, kunci kawasan MMU, pengira kitaran, pembilang prestasi), disemak dengan kod asal. Kelajuan game dijangka sama",
     "Sistem lebih lancar selepas pasang: kesilapan binaan menyebabkan banyak fungsi teras sistem tidak dikompil, jadi ia berjalan lebih perlahan. Kini semuanya dikompil penuh, termasuk launcher dan Pusat Kawalan",
     "Driver GPU Mali dalam kernel kini versi Rust dalam setiap ROM",
-    "Pusat Kawalan: rupa kaca baharu. Skrin di belakang panel dikaburkan dan jubin lut cahaya dengan tepi bercahaya. Tukar balik kepada rupa legap di UI/UX"
+    "Pusat Kawalan: rupa kaca baharu. Skrin di belakang panel dikaburkan dan jubin lut cahaya dengan tepi bercahaya. Tukar balik kepada rupa legap di UI/UX",
+    "Rupa kaca di semua tempat: selain Pusat Kawalan, CusRom Assistant, Browser, menu Kamera, laci app dan Recents kini memakai kertas dinding anda yang dikaburkan. Ia disediakan sekali dalam Rust dan dilukis sebagai gambar biasa, tiada kabur masa nyata. Matikan di Assistant > UI/UX > Legap"
   ]
 }
