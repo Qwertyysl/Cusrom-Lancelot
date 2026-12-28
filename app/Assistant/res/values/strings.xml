@@ -701,7 +701,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_style_android_sub">One panel for notifications and quick settings</string>
     <string name="cc_look">Control Centre look</string>
     <string name="cc_look_ios">iOS</string>
-    <string name="cc_look_ios_sub">Circles and pills, white when on, second page for media</string>
+    <string name="cc_look_ios_sub">Circles and pills, one clean colour, second page for media</string>
     <string name="cc_look_pixel">Pixel</string>
     <string name="cc_look_pixel_sub">Tiles that change shape, thick brightness bar, your wallpaper colours</string>
     <string name="cc_look_pill">Capsule</string>

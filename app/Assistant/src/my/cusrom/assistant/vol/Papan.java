@@ -100,7 +100,7 @@ final class Papan extends View implements Choreographer.FrameCallback {
         else {
             Ui.Pal q = Ui.pal(c);
             cPanel = q.surface;
-            cTrack = mix(q.surfaceHi, q.onSurface, 0.14f);
+            cTrack = campur(q.surfaceHi, q.onSurface, 0.14f);
             cFill = q.primary;
             cOnFill = q.onPrimary;
             cText = q.onSurface;
@@ -126,7 +126,7 @@ final class Papan extends View implements Choreographer.FrameCallback {
         layoutRects();
     }
 
-    private static int mix(int a, int b, float t) {
+    private static int campur(int a, int b, float t) {
         int o = 0xFF;
         for (int s = 16; s >= 0; s -= 8) o = o << 8 | Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
         return o;
@@ -559,9 +559,9 @@ final class Papan extends View implements Choreographer.FrameCallback {
             case MotionEvent.ACTION_DOWN: {
                 Hit f = null;
                 for (Hit q : hits) if (q.r.contains(x, y)) f = q;   // butang dilukis selepas bar
+                if (f == null && style == IOS && wide.x < 0.9f) f = hits.isEmpty() ? null : hits.get(0);   // garis nipis: boleh terus diseret
                 if (f == null) {
                     if (!cur.contains(x, y)) {
-                        if (style == IOS && wide.x < 0.5f) { alive(); return true; }   // garis nipis: besar semula
                         removeCallbacks(leave);
                         out();
                     } else alive();

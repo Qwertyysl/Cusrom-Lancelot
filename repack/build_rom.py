@@ -225,6 +225,7 @@ def main():
     ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
     ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
+    ap.add_argument("--files", help="Files.apk (pengurus fail CusRom, /product/app/CusFiles)")
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--muat", help="libcusmuat.so arm64 (enjin muat turun ROM; tanpanya enjin Java dipakai)")
@@ -489,6 +490,12 @@ def main():
                     print("   Glimpse dibuang: app/Glimpse")
                 else:
                     print("   AMARAN: replace_glimpse=true tapi /product/app/Glimpse tiada -> dilangkau")
+        if cam_cfg.get("cusrom_files", False):
+            if not a.files or not Path(a.files).is_file():
+                sys.exit("apps.cusrom_files=true tapi --files tiada")
+            (tree / "app" / "CusFiles").mkdir(parents=True, exist_ok=True)
+            shutil.copy(a.files, tree / "app" / "CusFiles" / "CusFiles.apk")
+            apps.append("Fail")
         if gpu_ok:
             (tree / "app" / "CusRomGpuDriver").mkdir(parents=True, exist_ok=True)
             shutil.copy(a.gpudriver, tree / "app" / "CusRomGpuDriver" / "CusRomGpuDriver.apk")

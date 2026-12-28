@@ -22,6 +22,10 @@ jobs:
           cargo build --release --locked --manifest-path repack/romtool/Cargo.toml
           python3 repack/tests/test_romtool.py repack/romtool/target/release/romtool
           python3 repack/tests/test_profile.py
+      - name: Enjin pengurus fail (salin, pindah, batal, zip, storan penuh)
+        run: |
+          cargo test --locked --no-run --manifest-path app/rust/Cargo.toml -p cusfail
+          sudo -E env "PATH=$PATH" cargo test --locked --manifest-path app/rust/Cargo.toml -p cusfail
       - name: Objek Rust kernel selamat dipaut
         run: |
           git init -q ksrc && git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0003-cusrom-torch-pwm-rust.patch"
@@ -146,3 +150,22 @@ jobs:
       - name: Lihat, sunting dan simpan
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash app/smoke-gallery.sh apk-out
+
+  fail:
+    name: Fail (emulator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "17" }
+      - name: Bina APK
+        env: { ABIS: "x86_64" }
+        run: bash app/build.sh apk-out
+      - name: Benarkan KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Salin, pindah, zip, padam dan pulih
+        run: bash app/smoke-files.sh apk-out

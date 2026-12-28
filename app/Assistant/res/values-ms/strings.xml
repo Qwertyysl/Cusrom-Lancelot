@@ -685,7 +685,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_style_android_sub">Satu panel untuk pemberitahuan dan tetapan pantas</string>
     <string name="cc_look">Rupa Pusat Kawalan</string>
     <string name="cc_look_ios">iOS</string>
-    <string name="cc_look_ios_sub">Bulatan dan kapsul, putih bila hidup, halaman kedua untuk media</string>
+    <string name="cc_look_ios_sub">Bulatan dan kapsul, satu warna bersih, halaman kedua untuk media</string>
     <string name="cc_look_pixel">Pixel</string>
     <string name="cc_look_pixel_sub">Jubin berubah bentuk, bar kecerahan tebal, warna kertas dinding</string>
     <string name="cc_look_pill">Kapsul</string>

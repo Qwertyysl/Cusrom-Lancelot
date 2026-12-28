@@ -36,6 +36,7 @@ volum() {   # akhiran sisi
     adb logcat -d -s CusRomVol | grep -q kembang || { echo "GAGAL: volume $g$1 tidak mengembang"; FAIL=1; }
     sleep 5
     adb logcat -d -s CusRomVol | grep -q tutup || { echo "GAGAL: volume $g$1 tidak tertutup"; FAIL=1; }
+    [ $FAIL = 0 ] || adb logcat -d -s CusRomVol | tail -12
     adb logcat -d -s CusRomVol | grep -q tenang || { echo "GAGAL: volume $g$1 animasi tidak berhenti"; FAIL=1; }
   done
   sh settings put global cusrom_vol_style 0

@@ -128,16 +128,16 @@ public final class MainActivity extends Activity {
         if (b != null && b.getString("path") != null) laluan.add(new Tempat(DIR, b.getString("path"), 0));
         lukis();
         kerja.execute(this::bersihTong);
-        ujian(getIntent());
+        if (b == null) terus(getIntent());
     }
 
-    /** Ujian emulator (pakej boleh nyahpepijat atau root sahaja boleh menghantar extra ini dengan makna: ia hanya membuka folder). */
-    private void ujian(Intent i) {
+    /** Extra "folder": buka terus folder itu (pintasan dari app CusRom lain). Paparan sahaja. */
+    private void terus(Intent i) {
         String p = i == null ? null : i.getStringExtra("folder");
         if (p != null && p.startsWith("/storage/")) pergi(new Tempat(DIR, p, 0));
     }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); ujian(i); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); terus(i); }
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bina Assistant.apk, Camera.apk, Browser.apk dan Gallery.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
+# Bina Assistant.apk, Camera.apk, Browser.apk, Gallery.apk dan Files.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
 # Guna:  app/build.sh <folder-output>
 # Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+, Rust + NDK (app/rust).
 # ABIS: ABI pustaka Rust (lalai arm64-v8a sahaja; CI menambah x86_64 untuk emulator).
@@ -39,7 +39,7 @@ for abi in ${ABIS:-arm64-v8a}; do
   case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
   rustup target add "$t"
   (cd "$HERE/rust" && cargo build --release --locked --target "$t")
-  for l in cusbrowser cuscamera cusassistant cusgallery; do
+  for l in cusbrowser cuscamera cusassistant cusgallery cusfail; do
     install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
   done
   # dimuat oleh system_server dari /system/lib64 (bukan pustaka app)
@@ -78,6 +78,7 @@ build_apk "$HERE/Assistant" Assistant "$HERE/stubs" cusassistant
 build_apk "$HERE/Camera" Camera "" cuscamera
 build_apk "$HERE/Browser" Browser "" cusbrowser
 build_apk "$HERE/Gallery" Gallery "" cusgallery
+build_apk "$HERE/Files" Files "" cusfail
 
 # Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
 mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"
