@@ -17,7 +17,9 @@ final class Rs {
 
     /** 14 nilai: lihat cusrom_core::edit::Params. */
     static native boolean edit(Bitmap b, float[] v);
-    static native boolean find(byte[] model, Bitmap b, byte[] mask);
+    static native boolean find(byte[] model, Bitmap b, byte[] mask, int id);
+    /** Hentikan `find` dengan nombor `id` atau lebih kecil. */
+    static native void stopFind(int id);
     static native long tone(Bitmap b, byte[] mask);
     static native void toneFree(long t);
     static native boolean cut(Bitmap full, byte[] mask, long tone);

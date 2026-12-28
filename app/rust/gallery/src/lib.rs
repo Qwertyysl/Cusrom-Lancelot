@@ -7,6 +7,15 @@ mod android {
     use jni::sys::{jboolean, jint, jlong};
     use jni::JNIEnv;
     use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    /// Pengesanan dengan nombor lebih kecil daripada ini berhenti di antara lapisan.
+    static KINI: AtomicI32 = AtomicI32::new(0);
+
+    #[no_mangle]
+    pub extern "system" fn Java_my_cusrom_gallery_Rs_stopFind(_: JNIEnv, _: JClass, hingga: jint) {
+        KINI.fetch_max(hingga.saturating_add(1), Ordering::Relaxed);
+    }
 
     /// Panik tidak boleh melintasi sempadan JNI.
     fn guard(f: impl FnOnce() -> Option<()>) -> jboolean {
@@ -34,10 +43,10 @@ mod android {
 
     #[no_mangle]
     pub extern "system" fn Java_my_cusrom_gallery_Rs_find(
-        env: JNIEnv, _: JClass, model: JByteArray, bmp: JObject, mask: JByteArray,
+        env: JNIEnv, _: JClass, model: JByteArray, bmp: JObject, mask: JByteArray, id: jint,
     ) -> jboolean {
         guard(|| {
-            let net = subject::Net::parse(&env.convert_byte_array(&model).ok()?)?;
+            let net = subject::Net::parse(&env.convert_byte_array(&model).ok()?)?.boleh_batal(&KINI, id);
             let m = {
                 let mut b = Pixels::lock(&env, &bmp)?;
                 let (px, s, w, h) = view(&mut b);

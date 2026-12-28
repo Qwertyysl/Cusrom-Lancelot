@@ -68,7 +68,11 @@ public final class GayaActivity extends Activity {
     private static final int[] WARNA = {0xFFFFFFFF, 0xFFF6E7CF, 0xFFF7C28B, 0xFFFF9C86, 0xFFA9C0FF, 0xFF9FE0B5, 0xFFD6B3FF, 0xFF15171C};
     private static final int[] PENAPIS = {R.string.kunci_f0, R.string.kunci_f1, R.string.kunci_f2, R.string.kunci_f3, R.string.kunci_f4};
 
-    private final ExecutorService kerja = Executors.newSingleThreadExecutor();
+    // sedikit di bawah UI, seperti pembantu Rust (app/rust/core/src/par.rs): skrin kekal licin semasa objek dicari
+    private final ExecutorService kerja = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
+        android.os.Process.setThreadPriority(5);
+        r.run();
+    }, "kunci-kerja"));
     private final Handler utama = new Handler(Looper.getMainLooper());
     private final Jam[] siap = new Jam[4];
     /** piksel gambar -> piksel skrin potret sebenar */
@@ -76,9 +80,13 @@ public final class GayaActivity extends Activity {
     private int[] skrin;
     private Bitmap foto, kecil, topeng, objek;
     private float[] titik;
-    private int pilih, helaian, mod, muat, penapis, warnaFoto;
+    private int pilih, helaian, mod, penapis, warnaFoto;
+    private volatile int muat;
     private boolean depth = true, sibuk, sunting, disentuh;
     private String kata = "";
+    /** Aktiviti yang sedang dipapar; dikongsi dengan penggantinya apabila tema bertukar semasa memasang. */
+    private GayaActivity[] tuan = {this};
+    private boolean memasang;
     // simpanan untuk Batal
     private Jam lamaJam;
     private final Matrix lamaDi = new Matrix();
@@ -102,11 +110,48 @@ public final class GayaActivity extends Activity {
         Jam ada = KunciStore.jam(this);
         if (ada != null) { pilih = ada.susun; siap[pilih] = ada; }
         getWindow().setDecorFitsSystemWindows(false);
+        // memasang kertas dinding menukar warna tema, dan Android membina semula skrin ini: sambung, jangan mula semula
+        GayaActivity l = (GayaActivity) getLastNonConfigurationInstance();
+        if (l != null) sambung(l);
         bina();
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::undur);
+        if (foto != null) {
+            Bitmap f = foto;
+            if (sibuk && !memasang) ambil(() -> f);
+            else Log.i("CusRomKunci", "sambung tanpa mengesan semula");
+            return;
+        }
         // pintu awam (Tetapan, launcher) hanya membuka halaman ini; gambar diterima daripada app CusRom sahaja
         Uri u = getIntent().getComponent() != null && getIntent().getComponent().getClassName().endsWith(".KertasDinding") ? null : getIntent().getData();
         if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) buka(u); else semasa();
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::undur);
+    }
+
+    /** Dibaca sekali oleh pengganti dalam onCreate, kemudian dilepaskan. */
+    @Override public Object onRetainNonConfigurationInstance() { return this; }
+
+    private void sambung(GayaActivity l) {
+        System.arraycopy(l.siap, 0, siap, 0, siap.length);
+        pilih = l.pilih;
+        foto = l.foto;
+        kecil = l.kecil;
+        topeng = l.topeng;
+        objek = l.objek;
+        titik = l.titik;
+        di.set(l.di);
+        penapis = l.penapis;
+        warnaFoto = l.warnaFoto;
+        depth = l.depth;
+        disentuh = l.disentuh;
+        sunting = l.sunting;
+        lamaJam = l.lamaJam;
+        lamaDi.set(l.lamaDi);
+        lamaDepth = l.lamaDepth;
+        lamaPenapis = l.lamaPenapis;
+        sibuk = l.sibuk;
+        memasang = l.memasang;
+        kata = l.kata;
+        tuan = l.tuan;
+        tuan[0] = this;
     }
 
     private void undur() {
@@ -133,7 +178,7 @@ public final class GayaActivity extends Activity {
     }
 
     @Override protected void onStop() { super.onStop(); unregisterReceiver(minit); }
-    @Override protected void onDestroy() { super.onDestroy(); kerja.shutdown(); }
+    @Override protected void onDestroy() { super.onDestroy(); Subjek.batal(muat); kerja.shutdown(); }
 
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bina(); }
 
@@ -506,7 +551,7 @@ public final class GayaActivity extends Activity {
     }
 
     private void ambil(java.util.concurrent.Callable<Bitmap> dari) {
-        int ini = ++muat;
+        int ini = muat = Subjek.giliran();
         sibuk = true;
         kata(R.string.kunci_mencari);
         kerja.execute(() -> {
@@ -535,9 +580,10 @@ public final class GayaActivity extends Activity {
                 segar();
             });
             if (sm == null) return;
-            byte[] m = Subjek.find(this, sm);
+            byte[] m = Subjek.find(this, sm, ini);
             Bitmap tp = bitmap(m, sm.getWidth(), sm.getHeight());
             float[] ttk = Subjek.place(m, sm.getWidth(), sm.getHeight());
+            if (ini != muat || isDestroyed()) return;
             Bitmap[] lagi = null;
             try { lagi = ttk == null ? null : tinggikan(penuh, sm, m, tp, ttk); } catch (Throwable t) { Log.w("CusRomKunci", "sambung", t); }
             final Bitmap[] add = lagi;
@@ -725,7 +771,7 @@ public final class GayaActivity extends Activity {
     }
 
     private void pasang(int ke) {
-        sibuk = true;
+        sibuk = memasang = true;
         kata(R.string.kunci_memasang);
         segar();
         Bitmap ph = foto, mk = depth && topeng != null ? topeng : null;
@@ -737,11 +783,12 @@ public final class GayaActivity extends Activity {
             try { KunciStore.apply(getApplicationContext(), ph, mk, m, j, f, ke); ok = true; } catch (Throwable t) { Log.w("CusRomKunci", "pasang", t); }
             final boolean jadi = ok;
             utama.post(() -> {
-                sibuk = false;
+                GayaActivity a = tuan[0];
+                a.sibuk = a.memasang = false;
                 Log.i("CusRomKunci", "pasang " + jadi);
-                if (isDestroyed()) return;
-                if (jadi) { Toast.makeText(this, R.string.kunci_selesai, Toast.LENGTH_SHORT).show(); finish(); }
-                else { kata(R.string.kunci_gagal); segar(); }
+                if (a.isDestroyed()) return;
+                if (jadi) { Toast.makeText(a, R.string.kunci_selesai, Toast.LENGTH_SHORT).show(); a.finish(); }
+                else { a.kata(R.string.kunci_gagal); a.segar(); }
             });
         });
     }

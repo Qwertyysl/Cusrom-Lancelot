@@ -101,7 +101,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
         main.postDelayed(() -> { if (!done[0]) { done[0] = true; sm.unregisterListener(prox); } }, 300);
     }
 
-    private boolean matched, scanning;
+    private volatile boolean matched, scanning;
     private int faceFrames;
     /** Imbasan tanpa muka dalam kitaran kunci ini (had berasingan; tidak buka PIN). */
     static volatile int sNoFace;
@@ -120,6 +120,7 @@ public class FaceScanService extends Service implements CameraFrames.Listener {
 
     @Override
     public void onFrame(int[] px, int w, int h) {
+        if (matched) return;   // bingkai yang sudah beratur semasa kunci dibuka: jangan kira muka sekali lagi
         if (!FaceTrustAgent.isLocked()) { main.post(this::finish); return; }
         frames++;
         if (tFrame == 0) tFrame = SystemClock.elapsedRealtime();

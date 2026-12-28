@@ -63,11 +63,17 @@ if n: print(*n[int(sys.argv[2])])" "$1" "${3:-0}")
   gagal "tiada '$1' di skrin"; [ -n "${SUDAH:-}" ] || { SUDAH=1; echo "uiautomator: $U_LOG" | cut -c1-300; adb exec-out cat /data/local/tmp/u.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -30; sh dumpsys window | grep -E 'mCurrentFocus|KeyguardShowing' | head -4; }; gambar tiada; return 1
 }
 buka() { sh am force-stop $P; adb logcat -c; sh am start -W -n $P/.lock.GayaActivity -d "file://$F" >/dev/null
-  local i; for i in $(seq 40); do adb logcat -d -s CusRomKunci | grep -q "sedia, objek" && break; sleep 1; done; sleep 2; }
+  local i; for i in $(seq 40); do adb logcat -d -s CusRomKunci | grep -q "sedia, objek" && break; BENANG=$(adb shell "cat /proc/\$(pidof $P)/task/*/comm 2>/dev/null" | grep -c rust-par); [ "$BENANG" -gt "${BANYAK:-0}" ] && BANYAK=$BENANG; sleep 0.3; done; sleep 2; }
 buka; adb logcat -d -s CusRomKunci | head -8
+echo "pembantu Rust: ${BANYAK:-0} pada $(adb shell nproc | tr -d '\r') teras"; [ "${BANYAK:-0}" -ge 1 ] || gagal "enjin Rust berjalan dalam satu thread sahaja"
 adb logcat -d -s CusRomKunci | grep -q "sedia, objek true" || gagal "objek tidak dikesan"
 gambar pilih
+# gambar yang sama: tidak dikesan semula apabila dibuka semula, dan tidak langsung apabila tema membina semula skrin
+buka; adb logcat -d -s CusRomKunci | grep -q "daripada simpanan" || gagal "gambar yang sama dikesan semula"
+adb logcat -c
 sh cmd uimode night yes; sleep 3; gambar pilih_gelap; sh cmd uimode night no; sleep 3
+[ "$(adb logcat -d -s CusRomKunci | grep -c "sambung tanpa mengesan semula")" -ge 2 ] || gagal "tema bertukar: keadaan editor tidak disambung"
+adb logcat -d -s CusRomKunci | grep -q " subjek " && gagal "tema bertukar: objek dikesan semula"
 sh settings put system user_rotation 1; sleep 4; gambar pilih_landskap; sh settings put system user_rotation 0; sleep 3
 for g in Big Magazine Tall; do tekan "$g" 2; gambar "gaya_$g"; done
 tekan Big 2; tekan Clock 2; gambar sunting_jam

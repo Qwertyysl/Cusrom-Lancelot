@@ -42,6 +42,28 @@ volum() {   # akhiran sisi
   done
   sh settings put global cusrom_vol_style 0
 }
+# CPU servis yang sentiasa hidup: thread Assistant dan jumlah SystemUI, 20 saat setiap keadaan (cetakan sahaja)
+detik() { adb shell "for p in \$(pidof $PKG) \$(pidof com.android.systemui); do for t in /proc/\$p/task/*; do echo \$p \$(cat \$t/stat 2>/dev/null); done; done" | tr -d '\r'; }
+cpu() {   # nama, perintah sepanjang 20 saat
+  local a b; a=$(detik); eval "$2"; b=$(detik)
+  python3 - "$1" "$(adb shell pidof $PKG | tr -d '\r')" "$a" "$b" <<'PY'
+import re,sys
+def baca(s):
+    o={}
+    for l in s.splitlines():
+        m=re.match(r'(\d+) (\d+) \((.*)\) \S (.*)',l)
+        if m: f=m[4].split(); o[m[1],m[2],m[3]]=int(f[10])+int(f[11])
+    return o
+nama,pid,a,b=sys.argv[1],sys.argv[2],baca(sys.argv[3]),baca(sys.argv[4])
+d={k:(v-a.get(k,0))*10 for k,v in b.items()}
+kita=sorted(((v,k[2]) for k,v in d.items() if k[0]==pid and v),reverse=True)
+print(f"CPU {nama}: Assistant {sum(v for v,_ in kita)} ms, SystemUI {sum(v for k,v in d.items() if k[0]!=pid)} ms |",', '.join(f'{n} {v}' for v,n in kita[:8]))
+PY
+}
+sh input keyevent HOME; sleep 5
+cpu rehat 'sleep 20'
+cpu tukar_app 'for _ in 1 2 3 4 5; do sh am start -a android.settings.SETTINGS >/dev/null; sleep 1; sh input swipe 540 1700 540 600 200; sleep 1; sh input keyevent HOME; sleep 1.5; done'
+cpu laci 'for _ in 1 2 3 4 5; do sh cmd statusbar expand-notifications; sleep 1.5; sh cmd statusbar collapse; sleep 1.5; done'
 volum "" 0
 sh cmd uimode night yes; sleep 3; volum _gelap 1; sh cmd uimode night no
 sh settings put system accelerometer_rotation 0; sh settings put system user_rotation 1; sleep 4

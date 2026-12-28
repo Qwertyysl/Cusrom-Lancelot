@@ -1,6 +1,7 @@
 //! Subjek gambar untuk Galeri (buang latar): rangkaian U^2-Net kecil (app/Gallery/res/raw/subjek.bin, dijana oleh app/model/tukar.py) dijalankan terus di sini, tanpa
 //! pustaka ML, kemudian tepi topeng dikemaskan mengikut gambar (penapis berpandu).
 use crate::par;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 /// Sisi masukan rangkaian.
 pub const SIDE: usize = 320;
@@ -38,6 +39,7 @@ pub struct Net {
     last: Vec<usize>,
     /// hasil Concat yang hanya dibaca oleh konvolusi: saluran dirujuk terus, tiada salinan
     rujuk: Vec<bool>,
+    batal: Option<(&'static AtomicI32, i32)>,
 }
 
 /// Penimbal yang diguna semula antara lapisan: setiap peruntukan besar (sehingga 26 MB) dikosongkan halaman demi halaman
@@ -183,10 +185,20 @@ impl Net {
                 s.ins.iter().for_each(|&t| last[t] = last[t].max(hingga));
             }
         }
-        (steps.last()?.out == nt - 1).then_some(Net { steps, last, rujuk })
+        (steps.last()?.out == nt - 1).then_some(Net { steps, last, rujuk, batal: None })
     }
 
-    /// `x`: 3 x SIDE x SIDE ternormal. Pulang peta sebelum sigmoid, SIDE x SIDE.
+    /// Hentikan pengiraan di antara lapisan apabila nombor giliran semasa sudah melepasi `giliran`.
+    pub fn boleh_batal(mut self, kini: &'static AtomicI32, giliran: i32) -> Net {
+        self.batal = Some((kini, giliran));
+        self
+    }
+
+    pub fn dibatal(&self) -> bool {
+        self.batal.is_some_and(|(kini, g)| kini.load(Ordering::Relaxed) > g)
+    }
+
+    /// `x`: 3 x SIDE x SIDE ternormal. Pulang peta sebelum sigmoid, SIDE x SIDE; None jika dibatalkan.
     pub fn run(&self, x: Vec<f32>) -> Option<Vec<f32>> {
         let mut gd = Gudang::default();
         let mut t: Vec<Tensor> = vec![Tensor::default(); self.last.len()];
@@ -195,6 +207,9 @@ impl Net {
         t[0] = Tensor { ch: 3, side: SIDE, d: x };
         for (i, s) in self.steps.iter().enumerate() {
             let a = &t[s.ins[0]];
+            if self.dibatal() {
+                return None;
+            }
             let ada = |i: usize| t[i].ch > 0 && (self.rujuk[i] || t[i].d.len() == t[i].ch * t[i].side * t[i].side);
             if !s.ins.iter().all(|&i| ada(i)) {
                 return None;
@@ -687,6 +702,23 @@ pub fn refine(px: &[u8], stride: usize, mask: &mut [u8], w: usize, h: usize, r: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pengesanan_dibatalkan_berhenti_awal() {
+        static KINI: AtomicI32 = AtomicI32::new(0);
+        let b = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Gallery/res/raw/subjek.bin")).unwrap();
+        let net = Net::parse(&b).unwrap().boleh_batal(&KINI, 5);
+        let x = || vec![0f32; 3 * SIDE * SIDE];
+        KINI.store(5, Ordering::Relaxed);
+        assert!(net.run(x()).is_some(), "giliran semasa mesti siap");
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                KINI.store(6, Ordering::Relaxed);
+            });
+            assert!(net.run(x()).is_none());
+        });
+    }
 
     /// Konvolusi rujukan terus daripada takrif.
     fn naive(a: &Tensor, cout: usize, k: usize, dil: usize, w: &[f32], b: &[f32]) -> Vec<f32> {

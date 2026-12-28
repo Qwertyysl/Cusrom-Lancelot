@@ -51,23 +51,37 @@ mod kunci {
     use cusrom_bitmap::Pixels;
     use cusrom_core::{cutout, subject};
     use jni::objects::{JByteArray, JClass, JObject};
-    use jni::sys::{jboolean};
+    use jni::sys::{jboolean, jint};
     use jni::JNIEnv;
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    /// Giliran pengesanan terbaharu; yang lebih lama berhenti.
+    static KINI: AtomicI32 = AtomicI32::new(0);
+
+    #[no_mangle]
+    pub extern "system" fn Java_my_cusrom_assistant_lock_Subjek_kini(_: JNIEnv, _: JClass, giliran: jint) {
+        KINI.fetch_max(giliran, Ordering::Relaxed);
+    }
 
     /// `src` RGBA -> `mask` (lebar x tinggi bait): subjek gambar, tepi sudah dikemaskan.
+    /// 1 = ada, 0 = tiada subjek, -1 = gagal atau dibatalkan (hasil tidak boleh disimpan).
     #[no_mangle]
     pub extern "system" fn Java_my_cusrom_assistant_lock_Subjek_detect(
-        env: JNIEnv, _: JClass, model: JByteArray, src: JObject, mask: JByteArray,
-    ) -> jboolean {
-        guard(0, || {
-            let net = subject::Net::parse(&env.convert_byte_array(&model).ok()?)?;
+        env: JNIEnv, _: JClass, model: JByteArray, src: JObject, mask: JByteArray, giliran: jint,
+    ) -> jint {
+        guard(-1, || {
+            let net = subject::Net::parse(&env.convert_byte_array(&model).ok()?)?.boleh_batal(&KINI, giliran);
             let m = {
                 let s = Pixels::lock(&env, &src)?;
                 // SAFETY: stride * tinggi bait dikunci selagi `s` hidup.
                 let px = unsafe { std::slice::from_raw_parts(s.ptr, s.len()) };
                 let (w, h, stride) = (s.info.width as usize, s.info.height as usize, s.info.stride as usize);
-                cutout::find(&net, px, w, h, stride)?
+                cutout::find(&net, px, w, h, stride)
             };
+            if net.dibatal() {
+                return None;
+            }
+            let Some(m) = m else { return Some(0) };
             if env.get_array_length(&mask).ok()? as usize != m.len() {
                 return None;
             }

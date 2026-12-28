@@ -17,6 +17,9 @@ pub fn bounds(mask: &[u8], w: usize, min: u8) -> Option<[usize; 4]> {
 /// 320x320 mendapat lebih banyak piksel untuk tepi, telinga, jari dan tali.
 pub fn find(net: &subject::Net, px: &[u8], w: usize, h: usize, stride: usize) -> Option<Vec<u8>> {
     let mut m = subject::detect(net, px, w, h, stride)?;
+    if net.dibatal() {
+        return None;
+    }
     if let Some([x0, y0, x1, y1]) = bounds(&m, w, 128) {
         let (mx, my) = ((x1 - x0) / 7 + 8, (y1 - y0) / 7 + 8);
         let (x0, y0, x1, y1) = (x0.saturating_sub(mx), y0.saturating_sub(my), (x1 + mx).min(w), (y1 + my).min(h));

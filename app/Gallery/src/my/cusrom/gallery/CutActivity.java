@@ -43,7 +43,13 @@ public class CutActivity extends Tool {
     private float size = 0.05f;
     
     private Uri saved;
-    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    // sedikit di bawah UI, seperti pembantu Rust: skrin kekal licin semasa objek dicari
+    private final ExecutorService work = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
+        android.os.Process.setThreadPriority(5);
+        r.run();
+    }, "potong"));
+    private static final AtomicInteger IDS = new AtomicInteger();
+    private final int id = IDS.incrementAndGet();
     private final AtomicInteger seq = new AtomicInteger();
 
     @Override protected void onCreate(Bundle b) {
@@ -63,8 +69,9 @@ public class CutActivity extends Tool {
                 long t = System.currentTimeMillis();
                 Bitmap p = Store.decode(this, d, 1_500_000, full);
                 byte[] m = new byte[p.getWidth() * p.getHeight()];
-                boolean ok = Rs.find(in.readAllBytes(), p, m);
+                boolean ok = Rs.find(in.readAllBytes(), p, m, id);
                 Log.i(Media.TAG, "objek " + ok + " " + (System.currentTimeMillis() - t) + " ms");
+                if (isDestroyed()) return;
                 pic = p;
                 w = p.getWidth();
                 h = p.getHeight();
@@ -89,6 +96,7 @@ public class CutActivity extends Tool {
     }
 
     @Override protected void onDestroy() {
+        if (Rs.OK) Rs.stopFind(id);
         work.execute(() -> { Rs.toneFree(tone); tone = 0; });
         work.shutdown();
         super.onDestroy();
