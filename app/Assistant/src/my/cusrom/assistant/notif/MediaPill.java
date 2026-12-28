@@ -265,7 +265,7 @@ public final class MediaPill {
         removeWindow();
         setNotifIconsHidden(false);
         removeBadge();
-        speed.stop();
+        speed.close();
     }
 
     private static boolean playing(MediaController c) {

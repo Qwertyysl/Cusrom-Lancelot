@@ -57,6 +57,17 @@ final class SpeedChip {
     private String netKey = "", lastState = "", lastText = "";
     private long lastRx = -1, lastTx = -1, lastAt;
     private int ticks, quiet;
+    /** Rangkaian lalai semasa, dihantar oleh sistem apabila berubah (dahulu ditanya tiga kali sesaat). */
+    private NetworkCapabilities caps;
+    private LinkProperties link;
+    private boolean listening;
+    private final ConnectivityManager.NetworkCallback net = new ConnectivityManager.NetworkCallback() {
+        private Network kini;
+        @Override public void onAvailable(Network n) { if (!n.equals(kini)) { kini = n; caps = null; link = null; } }
+        @Override public void onLost(Network n) { if (n.equals(kini)) { kini = null; caps = null; link = null; } }
+        @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) { if (n.equals(kini)) caps = c; }
+        @Override public void onLinkPropertiesChanged(Network n, LinkProperties l) { if (n.equals(kini)) link = l; }
+    };
 
     SpeedChip(AccessibilityService s, Handler h) {
         svc = s;
@@ -110,6 +121,11 @@ final class SpeedChip {
     void update(boolean allowed) {
         if (!allowed) { stop(); return; }
         ticks = 0;   // cari semula ikon pada detik berikut
+        if (!listening) {
+            // kekal didaftar selagi servis hidup: panel dibuka dan ditutup berkali-kali
+            svc.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(net, h);
+            listening = true;
+        }
         if (!running) {
             running = true;
             lastRx = lastTx = -1;
@@ -125,15 +141,18 @@ final class SpeedChip {
         quiet = 0;
     }
 
+    /** Servis ditutup. */
+    void close() {
+        stop();
+        if (listening) svc.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(net);
+        listening = false;
+    }
+
     private void tick() {
         if (!running) return;
         if (!svc.getSystemService(PowerManager.class).isInteractive()) { stop(); return; }
         h.postDelayed(tick, 1000);
-        ConnectivityManager cm = svc.getSystemService(ConnectivityManager.class);
-        Network n = cm.getActiveNetwork();
-        LinkProperties lpr = n == null ? null : cm.getLinkProperties(n);
-        NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-        String iface = lpr == null ? null : lpr.getInterfaceName();
+        String iface = link == null ? null : link.getInterfaceName();
         if (iface == null || caps == null) { show(null, 0, 0); netKey = ""; return; }
         String type = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "wifi"
                 : caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "mobile" : "lain";
@@ -150,7 +169,9 @@ final class SpeedChip {
         lastTx = tx;
         lastAt = now;
 
-        if (ticks++ % 5 == 0) {
+        // pokok kebolehcapaian dibaca pada thread UI SystemUI: hanya apabila cip dipapar atau akan dipapar
+        if (chip == null && Math.max(rxBps, txBps) < SHOW_BPS) ticks = 0;
+        else if (ticks++ % 5 == 0) {
             anchor = findIcon(type);
             if (anchor != null) syncTraffic(svc, true);
         }
