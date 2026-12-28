@@ -1,0 +1,306 @@
+//! Potongan subjek yang bersih: kesan dua kali, buang warna latar dari tepi, isi latar di belakang subjek
+//! dan peta kedalaman untuk kertas dinding 3D. Piksel sentiasa RGBA8 (bait R, G, B, A).
+use crate::{par, subject};
+
+/// Kotak [x0, y0, x1, y1) piksel topeng >= `min`; None jika kosong.
+pub fn bounds(mask: &[u8], w: usize, min: u8) -> Option<[usize; 4]> {
+    let mut b = [w, usize::MAX, 0, 0];
+    for (y, row) in mask.chunks_exact(w).enumerate() {
+        let Some(l) = row.iter().position(|&v| v >= min) else { continue };
+        let r = row.iter().rposition(|&v| v >= min).unwrap_or(l);
+        b = [b[0].min(l), b[1].min(y), b[2].max(r + 1), y + 1];
+    }
+    (b[3] > 0).then_some(b)
+}
+
+/// Topeng subjek pada saiz gambar. Laluan pertama mencari objek; laluan kedua melihat objek itu sahaja, jadi rangkaian
+/// 320x320 mendapat lebih banyak piksel untuk tepi, telinga, jari dan tali.
+pub fn find(net: &subject::Net, px: &[u8], w: usize, h: usize, stride: usize) -> Option<Vec<u8>> {
+    let mut m = subject::detect(net, px, w, h, stride)?;
+    if let Some([x0, y0, x1, y1]) = bounds(&m, w, 128) {
+        let (mx, my) = ((x1 - x0) / 7 + 8, (y1 - y0) / 7 + 8);
+        let (x0, y0, x1, y1) = (x0.saturating_sub(mx), y0.saturating_sub(my), (x1 + mx).min(w), (y1 + my).min(h));
+        let (cw, ch) = (x1 - x0, y1 - y0);
+        if cw * ch * 10 < w * h * 8 && cw >= 64 && ch >= 64 {
+            if let Some(n) = subject::detect(net, &px[y0 * stride + x0 * 4..], cw, ch, stride) {
+                // laluan kedua hanya diterima jika ia bersetuju tentang objek yang sama
+                let (mut both, mut any) = (0u32, 0u32);
+                for y in 0..ch {
+                    for x in 0..cw {
+                        let (a, b) = (m[(y0 + y) * w + x0 + x] > 127, n[y * cw + x] > 127);
+                        both += u32::from(a && b);
+                        any += u32::from(a || b);
+                    }
+                }
+                if both * 10 > any * 6 {
+                    m.fill(0);
+                    for y in 0..ch {
+                        m[(y0 + y) * w + x0..][..cw].copy_from_slice(&n[y * cw..][..cw]);
+                    }
+                }
+            }
+        }
+    }
+    let r = (w.min(h) / 90).max(2);
+    let core: Vec<f32> = m.iter().map(|&v| f32::from(v > 110)).collect();
+    if !subject::refine(px, stride, &mut m, w, h, r) {
+        return None;
+    }
+    // penghalusan mengikut warna boleh merebak ke benda sewarna di sebelah: hadkan pada sekitar objek yang dikesan
+    let reach = subject::boxed(&core, w, h, r);
+    m.iter_mut().zip(reach).for_each(|(v, k)| *v = (*v as f32 * (k * 5.0).min(1.0) + 0.5) as u8);
+    islands(&mut m, w, h);
+    Some(m)
+}
+
+/// Buang serpihan terpisah yang lebih kecil daripada 3% objek terbesar.
+fn islands(m: &mut [u8], w: usize, h: usize) {
+    const LOW: u8 = 24;
+    let mut id = vec![0u32; w * h];
+    let mut size = vec![0usize];
+    let mut todo = vec![];
+    for s in 0..w * h {
+        if m[s] < LOW || id[s] != 0 {
+            continue;
+        }
+        let n = size.len() as u32;
+        size.push(0);
+        id[s] = n;
+        todo.push(s);
+        while let Some(i) = todo.pop() {
+            size[n as usize] += usize::from(m[i] > 127);
+            let (x, y) = (i % w, i / w);
+            let near = [(x > 0, i.wrapping_sub(1)), (x + 1 < w, i + 1), (y > 0, i.wrapping_sub(w)), (y + 1 < h, i + w)];
+            for (ok, j) in near {
+                if ok && id[j] == 0 && m[j] >= LOW {
+                    id[j] = n;
+                    todo.push(j);
+                }
+            }
+        }
+    }
+    let top = size.iter().copied().max().unwrap_or(0);
+    for (v, &n) in m.iter_mut().zip(&id) {
+        if n != 0 && size[n as usize] * 33 < top {
+            *v = 0;
+        }
+    }
+}
+
+/// Subjek RGBA pradarab. Pada tepi separa lut, warna latar diganti dengan warna subjek terdekat yang pejal, jadi
+/// tiada bingkai putih atau gelap bila diletakkan di atas latar lain.
+pub fn cut(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut [u8], os: usize) -> bool {
+    if w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * h || os < w * 4 || out.len() < os * h {
+        return false;
+    }
+    let solid: Vec<f32> = mask.iter().map(|&a| ((a as f32 - 236.0) / 19.0).max(0.0)).collect();
+    // dua jejari: dekat untuk tepi biasa, jauh untuk rambut yang tiada piksel pejal berhampiran
+    let near = (w.min(h) / 200).max(2);
+    let avg = |r: usize| {
+        let s = subject::boxed(&solid, w, h, r);
+        let c = [0, 1, 2].map(|c| {
+            let v: Vec<f32> = (0..w * h).map(|i| px[i / w * stride + i % w * 4 + c] as f32 * solid[i]).collect();
+            subject::boxed(&v, w, h, r)
+        });
+        (s, c)
+    };
+    let (a, b) = (avg(near), avg(near * 5));
+    par::each(out.chunks_mut(os).take(h).enumerate(), || (), |_, (y, row)| {
+        for x in 0..w {
+            let i = y * w + x;
+            let al = mask[i] as f32 / 255.0;
+            let p = &px[y * stride + x * 4..][..3];
+            let o = &mut row[x * 4..][..4];
+            // keyakinan pada purata dekat; selebihnya daripada purata jauh
+            let k = (a.0[i] * 12.0).min(1.0);
+            let t = ((1.0 - al) * 4.0).min(1.0);
+            for c in 0..3 {
+                let own = p[c] as f32;
+                let far = if b.0[i] > 1e-4 { b.1[c][i] / b.0[i] } else { own };
+                let f = if a.0[i] > 1e-4 { a.1[c][i] / a.0[i] * k + far * (1.0 - k) } else { far };
+                o[c] = (((own + (f - own) * t) * al) + 0.5) as u8;
+            }
+            o[3] = mask[i];
+        }
+    });
+    true
+}
+
+/// Latar tanpa subjek: kawasan subjek (dan pinggirnya) diisi daripada persekitaran, kasar ke halus.
+pub fn fill(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut [u8], os: usize) -> bool {
+    if w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * h || os < w * 4 || out.len() < os * h {
+        return false;
+    }
+    // topeng dikembangkan supaya bayang dan warna tepi subjek tidak meleleh ke latar
+    let m: Vec<f32> = mask.iter().map(|&a| a as f32 / 255.0).collect();
+    let wide = subject::boxed(&m, w, h, (w.min(h) / 80).max(2));
+    struct Level {
+        w: usize,
+        h: usize,
+        d: Vec<[f32; 4]>,
+    }
+    let mut lv = vec![Level {
+        w,
+        h,
+        d: (0..w * h)
+            .map(|i| {
+                let k = 1.0 - (wide[i] * 40.0 - 0.4).clamp(0.0, 1.0);
+                let p = &px[i / w * stride + i % w * 4..][..3];
+                [p[0] as f32 * k, p[1] as f32 * k, p[2] as f32 * k, k]
+            })
+            .collect(),
+    }];
+    while let Some(l) = lv.last().filter(|l| l.w > 2 || l.h > 2) {
+        let (nw, nh) = (l.w.div_ceil(2), l.h.div_ceil(2));
+        let mut d = vec![[0f32; 4]; nw * nh];
+        for y in 0..l.h {
+            for x in 0..l.w {
+                let o = &mut d[y / 2 * nw + x / 2];
+                (0..4).for_each(|c| o[c] += l.d[y * l.w + x][c]);
+            }
+        }
+        for o in &mut d {
+            // berat tepu pada 1: satu piksel latar yang sah sudah cukup untuk blok itu
+            if o[3] > 1.0 {
+                let k = 1.0 / o[3];
+                o.iter_mut().for_each(|v| *v *= k);
+            }
+        }
+        lv.push(Level { w: nw, h: nh, d });
+    }
+    let mut up = lv.pop().unwrap_or(Level { w: 1, h: 1, d: vec![[0.0; 4]] });
+    up.d.iter_mut().filter(|o| o[3] > 0.0).for_each(|o| (0..3).for_each(|c| o[c] /= o[3]));
+    while let Some(mut l) = lv.pop() {
+        let (uw, uh) = (up.w, up.h);
+        let u = &up.d;
+        par::rows(&mut l.d, l.w, || (), |_, y, row| {
+            let fy = ((y as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, uh as f32 - 1.0);
+            let (y0, ty) = (fy as usize, fy.fract());
+            let y1 = (y0 + 1).min(uh - 1);
+            for (x, o) in row.iter_mut().enumerate() {
+                let rest = 1.0 - o[3].min(1.0);
+                if rest <= 0.0 {
+                    continue;
+                }
+                let fx = ((x as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, uw as f32 - 1.0);
+                let (x0, tx) = (fx as usize, fx.fract());
+                let x1 = (x0 + 1).min(uw - 1);
+                for c in 0..3 {
+                    let top = u[y0 * uw + x0][c] * (1.0 - tx) + u[y0 * uw + x1][c] * tx;
+                    let bot = u[y1 * uw + x0][c] * (1.0 - tx) + u[y1 * uw + x1][c] * tx;
+                    o[c] += (top * (1.0 - ty) + bot * ty) * rest;
+                }
+            }
+        });
+        up = l;
+    }
+    for (y, row) in out.chunks_mut(os).take(h).enumerate() {
+        for (x, o) in row[..w * 4].chunks_exact_mut(4).enumerate() {
+            let d = up.d[y * w + x];
+            (0..3).for_each(|c| o[c] = (d[c] + 0.5).clamp(0.0, 255.0) as u8);
+            o[3] = 255;
+        }
+    }
+    true
+}
+
+/// Kedalaman subjek 0..255 pada saiz kecil `sw x sh`: tengah lebih dekat daripada tepi, jadi subjek nampak berisi
+/// (bukan kadbod rata) bila digerakkan.
+pub fn depth(mask: &[u8], w: usize, h: usize, sw: usize, sh: usize) -> Option<Vec<u8>> {
+    if mask.len() != w * h || sw < 8 || sh < 8 || sw > w || sh > h {
+        return None;
+    }
+    let mut m = vec![0f32; sw * sh];
+    for (y, row) in m.chunks_exact_mut(sw).enumerate() {
+        let (y0, y1) = (y * h / sh, ((y + 1) * h / sh).max(y * h / sh + 1));
+        for (x, o) in row.iter_mut().enumerate() {
+            let (x0, x1) = (x * w / sw, ((x + 1) * w / sw).max(x * w / sw + 1));
+            let s: u32 = (y0..y1).map(|y| mask[y * w + x0..y * w + x1].iter().map(|&v| v as u32).sum::<u32>()).sum();
+            *o = s as f32 / ((x1 - x0) * (y1 - y0)) as f32 / 255.0;
+        }
+    }
+    let side = sw.min(sh);
+    let mut d = vec![0f32; sw * sh];
+    for (r, k) in [(side / 40, 0.25), (side / 16, 0.35), (side / 7, 0.4)] {
+        let b = subject::boxed(&subject::boxed(&m, sw, sh, r.max(1)), sw, sh, r.max(1));
+        // dalam subjek purata 0.5 (tepi) .. 1 (tengah) -> 0 .. 1
+        for (o, v) in d.iter_mut().zip(b) {
+            *o += ((v - 0.5) * 2.0).clamp(0.0, 1.0).sqrt() * k;
+        }
+    }
+    // luar subjek mengikut nilai tepi terdekat supaya tepi tidak terkoyak
+    let d = subject::boxed(&d, sw, sh, (side / 60).max(1));
+    Some(d.iter().map(|v| (v * 255.0 + 0.5) as u8).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cakera merah (tepi lembut 6 px) atas latar biru.
+    fn scene(w: usize, h: usize) -> (Vec<u8>, Vec<u8>) {
+        let (mut px, mut m) = (vec![], vec![]);
+        for i in 0..w * h {
+            let d = ((i % w) as f32 - w as f32 / 2.0).hypot((i / w) as f32 - h as f32 / 2.0);
+            let a = ((w as f32 / 4.0 + 3.0 - d) / 6.0).clamp(0.0, 1.0);
+            let c = |f: f32, b: f32| (f * a + b * (1.0 - a) + 0.5) as u8;
+            px.extend([c(220.0, 20.0), c(40.0, 60.0), c(30.0, 200.0), 255]);
+            m.push((a * 255.0 + 0.5) as u8);
+        }
+        (px, m)
+    }
+
+    #[test]
+    fn tepi_tanpa_warna_latar() {
+        let (w, h) = (240, 200);
+        let (px, m) = scene(w, h);
+        let mut o = vec![0u8; w * h * 4];
+        assert!(cut(&px, w * 4, &m, w, h, &mut o, w * 4));
+        for (p, &a) in o.chunks_exact(4).zip(&m) {
+            assert_eq!(p[3], a);
+            if a > 40 {
+                // warna sebenar = pradarab / alfa: mesti merah subjek, bukan campuran biru
+                let k = 255.0 / a as f32;
+                assert!((p[0] as f32 * k - 220.0).abs() < 22.0 && p[2] as f32 * k < 62.0, "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn latar_diisi_tanpa_subjek() {
+        let (w, h) = (240, 200);
+        let (px, m) = scene(w, h);
+        let mut o = vec![0u8; w * h * 4];
+        assert!(fill(&px, w * 4, &m, w, h, &mut o, w * 4));
+        assert!(o.chunks_exact(4).all(|p| p[0].abs_diff(20) < 4 && p[1].abs_diff(60) < 4 && p[2].abs_diff(200) < 4));
+        // seluruh gambar subjek: tiada panik, tiada pembahagian sifar
+        assert!(fill(&px, w * 4, &vec![255; w * h], w, h, &mut o, w * 4));
+    }
+
+    #[test]
+    fn kedalaman_berisi() {
+        let (w, h) = (240, 200);
+        let d = depth(&scene(w, h).1, w, h, 60, 50).unwrap();
+        assert!(d[25 * 60 + 30] > 200 && d[0] < 5);
+        assert!(d[25 * 60 + 30] > d[25 * 60 + 18] && d[25 * 60 + 18] > d[25 * 60 + 8]);
+    }
+
+    #[test]
+    fn serpihan_dibuang() {
+        let (w, h) = (100, 60);
+        let mut m = vec![0u8; w * h];
+        (0..40).for_each(|y| m[y * w + 5..y * w + 60].fill(255));
+        m[50 * w + 80] = 255;
+        islands(&mut m, w, h);
+        assert!(m[50 * w + 80] == 0 && m[20 * w + 30] == 255);
+    }
+
+    #[test]
+    fn kotak() {
+        let mut m = vec![0u8; 50];
+        assert_eq!(bounds(&m, 10, 1), None);
+        m[12] = 9;
+        m[37] = 9;
+        assert_eq!(bounds(&m, 10, 5), Some([2, 1, 8, 4]));
+    }
+}

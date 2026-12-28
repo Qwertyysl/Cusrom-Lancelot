@@ -49,7 +49,7 @@ pub extern "system" fn Java_my_cusrom_assistant_face_Rs_features(
 mod kaca {
     use super::guard;
     use cusrom_bitmap::Pixels;
-    use cusrom_core::{glass, subject};
+    use cusrom_core::{cutout, glass, subject};
     use jni::objects::{JByteArray, JClass, JObject};
     use jni::sys::{jboolean, jfloat, jint};
     use jni::JNIEnv;
@@ -89,8 +89,7 @@ mod kaca {
                 // SAFETY: stride * tinggi bait dikunci selagi `s` hidup.
                 let px = unsafe { std::slice::from_raw_parts(s.ptr, s.len()) };
                 let (w, h, stride) = (s.info.width as usize, s.info.height as usize, s.info.stride as usize);
-                let mut m = subject::detect(&net, px, w, h, stride)?;
-                subject::refine(px, stride, &mut m, w, h, (w.min(h) / 90).max(2)).then_some(m)?
+                cutout::find(&net, px, w, h, stride)?
             };
             if env.get_array_length(&mask).ok()? as usize != m.len() {
                 return None;

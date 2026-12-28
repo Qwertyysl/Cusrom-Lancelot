@@ -272,7 +272,7 @@ pub fn detect(net: &Net, px: &[u8], w: usize, h: usize, stride: usize) -> Option
 }
 
 /// Purata kotak jejari `r` (tepi dipotong), dua laluan.
-fn boxed(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+pub(crate) fn boxed(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     let pass = |src: &[f32], w: usize, h: usize| {
         // baris -> lajur (transpos), jadi dua panggilan memberi susunan asal
         let mut mid = vec![0f32; w * h];
