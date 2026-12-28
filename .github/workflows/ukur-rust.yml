@@ -24,6 +24,10 @@ jobs:
         run: |
           git worktree add ../asas "$ASAS"
           for c in core fail; do mkdir -p ../asas/app/rust/$c/examples; cp app/rust/$c/examples/*.rs ../asas/app/rust/$c/examples/; done
+          # varian ketiga: kod baharu dengan f16 dimatikan, untuk melihat apa yang f16 sendiri beli
+          git worktree add ../f32 HEAD
+          sed -i 's/return std::arch::is_aarch64_feature_detected!("fp16");/return false;/' ../f32/app/rust/core/src/subject.rs; ! git -C ../f32 diff --quiet
+          (cd ../f32/app/rust && cargo build --release --locked -p cusrom-core --example ukur)
           for d in .. .; do [ $d = . ] && r=$PWD || r=$PWD/../asas; (cd $r/app/rust && cargo build --release --locked -p cusrom-core --example ukur && cargo build --release --locked -p cusfail --example ukur_fail) & done; wait
       - name: Ujian pada ARM64
         run: cd app/rust && cargo test --release --locked -p cusrom-core -p cusfail -- --nocapture
@@ -36,6 +40,7 @@ jobs:
             UKUR_TOPENG=$v.topeng $r/app/rust/target/release/examples/ukur app/Gallery/res/raw/subjek.bin > $v.$i
             mkdir -p tmp-$v; $r/app/rust/target/release/examples/ukur_fail tmp-$v >> $v.$i; rm -rf "tmp-$v"
           done; done
+          for i in 1 2; do UKUR_TOPENG=f32.topeng ../f32/app/rust/target/release/examples/ukur app/Gallery/res/raw/subjek.bin > f32.$i; done
           python3 - <<'PY'
           def baca(v):
               r = {}
@@ -46,7 +51,11 @@ jobs:
               return r
           a, b = baca("asas"), baca("baru")
           for n in a: print(f"UKUR {n}: {a[n][0]:.1f} -> {b[n][0]:.1f} ms ({a[n][0] / b[n][0]:.2f}x) {'sama' if a[n][1] == b[n][1] else 'berbeza'}")
-          p, q = open("asas.topeng", "rb").read(), open("baru.topeng", "rb").read()
-          d = [abs(x - y) for x, y in zip(p, q)]
-          print(f"UKUR topeng: beza purata {sum(d) / len(d):.3f}/255, paling besar {max(d)}, piksel bertukar pihak {sum((x > 127) != (y > 127) for x, y in zip(p, q))} daripada {len(d)}")
+          c = baca("f32")
+          for n in c:
+              if n.startswith("subjek"): print(f"UKUR tanpa f16, {n}: {a[n][0]:.1f} -> {c[n][0]:.1f} ms ({a[n][0] / c[n][0]:.2f}x) {'sama' if a[n][1] == c[n][1] else 'berbeza'}")
+          for v in "baru", "f32":
+            p, q = open("asas.topeng", "rb").read(), open(v + ".topeng", "rb").read()
+            d = [abs(x - y) for x, y in zip(p, q)]
+            print(f"UKUR topeng {v}: beza purata {sum(d) / len(d):.3f}/255, paling besar {max(d)}, piksel bertukar pihak {sum((x > 127) != (y > 127) for x, y in zip(p, q))} daripada {len(d)}")
           PY
