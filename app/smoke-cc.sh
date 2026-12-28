@@ -45,7 +45,7 @@ buka() {
 }
 
 halaman() {   # nama, komponen
-  sh am start -W -n "$2" >/dev/null 2>&1; sleep "${3:-3}"
+  sh am start -W --activity-clear-task -n "$2" >/dev/null 2>&1; sleep "${3:-3}"
   gambar "$1"
 }
 semua() {   # akhiran nama gambar

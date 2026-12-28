@@ -121,6 +121,9 @@ public final class ScrimInGlass extends ScrimView {
         private final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
         private final Paint lift = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
+        private final Matrix move = new Matrix();
+        private LinearGradient light;
+        private int lightH;
 
         @Override public void drawPath(Path p, Paint asal) {
             int a = asal.getAlpha();
@@ -132,11 +135,17 @@ public final class ScrimInGlass extends ScrimView {
             lift.setAlpha((dark ? 0x12 : 0x40) * a / 255);
             to.drawPath(p, lift);
             p.computeBounds(box, true);
-            rim.setStyle(Paint.Style.STROKE);
-            rim.setStrokeWidth(getResources().getDisplayMetrics().density * 1.1f);
-            // tepi atas sahaja bercahaya: sheet sampai ke bawah skrin
-            rim.setShader(new LinearGradient(0, box.top, 0, box.top + getHeight() * 0.25f,
-                    dark ? 0x59FFFFFF : 0xE6FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            // tepi atas sahaja bercahaya: sheet sampai ke bawah skrin. Gradien dicipta sekali dan digerakkan sahaja
+            if (light == null || lightH != getHeight()) {
+                lightH = getHeight();
+                light = new LinearGradient(0, 0, 0, lightH * 0.25f, dark ? 0x59FFFFFF : 0xE6FFFFFF, 0x00FFFFFF,
+                        Shader.TileMode.CLAMP);
+                rim.setStyle(Paint.Style.STROKE);
+                rim.setStrokeWidth(getResources().getDisplayMetrics().density * 1.1f);
+            }
+            move.setTranslate(0, box.top);
+            light.setLocalMatrix(move);
+            rim.setShader(light);
             rim.setAlpha(a);
             to.drawPath(p, rim);
         }
