@@ -227,6 +227,8 @@ def main():
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
+    ap.add_argument("--l3dex", help="cusrom-launcher.dex (latar kaca laci app dan Recents)")
+    ap.add_argument("--appdex", help="cusrom-appglass.dex (latar kaca galeri Glimpse)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
     a = ap.parse_args()
@@ -714,9 +716,9 @@ def main():
         else:
             print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
 
-    if lbl_theme:
-        # Launcher3: warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
-        log("Patch Launcher3 (label home ikut tema sistem)")
+    if lbl_theme or a.l3dex:
+        # Launcher3: latar kaca, dan warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
+        log("Patch Launcher3 (label home ikut tema sistem, latar kaca)")
         found = None
         for part in ("system_ext", "product", "system"):
             for d in ("/priv-app/Launcher3QuickStep", "/system/priv-app/Launcher3QuickStep",
@@ -735,17 +737,48 @@ def main():
             lt.mkdir(parents=True, exist_ok=True)
             lo = work / "Launcher3QuickStep.orig.apk"
             run("debugfs", "-R", f"dump {ldir}/Launcher3QuickStep.apk {lo}", imgs[part])
-            rc = patch("launcherpatch", lo, lt / "Launcher3QuickStep.apk")
+            l3 = lt / "Launcher3QuickStep.apk"
+            done = lbl_theme and patch("launcherpatch", lo, l3) == 0
+            if lbl_theme and not done:
+                print("::warning::patch label Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
+            if a.l3dex:
+                src = work / "Launcher3QuickStep.kaca.apk"
+                shutil.copy(l3 if done else lo, src)
+                g = subprocess.run([sys.executable, "-I", HERE / "apkglass.py", "launcher", src, a.l3dex, l3]).returncode == 0
+                src.unlink()
+                if not g:
+                    print("::warning::latar kaca Launcher3 tidak dipasang")
+                done = done or g
             lo.unlink()
-            if rc == 0:
+            if done:
                 stale = [f"{ldir}/oat/{a}/Launcher3QuickStep.{e}" for a in ("arm64", "arm")
                          for e in ("odex", "vdex", "art")]
                 run(*tool("ext4inject"), imgs[part], "--add", work / "l3tree",
                     "--remove", *stale)
             else:
-                print("   AMARAN: patch Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
+                shutil.rmtree(work / "l3tree")
         else:
             print("   AMARAN: Launcher3QuickStep.apk tak dijumpai -> langkau patch label")
+
+    if a.appdex:
+        log("Latar kaca galeri (Glimpse)")
+        gd = "/app/Glimpse"
+        if "Glimpse.apk" in subprocess.run(["debugfs", "-R", f"ls -p {gd}", imgs["product"]],
+                                           capture_output=True, text=True).stdout:
+            gt = work / "galtree" / gd.strip("/")
+            gt.mkdir(parents=True, exist_ok=True)
+            go = work / "Glimpse.orig.apk"
+            run("debugfs", "-R", f"dump {gd}/Glimpse.apk {go}", imgs["product"])
+            rc = subprocess.run([sys.executable, "-I", HERE / "apkglass.py", "galeri", go, a.appdex,
+                                 gt / "Glimpse.apk"]).returncode
+            go.unlink()
+            if rc == 0:
+                stale = [f"{gd}/oat/arm64/Glimpse.{e}" for e in ("odex", "vdex", "art")]
+                run(*tool("ext4inject"), imgs["product"], "--add", work / "galtree", "--remove", *stale)
+            else:
+                print("::warning::latar kaca galeri tidak dipasang")
+        else:
+            print("::warning::Glimpse.apk tak dijumpai, latar kaca galeri tidak dipasang")
 
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):

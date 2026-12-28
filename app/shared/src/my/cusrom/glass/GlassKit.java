@@ -49,25 +49,37 @@ public final class GlassKit {
     }
 
     // ------------------------------------------------------------------ latar
-    /** Kertas dinding kabur untuk tema semasa; null = guna latar legap. */
+    private static final long CHECK_MS = 20_000;
+    private static long checkedAt;
+
+    /**
+     * Kertas dinding kabur untuk tema semasa; null = guna latar legap. Simpanan dipakai serta-merta dan disemak di
+     * latar belakang, jadi kertas dinding baharu muncul pada pembukaan berikutnya. Hanya panggilan pertama selepas
+     * pasang (tiada simpanan) menunggu Assistant.
+     */
     public static synchronized Bitmap wall(Context c, int tint, boolean dark) {
         if (!on(c)) return null;
-        if (wall != null && wallTint == tint && wallDark == dark) return wall;
         Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         File f = new File(app.getCacheDir(), "kaca-" + Integer.toHexString(tint) + (dark ? "g" : "c") + ".png");
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inScaled = false;
-        Bitmap b = f.isFile() ? BitmapFactory.decodeFile(f.getPath(), o) : null;
-        if (b == null) b = fetch(app, tint, dark, f);
-        else new Thread(() -> {
-            // simpanan membuka app serta-merta; kertas dinding baharu dipakai pada pembukaan berikutnya
-            Bitmap n = fetch(app, tint, dark, f);
-            if (n != null) synchronized (GlassKit.class) { if (wallTint == tint && wallDark == dark) wall = n; }
-        }, "kaca").start();
-        wall = b;
-        wallTint = tint;
-        wallDark = dark;
-        return b;
+        boolean same = wall != null && wallTint == tint && wallDark == dark, fetched = false;
+        if (!same) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inScaled = false;
+            wall = f.isFile() ? BitmapFactory.decodeFile(f.getPath(), o) : null;
+            if (wall == null) { wall = fetch(app, tint, dark, f); fetched = true; }
+            wallTint = tint;
+            wallDark = dark;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (fetched) checkedAt = now;
+        else if (!same || now - checkedAt > CHECK_MS) {
+            checkedAt = now;
+            new Thread(() -> {
+                Bitmap n = fetch(app, tint, dark, f);
+                if (n != null) synchronized (GlassKit.class) { if (wallTint == tint && wallDark == dark) wall = n; }
+            }, "kaca").start();
+        }
+        return wall;
     }
 
     private static Bitmap fetch(Context c, int tint, boolean dark, File cache) {

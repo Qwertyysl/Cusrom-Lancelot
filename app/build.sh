@@ -80,4 +80,15 @@ javac --release 17 -cp "$JAR:$W/ssstub" -d "$W/ss" $(find "$HERE/sysservice/src"
 "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ssstub" --output "$W/ssdex" $(find "$W/ss" -name '*.class')
 cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
 ls -l "$OUT/cusrom-services.dex"
+
+# Latar kaca app LineageOS: dex tambahan yang dipasang oleh repack/apkglass.py
+#   launcher -> laci app dan Recents; appglass -> galeri (Glimpse)
+for g in launcher appglass; do
+  mkdir -p "$W/$g/stub" "$W/$g/cls" "$W/$g/dex"
+  javac --release 17 -cp "$JAR" -d "$W/$g/stub" $(find "$HERE/$g/stubs" -name '*.java')
+  javac --release 17 -cp "$JAR:$W/$g/stub" -d "$W/$g/cls" $(find "$HERE/$g/src" "$HERE/shared/src" -name '*.java')
+  "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/$g/stub" --output "$W/$g/dex" $(find "$W/$g/cls" -name '*.class')
+  cp "$W/$g/dex/classes.dex" "$OUT/cusrom-$g.dex"
+  ls -l "$OUT/cusrom-$g.dex"
+done
 rm -rf "$W"
