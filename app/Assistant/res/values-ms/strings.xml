@@ -741,6 +741,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_edit_hint">Tahan jubin dan seret untuk pindah. Tarik bucu kanan bawah untuk ubah saiz.</string>
     <string name="cc_selected">%1$s, %2$d × %3$d</string>
     <string name="cc_power">Menu kuasa</string>
+    <string name="cc_settings">Tetapan</string>
     <string name="cc_no_media">Tiada media dimainkan</string>
     <string name="cc_prev">Sebelum</string>
     <string name="cc_next">Seterusnya</string>
@@ -967,9 +968,12 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="kunci_sunting">Pratonton. Sentuh untuk sunting, leret untuk gaya lain.</string>
     <string name="kunci_ke_kunci">Skrin kunci</string>
     <string name="kunci_ke_dua">Skrin kunci dan utama</string>
+    <string name="kunci_ke_utama">Skrin utama</string>
+    <string name="kunci_lagi">Lagi</string>
+    <string name="kunci_lagi_sub">Kertas dinding, warna, ikon dan fon Android</string>
     <string name="kunci_asal">Guna semula jam Android</string>
     <string name="kunci_memasang">Memasang…</string>
-    <string name="kunci_selesai">Skrin kunci dikemas kini</string>
+    <string name="kunci_selesai">Kertas dinding dikemas kini</string>
     <string name="kunci_gagal">Kertas dinding tidak dapat dipasang. Cuba foto lain.</string>
     <string name="rc_title">Recents</string>
     <string name="rc_android">Android</string>

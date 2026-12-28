@@ -4,7 +4,11 @@ use crate::par;
 
 /// Sisi masukan rangkaian.
 pub const SIDE: usize = 320;
-const LANE: usize = 8;
+/// Lajur dan saluran keluar yang dikira serentak oleh `Nombor::darab`.
+const LANE: usize = 16;
+const KUMP: usize = 8;
+/// Tap setiap blok: panel dan pemberat blok itu kekal dalam cache L1 sepanjang semua saluran keluar.
+const BLOK: usize = 64;
 
 #[derive(Debug, Clone)]
 enum Op {
@@ -35,8 +39,9 @@ pub struct Net {
 }
 
 fn half(h: u16) -> f32 {
-    let (s, e, m) = ((h as u32 >> 15) << 31, (h >> 10 & 31) as i32, (h & 1023) as f32);
-    let v = if e == 0 { m * 2f32.powi(-24) } else { (1.0 + m / 1024.0) * 2f32.powi(e - 15) };
+    let (s, v) = ((h as u32 >> 15) << 31, (h & 0x7FFF) as u32);
+    // subnormal: m * 2^-24; selainnya hanya bias eksponen yang berubah
+    let v = if v < 0x400 { v as f32 * f32::from_bits(0x3380_0000) } else { f32::from_bits((v << 13) + (112 << 23)) };
     f32::from_bits(v.to_bits() | s)
 }
 
@@ -44,6 +49,86 @@ fn half(h: u16) -> f32 {
 #[inline(always)]
 fn fma(a: f32, b: f32, c: f32) -> f32 {
     if cfg!(any(target_arch = "aarch64", target_feature = "fma")) { a.mul_add(b, c) } else { a * b + c }
+}
+
+/// Jenis nombor dalam gelung konvolusi. Pemproses telefon (A75/A55) mendarab dua kali lebih banyak nombor 16-bit
+/// setiap arahan, dan pemberat model memang disimpan 16-bit; pemproses tanpa arahan itu menggunakan f32.
+trait Nombor: Copy + Default + Send + Sync {
+    fn pek(src: &[f32], dst: &mut [Self]);
+    /// acc[j][x] += jumlah p[t][x] * w[t][j]
+    /// # Safety
+    /// Pemproses mesti menyokong arahan jenis ini (`separuh()` untuk F16).
+    unsafe fn darab(p: &[[Self; LANE]], w: &[[Self; KUMP]], acc: &mut [[f32; LANE]; KUMP]);
+}
+
+impl Nombor for f32 {
+    fn pek(src: &[f32], dst: &mut [f32]) {
+        dst.copy_from_slice(src);
+    }
+    unsafe fn darab(p: &[[f32; LANE]], w: &[[f32; KUMP]], acc: &mut [[f32; LANE]; KUMP]) {
+        // 4 saluran x 8 lajur serentak: muat dalam 16 daftar
+        for q in 0..KUMP / 4 {
+            for l in 0..LANE / 8 {
+                let mut a: [[f32; 8]; 4] = std::array::from_fn(|j| std::array::from_fn(|x| acc[q * 4 + j][l * 8 + x]));
+                for (v, m) in p.iter().zip(w) {
+                    for (r, &m) in a.iter_mut().zip(&m[q * 4..q * 4 + 4]) {
+                        for (x, &s) in r.iter_mut().zip(&v[l * 8..l * 8 + 8]) {
+                            *x = fma(m, s, *x);
+                        }
+                    }
+                }
+                a.iter().enumerate().for_each(|(j, r)| acc[q * 4 + j][l * 8..l * 8 + 8].copy_from_slice(r));
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[derive(Clone, Copy, Default)]
+#[repr(transparent)]
+struct F16(u16);
+
+#[cfg(target_arch = "aarch64")]
+impl Nombor for F16 {
+    fn pek(src: &[f32], dst: &mut [F16]) {
+        use std::arch::aarch64::*;
+        let (s, d) = (src.chunks(4), dst.chunks_mut(4));
+        for (s, d) in s.zip(d) {
+            let mut t = [0f32; 4];
+            t[..s.len()].copy_from_slice(s);
+            let mut o = [F16(0); 4];
+            // SAFETY: NEON sentiasa ada pada aarch64; kedua-dua tatasusunan 4 unsur.
+            unsafe { vst1_u16(o.as_mut_ptr().cast(), vreinterpret_u16_f16(vcvt_f16_f32(vld1q_f32(t.as_ptr())))) };
+            d.copy_from_slice(&o[..d.len()]);
+        }
+    }
+    #[target_feature(enable = "neon,fp16")]
+    unsafe fn darab(p: &[[F16; LANE]], w: &[[F16; KUMP]], acc: &mut [[f32; LANE]; KUMP]) {
+        use std::arch::aarch64::*;
+        // jumlah satu blok sahaja dalam f16, kemudian ditambah kepada f32: ralat pembundaran tidak terkumpul
+        let z = vreinterpretq_f16_u16(vdupq_n_u16(0));
+        let mut a = [[z; 2]; KUMP];
+        for (v, m) in p.iter().zip(w) {
+            let (l, h) = (vreinterpretq_f16_u16(vld1q_u16(v.as_ptr().cast())), vreinterpretq_f16_u16(vld1q_u16(v.as_ptr().add(8).cast())));
+            let m = vreinterpretq_f16_u16(vld1q_u16(m.as_ptr().cast()));
+            macro_rules! satu { ($($j:literal)*) => { $( a[$j][0] = vfmaq_laneq_f16::<$j>(a[$j][0], l, m); a[$j][1] = vfmaq_laneq_f16::<$j>(a[$j][1], h, m); )* } }
+            satu!(0 1 2 3 4 5 6 7);
+        }
+        for (r, a) in acc.iter_mut().zip(a) {
+            for (i, v) in [vcvt_f32_f16(vget_low_f16(a[0])), vcvt_f32_f16(vget_high_f16(a[0])), vcvt_f32_f16(vget_low_f16(a[1])), vcvt_f32_f16(vget_high_f16(a[1]))].into_iter().enumerate() {
+                let q = r.as_mut_ptr().add(i * 4);
+                vst1q_f32(q, vaddq_f32(vld1q_f32(q), v));
+            }
+        }
+    }
+}
+
+#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+fn separuh() -> bool {
+    #[cfg(target_arch = "aarch64")]
+    return std::arch::is_aarch64_feature_detected!("fp16");
+    #[cfg(not(target_arch = "aarch64"))]
+    false
 }
 
 impl Net {
@@ -126,8 +211,16 @@ impl Net {
     }
 }
 
-/// Konvolusi: setiap baris keluaran, jiran disusun dalam panel 8 lajur, kemudian 4 saluran keluar serentak.
 fn conv(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+    #[cfg(target_arch = "aarch64")]
+    if separuh() {
+        return conv_t::<F16>(a, cout, k, dil, relu, w, b);
+    }
+    conv_t::<f32>(a, cout, k, dil, relu, w, b)
+}
+
+/// Konvolusi: bagi setiap baris keluaran, jiran disusun dalam panel LANE lajur, kemudian KUMP saluran keluar serentak.
+fn conv_t<T: Nombor>(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
     let (n, taps) = (a.side, a.ch * k * k);
     let pad = dil * (k / 2);
     let mut out = vec![0f32; cout * n * n];
@@ -136,47 +229,51 @@ fn conv(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b:
     for (i, r) in out.chunks_exact_mut(n).enumerate() {
         rows[i % n].push(r);
     }
-    // pemberat: 4 saluran keluar bersebelahan
-    let mut pw = vec![0f32; cout.div_ceil(4) * 4 * taps];
+    // pemberat: KUMP saluran keluar bersebelahan
+    let mut pw = vec![[T::default(); KUMP]; cout.div_ceil(KUMP) * taps];
+    let mut wt = vec![T::default(); taps];
     for (o, wo) in w.chunks_exact(taps).enumerate() {
-        for (t, v) in wo.iter().enumerate() {
-            pw[(o / 4 * taps + t) * 4 + o % 4] = *v;
+        T::pek(wo, &mut wt);
+        for (t, v) in wt.iter().enumerate() {
+            pw[o / KUMP * taps + t][o % KUMP] = *v;
         }
     }
-    par::each(
+    let (np, ng, lebar) = (n.div_ceil(LANE), cout.div_ceil(KUMP), n + 2 * pad + LANE);
+    par::each_on(
+        par::berbaloi(cout * taps * n * n / 4),
         rows.into_iter().enumerate(),
-        || (vec![0f32; n + 2 * pad + LANE], vec![[0f32; LANE]; taps * n.div_ceil(LANE)]),
-        |(line, panel), (y, mut dst)| {
+        || (vec![0f32; lebar], vec![T::default(); lebar], vec![[T::default(); LANE]; taps * np], vec![[[0f32; LANE]; KUMP]; ng]),
+        |(line, siap, panel, acc), (y, mut dst)| {
             for t in 0..taps {
                 let (c, ky, kx) = (t / (k * k), t / k % k, t % k);
                 let sy = (y + ky * dil).wrapping_sub(pad);
                 if kx == 0 {
-                    line.fill(0.0);
                     if sy < n {
                         line[pad..pad + n].copy_from_slice(&a.d[(c * n + sy) * n..][..n]);
+                    } else {
+                        line.fill(0.0);
                     }
+                    T::pek(line, siap);
                 }
-                for (p, s) in line[kx * dil..][..n.div_ceil(LANE) * LANE.min(n)].chunks(LANE).enumerate() {
-                    panel[p * taps + t][..s.len()].copy_from_slice(s);
+                for p in 0..np {
+                    let s = &siap[kx * dil + p * LANE..];
+                    let m = s.len().min(LANE);
+                    panel[p * taps + t][..m].copy_from_slice(&s[..m]);
                 }
             }
-            for (g, group) in dst.chunks_mut(4).enumerate() {
-                let kw = &pw[g * taps * 4..][..taps * 4];
-                for (p, pan) in panel.chunks_exact(taps).enumerate() {
-                    let mut acc = [[0f32; LANE]; 4];
-                    for (v, q) in pan.iter().zip(kw.chunks_exact(4)) {
-                        for (r, &m) in acc.iter_mut().zip(q) {
-                            for (x, &s) in r.iter_mut().zip(v) {
-                                *x = fma(m, s, *x);
-                            }
-                        }
+            for (p, pan) in panel.chunks_exact(taps).enumerate() {
+                acc.fill([[0.0; LANE]; KUMP]);
+                for (i, blok) in pan.chunks(BLOK).enumerate() {
+                    for (g, acc) in acc.iter_mut().enumerate() {
+                        // SAFETY: F16 hanya dipilih selepas `separuh()` mengesahkan arahannya.
+                        unsafe { T::darab(blok, &pw[g * taps + i * BLOK..][..blok.len()], acc) };
                     }
-                    for (j, row) in group.iter_mut().enumerate() {
-                        let end = n.min((p + 1) * LANE);
-                        for (d, v) in row[p * LANE..end].iter_mut().zip(acc[j]) {
-                            let v = v + b[g * 4 + j];
-                            *d = if relu { v.max(0.0) } else { v };
-                        }
+                }
+                let end = n.min((p + 1) * LANE);
+                for (o, row) in dst.iter_mut().enumerate() {
+                    for (d, v) in row[p * LANE..end].iter_mut().zip(acc[o / KUMP][o % KUMP]) {
+                        let v = v + b[o];
+                        *d = if relu { v.max(0.0) } else { v };
                     }
                 }
             }
@@ -188,7 +285,7 @@ fn conv(a: &Tensor, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b:
 fn pool(a: &Tensor) -> Tensor {
     let (n, m) = (a.side, a.side.div_ceil(2));
     let mut d = vec![0f32; a.ch * m * m];
-    par::rows(&mut d, m, || (), |_, i, row| {
+    par::rows_on(par::berbaloi(a.ch * m * m * 4), &mut d, m, || (), |_, i, row| {
         let (c, y) = (i / m, i % m);
         let (r0, r1) = (&a.d[(c * n + 2 * y) * n..][..n], &a.d[(c * n + (2 * y + 1).min(n - 1)) * n..][..n]);
         for (x, o) in row.iter_mut().enumerate() {
@@ -216,7 +313,7 @@ fn resize(a: &Tensor, m: usize) -> Tensor {
     }
     let (n, t) = (a.side, taps(a.side, m));
     let mut d = vec![0f32; a.ch * m * m];
-    par::rows(&mut d, m, || (), |_, i, row| {
+    par::rows_on(par::berbaloi(a.ch * m * m * 4), &mut d, m, || (), |_, i, row| {
         let (c, (y0, y1, fy)) = (i / m, t[i % m]);
         let (r0, r1) = (&a.d[(c * n + y0) * n..][..n], &a.d[(c * n + y1) * n..][..n]);
         for (o, &(x0, x1, fx)) in row.iter_mut().zip(&t) {
@@ -271,31 +368,54 @@ pub fn detect(net: &Net, px: &[u8], w: usize, h: usize, stride: usize) -> Option
     Some(out)
 }
 
-/// Purata kotak jejari `r` (tepi dipotong), dua laluan.
-pub(crate) fn boxed(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    let pass = |src: &[f32], w: usize, h: usize| {
-        // baris -> lajur (transpos), jadi dua panggilan memberi susunan asal
-        let mut mid = vec![0f32; w * h];
-        par::rows(&mut mid, w, || (), |_, y, row| {
-            let s = &src[y * w..][..w];
-            let mut acc: f32 = s[..r.min(w)].iter().sum();
-            for x in 0..w {
-                if x + r < w {
-                    acc += s[x + r];
-                }
-                if x > r {
-                    acc -= s[x - r - 1];
-                }
-                row[x] = acc / ((x + r).min(w - 1) - x.saturating_sub(r) + 1) as f32;
+/// Purata kotak jejari `r` (tepi dipotong) bagi N saluran serentak: baris dahulu, kemudian lajur.
+fn kotak<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[f32; N]> {
+    let n = |i: usize, len: usize| ((i + r).min(len - 1) - i.saturating_sub(r) + 1) as f32;
+    let tambah = |a: &mut [f32; N], b: &[f32; N]| a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
+    let tolak = |a: &mut [f32; N], b: &[f32; N]| a.iter_mut().zip(b).for_each(|(a, b)| *a -= b);
+    let mut mid = vec![[0f32; N]; w * h];
+    par::rows(&mut mid, w, || (), |_, y, row| {
+        let s = &src[y * w..][..w];
+        let mut acc = [0f32; N];
+        s[..r.min(w)].iter().for_each(|v| tambah(&mut acc, v));
+        for (x, o) in row.iter_mut().enumerate() {
+            if x + r < w {
+                tambah(&mut acc, &s[x + r]);
             }
-        });
-        let mut out = vec![0f32; w * h];
-        par::rows(&mut out, h, || (), |_, x, col| {
-            col.iter_mut().enumerate().for_each(|(y, o)| *o = mid[y * w + x]);
-        });
-        out
-    };
-    pass(&pass(src, w, h), h, w)
+            if x > r {
+                tolak(&mut acc, &s[x - r - 1]);
+            }
+            let k = n(x, w);
+            *o = acc.map(|v| v / k);
+        }
+    });
+    // lajur: satu jalur sempit setiap giliran, jadi jumlah berjalan semua lajurnya kekal dalam cache
+    const JALUR: usize = 64;
+    let mut out = vec![[0f32; N]; w * h];
+    let mut jalur: Vec<Vec<&mut [[f32; N]]>> = (0..w.div_ceil(JALUR)).map(|_| Vec::with_capacity(h)).collect();
+    for row in out.chunks_exact_mut(w) {
+        row.chunks_mut(JALUR).enumerate().for_each(|(i, c)| jalur[i].push(c));
+    }
+    par::each(jalur.into_iter().enumerate(), || (), |_, (i, col)| {
+        let baris = |y: usize| &mid[y * w + i * JALUR..][..JALUR.min(w - i * JALUR)];
+        let mut acc = [[0f32; N]; JALUR];
+        (0..r.min(h)).for_each(|y| acc.iter_mut().zip(baris(y)).for_each(|(a, b)| tambah(a, b)));
+        for (y, o) in col.into_iter().enumerate() {
+            if y + r < h {
+                acc.iter_mut().zip(baris(y + r)).for_each(|(a, b)| tambah(a, b));
+            }
+            if y > r {
+                acc.iter_mut().zip(baris(y - r - 1)).for_each(|(a, b)| tolak(a, b));
+            }
+            let k = n(y, h);
+            o.iter_mut().zip(&acc).for_each(|(o, a)| *o = a.map(|v| v / k));
+        }
+    });
+    out
+}
+
+pub(crate) fn boxed(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    kotak(src.as_chunks::<1>().0, w, h, r).into_iter().map(|[v]| v).collect()
 }
 
 /// Kemaskan tepi topeng mengikut warna gambar (penapis berpandu warna, He dkk.) dan jadikan bahagian dalam/luar pejal.
@@ -303,42 +423,55 @@ pub fn refine(px: &[u8], stride: usize, mask: &mut [u8], w: usize, h: usize, r: 
     if r == 0 || w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * h {
         return false;
     }
-    let ch = |c: usize| -> Vec<f32> {
-        (0..w * h).map(|i| px[i / w * stride + i % w * 4 + c] as f32 / 255.0).collect()
+    // (r, g, b, topeng) setiap piksel, kemudian purata kotak bagi nilai dan hasil darabnya, empat saluran serentak
+    let mut i = vec![[0f32; 4]; w * h];
+    let asal = &*mask;
+    par::rows(&mut i, w, || (), |_, y, row| {
+        for ((o, q), &m) in row.iter_mut().zip(px[y * stride..].chunks_exact(4)).zip(&asal[y * w..]) {
+            *o = [q[0], q[1], q[2], m].map(|v| v as f32 / 255.0);
+        }
+    });
+    let kali = |f: fn(&[f32; 4]) -> [f32; 4]| {
+        let mut v = vec![[0f32; 4]; w * h];
+        par::rows(&mut v, w, || (), |_, y, row| row.iter_mut().zip(&i[y * w..]).for_each(|(o, q)| *o = f(q)));
+        kotak(&v, w, h, r)
     };
-    let i = [ch(0), ch(1), ch(2)];
-    let p: Vec<f32> = mask.iter().map(|&v| v as f32 / 255.0).collect();
-    let mul = |a: &[f32], b: &[f32]| boxed(&a.iter().zip(b).map(|(x, y)| x * y).collect::<Vec<_>>(), w, h, r);
-    let mi = [boxed(&i[0], w, h, r), boxed(&i[1], w, h, r), boxed(&i[2], w, h, r)];
-    let mp = boxed(&p, w, h, r);
-    let ip = [mul(&i[0], &p), mul(&i[1], &p), mul(&i[2], &p)];
-    let ii = [mul(&i[0], &i[0]), mul(&i[0], &i[1]), mul(&i[0], &i[2]), mul(&i[1], &i[1]), mul(&i[1], &i[2]), mul(&i[2], &i[2])];
-    let mut co = [vec![0f32; w * h], vec![0f32; w * h], vec![0f32; w * h], vec![0f32; w * h]];
+    let me = kotak(&i, w, h, r);
+    let ip = kali(|q| [q[0] * q[3], q[1] * q[3], q[2] * q[3], q[2] * q[2]]);
+    let ii = kali(|q| [q[0] * q[0], q[0] * q[1], q[0] * q[2], 0.0]);
+    let ij = kali(|q| [q[1] * q[1], q[1] * q[2], 0.0, 0.0]);
     const E: f32 = 4e-4;
-    for n in 0..w * h {
-        let m = [mi[0][n], mi[1][n], mi[2][n]];
-        let c = [ip[0][n] - m[0] * mp[n], ip[1][n] - m[1] * mp[n], ip[2][n] - m[2] * mp[n]];
-        let (a, b, d) = (ii[0][n] - m[0] * m[0] + E, ii[1][n] - m[0] * m[1], ii[2][n] - m[0] * m[2]);
-        let (e, f, g) = (ii[3][n] - m[1] * m[1] + E, ii[4][n] - m[1] * m[2], ii[5][n] - m[2] * m[2] + E);
-        // songsang matriks simetri 3x3
-        let (q0, q1, q2) = (e * g - f * f, d * f - b * g, b * f - d * e);
-        let det = a * q0 + b * q1 + d * q2;
-        let k = if det.abs() > 1e-12 { 1.0 / det } else { 0.0 };
-        let v = [
-            (q0 * c[0] + q1 * c[1] + q2 * c[2]) * k,
-            (q1 * c[0] + (a * g - d * d) * c[1] + (b * d - a * f) * c[2]) * k,
-            (q2 * c[0] + (b * d - a * f) * c[1] + (a * e - b * b) * c[2]) * k,
-        ];
-        (0..3).for_each(|j| co[j][n] = v[j]);
-        co[3][n] = mp[n] - v[0] * m[0] - v[1] * m[1] - v[2] * m[2];
-    }
-    let co = co.map(|v| boxed(&v, w, h, r));
-    for n in 0..w * h {
-        let v = co[0][n] * i[0][n] + co[1][n] * i[1][n] + co[2][n] * i[2][n] + co[3][n];
-        // regangkan supaya dalam pejal dan luar kosong, tepi kekal lembut
-        let v = ((v - 0.2) / 0.6).clamp(0.0, 1.0);
-        mask[n] = (v * v * (3.0 - 2.0 * v) * 255.0 + 0.5) as u8;
-    }
+    let mut co = vec![[0f32; 4]; w * h];
+    par::rows(&mut co, w, || (), |_, y, row| {
+        for (x, o) in row.iter_mut().enumerate() {
+            let n = y * w + x;
+            let ([m0, m1, m2, mp], p, s, t) = (me[n], ip[n], ii[n], ij[n]);
+            let m = [m0, m1, m2];
+            let c = [p[0] - m[0] * mp, p[1] - m[1] * mp, p[2] - m[2] * mp];
+            let (a, b, d) = (s[0] - m[0] * m[0] + E, s[1] - m[0] * m[1], s[2] - m[0] * m[2]);
+            let (e, f, g) = (t[0] - m[1] * m[1] + E, t[1] - m[1] * m[2], p[3] - m[2] * m[2] + E);
+            // songsang matriks simetri 3x3
+            let (q0, q1, q2) = (e * g - f * f, d * f - b * g, b * f - d * e);
+            let det = a * q0 + b * q1 + d * q2;
+            let k = if det.abs() > 1e-12 { 1.0 / det } else { 0.0 };
+            let v = [
+                (q0 * c[0] + q1 * c[1] + q2 * c[2]) * k,
+                (q1 * c[0] + (a * g - d * d) * c[1] + (b * d - a * f) * c[2]) * k,
+                (q2 * c[0] + (b * d - a * f) * c[1] + (a * e - b * b) * c[2]) * k,
+            ];
+            *o = [v[0], v[1], v[2], mp - v[0] * m[0] - v[1] * m[1] - v[2] * m[2]];
+        }
+    });
+    drop((me, ip, ii, ij));
+    let co = kotak(&co, w, h, r);
+    par::rows(mask, w, || (), |_, y, row| {
+        for ((o, c), q) in row.iter_mut().zip(&co[y * w..]).zip(&i[y * w..]) {
+            let v = c[0] * q[0] + c[1] * q[1] + c[2] * q[2] + c[3];
+            // regangkan supaya dalam pejal dan luar kosong, tepi kekal lembut
+            let v = ((v - 0.2) / 0.6).clamp(0.0, 1.0);
+            *o = (v * v * (3.0 - 2.0 * v) * 255.0 + 0.5) as u8;
+        }
+    });
     true
 }
 
@@ -377,11 +510,13 @@ mod tests {
 
     #[test]
     fn conv_sama_dengan_takrif() {
-        for (side, cin, cout, k, dil) in [(10, 3, 6, 3, 1), (13, 5, 4, 3, 4), (5, 2, 9, 3, 8), (16, 6, 1, 1, 1), (3, 1, 1, 3, 2)] {
+        for (side, cin, cout, k, dil) in [(10, 3, 6, 3, 1), (13, 5, 4, 3, 4), (5, 2, 9, 3, 8), (16, 6, 1, 1, 1), (3, 1, 1, 3, 2), (33, 9, 17, 3, 2)] {
             let a = Tensor { ch: cin, side, d: noise(cin * side * side, 7) };
             let (w, b) = (noise(cin * cout * k * k, 9), noise(cout, 11));
             let (r, e) = (conv(&a, cout, k, dil, true, &w, &b).d, naive(&a, cout, k, dil, &w, &b));
-            assert!(r.iter().zip(&e).all(|(p, q)| (p - q).abs() < 1e-4), "{side} {cin} {cout} {k} {dil}");
+            // f16 mempunyai 11 bit; jumlah 54 tap di sini tidak melebihi beberapa unit
+            let had = if separuh() { 2e-2 } else { 1e-4 };
+            assert!(r.iter().zip(&e).all(|(p, q)| (p - q).abs() < had), "{side} {cin} {cout} {k} {dil}");
         }
     }
 

@@ -185,48 +185,84 @@ pub fn apply(p: &Params, px: &mut [u8], stride: usize, w: usize, h: usize) -> bo
     let (low, high) = (lk.low.map(|v| v * am), lk.high.map(|v| v * am));
     let sharp = p.sharp * 1.6;
     let grain = p.grain * 0.09;
-    par::each(px.chunks_mut(stride).take(h).enumerate(), || (), |_, (y, row)| {
-        for x in 0..w {
-            let q = &mut row[x * 4..x * 4 + 4];
-            let mut c = [lut[0][q[0] as usize], lut[1][q[1] as usize], lut[2][q[2] as usize]];
-            if let Some(b) = &base {
-                let (fx, fy) = ((x as f32 + 0.5) * b.w as f32 / w as f32 - 0.5, (y as f32 + 0.5) * b.h as f32 / h as f32 - 0.5);
-                let (fx, fy) = (fx.clamp(0.0, b.w as f32 - 1.0), fy.clamp(0.0, b.h as f32 - 1.0));
-                let (x0, y0) = (fx as usize, fy as usize);
-                let (x1, y1) = ((x0 + 1).min(b.w - 1), (y0 + 1).min(b.h - 1));
-                let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
-                let at = |y: usize| b.d[y * b.w + x0] * (1.0 - tx) + b.d[y * b.w + x1] * tx;
-                let l = at(y0) * (1.0 - ty) + at(y1) * ty;
+    // sampel setiap lajur sama bagi semua baris
+    let lajur: Vec<(usize, usize, f32)> = base.iter().flat_map(|b| {
+        (0..w).map(|x| {
+            let fx = ((x as f32 + 0.5) * b.w as f32 / w as f32 - 0.5).clamp(0.0, b.w as f32 - 1.0);
+            (fx as usize, (fx as usize + 1).min(b.w - 1), fx - fx as usize as f32)
+        })
+    }).collect();
+    // setiap langkah memproses satu baris atau SPAN piksel tanpa cabang, supaya pengkompil menggunakan SIMD
+    par::each(px.chunks_mut(stride).take(h).enumerate(), || (vec![1f32; w], vec![0f32; w]), |(gandaan, tajam), (y, row)| {
+        if let Some(b) = &base {
+            let fy = ((y as f32 + 0.5) * b.h as f32 / h as f32 - 0.5).clamp(0.0, b.h as f32 - 1.0);
+            let (y0, y1) = (fy as usize, (fy as usize + 1).min(b.h - 1));
+            let ty = fy - y0 as f32;
+            let (a, c) = (&b.d[y0 * b.w..][..b.w], &b.d[y1 * b.w..][..b.w]);
+            for (o, &(x0, x1, tx)) in gandaan.iter_mut().zip(&lajur) {
+                *o = (a[x0] * (1.0 - tx) + a[x1] * tx) * (1.0 - ty) + (c[x0] * (1.0 - tx) + c[x1] * tx) * ty;
+            }
+            for o in gandaan.iter_mut() {
+                let l = *o;
                 let dark = (1.0 - l / 0.62).clamp(0.0, 1.0);
                 let lite = ((l - 0.38) / 0.62).clamp(0.0, 1.0);
-                let m = 1.0 + p.shadows * 0.9 * dark * dark * (3.0 - 2.0 * dark) * 0.8 + p.highlights * 0.42 * lite * lite * (3.0 - 2.0 * lite);
-                c = c.map(|v| v * m);
+                *o = 1.0 + p.shadows * 0.9 * dark * dark * (3.0 - 2.0 * dark) * 0.8 + p.highlights * 0.42 * lite * lite * (3.0 - 2.0 * lite);
             }
-            if sharp > 0.0 {
-                let i = y * w + x;
-                let (l, r) = (if x > 0 { i - 1 } else { i }, if x + 1 < w { i + 1 } else { i });
-                let (t, d) = (if y > 0 { i - w } else { i }, if y + 1 < h { i + w } else { i });
-                let m = y8[i] as f32;
-                let e = m - (y8[l] as f32 + y8[r] as f32 + y8[t] as f32 + y8[d] as f32) * 0.25;
+        }
+        if sharp > 0.0 {
+            let m = &y8[y * w..][..w];
+            let (t, d) = (&y8[y.saturating_sub(1) * w..][..w], &y8[(y + 1).min(h - 1) * w..][..w]);
+            let beza = |m: u8, l: u8, r: u8, t: u8, d: u8| {
+                let e = m as f32 - (l as f32 + r as f32 + t as f32 + d as f32) * 0.25;
                 // hingar halus (< 2 tahap) tidak ditajamkan, tepi kuat dihadkan supaya tiada halo
-                let e = (e.abs() - 2.0).max(0.0).min(26.0) * e.signum() / 255.0 * sharp;
-                c = c.map(|v| v + e);
+                ((e.abs() - 2.0).max(0.0).min(26.0) / 255.0 * sharp).copysign(e)
+            };
+            for (x, o) in tajam.iter_mut().enumerate().take(w - 1).skip(1) {
+                *o = beza(m[x], m[x - 1], m[x + 1], t[x], d[x]);
             }
-            c = c.map(|v| {
-                let v = v.clamp(0.0, 1.0);
-                // lengkung S licin yang tetap pada 0, 0.5 dan 1
-                v + contrast * 4.0 * v * (1.0 - v) * (v - 0.5)
-            });
-            let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
-            let top = c[0].max(c[1]).max(c[2]);
-            let spread = top - c[0].min(c[1]).min(c[2]);
-            let s = sat * (1.0 + p.vibrance * 0.9 * (1.0 - spread).max(0.0)) * (1.0 - mono);
-            let n = if grain > 0.0 { noise(x as u32, y as u32) * grain * (1.0 - (l * 2.0 - 1.0).powi(2) * 0.6) } else { 0.0 };
-            for i in 0..3 {
-                let v = l + (c[i] - l) * s;
-                let v = v + low[i] * (1.0 - l) + high[i] * l;
-                let v = v * (1.0 - fade) + fade * 0.55 + n;
-                q[i] = (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+            tajam[0] = beza(m[0], m[0], m[1], t[0], d[0]);
+            tajam[w - 1] = beza(m[w - 1], m[w - 2], m[w - 1], t[w - 1], d[w - 1]);
+        }
+        const SPAN: usize = 16;
+        for (i, q) in row[..w * 4].chunks_mut(SPAN * 4).enumerate() {
+            let (x0, n) = (i * SPAN, q.len() / 4);
+            let mut c = [[0f32; SPAN]; 3];
+            for (x, q) in q.chunks_exact(4).enumerate() {
+                (0..3).for_each(|k| c[k][x] = lut[k][q[k] as usize]);
+            }
+            let (mut m, mut e) = ([1f32; SPAN], [0f32; SPAN]);
+            m[..n].copy_from_slice(&gandaan[x0..x0 + n]);
+            e[..n].copy_from_slice(&tajam[x0..x0 + n]);
+            for c in &mut c {
+                for x in 0..SPAN {
+                    let v = (c[x] * m[x] + e[x]).clamp(0.0, 1.0);
+                    // lengkung S licin yang tetap pada 0, 0.5 dan 1
+                    c[x] = v + contrast * 4.0 * v * (1.0 - v) * (v - 0.5);
+                }
+            }
+            let (mut l, mut s, mut b) = ([0f32; SPAN], [0f32; SPAN], [0f32; SPAN]);
+            for x in 0..SPAN {
+                l[x] = c[0][x] * 0.299 + c[1][x] * 0.587 + c[2][x] * 0.114;
+                let spread = c[0][x].max(c[1][x]).max(c[2][x]) - c[0][x].min(c[1][x]).min(c[2][x]);
+                s[x] = sat * (1.0 + p.vibrance * 0.9 * (1.0 - spread).max(0.0)) * (1.0 - mono);
+            }
+            if grain > 0.0 {
+                for x in 0..SPAN {
+                    let v = l[x] * 2.0 - 1.0;
+                    b[x] = noise((x0 + x) as u32, y as u32) * grain * (1.0 - v * v * 0.6);
+                }
+            }
+            let mut o = [[0u8; SPAN]; 3];
+            for k in 0..3 {
+                for x in 0..SPAN {
+                    let v = l[x] + (c[k][x] - l[x]) * s[x];
+                    let v = v + low[k] * (1.0 - l[x]) + high[k] * l[x];
+                    let v = v * (1.0 - fade) + fade * 0.55 + b[x];
+                    o[k][x] = (v * 255.0 + 0.5) as u8; // `as` mengapit ke 0..=255
+                }
+            }
+            for (x, q) in q.chunks_exact_mut(4).enumerate() {
+                (0..3).for_each(|k| q[k] = o[k][x]);
             }
         }
     });

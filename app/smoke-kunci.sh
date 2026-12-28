@@ -23,6 +23,8 @@ python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tm
 uji_grafik
 [ $LAPIS = 0 ] && timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null && sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
+for o in CusRomWallSettings CusRomWallLauncher; do timeout 60 "$ADB" push "$D/overlay/$o" /product/overlay/ >/dev/null || gagal "overlay $o"; done
+sh "chmod 755 /product/overlay/CusRomWall*; chmod 644 /product/overlay/CusRomWall*/*.apk; restorecon -R /product/overlay"
 hidup
 sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
 pidof_ui() { sh pidof com.android.systemui | tr -d '\r'; }
@@ -95,5 +97,15 @@ sh settings put global cusrom_lock 0; sleep 2; kunci; gambar kunci_android
 sh settings put global cusrom_lock 5; sleep 3
 [ "$(pidof_ui)" = "$B" ] || gagal "SystemUI dimulakan semula"
 adb logcat -d -s CusRomKunci:W AndroidRuntime:E | grep -vE "beginning of" | tail -20
+echo "== entri lalai"
+sh locksettings set-disabled true; sh input keyevent KEYCODE_WAKEUP; sh wm dismiss-keyguard; sh input keyevent 3; sleep 2
+sh cmd overlay list | grep -i cusrom.overlay.wall
+kini() { sh dumpsys activity activities | grep -m1 topResumedActivity | tr -d '\r'; }
+sh am start -W -n com.android.settings/.Settings >/dev/null; sleep 3
+for i in 1 2 3 4; do sh uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; adb exec-out cat /data/local/tmp/u.xml | grep -qiE 'text="Wallpaper( &amp; style)?"' && break; sh input swipe 540 1700 540 900 400; sleep 1.5; done
+gambar tetapan; T="$(adb exec-out cat /data/local/tmp/u.xml | grep -oE 'text="Wallpaper[^"]*"' | head -1 | sed 's/text="//;s/"$//;s/&amp;/\&/')"; tekan "$T" 4; gambar tetapan_buka
+kini; kini | grep -q "$P/.lock" || gagal "Tetapan > Wallpaper tidak membuka halaman CusRom"
+sh input keyevent 3; sleep 1; sh am start -W -a android.intent.action.SET_WALLPAPER -p $P >/dev/null; sleep 2; kini | grep -q "$P/.lock" || gagal "SET_WALLPAPER tidak membuka halaman CusRom"
+tekan "Android wallpapers, colours, icons and fonts" 4; kini; kini | grep -q "com.android.wallpaper" || echo "pemilih Android tiada dalam imej ini"
 lapor_ranap; adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1
 exit $FAIL

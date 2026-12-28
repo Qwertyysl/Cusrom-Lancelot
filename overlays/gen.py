@@ -183,6 +183,18 @@ def main(out):
     <string name="config_systemGallery" translatable="false">my.cusrom.gallery</string>
 </resources>
 """)
+    # Kertas dinding & gaya CusRom di tempat pemilih Android. Pemilih itu kekal (warna, ikon, fon) dan dibuka dari
+    # butang Lagi dalam halaman kita. Tetapan menyorokkan entri ini jika kelasnya tiada.
+    kelas = "my.cusrom.assistant.lock.KertasDinding"
+    for n, target, isi in (
+            ("CusRomWallSettings", "com.android.settings", {"config_wallpaper_picker_package": "my.cusrom.assistant",
+             "config_wallpaper_picker_class": kelas, "config_styles_and_wallpaper_picker_class": kelas}),
+            ("CusRomWallLauncher", "com.android.launcher3", {"wallpaper_picker_package": "my.cusrom.assistant"})):
+        d = os.path.join(src, n)
+        write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+            pkg="my.cusrom.overlay." + n[6:].lower(), target=target, prio=60, label="CusRom"))
+        write(os.path.join(d, "res/values/config.xml"), '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + "".join(
+            f'    <string name="{k}" translatable="false">{v}</string>\n' for k, v in isi.items()) + "</resources>\n")
     # Mod PC: paparan wayarles (Miracast) untuk pancar ke TV; tetingkap desktop dihidupkan oleh
     # Assistant (override_desktop_mode_features) — tidak dipaksa di sini supaya phone kekal biasa
     d = os.path.join(src, "CusRomDesktop")

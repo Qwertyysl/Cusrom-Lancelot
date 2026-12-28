@@ -38,10 +38,10 @@ KAEDAH = {
     "sysui": (),
     "recents": tuple((_R, n, True) for n in ("setOverviewStateEnabled", "onGestureAnimationStart", "onGestureAnimationEnd", "reset",
                                              "loadVisibleTaskData", "isTaskViewVisible"))
-               + tuple((_R, n, False) for n in ("isSplitSelectionActive", "getEnableDrawingLiveTile", "showAsGrid", "setDisallowScrollToClearAll",
+               + tuple((_R, n, False) for n in ("isSplitSelectionActive", "getEnableDrawingLiveTile", "getRunningTaskView", "showAsGrid", "setDisallowScrollToClearAll",
                                                 "switchToScreenshot", "finishRecentsAnimation", "dismissTaskView", "getActionsView",
                                                 "getClearAllButton", "getPagedOrientationHandler", "getTaskOverlayFactory"))
-               + (("Lcom/android/launcher3/PagedView;", "snapToPage", False),
+               + (("Lcom/android/launcher3/PagedView;", "computeScroll", True), ("Lcom/android/launcher3/PagedView;", "snapToPage", False),
                   ("Lcom/android/launcher3/PagedView;", "setCurrentPage", False), ("Lcom/android/launcher3/PagedView;", "getCurrentPage", False),
                   ("Lcom/android/quickstep/views/TaskView;", "getFirstTaskContainer", False),
                   ("Lcom/android/quickstep/views/TaskView;", "getSnapshotViews", False),

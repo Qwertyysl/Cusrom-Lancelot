@@ -25,7 +25,8 @@ import android.widget.TextView;
 import my.cusrom.assistant.R;
 
 /**
- * Kepala Pusat Kawalan gaya iOS: pil privasi (app yang guna kamera / mikrofon / lokasi), baris
+ * Kepala Pusat Kawalan gaya iOS: pil privasi (app yang guna kamera / mikrofon / lokasi; dalam potret ia
+ * mengambil tempat nama operator selagi app itu aktif), baris
  * status (isyarat dan operator setiap SIM, VPN, ikon lokasi / penggera / kunci putaran / Jangan
  * Ganggu, bateri) dan toast ringkas yang menggantikan baris status sekejap bila jubin ditukar.
  * Data SIM dan privasi datang dari servis sistem (Cc.onStatus); selebihnya dibaca di sini.
@@ -37,7 +38,8 @@ final class CcHead {
     private final Context ctx;
     final LinearLayout pill;
     final FrameLayout status;
-    private final LinearLayout row, icons;
+    private final LinearLayout row, icons, simCol;
+    private final FrameLayout slot;
     private final TextView sim1, sim2, vpn, batTxt, toast, pillTxt;
     private final LinearLayout pillDots;
     private final Bars bars;
@@ -77,14 +79,13 @@ final class CcHead {
         pill.addView(pillTxt, ptl);
         pill.setClickable(true);
         pill.setOnClickListener(v -> openPill());
-        // potret: slot pil sentiasa dikhaskan (INVISIBLE) supaya grid tidak melompat bila status tiba
-        pill.setVisibility(land ? View.GONE : View.INVISIBLE);
+        pill.setVisibility(View.GONE);
 
         status = new FrameLayout(ctx);
         row = new LinearLayout(ctx);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
-        LinearLayout simCol = new LinearLayout(ctx);
+        simCol = new LinearLayout(ctx);
         simCol.setOrientation(LinearLayout.VERTICAL);
         LinearLayout l1 = new LinearLayout(ctx);
         l1.setGravity(Gravity.CENTER_VERTICAL);
@@ -111,6 +112,12 @@ final class CcHead {
         sim2.setEllipsize(TextUtils.TruncateAt.END);
         simCol.addView(sim2);
         row.addView(simCol, new LinearLayout.LayoutParams(0, -2, 1));
+        slot = new FrameLayout(ctx);
+        slot.setVisibility(View.GONE);
+        if (!land) {
+            slot.addView(pill, new FrameLayout.LayoutParams(-2, dp(26), Gravity.CENTER_VERTICAL | Gravity.START));
+            row.addView(slot, new LinearLayout.LayoutParams(0, -2, 1));
+        }
 
         icons = new LinearLayout(ctx);
         icons.setGravity(Gravity.CENTER_VERTICAL);
@@ -264,7 +271,7 @@ final class CcHead {
         shownPriv = priv == null ? null : priv.clone();
         if (priv == null || priv.length == 0) {
             if (pillPkg != null) Log.i(Cc.TAG, "privasi: tiada");
-            pill.setVisibility(land ? View.GONE : View.INVISIBLE);
+            pil(false);
             pillPkg = null;
             return;
         }
@@ -299,7 +306,13 @@ final class CcHead {
         pillTxt.setText(s);
         if (!pkg.equals(pillPkg)) Log.i(Cc.TAG, "privasi: " + pkg + " " + kinds + (priv.length > 1 ? " +" + (priv.length - 1) : ""));
         pillPkg = pkg;
-        pill.setVisibility(View.VISIBLE);
+        pil(true);
+    }
+
+    private void pil(boolean on) {
+        pill.setVisibility(on ? View.VISIBLE : View.GONE);
+        slot.setVisibility(on ? View.VISIBLE : View.GONE);
+        simCol.setVisibility(on && !land ? View.GONE : View.VISIBLE);
     }
 
     private void openPill() {

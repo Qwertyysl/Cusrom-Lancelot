@@ -29,6 +29,8 @@ public final class KunciStore {
     /** Settings.Global: 0 = skrin kunci Android; selain itu nombor versi yang naik pada setiap perubahan. */
     public static final String KEY = "cusrom_lock";
 
+    static final int KUNCI = 0, DUA = 1, UTAMA = 2;
+
     private KunciStore() { }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("skrin_kunci", 0); }
@@ -78,7 +80,7 @@ public final class KunciStore {
      * Pasang kertas dinding skrin kunci dan subjeknya. `at`: piksel gambar -> piksel skrin seperti yang dilihat.
      * `mask` null = tanpa subjek; `utama` = gambar yang sama untuk skrin utama juga.
      */
-    static void apply(Context c, Bitmap photo, Bitmap mask, Matrix at, Jam jam, ColorFilter penapis, boolean utama) throws Exception {
+    static void apply(Context c, Bitmap photo, Bitmap mask, Matrix at, Jam jam, ColorFilter penapis, int ke) throws Exception {
         int[] s = screen(c);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
         p.setColorFilter(penapis);
@@ -89,7 +91,8 @@ public final class KunciStore {
         new Canvas(out).drawBitmap(photo, m, p);
         WallpaperManager wm = WallpaperManager.getInstance(c);
         // dua panggilan: skrin kunci mesti ada nombor kertas dindingnya sendiri
-        if (utama && wm.setBitmap(out, null, true, WallpaperManager.FLAG_SYSTEM) == 0) throw new IllegalStateException("skrin utama ditolak");
+        if (ke != KUNCI && wm.setBitmap(out, null, true, WallpaperManager.FLAG_SYSTEM) == 0) throw new IllegalStateException("skrin utama ditolak");
+        if (ke == UTAMA) { out.recycle(); return; }          // jam dan gambar skrin kunci tidak disentuh
         int id = wm.setBitmap(out, null, false, WallpaperManager.FLAG_LOCK);
         if (id == 0) throw new IllegalStateException("kertas dinding ditolak");
         SharedPreferences.Editor e = prefs(c).edit().putInt("wall", id).remove("box");

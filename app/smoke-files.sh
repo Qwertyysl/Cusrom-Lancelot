@@ -113,8 +113,19 @@ echo "== nama baharu dan cari"
 folder $A/Ujian; tekan kosong 1 0 800; tekan Rename 2; gambar nama; sh input text Baharu; sleep 1; tekan OK 2; wujud $A/Ujian/Baharu || gagal "nama tidak bertukar"
 folder $A; tekan Search 2; sh input text nota; sleep 4; gambar cari; adb logcat -d -s CusRomFail | grep "carian tamat" | tail -1 | grep -qv "tamat 0" || gagal "carian kosong"
 
+echo "== pengurus fail lalai"     # sama seperti CusRomGestureService.failLalai dalam ROM
+D_UI=$(sh pm list packages | tr -d '\r' | grep -oE "com\.(google\.)?android\.documentsui$" | head -1)
+for k in LauncherActivity ViewDownloadsActivity; do sh pm disable $D_UI/com.android.documentsui.$k; done; sleep 2
+siapa() { sh cmd package query-activities --brief "$@" | tr -d '\r' | grep /; }
+siapa -a android.intent.action.MAIN -c android.intent.category.APP_FILES; siapa -a android.intent.action.MAIN -c android.intent.category.APP_FILES | grep -q documentsui && gagal "ikon DocumentsUI masih ada"
+sh am start -W -a android.intent.action.VIEW_DOWNLOADS >/dev/null; sleep 2; gambar muat_turun
+sh dumpsys activity activities | grep -m1 topResumedActivity | grep -q my.cusrom.files || gagal "Muat turun tidak dibuka dalam Fail"
+siapa -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE -t "'*/*'" | grep -q documentsui || gagal "pemilih fail untuk app lain hilang"
+
 echo "== kelajuan (MB/s, storan sama)"
-sh "cd $A/Ujian; sync; time cp filem.bin tuju/cp.bin" 2>&1 | grep real
+# cakera mesti senyap dan cache kosong sebelum setiap satu, jika tidak yang kedua menanggung tulisan yang pertama
+senyap() { sh "sync; echo 3 > /proc/sys/vm/drop_caches"; sleep 3; }
+for i in 1 2; do senyap; sh "cd $A/Ujian; time cp filem.bin tuju/cp$i.bin" 2>&1 | grep real; done; senyap
 adb logcat -c; folder $A/Ujian; tekan filem.bin 1 0 800; tekan Copy 1; tekan tuju 2; tekan "Copy here" 0; tunggu 0
 adb logcat -d -v epoch -s CusRomFail | grep -E "mula 0|tamat op=0"
 adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1

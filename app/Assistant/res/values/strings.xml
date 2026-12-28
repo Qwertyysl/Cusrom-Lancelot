@@ -757,6 +757,7 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="cc_edit_hint">Hold a tile and drag it to move. Drag its bottom-right corner to resize.</string>
     <string name="cc_selected">%1$s, %2$d × %3$d</string>
     <string name="cc_power">Power menu</string>
+    <string name="cc_settings">Settings</string>
     <string name="cc_no_media">Not playing</string>
     <string name="cc_prev">Previous</string>
     <string name="cc_next">Next</string>
@@ -984,9 +985,12 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="kunci_sunting">Preview. Tap to edit, swipe for another style.</string>
     <string name="kunci_ke_kunci">Lock screen</string>
     <string name="kunci_ke_dua">Lock and home screen</string>
+    <string name="kunci_ke_utama">Home screen</string>
+    <string name="kunci_lagi">More</string>
+    <string name="kunci_lagi_sub">Android wallpapers, colours, icons and fonts</string>
     <string name="kunci_asal">Use the Android clock again</string>
     <string name="kunci_memasang">Applying…</string>
-    <string name="kunci_selesai">Lock screen updated</string>
+    <string name="kunci_selesai">Wallpaper updated</string>
     <string name="kunci_gagal">Could not set the wallpaper. Try another photo.</string>
     <string name="rc_title">Recent apps</string>
     <string name="rc_android">Android</string>

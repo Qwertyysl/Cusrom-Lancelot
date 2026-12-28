@@ -65,6 +65,12 @@ gaya() {
   A="$(atas)"; if [ $g = 1 ]; then sh input tap $((W*4/100)) $((T/2)); else sh input tap $((W/3)) $((T/2)); fi; sleep 3; gambar "gaya${g}_buka"
   B="$(atas)"; echo "sebelum: $A"; echo "selepas: $B"; grep -q "$L" <<<"$B" && { gagal "gaya $g: ketik kad tidak membuka app"; sebab; }
   adb logcat -c; isyarat; gambar "gaya${g}_isyarat"; log | grep -q "masuk gaya $g" || { gagal "gaya $g tidak masuk selepas isyarat"; sebab; }
+  # app masih hidup di belakang lubang kad depan: kad mesti kekal sepadan dengannya di tengah tatalan dan selepasnya
+  if [ $g = 1 ]; then
+    sh input motionevent DOWN $((W*30/100)) $((T/2)); sh input motionevent MOVE $((W*40/100)) $((T/2)); sh input motionevent MOVE $((W*55/100)) $((T/2)); sleep 0.5; gambar gaya1_hidup_tengah
+    sh input motionevent MOVE $((W*85/100)) $((T/2)); sh input motionevent UP $((W*85/100)) $((T/2)); sleep 1.5; gambar gaya1_hidup_tatal
+    tarik $((W*70/100)) $((T/2)) $((W*20/100)) $((T/2)); sleep 1.5; gambar gaya1_hidup_balik
+  fi
   sh input keyevent 3; sleep 2; gambar "gaya${g}_utama"
 }
 gelap() { local g; sh cmd uimode night yes; sleep 3; for g in 1 3; do sh settings put global cusrom_recents $g; sleep 1; sh input keyevent KEYCODE_APP_SWITCH; sleep 3; gambar gelap$g; sh input keyevent 3; sleep 1; done; sh cmd uimode night no; sleep 3; }

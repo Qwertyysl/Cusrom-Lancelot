@@ -157,7 +157,24 @@ impl Stack {
         let limit = self.rules.luma;
         let rej = par::rows(&mut self.y, w, || 0u64, |rej, r, acc| {
             let sy = (r as i32 + dy).clamp(0, h as i32 - 1) as usize;
-            for ((x, a), &rf) in acc.iter_mut().enumerate().zip(&ref_y[r * w..]) {
+            let rf = &ref_y[r * w..][..w];
+            if y.ps == 1 {
+                // lajur yang mempunyai piksel sepadan; tepi yang terkeluar mengambil rujukan
+                let (a, b) = ((-dx).clamp(0, w as i32) as usize, (w as i32 - dx).clamp(0, w as i32) as usize);
+                let src = &y.data[(sy * y.rs).wrapping_add_signed(a as isize + dx as isize)..][..b - a];
+                let mut n = 0u32;
+                for ((o, &v), &rf) in acc[a..b].iter_mut().zip(src).zip(&rf[a..b]) {
+                    let jauh = i32::from(v.abs_diff(rf)) > limit;
+                    *o += u16::from(if jauh { rf } else { v });
+                    n += u32::from(jauh);
+                }
+                *rej += u64::from(n);
+                for x in (0..a).chain(b..w) {
+                    acc[x] += u16::from(rf[x]);
+                }
+                return;
+            }
+            for ((x, a), &rf) in acc.iter_mut().enumerate().zip(rf) {
                 let sx = x as i32 + dx;
                 let mut val = if sx < 0 || sx >= w as i32 { rf } else { y.at(sx as usize, sy) };
                 if (i32::from(val) - i32::from(rf)).abs() > limit {
@@ -245,7 +262,10 @@ impl Stack {
 /// `Math.round(float)` Java: floor(x + 0.5), bukan jauh dari sifar.
 #[inline]
 pub fn jround(v: f32) -> i32 {
-    (f64::from(v) + 0.5).floor() as i32
+    // bahagian pecahan tepat dalam f32, jadi hasilnya sama dengan laluan f64 dan boleh divektorkan
+    let i = v as i32;
+    let f = v - i as f32;
+    i + i32::from(f >= 0.5) - i32::from(f < -0.5)
 }
 
 /// ARGB legap dari saluran 0..=255.

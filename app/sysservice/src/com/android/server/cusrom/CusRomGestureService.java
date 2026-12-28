@@ -128,6 +128,25 @@ public final class CusRomGestureService extends SystemService {
     private static final String KEY_HELPER_SEEDED = "cusrom_helper_seeded";
 
     /**
+     * Fail CusRom ialah pengurus fail lalai: ikon dan pintasan Muat turun DocumentsUI dimatikan. DocumentsUI sendiri
+     * kekal kerana ia pemilih fail (Buka / Simpan) untuk semua app. Tanpa Fail CusRom, kedua-duanya dipulihkan.
+     */
+    private static void failLalai(Context c) {
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        int mahu;
+        try {
+            mahu = pm.getApplicationInfo("my.cusrom.files", 0).enabled ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { mahu = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT; }
+        for (String k : new String[] {"LauncherActivity", "ViewDownloadsActivity"}) try {
+            android.content.ComponentName n = new android.content.ComponentName("com.android.documentsui", "com.android.documentsui." + k);
+            if (pm.getComponentEnabledSetting(n) == mahu) continue;
+            pm.setComponentEnabledSetting(n, mahu, android.content.pm.PackageManager.DONT_KILL_APP);
+            Slog.i(TAG, "DocumentsUI " + k + " -> " + mahu);
+        } catch (Throwable t) { Slog.w(TAG, "pengurus fail", t); }
+    }
+
+    /**
      * Daftar servis pembantu Assistant (hos Pusat Kawalan, pulau, Game Space) dalam senarai
      * kebolehcapaian SEBELUM pengguna dimulakan, sekali sahaja. Dulu hanya Assistant sendiri yang
      * mendaftarkannya, dalam penerima BOOT_COMPLETED. Pada boot pertama isyarat itu lambat sampai,
@@ -164,6 +183,7 @@ public final class CusRomGestureService extends SystemService {
             GameScaler gs = gameScaler;
             if (gs != null) handler.post(gs::apply);
             // Optimumkan app (thread sendiri, 90 s selepas boot) dengan pemberitahuan kemajuan
+            handler.post(() -> failLalai(getContext()));
             try { new BootDexopt(getContext()).start(); } catch (Throwable t) { Slog.e(TAG, "dexopt", t); }
             return;
         }

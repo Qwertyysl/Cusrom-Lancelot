@@ -406,6 +406,14 @@
             android:permission="my.cusrom.permission.SUITE"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:theme="@style/Theme.Assistant" />
+        <!-- pintu awam: Tetapan > Kertas dinding & gaya dan tekan lama skrin utama (overlays/gen.py) -->
+        <activity-alias android:name=".lock.KertasDinding" android:targetActivity=".lock.GayaActivity"
+            android:label="@string/kunci_title" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SET_WALLPAPER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity android:name=".notif.NotifStyleActivity" android:label="@string/uiux_title"
             android:exported="false" android:theme="@style/Theme.Assistant" />
         <!-- Tekan lama jubin QS: penghala tanpa UI (lampu suluh / DNS) -->

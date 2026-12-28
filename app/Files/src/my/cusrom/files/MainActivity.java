@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
 
     /** Extra "folder": buka terus folder itu (pintasan dari app CusRom lain). Paparan sahaja. */
     private void terus(Intent i) {
-        String p = i == null ? null : i.getStringExtra("folder");
+        String p = i == null ? null : "android.intent.action.VIEW_DOWNLOADS".equals(i.getAction()) ? Storan.muatTurun() : i.getStringExtra("folder");
         if (p != null && p.startsWith("/storage/")) pergi(new Tempat(DIR, p, 0));
     }
 

@@ -16,7 +16,7 @@ pub struct Grade {
     w: usize,
     halo: Option<Halo>,
     /// RGB float supaya pencampuran tidak menukar jenis setiap piksel.
-    lut: Option<Vec<[f32; 3]>>,
+    lut: Option<Vec<[f32; 4]>>,
     mix: f32,
     grain: f32,
 }
@@ -60,42 +60,29 @@ impl Halo {
         Some(Halo { mask: m.iter().map(|&v| v as f32 / 255.0).collect(), sw, sh, amount })
     }
 
-    #[inline]
-    fn apply(&self, x: usize, y: usize, c: [i32; 3]) -> [i32; 3] {
-        let (hy, hx) = ((y as f32 / 8.0).min(self.sh as f32 - 1.001), (x as f32 / 8.0).min(self.sw as f32 - 1.001));
-        let (iy, ix) = (hy as usize, hx as usize);
-        let (fy, fx) = (hy - iy as f32, hx - ix as f32);
-        let i = iy * self.sw + ix;
-        let m = &self.mask;
-        let v = (m[i] * (1.0 - fx) + m[i + 1] * fx) * (1.0 - fy)
-            + (m[i + self.sw] * (1.0 - fx) + m[i + self.sw + 1] * fx) * fy;
-        let k = v * self.amount * 0.45 * 255.0;
-        [
-            (c[0] + jround(k)).min(255),
-            (c[1] + jround(k * 0.28)).min(255),
-            (c[2] + jround(k * 0.12)).min(255),
-        ]
+    /// Baris `y` bagi topeng penuh saiz, dalam unit cahaya yang ditambah.
+    fn baris(&self, y: usize, xs: &[(usize, f32)], out: &mut [f32]) {
+        let hy = (y as f32 / 8.0).min(self.sh as f32 - 1.001);
+        let fy = hy - hy as usize as f32;
+        let (a, b) = self.mask[hy as usize * self.sw..].split_at(self.sw);
+        for (o, &(i, fx)) in out.iter_mut().zip(xs) {
+            let v = (a[i] * (1.0 - fx) + a[i + 1] * fx) * (1.0 - fy) + (b[i] * (1.0 - fx) + b[i + 1] * fx) * fy;
+            *o = v * self.amount * 0.45 * 255.0;
+        }
     }
 }
 
 #[inline]
-fn sample(lut: &[[f32; 3]], c: [i32; 3], mix: f32) -> [i32; 3] {
-    let f = c.map(|v| v as f32 * (N - 1) as f32 / 255.0);
-    let lo = f.map(|v| v as usize);
-    let hi = lo.map(|v| (v + 1).min(N - 1));
-    let d = [f[0] - lo[0] as f32, f[1] - lo[1] as f32, f[2] - lo[2] as f32];
-    let at = |b: usize, g: usize, r: usize| &lut[(b * N + g) * N + r];
-    let p = [
-        at(lo[2], lo[1], lo[0]), at(lo[2], lo[1], hi[0]), at(lo[2], hi[1], lo[0]), at(lo[2], hi[1], hi[0]),
-        at(hi[2], lo[1], lo[0]), at(hi[2], lo[1], hi[0]), at(hi[2], hi[1], lo[0]), at(hi[2], hi[1], hi[0]),
-    ];
-    std::array::from_fn(|ch| {
-        let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
-        let e = |i: usize| lerp(p[i][ch], p[i + 1][ch], d[0]);
-        let v = lerp(lerp(e(0), e(2), d[1]), lerp(e(4), e(6), d[1]), d[2]);
-        let src = c[ch] as f32;
-        jround(src + (v - src) * mix).clamp(0, 255)
-    })
+fn sample(lut: &[[f32; 4]; N * N * N], titik: &[(usize, usize, f32); 256], c: [i32; 3], mix: f32) -> [i32; 3] {
+    let [(r0, r1, dr), (g0, g1, dg), (b0, b1, db)] = c.map(|v| titik[(v & 255) as usize]);
+    let at = |b: usize, g: usize, r: usize| lut[((b * N + g) * N + r).min(N * N * N - 1)];
+    // empat unsur setiap titik (yang keempat tidak dipakai): satu daftar SIMD setiap langkah
+    let lerp = |a: [f32; 4], b: [f32; 4], t: f32| -> [f32; 4] { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) };
+    let e = |b: usize, g: usize| lerp(at(b, g, r0), at(b, g, r1), dr);
+    let v = lerp(lerp(e(b0, g0), e(b0, g1), dg), lerp(e(b1, g0), e(b1, g1), dg), db);
+    let src = [c[0] as f32, c[1] as f32, c[2] as f32, 0.0];
+    let o: [i32; 4] = std::array::from_fn(|i| jround(src[i] + (v[i] - src[i]) * mix).clamp(0, 255));
+    [o[0], o[1], o[2]]
 }
 
 #[inline]
@@ -129,7 +116,7 @@ impl Grade {
                 None => None,
             },
             lut: lut.map(|l| {
-                l.chunks_exact(3).map(|c| [c[0].into(), c[1].into(), c[2].into()]).collect()
+                l.chunks_exact(3).map(|c| [c[0].into(), c[1].into(), c[2].into(), 0.0]).collect()
             }),
             mix,
             grain,
@@ -141,20 +128,38 @@ impl Grade {
         if !px.len().is_multiple_of(self.w) {
             return false;
         }
-        par::rows(px, self.w, || (), |_, r, line| {
+        // kedudukan setiap lajur dan setiap tahap warna dikira sekali sahaja
+        let xs: Vec<(usize, f32)> = self.halo.iter().flat_map(|h| {
+            (0..self.w).map(|x| {
+                let hx = (x as f32 / 8.0).min(h.sw as f32 - 1.001);
+                (hx as usize, hx - hx as usize as f32)
+            })
+        }).collect();
+        let titik: [(usize, usize, f32); 256] = std::array::from_fn(|v| {
+            let f = v as f32 * (N - 1) as f32 / 255.0;
+            (f as usize, (f as usize + 1).min(N - 1), f - f as usize as f32)
+        });
+        let lut = self.lut.as_deref().and_then(|l| <&[[f32; 4]; N * N * N]>::try_from(l).ok());
+        par::rows(px, self.w, || vec![0f32; xs.len()], |cahaya, r, line| {
             let y = y0 + r;
-            for (x, p) in line.iter_mut().enumerate() {
-                let mut c = [(*p >> 16) & 255, (*p >> 8) & 255, *p & 255];
-                if let Some(h) = &self.halo {
-                    c = h.apply(x, y, c);
+            if let Some(h) = &self.halo {
+                h.baris(y, &xs, cahaya);
+                for (p, &k) in line.iter_mut().zip(&*cahaya) {
+                    let tambah = |s: u32, k: f32| (((*p >> s) & 255) + jround(k)).min(255);
+                    *p = argb(tambah(16, k), tambah(8, k * 0.28), tambah(0, k * 0.12));
                 }
-                if let Some(l) = &self.lut {
-                    c = sample(l, c, self.mix);
+            }
+            if let Some(l) = lut {
+                for p in line.iter_mut() {
+                    let c = sample(l, &titik, [(*p >> 16) & 255, (*p >> 8) & 255, *p & 255], self.mix);
+                    *p = argb(c[0], c[1], c[2]);
                 }
-                if self.grain > 0.0 {
-                    c = grain(x, y, c, self.grain);
+            }
+            if self.grain > 0.0 {
+                for (x, p) in line.iter_mut().enumerate() {
+                    let c = grain(x, y, [(*p >> 16) & 255, (*p >> 8) & 255, *p & 255], self.grain);
+                    *p = argb(c[0], c[1], c[2]);
                 }
-                *p = argb(c[0], c[1], c[2]);
             }
         });
         true

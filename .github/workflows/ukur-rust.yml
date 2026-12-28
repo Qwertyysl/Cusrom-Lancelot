@@ -1,0 +1,51 @@
+# Ukur laluan berat Rust pada ARM64 sebenar: kod semasa berbanding commit asas, mesin dan gambar yang sama.
+name: Ukur Rust
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["app/rust/**", ".github/workflows/ukur-rust.yml"]
+
+permissions:
+  contents: read
+
+env:
+  ASAS: 6e30bbd
+
+jobs:
+  ukur:
+    name: Ukur Rust (ARM64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Bina kedua-dua versi
+        run: |
+          git worktree add ../asas "$ASAS"
+          for c in core fail; do mkdir -p ../asas/app/rust/$c/examples; cp app/rust/$c/examples/ukur.rs ../asas/app/rust/$c/examples/; done
+          for d in .. .; do [ $d = . ] && r=$PWD || r=$PWD/../asas; (cd $r/app/rust && cargo build --release --locked -p cusrom-core --example ukur && cargo build --release --locked --target-dir target/fail -p cusfail --example ukur) & done; wait
+      - name: Ujian pada ARM64
+        run: cd app/rust && cargo test --release --locked -p cusrom-core -p cusfail
+      - name: Sebelum dan selepas
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"; grep -m1 -oE "asimdhp" /proc/cpuinfo
+          for i in 1 2; do for v in asas baru; do
+            [ $v = asas ] && r=../asas || r=.
+            UKUR_TOPENG=$v.topeng $r/app/rust/target/release/examples/ukur app/Gallery/res/raw/subjek.bin > $v.$i
+            mkdir -p tmp-$v; $r/app/rust/target/fail/release/examples/ukur tmp-$v >> $v.$i; rm -rf "tmp-$v"
+          done; done
+          python3 - <<'PY'
+          def baca(v):
+              r = {}
+              for i in "12":
+                  for l in open(f"{v}.{i}"):
+                      if l.startswith("UKUR "):
+                          n, t, h = l[5:].strip().split("|"); r[n] = (min(float(t), r.get(n, (9e9,))[0]), h)
+              return r
+          a, b = baca("asas"), baca("baru")
+          for n in a: print(f"UKUR {n}: {a[n][0]:.1f} -> {b[n][0]:.1f} ms ({a[n][0] / b[n][0]:.2f}x) {'sama' if a[n][1] == b[n][1] else 'berbeza'}")
+          p, q = open("asas.topeng", "rb").read(), open("baru.topeng", "rb").read()
+          d = [abs(x - y) for x, y in zip(p, q)]
+          print(f"UKUR topeng: beza purata {sum(d) / len(d):.3f}/255, paling besar {max(d)}, piksel bertukar pihak {sum((x > 127) != (y > 127) for x, y in zip(p, q))} daripada {len(d)}")
+          PY

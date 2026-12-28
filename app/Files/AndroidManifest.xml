@@ -34,6 +34,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.APP_FILES" />
             </intent-filter>
+            <!-- pemberitahuan muat turun dan app yang membuka folder Muat turun -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_DOWNLOADS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <service android:name=".Tugas" android:exported="false" android:foregroundServiceType="dataSync" />

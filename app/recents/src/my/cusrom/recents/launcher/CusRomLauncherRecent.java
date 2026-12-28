@@ -55,8 +55,9 @@ import java.util.Locale;
  * LauncherRecentsView dalam overview_panel.xml kepada kelas ini (nama mesti 47 aksara).
  *
  * Launcher tetap menyusun, menatal dan melancarkan kad seperti biasa; kad hanya DILUKIS di tempat lain melalui
- * View.setAnimationMatrix, yang tidak disentuh oleh launcher. Semasa gerak isyarat, app yang berjalan ialah
- * permukaan lain di bawah tetingkap ini, jadi gaya hanya masuk selepas app itu bertukar menjadi gambar.
+ * View.setAnimationMatrix, yang tidak disentuh oleh launcher. App yang sedang berjalan ialah permukaan lain di
+ * bawah tetingkap ini dan kad depannya hanya lubang. Tindanan tidak pernah mengalihkan kad depan, jadi app itu
+ * kekal hidup dan susunan sudah siap sepanjang gerak isyarat; grid mengalihkannya, jadi ia menunggu gambar dahulu.
  * Sebarang ralat = Recents Android kembali. Tiga kali ranap sejurus selepas gaya masuk = gaya dimatikan.
  */
 public final class CusRomLauncherRecent extends LauncherRecentsView implements ViewTreeObserver.OnPreDrawListener {
@@ -74,7 +75,11 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     private float t;
     private ValueAnimator anim;
 
-    private final Matrix m = new Matrix(), n = new Matrix();
+    private final Matrix m = new Matrix(), n = new Matrix(), kosong = new Matrix();
+    /** Matriks terakhir setiap paparan (skala, x, y): tiada kerja atau objek baharu jika tidak berubah */
+    private final java.util.WeakHashMap<View, float[]> akhir = new java.util.WeakHashMap<>();
+    private final float[] nilai = new float[9];
+    private final ArrayList<TaskView> senarai = new ArrayList<>();
     private final Rect r = new Rect();
     private final RectF petak = new RectF();
     private final Path potong = new Path();
@@ -165,7 +170,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         buka = -1;
         if (menu != null) menu.dismiss();
         for (int i = getChildCount() - 1; i >= 0; i--) {
-            getChildAt(i).setAnimationMatrix(null);
+            tetap(getChildAt(i), kosong);
             if (getChildAt(i) instanceof TaskView) cip((TaskView) getChildAt(i), 1);
         }
         invalidate();
@@ -175,32 +180,44 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         super.setOverviewStateEnabled(on);
         dalam = on;
         if (gaya <= ASAL) return;
-        if (on) { pudar(1); kiraRam(); tunggu(); }
+        if (on && gaya == TINDAN && !isyarat) sedia();
+        if (on) { pudar(1); utama.postDelayed(this::kiraRam, 320); tunggu(); }     // selepas animasi masuk
         else { pudar(0); if (menu != null) menu.dismiss(); }
     }
 
     @Override public void onGestureAnimationStart(GroupedTaskInfo i) {
         isyarat = true;
-        lepas();
+        if (gaya == TINDAN) sedia(); else lepas();
         super.onGestureAnimationStart(i);
     }
 
     @Override public void onGestureAnimationEnd() {
         super.onGestureAnimationEnd();
         isyarat = false;
-        if (dalam) tunggu();
+        // tukar app pantas juga tamat di sini; hanya isyarat yang berakhir dalam Recents mempunyai app hidup
+        if (dalam && getEnableDrawingLiveTile()) tunggu();
     }
 
     @Override public void reset() { super.reset(); lepas(); }
+
+    /** Tindanan penuh serta-merta: kad lama sudah berada di bawah kad depan sebelum ia kelihatan. */
+    private void sedia() {
+        if (anim != null) anim.cancel();
+        t = isSplitSelectionActive() ? 0 : 1;
+        invalidate();
+    }
 
     private void tunggu() {
         if (menunggu || gaya <= ASAL) return;
         menunggu = true;
         utama.post(() -> {
             menunggu = false;
-            if (!dalam || isyarat || gaya <= ASAL || t == 1) return;
+            if (!dalam || isyarat || gaya <= ASAL || t == 1 && gaya != TINDAN) return;
             try {
-                if (gaya != BESAR && getEnableDrawingLiveTile())
+                List<TaskView> l = kad();
+                // app hidup yang bukan kad pertama akan dialihkan oleh tindanan apabila ditatal
+                boolean alih = gaya == GRID || gaya == TINDAN && !l.isEmpty() && l.get(0) != getRunningTaskView();
+                if (alih && getEnableDrawingLiveTile())
                     switchToScreenshot(() -> finishRecentsAnimation(true, false, () -> utama.post(this::masuk)));
                 else masuk();
             } catch (Throwable e) { gagal("masuk", e); }
@@ -211,12 +228,12 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         if (!dalam || isyarat || gaya <= ASAL) return;
         if (!ditanda) {                            // sekali bagi setiap proses: ranap berulang bermula dengan proses baharu
             ditanda = true;
-            simpan().edit().putInt(CUBA, simpan().getInt(CUBA, 0) + 1).commit();
+            simpan().edit().putInt(CUBA, simpan().getInt(CUBA, 0) + 1).apply();
             utama.postDelayed(() -> simpan().edit().putInt(CUBA, 0).apply(), 3000);
         }
         Log.i(TAG, "masuk gaya " + gaya + ", kad " + kad().size() + ", putaran " + putaran());
-        gerak(1, 360, null);
-        loadVisibleTaskData();
+        if (gaya == TINDAN) sedia();
+        else { gerak(1, 360, null); loadVisibleTaskData(); }
     }
 
     private void gerak(float ke, int ms, Runnable habis) {
@@ -236,9 +253,9 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     // ---------------------------------------------------------------- susunan
     /** Kad mengikut turutan, terbaharu dahulu. */
     private List<TaskView> kad() {
-        ArrayList<TaskView> l = new ArrayList<>();
-        for (int i = 0; i < getChildCount(); i++) if (getChildAt(i) instanceof TaskView) l.add((TaskView) getChildAt(i));
-        return l;
+        senarai.clear();
+        for (int i = 0, n = getChildCount(); i < n; i++) if (getChildAt(i) instanceof TaskView) senarai.add((TaskView) getChildAt(i));
+        return senarai;
     }
 
     private int putaran() { return getPagedOrientationHandler() == null ? 0 : Math.round(getPagedOrientationHandler().getDegreesRotated()) % 360; }
@@ -260,6 +277,12 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
             susun();
         } catch (Throwable e) { gagal("susun", e); }
         return true;
+    }
+
+    /** Launcher menggerakkan tatalan di sini, iaitu selepas onPreDraw: tanpa susunan semula, kad belakang tertinggal satu bingkai. */
+    @Override public void computeScroll() {
+        super.computeScroll();
+        if (gaya == TINDAN && aktif()) try { susun(); } catch (Throwable e) { gagal("tatal", e); }
     }
 
     private void susun() {
@@ -291,10 +314,16 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         tetap(k.getIconView(), n);
     }
 
-    private static void tetap(View v, Matrix m) {
-        Matrix a = v.getAnimationMatrix();
-        if (m.isIdentity()) { if (a != null) v.setAnimationMatrix(null); }
-        else if (!m.equals(a)) v.setAnimationMatrix(new Matrix(m));
+    private void tetap(View v, Matrix m) {
+        m.getValues(nilai);
+        float s = nilai[Matrix.MSCALE_X], x = nilai[Matrix.MTRANS_X], y = nilai[Matrix.MTRANS_Y];
+        boolean biasa = s == 1 && x == 0 && y == 0;
+        float[] a = akhir.get(v);
+        if (a == null) { if (biasa) return; akhir.put(v, a = new float[] {1, 0, 0}); }
+        if (a[0] == s && a[1] == x && a[2] == y) return;
+        a[0] = s; a[1] = x; a[2] = y;
+        v.setAnimationMatrix(biasa ? null : m);     // RenderNode menyalin nilainya
+        if (v.getParent() == this) invalidate();    // potongan dalam drawChild bergantung pada kad sebelah
     }
 
     /** Jarak bertanda antara kad dengan kad yang lebih lama. */
@@ -309,12 +338,45 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         return p / jarak;
     }
 
+    /** Kad ke-HAD dan yang lebih lama terlindung sepenuhnya, jadi ia tidak dilukis langsung. */
+    private static final float HAD = 4;
+    /** Jarak tengah kad daripada kad depan (nisbah lebar kad); mendatar tepat pada HAD. */
+    private static float tumpuk(float d) { float u = 1 - Math.min(d, HAD) / HAD; return 0.33f * (1 - u * u * u); }
+    private static float kecil(float d) { return 1 / (1 + 0.055f * Math.min(d, HAD)); }
+
+    /**
+     * Lukis hanya jalur kad lama yang terkeluar dari kad di depannya: tanpa ini setiap piksel dilukis sekali bagi
+     * setiap app dalam tindanan. Kad depan yang pudar, ditarik atau diputar tidak melindungi apa-apa.
+     */
+    private boolean lukisTindan(Canvas c, TaskView v, long masa) {
+        List<TaskView> l = kad();
+        int i = l.indexOf(v);
+        boolean tegak = putaran() % 180 != 0;
+        float j = jarak(l, tegak), d = halaman(v, tegak, j);
+        if (i < 1 || d <= 0) return super.drawChild(c, v, masa);
+        TaskView a = l.get(i - 1);
+        boolean lindung = a.getVisibility() == VISIBLE && a.getAlpha() == 1 && a.getScaleX() == v.getScaleX() && a.getRotation() == v.getRotation()
+                && Math.abs(tegak ? a.getTranslationX() - v.getTranslationX() : a.getTranslationY() - v.getTranslationY()) < 1;
+        if (!lindung) return super.drawChild(c, v, masa);
+        if (d >= HAD) return false;
+        float p = halaman(a, tegak, j), saiz = tegak ? a.getHeight() : a.getWidth(), arah = Math.signum(j);
+        float tengah = (tegak ? getScrollY() + getHeight() / 2f : getScrollX() + getWidth() / 2f) + (p <= 0 ? p * j : tumpuk(p) * arah * saiz);
+        // tepi kad depan pada sisi kad lama, ditambah ruang bucu bulatnya
+        float tepi = tengah + arah * (saiz * (p <= 0 ? 1 : kecil(p)) / 2 - 40 * dp);
+        float besar = 1e5f;
+        int s = c.save();
+        if (tegak) c.clipRect(-besar, arah < 0 ? -besar : tepi, besar, arah < 0 ? tepi : besar);
+        else c.clipRect(arah < 0 ? -besar : tepi, -besar, arah < 0 ? tepi : besar, besar);
+        boolean lagi = super.drawChild(c, v, masa);
+        c.restoreToCount(s);
+        return lagi;
+    }
+
     private void tindan(View v, boolean tegak, float jarak) {
         float d = halaman(v, tegak, jarak);
         m.reset();
         if (d <= 0) return;                        // kad depan dan yang lebih baharu kekal di tempat launcher
-        float ke = 0.36f * (1 - (float) Math.exp(-0.62f * d)) * Math.signum(jarak) * (tegak ? v.getHeight() : v.getWidth());
-        float geser = (ke - d * jarak) * t, s = 1 - (1 - 1 / (1 + 0.055f * d)) * t;
+        float geser = (tumpuk(d) * Math.signum(jarak) * (tegak ? v.getHeight() : v.getWidth()) - d * jarak) * t, s = 1 - (1 - kecil(d)) * t;
         // HWUI: kedudukan = left/top + matriks ini * (translationX/Y kad * titik)
         m.setScale(s, s, v.getTranslationX() + v.getWidth() / 2f, v.getTranslationY() + v.getHeight() / 2f);
         if (tegak) m.postTranslate(0, geser); else m.postTranslate(geser, 0);
@@ -372,7 +434,8 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     }
 
     @Override protected boolean drawChild(Canvas c, View v, long masa) {
-        if (pakai() != GRID || !aktif() || !(v instanceof TaskView)) return super.drawChild(c, v, masa);
+        if (!aktif() || !(v instanceof TaskView)) return super.drawChild(c, v, masa);
+        if (pakai() == TINDAN) return t == 1 ? lukisTindan(c, (TaskView) v, masa) : super.drawChild(c, v, masa);
         int i = kad().indexOf(v);
         if (i == buka) return super.drawChild(c, v, masa);
         RectF q = petak(i);
@@ -730,9 +793,8 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
 
     private void pudar(float ke) {
         if (pudarA != null) pudarA.cancel();
-        if (ke == 1 || nampak == 0) { nampak = ke; return; }
         pudarA = ValueAnimator.ofFloat(nampak, ke);
-        pudarA.setDuration(140);
+        pudarA.setDuration(ke == 1 ? 220 : 140);
         pudarA.addUpdateListener(v -> { nampak = (float) v.getAnimatedValue(); if (bar != null) bar.invalidate(); });
         pudarA.start();
     }

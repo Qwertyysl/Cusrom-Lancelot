@@ -730,7 +730,7 @@ public final class Cc {
         content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
-        int top = statusBarH() + dp(orientation == Configuration.ORIENTATION_LANDSCAPE ? 2 : 12);
+        int top = statusBarH() + dp(orientation == Configuration.ORIENTATION_LANDSCAPE ? 2 : 4);
         int bottom = navBarH() + dp(orientation == Configuration.ORIENTATION_LANDSCAPE ? 8 : 16);
         content.setPadding(dp(14), top, dp(14), bottom);
         content.setClickable(true);
@@ -740,7 +740,7 @@ public final class Cc {
         scroll.addView(content, new FrameLayout.LayoutParams(maxW, -2, Gravity.CENTER_HORIZONTAL));
         root.addView(scroll, new FrameLayout.LayoutParams(maxW, -1, Gravity.CENTER_HORIZONTAL));
 
-        // kepala: potret = baris butang, pil privasi, baris status; landskap = satu baris semuanya
+        // kepala: satu baris (butang, status, tetapan, kuasa); hanya rupa Pixel dengan jam besar ada baris status sendiri
         head = new CcHead(this, land);
         header = new LinearLayout(ctx);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -751,14 +751,12 @@ public final class Cc {
         info.setOrientation(LinearLayout.VERTICAL);
         info.setGravity(Gravity.CENTER_HORIZONTAL);
         info.setPadding(dp(10), 0, dp(10), 0);
-        if (!land) {
-            info.addView(head.pill, new LinearLayout.LayoutParams(-2, dp(26)));
-            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(36));
-            sl.topMargin = dp(4);
-            info.addView(head.status, sl);
+        boolean baris = !land && Gaya.cur == Gaya.PIXEL;
+        if (baris) {
+            info.addView(head.status, new LinearLayout.LayoutParams(-1, dp(32)));
             content.addView(info, new LinearLayout.LayoutParams(-1, -2));
         }
-        int headH = land ? bar : bar + dp(26) + dp(40);
+        int headH = bar + (baris ? dp(32) : 0);
 
         grid = new CcGrid(ctx);
         grid.split = land;
@@ -947,6 +945,7 @@ public final class Cc {
             View ed = roundBtn(R.drawable.ic_m_edit, R.string.cc_edit, this::enterEdit);
             ((LinearLayout.LayoutParams) ed.getLayoutParams()).setMarginEnd(dp(8));
             header.addView(ed);
+            header.addView(settingsBtn());
             header.addView(powerBtn());
             return;
         }
@@ -962,10 +961,22 @@ public final class Cc {
             mid.addView(head.pill, pl);
             mid.addView(head.status, new LinearLayout.LayoutParams(0, dp(36), 1));
             header.addView(mid, new LinearLayout.LayoutParams(0, -1, 1));
+        } else if (head != null) {
+            detach(head.status);
+            header.addView(head.status, new LinearLayout.LayoutParams(0, -1, 1));
         } else {
             header.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1));
         }
+        header.addView(settingsBtn());
         header.addView(powerBtn());
+    }
+
+    private View settingsBtn() {
+        View b = roundBtn(R.drawable.ic_m_settings, R.string.cc_settings, () -> launch(new Intent(android.provider.Settings.ACTION_SETTINGS)));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+        lp.setMarginStart(dp(4));
+        lp.setMarginEnd(dp(8));
+        return b;
     }
 
     private View powerBtn() {

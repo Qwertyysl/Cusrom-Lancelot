@@ -17,6 +17,7 @@ public abstract class RecentsView extends PagedView {
     public boolean isTaskViewVisible(TaskView v) { return false; }
     public boolean isSplitSelectionActive() { return false; }
     public boolean getEnableDrawingLiveTile() { return false; }
+    public TaskView getRunningTaskView() { return null; }
     public boolean showAsGrid() { return false; }
     public void setDisallowScrollToClearAll(boolean no) { }
     public void switchToScreenshot(Runnable after) { }

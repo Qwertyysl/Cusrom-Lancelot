@@ -103,7 +103,8 @@ public final class GayaActivity extends Activity {
         if (ada != null) { pilih = ada.susun; siap[pilih] = ada; }
         getWindow().setDecorFitsSystemWindows(false);
         bina();
-        Uri u = getIntent().getData();
+        // pintu awam (Tetapan, launcher) hanya membuka halaman ini; gambar diterima daripada app CusRom sahaja
+        Uri u = getIntent().getComponent() != null && getIntent().getComponent().getClassName().endsWith(".KertasDinding") ? null : getIntent().getData();
         if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) buka(u); else semasa();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::undur);
     }
@@ -243,17 +244,17 @@ public final class GayaActivity extends Activity {
 
         LinearLayout alat = lajur(false);
         alat.setPadding(dp(12), dp(4), dp(12), dp(4));
-        int[] ik = {R.drawable.ic_m_photo, R.drawable.ic_m_alarm, R.drawable.ic_m_palette, R.drawable.ic_m_person};
-        int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth};
-        for (int i = 0; i < 4; i++) {
+        int[] ik = {R.drawable.ic_m_photo, R.drawable.ic_m_alarm, R.drawable.ic_m_palette, R.drawable.ic_m_person, R.drawable.ic_m_settings};
+        int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth, R.string.kunci_lagi};
+        for (int i = 0; i < 5; i++) {
             final int k = i + 1;
             LinearLayout l = lajur(true);
             l.setGravity(Gravity.CENTER_HORIZONTAL);
             ImageView v = Ui.icon(this, ik[i], p.onSecondaryC, 24);
             v.setScaleType(ImageView.ScaleType.CENTER);
             v.setBackground(Ui.ripple(this, bulat(p.secondaryC, 20), p.onSecondaryC));
-            v.setContentDescription(getString(nm[i]));
-            v.setOnClickListener(w -> { mula(); helaian(k); });
+            v.setContentDescription(getString(i == 4 ? R.string.kunci_lagi_sub : nm[i]));
+            v.setOnClickListener(w -> { if (k == 5) lagi(); else { mula(); helaian(k); } });
             l.addView(v, new LinearLayout.LayoutParams(dp(56), dp(52)));
             TextView n = Ui.text(this, getString(nm[i]), 12, p.onSurfaceVar, false);
             n.setPadding(0, dp(6), 0, 0);
@@ -705,15 +706,25 @@ public final class GayaActivity extends Activity {
     private void tanya() {
         if (sibuk || foto == null) return;
         boolean on = KunciStore.on(this);
-        String[] s = on ? new String[] {getString(R.string.kunci_ke_kunci), getString(R.string.kunci_ke_dua), getString(R.string.kunci_asal)}
-                : new String[] {getString(R.string.kunci_ke_kunci), getString(R.string.kunci_ke_dua)};
+        String[] s = {getString(R.string.kunci_ke_kunci), getString(R.string.kunci_ke_dua), getString(R.string.kunci_ke_utama), getString(R.string.kunci_asal)};
+        if (!on) s = java.util.Arrays.copyOf(s, 3);
         new AlertDialog.Builder(this).setTitle(R.string.kunci_pasang).setItems(s, (d, i) -> {
-            if (i == 2) { KunciStore.setOn(this, false); Toast.makeText(this, R.string.kunci_selesai, Toast.LENGTH_SHORT).show(); finish(); }
-            else pasang(i == 1);
+            if (i == 3) { KunciStore.setOn(this, false); Toast.makeText(this, R.string.kunci_selesai, Toast.LENGTH_SHORT).show(); finish(); }
+            else pasang(i);
         }).show();
     }
 
-    private void pasang(boolean utamaJuga) {
+    /** Pemilih Android: kertas dinding hidup, palet warna, ikon dan fon. */
+    private void lagi() {
+        try {
+            startActivity(new Intent().setClassName("com.android.wallpaper", "com.android.customization.picker.CustomizationPickerActivity"));
+        } catch (Exception e) {
+            Log.w("CusRomKunci", "pemilih Android", e);
+            Toast.makeText(this, R.string.cc_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void pasang(int ke) {
         sibuk = true;
         kata(R.string.kunci_memasang);
         segar();
@@ -723,7 +734,7 @@ public final class GayaActivity extends Activity {
         ColorFilter f = penapis();
         kerja.execute(() -> {
             boolean ok = false;
-            try { KunciStore.apply(getApplicationContext(), ph, mk, m, j, f, utamaJuga); ok = true; } catch (Throwable t) { Log.w("CusRomKunci", "pasang", t); }
+            try { KunciStore.apply(getApplicationContext(), ph, mk, m, j, f, ke); ok = true; } catch (Throwable t) { Log.w("CusRomKunci", "pasang", t); }
             final boolean jadi = ok;
             utama.post(() -> {
                 sibuk = false;

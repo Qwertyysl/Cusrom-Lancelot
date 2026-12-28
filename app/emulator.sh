@@ -26,6 +26,8 @@ echo "boot selepas ~$((i * 5)) s"
 # semua panggilan adb ada had masa: satu arahan tergantung tidak boleh menghabiskan masa seluruh ujian
 adb() { timeout 40 "$ADB" "$@" || { [ $? = 124 ] && echo "LAMBAT: adb $*" | cut -c1-160 >&2; return 1; }; }
 sh() { adb shell "$@"; }
+# dialog "isn't responding" pada emulator yang perlahan menutup skrin ujian; ANR sebenar dilapor dalam lapor_ranap
+sh settings put global hide_error_dialogs 1
 pip install --quiet --break-system-packages pillow || true
 # Program emulator sendiri kadang-kadang segfault (pelukis perisian). Hanya dalam kes itu seluruh ujian diulang, sekali.
 HUJAH=("$@")
