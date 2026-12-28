@@ -403,6 +403,7 @@
         <!-- rupa jam dan objek skrin kunci untuk SystemUI; pemanggil disemak dalam KunciProvider -->
         <provider android:name=".lock.KunciProvider" android:authorities="my.cusrom.assistant.kunci" android:exported="true" />
         <activity android:name=".lock.GayaActivity" android:label="@string/kunci_title" android:exported="true"
+            android:permission="my.cusrom.permission.SUITE"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:theme="@style/Theme.Assistant" />
         <activity android:name=".notif.NotifStyleActivity" android:label="@string/uiux_title"

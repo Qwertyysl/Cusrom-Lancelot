@@ -160,7 +160,8 @@ pin4_autoconfirm = true
 hide_screenrecord_chip = true
 # Jam skrin kunci CusRom (Kertas dinding & gaya): kelas ScrimView dalam SystemUI diganti dengan subkelas kita, disemak
 # ketat oleh repack/gantikelas.py. Jam Android kekal sehingga pengguna memasang gaya, dan kembali jika ada ralat.
-lock_clock = true
+# false sehingga diuji pada telefon; ROM ujian: input lock_clock pada workflow Build CusROM.
+lock_clock = false
 # Label ikon home ikut tema sistem (cerah = hitam tanpa bayang, gelap = putih berbayang), bukan
 # warna wallpaper. Patch pemalar ID tema dalam Launcher3QuickStep.apk; disahkan ketat, jika tak tepat
 # dilangkau dan label kekal ikut wallpaper.

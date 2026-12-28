@@ -760,7 +760,8 @@ def main():
                 print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
 
     rec_note = "tidak"
-    jam = cfg.get("framework", {}).get("lock_clock", False)
+    jam_note = "tidak"
+    jam = cfg.get("framework", {}).get("lock_clock", False) or bool(os.environ.get("CUSROM_LOCK_CLOCK"))
     if jam and not a.uidex:
         sys.exit("framework.lock_clock=true tapi --uidex tiada")
     if hide_rec or jam:
@@ -779,7 +780,11 @@ def main():
             if jam:
                 src = work / "SystemUI.asal.apk"
                 shutil.copy(un if chip else uo, src)
-                jam = subprocess.run([sys.executable, "-I", HERE / "gantikelas.py", "sysui", src, a.uidex, un]).returncode == 0
+                rc = subprocess.run([sys.executable, "-I", HERE / "gantikelas.py", "sysui", src, a.uidex, un]).returncode
+                if rc not in (0, 3):        # 3 = SystemUI tidak seperti dijangka; selain itu alat kita sendiri rosak
+                    sys.exit(f"gantikelas.py gagal ({rc})")
+                jam = rc == 0
+                jam_note = "ya" if jam else "dilangkau: SystemUI tidak sepadan"
                 src.unlink()
                 if not jam:
                     print("::warning::jam skrin kunci CusRom tidak dipasang; jam Android kekal")
@@ -924,6 +929,7 @@ def main():
         "removed": {p: cfg["debloat"].get(p, []) for p in BASE_PARTS},
         "pin4_autoconfirm": pin4_note,
         "hide_screenrecord_chip": rec_note,
+        "lock_clock": jam_note,
         "three_finger_screenshot": gesture_note,
         "kernel_patches": KPATCHES.split() if KPATCHES else [],
         "bootanimation": bootanim_note,

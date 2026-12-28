@@ -4,7 +4,13 @@
 set -uo pipefail
 D="$1"; P=my.cusrom.assistant; FAIL=0
 H="$(cd "$(dirname "$0")" && pwd)"
-export EMU_IMG="system-images;android-36;google_apis;x86_64" EMU_OPT="-writable-system"
+export EMU_OPT="-writable-system"
+# SystemUI Android 16 tiada ClockViewIds, jadi lapisan jam hanya boleh diuji pada Android 17 seperti ROM
+SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+L="$( { "$SM" --list; "$SM" --list --channel=3; } 2>/dev/null | grep -oE "system-images;android-[0-9.]+;(google_apis|default|google_apis_ps16k);x86_64" | sort -Vu)"
+echo "imej tersedia:"; grep -E "android-3[6-9]" <<<"$L"
+EMU_IMG="$(grep -E "android-3[7-9]" <<<"$L" | grep ";google_apis;" | tail -1)"; [ -n "$EMU_IMG" ] || EMU_IMG="$(grep -E "android-3[7-9]" <<<"$L" | tail -1)"
+export EMU_IMG="${EMU_IMG:-system-images;android-36;google_apis;x86_64}"; echo "guna $EMU_IMG"
 source "$H/emulator.sh"
 gagal() { echo "GAGAL: $*"; FAIL=1; }
 hidup() {   # but semula dan tunggu
@@ -16,14 +22,15 @@ hidup() {   # but semula dan tunggu
 timeout 90 "$ADB" remount; hidup; timeout 90 "$ADB" remount || exit 1
 U=$(sh pm path com.android.systemui | tr -d '\r' | sed 's/package://' | head -1); echo "SystemUI: $U"
 "$ADB" pull "$U" /tmp/ui.apk >/dev/null
-python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tmp/ui2.apk || exit 1
-timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null; sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
+python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tmp/ui2.apk; LAPIS=$?
+[ $LAPIS = 0 ] || gagal "SystemUI emulator tidak sepadan, lapisan jam tidak diuji (editor sahaja)"
+[ $LAPIS = 0 ] && timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null && sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
 sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
 hidup
 pidof_ui() { sh pidof com.android.systemui | tr -d '\r'; }
 [ -n "$(pidof_ui)" ] || gagal "SystemUI yang ditampal tidak hidup"
-[ "$(sh settings get global cusrom_lock_capable | tr -d '\r')" = 1 ] || { gagal "lapisan jam tidak dipasang dalam SystemUI"; adb logcat -d | grep -E "CusRomKunci|AndroidRuntime" | tail -30; }
+[ $LAPIS != 0 ] || [ "$(sh settings get global cusrom_lock_capable | tr -d '\r')" = 1 ] || { gagal "lapisan jam tidak dipasang dalam SystemUI"; adb logcat -d | grep -E "CusRomKunci|AndroidRuntime" | tail -30; }
 python3 - <<'PY'
 from PIL import Image, ImageDraw
 w, h = 1080, 2340
@@ -70,6 +77,7 @@ tekan Colour 2; gambar warna; tekan "Close panel" 1; tekan Depth 2; gambar depth
 tekan "Close panel" 1; tekan Done 2; gambar siap
 tekan Apply 2; gambar tanya; tekan "Lock and home screen" 6
 adb logcat -d -s CusRomKunci | grep -q "pasang true" || gagal "tidak dipasang"
+if [ $LAPIS != 0 ]; then adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL; exit 1; fi
 sleep 4; adb logcat -d -s CusRomKunci | grep "jam dipasang"
 adb logcat -d -s CusRomKunci | grep -q "jam dipasang, objek true" || gagal "SystemUI tidak menerima jam atau objek"
 B=$(pidof_ui)
