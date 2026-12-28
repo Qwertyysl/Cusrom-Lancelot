@@ -11,7 +11,7 @@ gagal() { echo "GAGAL: $*"; FAIL=1; }
 hidup() {   # but semula dan tunggu
   "$ADB" reboot; sleep 10; "$ADB" wait-for-device
   local i; for i in $(seq 60); do [ "$(timeout 8 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
-  "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device; sleep 8
+  "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device; sleep 8; sh svc power stayon true; sh input keyevent KEYCODE_WAKEUP; sh wm dismiss-keyguard
 }
 "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device
 timeout 90 "$ADB" remount; hidup; timeout 90 "$ADB" remount || exit 1
@@ -45,8 +45,8 @@ sh settings put system accelerometer_rotation 0; sh settings put system screen_o
 tekan() {   # <teks tepat> [tunggu] [ke berapa]
   local xy i
   for i in 1 2 3; do
-    sh uiautomator dump /sdcard/u.xml >/dev/null 2>&1
-    xy=$(adb exec-out cat /sdcard/u.xml | python3 -c "
+    U_LOG=$(sh uiautomator dump /data/local/tmp/u.xml 2>&1)
+    xy=$(adb exec-out cat /data/local/tmp/u.xml | python3 -c "
 import sys,re,html
 n=[]
 for m in re.finditer(r'<node [^>]*>',sys.stdin.read()):
@@ -57,7 +57,7 @@ if n: print(*n[int(sys.argv[2])])" "$1" "${3:-0}")
     [ -n "$xy" ] && { sh input tap $xy; sleep "${2:-1}"; return 0; }
     sleep 1.5
   done
-  gagal "tiada '$1' di skrin"; gambar tiada; return 1
+  gagal "tiada '$1' di skrin"; [ -n "${SUDAH:-}" ] || { SUDAH=1; echo "uiautomator: $U_LOG" | cut -c1-300; adb exec-out cat /data/local/tmp/u.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -30; sh dumpsys window | grep -E 'mCurrentFocus|KeyguardShowing' | head -4; }; gambar tiada; return 1
 }
 buka() { sh am force-stop $P; adb logcat -c; sh am start -W -n $P/.lock.GayaActivity -d "file://$F" >/dev/null
   local i; for i in $(seq 40); do adb logcat -d -s CusRomKunci | grep -q "sedia, objek" && break; sleep 1; done; sleep 2; }

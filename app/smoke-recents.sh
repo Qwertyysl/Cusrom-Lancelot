@@ -9,7 +9,7 @@ gagal() { echo "GAGAL: $*"; FAIL=1; }
 hidup() {
   "$ADB" reboot; sleep 10; "$ADB" wait-for-device
   local i; for i in $(seq 60); do [ "$(timeout 8 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
-  "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device; sleep 8
+  "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device; sleep 8; sh svc power stayon true; sh input keyevent KEYCODE_WAKEUP; sh wm dismiss-keyguard
 }
 log() { adb logcat -d -s CusRomRecents; }
 "$ADB" root >/dev/null; sleep 4; "$ADB" wait-for-device

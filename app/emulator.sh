@@ -34,11 +34,21 @@ ulang() {
   [ -z "${ULANG:-}" ] || exit 1
   "$ADB" kill-server; ULANG=1 exec bash "$0" "${HUJAH[@]}"
 }
+# tangkap /tmp/s.png: biasa, kemudian dengan id paparan, kemudian dari konsol emulator (Android 37 mungkin menolak dua yang pertama)
+png() { [ -s /tmp/s.png ] && head -c 4096 /tmp/s.png | grep -qa PNG; }
+tangkap() {
+  adb exec-out "screencap -p 2>/dev/null" > /tmp/s.png; png && return
+  [ -n "${TANGKAP_LOG:-}" ] || { TANGKAP_LOG=1; echo "screencap gagal: $(head -c 300 /tmp/s.png | tr -cd '[:print:]') $(sh "screencap -p /data/local/tmp/s.png; ls -l /data/local/tmp/s.png" 2>&1 | head -5)"; }
+  local d; d=$(sh "dumpsys SurfaceFlinger --display-id" 2>/dev/null | grep -oE "Display [0-9]+" | head -1 | cut -d' ' -f2)
+  [ -n "$d" ] && { adb exec-out "screencap -d $d -p 2>/dev/null" > /tmp/s.png; png && return; }
+  mkdir -p /tmp/konsol; find /tmp/konsol -name '*.png' -delete; "$ADB" emu screenrecord screenshot /tmp/konsol >/dev/null 2>&1; sleep 1
+  find /tmp/konsol -name '*.png' -exec cp {} /tmp/s.png \; ; png
+}
 # Tangkapan skrin sebagai base64 (blok GAMBAR) kerana artifact tidak dapat dibuka dari semua tempat.
 gambar() {
   kill -0 $EMU 2>/dev/null || ulang
   echo "[$SECONDS s] $1"
-  adb exec-out screencap -p > /tmp/s.png || { sleep 3; kill -0 $EMU 2>/dev/null || ulang; adb exec-out screencap -p > /tmp/s.png; }
+  tangkap || { sleep 3; kill -0 $EMU 2>/dev/null || ulang; tangkap; } || { echo "tiada gambar $1"; return 0; }
   python3 - "$1" <<'PY'
 import base64, io, sys
 from PIL import Image
