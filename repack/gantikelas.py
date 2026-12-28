@@ -41,7 +41,7 @@ KAEDAH = {
                + tuple((_R, n, False) for n in ("isSplitSelectionActive", "getEnableDrawingLiveTile", "showAsGrid", "setDisallowScrollToClearAll",
                                                 "switchToScreenshot", "finishRecentsAnimation", "dismissTaskView", "getActionsView",
                                                 "getClearAllButton", "getPagedOrientationHandler", "getTaskOverlayFactory"))
-               + (("Lcom/android/launcher3/PagedView;", "onPageEndTransition", True), ("Lcom/android/launcher3/PagedView;", "snapToPage", False),
+               + (("Lcom/android/launcher3/PagedView;", "snapToPage", False),
                   ("Lcom/android/launcher3/PagedView;", "setCurrentPage", False), ("Lcom/android/launcher3/PagedView;", "getCurrentPage", False),
                   ("Lcom/android/quickstep/views/TaskView;", "getFirstTaskContainer", False),
                   ("Lcom/android/quickstep/views/TaskView;", "getSnapshotViews", False),

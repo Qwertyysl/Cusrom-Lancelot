@@ -82,7 +82,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     private final OverScroller tatal;
     private float gy, gyMaks, geserX;
     private View geser, tekan;
-    private int buka = -1;
+    private int buka = -1, sentuhan;
     private float x0, y0, xl, yl;
     private boolean bergerak, menegak, dipegang;
     private VelocityTracker laju;
@@ -479,6 +479,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         try {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    sentuhan++;
                     x0 = xl = e.getX();
                     y0 = yl = e.getY();
                     bergerak = dipegang = menegak = false;
@@ -509,7 +510,8 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
                     View v = tekan;
                     batal(e);
                     int ke = indexOfChild(v);
-                    if (snapToPage(ke)) buka = ke; else v.performClick();
+                    snapToPage(ke);
+                    bukaBila(v, sentuhan, 0);
                     return true;
                 }
             }
@@ -525,12 +527,15 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         return true;
     }
 
-    @Override public void onPageEndTransition() {
-        super.onPageEndTransition();
-        int i = buka;
-        if (pakai() != TINDAN || i < 0) return;
-        buka = -1;
-        if (dalam && i < getChildCount() && getCurrentPage() == i) { View v = getChildAt(i); utama.post(v::performClick); }
+    /** Buka kad sebaik ia sampai di depan. Sentuhan baharu membatalkannya. */
+    private void bukaBila(View v, int giliran, int cuba) {
+        utama.postDelayed(() -> {
+            if (giliran != sentuhan || !dalam || isyarat || v.getParent() != this) return;
+            boolean tegak = putaran() % 180 != 0;
+            if (Math.abs(halaman(v, tegak, jarak(kad(), tegak))) > 0.02f && cuba < 45) { bukaBila(v, giliran, cuba + 1); return; }
+            Log.i(TAG, "buka kad " + indexOfChild(v));
+            v.performClick();
+        }, 16);
     }
 
     private boolean sentuhGrid(MotionEvent e) {
