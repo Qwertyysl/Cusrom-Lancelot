@@ -33,7 +33,15 @@ fn main() {
 
 /// Masa setiap cara menyalin `f` ke `akar`, dan masa menukar nama fail siap (untuk storan FUSE Android).
 fn ragam(akar: &Path, f: &Path) {
-    let mut cara = |nama: &str, salin: &dyn Fn(&fs::File, &fs::File)| {
+    // satu cara sahaja (cache dikosongkan oleh pemanggil sebelum setiap satu)
+    let pilih = std::env::args().nth(3);
+    if pilih.as_deref() == Some("enjin") {
+        let t = Instant::now();
+        assert!(salin(&Kerja::default(), &[f.into()], akar, Dasar::DuaDua, false).is_ok());
+        return println!("RAGAM enjin: {:.1?}", t.elapsed());
+    }
+    let cara = |nama: &str, salin: &dyn Fn(&fs::File, &fs::File)| {
+        if pilih.as_deref().is_some_and(|p| p != nama) { return; }
         let (t, s, z) = (Instant::now(), akar.join(".ragam.part"), akar.join("ragam.bin"));
         let a = fs::File::open(f).unwrap();
         let b = fs::OpenOptions::new().write(true).read(true).create_new(true).open(&s).unwrap();
@@ -47,6 +55,18 @@ fn ragam(akar: &Path, f: &Path) {
         fs::remove_file(&z).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(1));
     };
+    let nasihat = |a: &fs::File, n| {
+        // SAFETY: panggilan nasihat pada fd yang hidup.
+        unsafe { libc::posix_fadvise(a.as_raw_fd(), 0, 0, n) };
+    };
+    let salur = |a: &fs::File, b: &fs::File| loop {
+        // SAFETY: kedua-dua fd hidup; offset null = kedudukan fail.
+        if unsafe { libc::sendfile(b.as_raw_fd(), a.as_raw_fd(), std::ptr::null_mut(), 8usize << 20) } <= 0 { break; }
+    };
+    cara("tanpa nasihat", &|a, b| salur(a, b));
+    cara("berturutan", &|a, b| { nasihat(a, libc::POSIX_FADV_SEQUENTIAL); salur(a, b); });
+    cara("akan perlu", &|a, b| { nasihat(a, libc::POSIX_FADV_WILLNEED); salur(a, b); });
+    if pilih.is_some() { return; }
     for _ in 0..2 {
         cara("copy_file_range", &|a, b| loop {
             // SAFETY: kedua-dua fd hidup; offset null = kedudukan fail.
