@@ -76,7 +76,7 @@ public final class Tugas extends Service {
     static java.util.function.Consumer<Boolean> pemerhati;
     private final Handler h = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wl;
-    private long notif;
+    private long notif, lukis;
 
     static void tambah(Context c, Kerja k) {
         Q.add(k);
@@ -143,8 +143,9 @@ public final class Tugas extends Service {
             notif = now;
             getSystemService(NotificationManager.class).notify(NID, papar());
         }
-        if (pemerhati != null) pemerhati.accept(false);
-        h.postDelayed(detik, 150);
+        // tamat dikesan cepat, tetapi skrin dilukis jarang supaya tidak bersaing dengan salinan
+        if (pemerhati != null && now - lukis >= 400) { lukis = now; pemerhati.accept(false); }
+        h.postDelayed(detik, 100);
     }
 
     private void tamat(Kerja k) {

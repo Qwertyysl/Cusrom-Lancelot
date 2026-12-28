@@ -648,7 +648,7 @@ public final class MainActivity extends Activity {
         ProgressBar p = v.findViewById(1);
         float f = k.bahagian();
         p.setIndeterminate(f < 0);
-        if (f >= 0) p.setProgress(Math.round(f * 1000), true);
+        if (f >= 0) p.setProgress(Math.round(f * 1000));
         ((TextView) v.findViewById(2)).setText(k.baris(this));
         ImageView j = v.findViewById(3);
         j.setImageResource(k.jeda ? R.drawable.ic_play : R.drawable.ic_pause);

@@ -139,13 +139,12 @@ salin_app() {   # <nama> [arahan selepas mula]
   [ -z "${2:-}" ] || sh "$2"; tunggu 0 >/dev/null
   echo "$1: $(adb logcat -d -v epoch -s CusRomFail | grep -E "mula 0|tamat op=0" | awk '{print $1}' | xargs | awk '{printf "%.2f s", $2-$1}')"
 }
-cat > /tmp/intip.sh <<'X'
-# jejak thread utama app selepas thread salin sudah tamat
-p=$(pidof my.cusrom.files)
-for i in 1 2 3 4 5 6; do echo "JEJAK $(date +%s.%N | cut -c1-14) $(cat /proc/$p/wchan)"; debuggerd -j $p | sed -n '/^"main"/,/^$/p' | grep -E "^ +(at|- wait|native)" | head -14; sleep 0.25; done
-X
-"$ADB" push /tmp/intip.sh /data/local/tmp/intip.sh >/dev/null
-salin_app "app di skrin"; salin_app "app di skrin + jejak" "sh /data/local/tmp/intip.sh"
-adb logcat -d -v epoch | grep -E "mula 0|tamat op=0|Choreographer|cusrom.files.*(Fore|FGS)|Slow|Davey|WakeLock.*Fail" | tail -14 | cut -c1-200
+salin_app "app di skrin"; salin_app "app di skrin"
+salin_app "app, skrin padam" "input keyevent 223"; sh input keyevent 224; sh wm dismiss-keyguard; sleep 3
+sh "rm -f $A/Ujian/tuju/filem*.bin"
+enjin() { senyap; sh "$1 su $UA,$UA,9997,3003 /data/local/tmp/ukur-fail $A/Ujian/tuju $A/Ujian/filem.bin enjin; rm -f $A/Ujian/tuju/filem*.bin" 2>&1; }
+echo "enjin, skrin diam:"; enjin ""; enjin ""
+sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 3
+echo "enjin, skrin sibuk:"; for i in 1 2; do enjin "(input swipe 500 1500 500 400 1500; input swipe 500 400 500 1500 1500) >/dev/null & sleep 0.6;"; sleep 3; done
 adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1
 exit $FAIL
