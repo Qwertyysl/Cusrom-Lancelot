@@ -10,7 +10,7 @@ import my.cusrom.assistant.helper.Features;
 
 /**
  * Lampu suluh dengan kecerahan boleh laras. Dua laluan:
- *  - kernel CusRom (ro.cusrom.torch_pwm=1): 5 tahap melalui PWM pada pin EN; tahap ditulis ke
+ *  - kernel CusRom (ro.cusrom.torch_pwm=1): 10 tahap melalui PWM pada pin EN; tahap ditulis ke
  *    Settings.Global dan servis sistem CusRom menggunakannya hanya semasa lampu suluh hidup;
  *  - HAL kamera dengan lebih satu tahap (turnOnTorchWithStrengthLevel).
  * Jika kedua-duanya tiada: hidup/mati sahaja.
@@ -24,8 +24,8 @@ public final class Torch {
     private int max = 1, def = 1;
     /** Kecerahan melalui kernel CusRom (bukan HAL). */
     private boolean kernel;
-    static final String KEY_LEVEL = "cusrom_torch_level";
-    private static final int KERNEL_LEVELS = 5;
+    static final String KEY_LEVEL = "cusrom_torch_level10";
+    private static final int KERNEL_LEVELS = 10;
     private volatile boolean on;
     private volatile int level;
     private final java.util.List<Runnable> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -56,7 +56,7 @@ public final class Torch {
                 def = KERNEL_LEVELS;
             }
             Log.i(TAG, "kamera " + id + ", tahap maks " + max + ", lalai " + def + (kernel ? " (kernel PWM)" : ""));
-            level = Features.prefs(c).getInt("torch_level", def);
+            level = Features.prefs(c).getInt("torch_level10", def);
             cm.registerTorchCallback(new CameraManager.TorchCallback() {
                 @Override public void onTorchModeChanged(String cid, boolean enabled) {
                     if (!cid.equals(id)) return;
@@ -118,7 +118,7 @@ public final class Torch {
             if (!enable) { cm.setTorchMode(id, false); return; }
             lvl = Math.max(1, Math.min(max, lvl));
             level = lvl;
-            Features.prefs(c).edit().putInt("torch_level", lvl).apply();
+            Features.prefs(c).edit().putInt("torch_level10", lvl).apply();
             if (kernel) {
                 // tahap dahulu: servis sistem menggunakannya sebaik lampu suluh hidup (atau serta-merta jika sudah hidup)
                 android.provider.Settings.Global.putInt(c.getContentResolver(), KEY_LEVEL, lvl);
