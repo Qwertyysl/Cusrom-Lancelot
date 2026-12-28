@@ -17,6 +17,19 @@ sh am start -W -n my.cusrom.assistant/.HubActivity >/dev/null 2>&1; sleep 3
 
 source "$(dirname "$0")/uji-kaca.sh"
 uji_kaca "$(dirname "$0")" "$D" || FAIL=1
+# enjin muat turun ROM pada Android sebenar (tindanan HTTP Android berbeza daripada JVM)
+uji_muat_turun() {
+  local T=/tmp/ujidl JAR BT
+  JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar; BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+  rm -rf /tmp/ujidl; mkdir -p $T/c
+  javac -nowarn --release 17 -d $T/c "$1/sysservice/src/com/android/server/cusrom/ChunkDownloader.java" $(find "$1/sysservice/uji" -name '*.java') &&
+    "$BT/d8" --min-api 33 --lib "$JAR" --output $T $(find $T/c -name '*.class') &&
+    adb push $T/classes.dex /data/local/tmp/ujidl.dex >/dev/null || return 1
+  sh mkdir -p /data/local/tmp/ujidl
+  timeout 150 "$ADB" shell "CLASSPATH=/data/local/tmp/ujidl.dex app_process -Dmb=96 -Dcakap=1 /system/bin com.android.server.cusrom.UjiMuatTurun /data/local/tmp/ujidl biasa merangkak putus jeda 2>&1" | tee /tmp/ujidl.txt | tail -60
+  grep -q "UJI MUAT TURUN: LULUS" /tmp/ujidl.txt
+}
+uji_muat_turun "$(dirname "$0")" || gagal "enjin muat turun ROM"
 
 mkdir -p /tmp/g && cd /tmp/g
 timeout 60 curl -sfL -o orang.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png || exit 1

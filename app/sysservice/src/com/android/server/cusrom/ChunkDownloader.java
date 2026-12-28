@@ -11,20 +11,20 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
- * Muat turun fail besar dalam cebisan kecil, setiap cebisan dengan sambungan TCP baharu.
+ * Muat turun fail besar dengan 8 sambungan serentak.
  *
- * CDN release GitHub mengehadkan kelajuan setiap sambungan selepas beberapa saat (laju di awal,
- * kemudian ratusan kbps). Cebisan 4 MB, setiap satu dengan "Connection: close", tidak hidup cukup
- * lama untuk dihadkan; 8 pekerja mengambil cebisan dari satu baris gilir. Kemajuan setiap cebisan
- * (bait bersambung dari awal cebisan) disimpan dalam fail ".parts" supaya boleh disambung selepas
- * batal/reboot; cubaan semula bermula dari bait terakhir yang ditulis, bukan dari awal cebisan.
+ * Setiap sambungan membaca satu bahagian panjang (hingga SPAN cebisan berturutan) dalam satu permintaan, supaya jabat
+ * tangan TLS, tunggu bait pertama dan permulaan perlahan TCP dibayar sekali sahaja, bukan setiap 4 MB. Sambungan yang
+ * merangkak berbanding sambungan lain, atau jatuh jauh dari kelajuannya sendiri, diganti. Jika penggantian terbukti
+ * lebih laju selepas kejatuhan (pelayan mengehadkan sambungan lama), bahagian dipendekkan; jika tidak (rangkaian
+ * sendiri yang perlahan), penggantian dijarangkan. Pekerja tanpa kerja mengambil separuh baki pekerja lain.
  *
- * Tiada kebergantungan Android (boleh diuji pada JVM biasa).
+ * Kemajuan disimpan setiap cebisan 4 MB (bait bersambung dari awal cebisan) dalam fail ".parts" supaya boleh disambung
+ * selepas batal/reboot. Tiada kebergantungan Android: diuji oleh app/sysservice/uji pada JVM dan emulator.
  */
 final class ChunkDownloader {
     interface Log { void i(String m); void w(String m); }
@@ -40,8 +40,15 @@ final class ChunkDownloader {
     private static final long STALL_FAIL_MS = 10 * 60_000L;
     /** Ralat HTTP bukan rangkaian (4xx dsb.) berturut-turut tanpa kemajuan = gagal. */
     private static final int HARD_FAILS = 30;
-    /** Cebisan diputuskan jika kadar 5 s terkini < 1/4 kadar awalnya dan < 256 KB/s. */
-    private static final long WINDOW_MS = 5000, SLOW_ABS = 256L << 10;
+    /** Cebisan berturutan dalam satu permintaan (64 MB). */
+    private static final int SPAN = 16;
+    /** Kadar diukur setiap tetingkap; NEED tetingkap perlahan berturut-turut = sambungan diganti. */
+    private static final long WINDOW_MS = 2000, SLOW_ABS = 256L << 10;
+    private static final int NEED = 2, NEED_MAX = 30;
+    /** Tiada satu bait pun selama ini = sambungan tergantung. */
+    private static final int READ_MS = 12_000;
+    /** Simpan ke storan (fsync) dan catat kelajuan dalam log. */
+    private static final long SAVE_MS = 5000, LOG_MS = 10_000;
 
     private final String url;
     private final File tmp, parts;
@@ -56,7 +63,6 @@ final class ChunkDownloader {
 
     private final int n;
     private final AtomicLongArray got;          // bait bersambung ditulis dalam setiap cebisan
-    private final ConcurrentLinkedQueue<Integer> queue = new ConcurrentLinkedQueue<>();
     private final AtomicInteger active = new AtomicInteger();
     private final AtomicInteger hardFails = new AtomicInteger();
     private volatile long lastProgressAt;
@@ -70,14 +76,27 @@ final class ChunkDownloader {
     private final String[] wErr = new String[WORKERS];
     private final java.util.concurrent.atomic.AtomicLongArray wBytes = new java.util.concurrent.atomic.AtomicLongArray(WORKERS);
     private final long[] wSpeed = new long[WORKERS], wLast = new long[WORKERS];
-    private final boolean[] busy;
+    // ---- pembahagian kerja: pekerja w memiliki cebisan [wChunk[w], wEnd[w]) (dikunci oleh `plan`)
+    private final Object plan = new Object();
+    private final byte[] owner;                 // 0 = bebas, w + 1 = milik pekerja w
+    private final int[] wEnd = new int[WORKERS];
+    private volatile int span = SPAN;
+    /** Bahagian yang dipendekkan dicuba panjang semula selepas tempoh ini, digandakan setiap kali had itu terbukti. */
+    private volatile long spanAt, spanWait = 30_000, fleet;
+    // ---- ukuran sambungan (ditulis pekerja sendiri, dibaca pekerja lain)
+    private final AtomicLongArray wRate = new AtomicLongArray(WORKERS);
+    private final long[] wOld = new long[WORKERS], wLived = new long[WORKERS];
+    private final int[] wNeed = new int[WORKERS];
+    private final AtomicInteger opened = new AtomicInteger(), replaced = new AtomicInteger();
     private final AtomicInteger retries = new AtomicInteger(), relinks = new AtomicInteger();
 
     ChunkDownloader(String url, File tmp, File parts, long size, Log log, Cancel cancel) {
         this.url = url; this.tmp = tmp; this.parts = parts; this.size = size; this.log = log; this.cancel = cancel;
         this.n = (int) ((size + CHUNK - 1) / CHUNK);
         this.got = new AtomicLongArray(n);
-        this.busy = new boolean[n];
+        this.owner = new byte[n];
+        java.util.Arrays.fill(wNeed, NEED);
+        java.util.Arrays.fill(wOld, -1);
         java.util.Arrays.fill(wChunk, -1);
     }
 
@@ -117,9 +136,16 @@ final class ChunkDownloader {
         }
     }
 
-    private void save() {
+    /**
+     * Data dahulu, kemudian kemajuan: kiraan diambil SEBELUM fsync, jadi kuasa terputus tidak meninggalkan cebisan
+     * yang ditanda siap tetapi datanya belum sampai ke storan.
+     */
+    private void save(FileChannel ch) {
+        long[] g = new long[n];
+        for (int i = 0; i < n; i++) g[i] = got.get(i);
+        try { ch.force(false); } catch (IOException e) { return; }
         StringBuilder b = new StringBuilder("v2 ").append(size).append(' ').append(CHUNK).append('\n');
-        for (int i = 0; i < n; i++) b.append(i == 0 ? "" : " ").append(got.get(i));
+        for (int i = 0; i < n; i++) b.append(i == 0 ? "" : " ").append(g[i]);
         b.append('\n');
         File t = new File(parts.getPath() + ".tmp");
         try (FileOutputStream o = new FileOutputStream(t)) {
@@ -186,7 +212,7 @@ final class ChunkDownloader {
     }
 
     private static final class Slow extends IOException {
-        Slow(long rate) { super("cebisan perlahan " + rate / 1024 + " KB/s, sambung semula"); }
+        Slow(String why) { super("sambungan diganti: " + why); }
     }
 
     // ------------------------------------------------------------------ muat turun
@@ -219,14 +245,14 @@ final class ChunkDownloader {
             single(progress);
             return;
         }
-        for (int i = 0; i < n; i++) if (got.get(i) < len(i)) queue.add(i);
-        log.i("muat turun: " + n + " cebisan " + (CHUNK >> 20) + " MB, " + queue.size() + " berbaki, "
-                + WORKERS + " pekerja");
-        lastProgressAt = System.currentTimeMillis();
+        long left = size - sum(), begun = System.currentTimeMillis();
+        log.i("muat turun: " + (left >> 20) + " daripada " + (size >> 20) + " MB, " + WORKERS + " sambungan, bahagian "
+                + (SPAN * (CHUNK >> 20)) + " MB");
+        lastProgressAt = begun;
         try (RandomAccessFile raf = new RandomAccessFile(tmp, "rw")) {
             if (raf.length() < size) raf.setLength(size);
             FileChannel ch = raf.getChannel();
-            save();
+            save(ch);
             Thread[] ts = new Thread[WORKERS];
             for (int w = 0; w < WORKERS; w++) {
                 final int wi = w;
@@ -239,7 +265,8 @@ final class ChunkDownloader {
                 }, "cusrom-ota-" + w);
                 ts[w].start();
             }
-            long lastAt = System.currentTimeMillis(), lastDone = sum(), speed = 0;
+            long lastAt = begun, lastDone = size - left, speed = 0;
+            long savedAt = begun, logAt = begun, logDone = lastDone;
             boolean alive = true;
             while (alive) {
                 alive = false;
@@ -255,14 +282,22 @@ final class ChunkDownloader {
                         wLast[w] = b;
                     }
                     lastAt = now; lastDone = done;
-                    // data dahulu, kemudian kemajuan: kuasa terputus tidak meninggalkan cebisan "siap" yang kosong
-                    try { ch.force(false); } catch (IOException ignored) { }
-                    save();
                     progress.update(done, speed, active.get());
+                    if (now - savedAt >= SAVE_MS) { save(ch); savedAt = System.currentTimeMillis(); }
+                    if (now - logAt >= LOG_MS) {
+                        StringBuilder b = new StringBuilder("kelajuan ").append((done - logDone) * 1000 / (now - logAt) >> 10)
+                                .append(" KB/s, siap ").append(done * 100 / size).append("%, sambungan KB/s");
+                        for (int w = 0; w < WORKERS; w++) b.append(' ').append(wState[w] == W_RECV ? wRate.get(w) >> 10 : 0);
+                        log.i(b.append(", dibuka ").append(opened.get()).append(", diganti ").append(replaced.get())
+                                .append(", cubaan semula ").append(retries.get()).append(", bahagian ").append(span).toString());
+                        logAt = now; logDone = done;
+                    }
                 }
             }
-            try { ch.force(false); } catch (IOException ignored) { }
-            save();
+            save(ch);
+            long took = Math.max(1, System.currentTimeMillis() - begun), have2 = sum() - (size - left);
+            log.i("berhenti: " + (have2 >> 20) + " MB dalam " + took / 1000 + " s, purata " + (have2 * 1000 / took >> 10)
+                    + " KB/s, dibuka " + opened.get() + ", diganti " + replaced.get());
             if (cancel.cancelled()) return;
             if (fatal != null) {
                 if (fatal instanceof Exception) throw (Exception) fatal;
@@ -289,43 +324,94 @@ final class ChunkDownloader {
         return s;
     }
 
+    /** Tuntut kerja: bahagian bebas pertama, atau separuh baki pekerja lain. Pulang -1 jika tiada. */
+    private int claim(int w) {
+        synchronized (plan) {
+            for (int i = 0; i < n; i++) {
+                if (owner[i] != 0 || got.get(i) >= len(i)) continue;
+                // hanya cebisan pertama boleh separa: selepasnya aliran bermula di awal cebisan
+                int e = i + 1;
+                while (e < n && e - i < span && owner[e] == 0 && got.get(e) == 0) e++;
+                return take(w, i, e);
+            }
+            int v = -1, most = 1;
+            for (int o = 0; o < WORKERS; o++) {
+                int c = wChunk[o];
+                if (o != w && c >= 0 && wEnd[o] - c - 1 >= most) { most = wEnd[o] - c - 1; v = o; }
+            }
+            if (v < 0) return -1;
+            int e = wEnd[v], at = e - (most + 1) / 2;
+            wEnd[v] = at;
+            return take(w, at, e);
+        }
+    }
+
+    private int take(int w, int from, int to) {
+        for (int i = from; i < to; i++) owner[i] = (byte) (w + 1);
+        wEnd[w] = to;
+        wChunk[w] = from;
+        return from;
+    }
+
+    /** Cebisan siap: teruskan aliran ke cebisan berikutnya jika masih milik kita. */
+    private boolean advance(int w) {
+        synchronized (plan) {
+            int c = wChunk[w];
+            owner[c] = 0;
+            if (c + 1 >= wEnd[w]) return false;
+            wChunk[w] = c + 1;
+            return true;
+        }
+    }
+
+    private void release(int w) {
+        synchronized (plan) {
+            for (int i = 0; i < n; i++) if (owner[i] == w + 1) owner[i] = 0;
+            wChunk[w] = -1;
+            wEnd[w] = 0;
+        }
+        wRate.set(w, 0);
+    }
+
     private void work(FileChannel ch, int w) throws Exception {
         int backoff = 0, netFails = 0;
         try {
             while (!cancel.cancelled() && fatal == null) {
-                Integer idx = queue.poll();
-                if (idx == null) {
-                    // baris gilir kosong: tunggu jika pekerja lain masih ada cebisan (mungkin dipulangkan)
-                    if (active.get() == 0) return;
+                // dikira aktif sebelum menuntut: pekerja lain tidak boleh menyangka semuanya sudah selesai
+                active.incrementAndGet();
+                int first = claim(w);
+                if (first < 0) {
+                    // tiada kerja: tunggu jika pekerja lain masih memuat turun (cebisannya mungkin dipulangkan)
                     wState[w] = W_IDLE;
-                    wChunk[w] = -1;
+                    if (active.decrementAndGet() == 0) return;
                     Thread.sleep(200);
                     continue;
                 }
-                active.incrementAndGet();
-                busy[idx] = true;
-                wChunk[w] = idx;
                 wState[w] = W_CONNECT;
                 String u = null;
+                long before = wBytes.get(w);
                 try {
                     u = signedUrl(null);
-                    fetch(u, idx, ch, w);
+                    fetch(u, ch, w);
                     backoff = 0;
                     netFails = 0;
                     hardFails.set(0);
                     wErr[w] = null;
                 } catch (Throwable t) {
-                    busy[idx] = false;
-                    wChunk[w] = -1;
-                    queue.add(idx);   // cebisan dipulangkan; kemajuan separa kekal
+                    int idx = wChunk[w];
+                    release(w);               // cebisan dipulangkan; kemajuan separa kekal
                     retries.incrementAndGet();
                     wRetries[w]++;
-                    if (t instanceof Slow) {
+                    long now = System.currentTimeMillis();
+                    // sambungan tergantung sedangkan yang lain masih berjalan: ganti terus, tanpa menunggu
+                    boolean hung = t instanceof java.net.SocketTimeoutException && now - lastProgressAt < 2000;
+                    if (t instanceof Slow || hung) {
                         wErr[w] = "slow";
-                        log.i(t.getMessage());
+                        replaced.incrementAndGet();
+                        log.i(hung ? "sambungan diganti: tiada data " + READ_MS / 1000 + " s" : t.getMessage());
                         continue;
                     }
-                    long now = System.currentTimeMillis();
+                    if (wBytes.get(w) - before > CHUNK) { backoff = 0; netFails = 0; }   // sempat maju: bukan gagal berulang
                     int code = t instanceof HttpError ? ((HttpError) t).code : 0;
                     wErr[w] = code != 0 ? String.valueOf(code) : "net";
                     wState[w] = W_WAIT;
@@ -336,7 +422,8 @@ final class ChunkDownloader {
                     } else if (code != 0 && hardFails.incrementAndGet() > HARD_FAILS) {
                         throw rethrow(t);
                     } else {
-                        backoff = Math.min(backoff + 1, 5);
+                        // rangkaian putus: jangan tunggu lama, ia biasanya kembali dalam beberapa saat
+                        backoff = Math.min(backoff + 1, code == 0 ? 2 : 5);
                         // sambungan ini gagal berulang: minta pautan baharu (pelayan/tepi CDN lain)
                         if (code == 0 && ++netFails >= 2) {
                             netFails = 0;
@@ -347,15 +434,42 @@ final class ChunkDownloader {
                     log.w("cebisan " + idx + " cuba semula: " + t);
                     nap(Math.min(30000L, 1000L << backoff));
                 } finally {
-                    busy[idx] = false;
+                    release(w);
                     active.decrementAndGet();
                 }
             }
         } finally {
             wState[w] = W_DONE;
-            wChunk[w] = -1;
             wSpeed[w] = 0;
         }
+    }
+
+    /** Median kadar sambungan lain yang sedang menerima; di hujung muat turun (hampir tiada lagi) = median terakhir. */
+    private long peers(int w) {
+        long[] r = new long[WORKERS];
+        int k = 0;
+        for (int o = 0; o < WORKERS; o++) if (o != w && wState[o] == W_RECV && wRate.get(o) > 0) r[k++] = wRate.get(o);
+        if (k < 3) return fleet;
+        java.util.Arrays.sort(r, 0, k);
+        return fleet = r[k / 2];
+    }
+
+    /** Penggantian lepas berbaloi? Kesabaran dan panjang bahagian belajar daripada jawapannya. */
+    private void learn(int w, long rate) {
+        if (wOld[w] < 0) return;
+        if (rate > 2 * wOld[w]) {
+            wNeed[w] = Math.max(NEED, wNeed[w] / 2);
+            if (wLived[w] > 0) {
+                int s = (int) Math.max(1, wLived[w] / CHUNK);
+                synchronized (plan) {
+                    if (s < span) { span = s; spanWait = Math.min(480_000, spanWait * 2); }
+                    spanAt = System.currentTimeMillis();
+                }
+            }
+        } else {
+            wNeed[w] = Math.min(NEED_MAX, wNeed[w] * 2);
+        }
+        wOld[w] = -1;
     }
 
     /**
@@ -367,11 +481,13 @@ final class ChunkDownloader {
         StringBuilder b = new StringBuilder();
         int done = 0;
         StringBuilder map = new StringBuilder(n);
+        boolean[] now = new boolean[n];
+        for (int w = 0; w < WORKERS; w++) { int c = wChunk[w]; if (c >= 0 && c < n) now[c] = true; }
         for (int i = 0; i < n; i++) {
             long g = got.get(i);
             boolean full = g >= len(i);
             if (full) done++;
-            map.append(full ? '#' : busy[i] ? '>' : g > 0 ? '-' : '.');
+            map.append(full ? '#' : now[i] ? '>' : g > 0 ? '-' : '.');
         }
         b.append("v1 ").append(done).append(' ').append(n).append(' ').append(retries.get())
                 .append(' ').append(relinks.get()).append('\n').append(map);
@@ -389,16 +505,19 @@ final class ChunkDownloader {
         return t instanceof Exception ? (Exception) t : new IllegalStateException(String.valueOf(t), t);
     }
 
-    /** Satu permintaan Range untuk baki cebisan, dengan sambungan baharu. */
-    private void fetch(String u, int idx, FileChannel ch, int w) throws IOException {
-        long p = start(idx) + got.get(idx), end = start(idx) + len(idx) - 1;
-        if (p > end) return;
+    /** Satu permintaan Range untuk seluruh bahagian pekerja; berhenti lebih awal jika hujungnya diambil pekerja lain. */
+    private void fetch(String u, FileChannel ch, int w) throws IOException {
+        int idx = wChunk[w], first = idx, last;
+        synchronized (plan) { last = wEnd[w] - 1; }
+        long p = start(idx) + got.get(idx), end = start(last) + len(last) - 1;
+        opened.incrementAndGet();
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
-        h.setConnectTimeout(20000);
-        h.setReadTimeout(30000);
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(READ_MS);
         h.setInstanceFollowRedirects(false);
         h.setRequestProperty("User-Agent", UA);
-        h.setRequestProperty("Connection", "close");   // TCP baharu: had sambungan tidak dibawa ke cebisan lain
+        h.setRequestProperty("Accept-Encoding", "identity");
+        h.setRequestProperty("Connection", "close");   // sambungan yang diganti mesti benar-benar baharu
         h.setRequestProperty("Range", "bytes=" + p + "-" + end);
         try {
             int code = h.getResponseCode();
@@ -409,31 +528,44 @@ final class ChunkDownloader {
                 throw new HttpError(416);
             }
             wState[w] = W_RECV;
-            try (InputStream in = h.getInputStream()) {
-                byte[] buf = new byte[64 * 1024];
-                ByteBuffer bb = ByteBuffer.wrap(buf);
-                long t0 = System.currentTimeMillis(), winAt = t0, winFrom = p, first = -1;
-                int r;
-                while (!cancel.cancelled() && p <= end
-                        && (r = in.read(buf, 0, (int) Math.min(buf.length, end - p + 1))) > 0) {
-                    bb.clear().limit(r);
-                    long at = p;
-                    while (bb.hasRemaining()) at += ch.write(bb, at);
-                    p += r;
-                    got.set(idx, p - start(idx));
-                    wBytes.addAndGet(w, r);
-                    long now = System.currentTimeMillis();
-                    lastProgressAt = now;
-                    if (now - winAt >= WINDOW_MS) {
-                        long rate = (p - winFrom) * 1000 / (now - winAt);
-                        if (first < 0) first = rate;
-                        else if (rate < first / 4 && rate < SLOW_ABS && end - p > (512 << 10)) throw new Slow(rate);
-                        winAt = now; winFrom = p;
-                    }
+            InputStream in = h.getInputStream();   // ditutup oleh disconnect(): close() akan membaca baki dahulu
+            byte[] buf = new byte[128 * 1024];
+            ByteBuffer bb = ByteBuffer.wrap(buf);
+            long from = p, winAt = System.currentTimeMillis(), winFrom = p, peak = 0, good = p;
+            int slow = 0;
+            while (!cancel.cancelled()) {
+                long stop = start(idx) + len(idx);
+                int r = in.read(buf, 0, (int) Math.min(buf.length, stop - p));
+                if (r <= 0) throw new IOException("sambungan tamat awal");
+                bb.clear().limit(r);
+                long at = p;
+                while (bb.hasRemaining()) at += ch.write(bb, at);
+                p += r;
+                got.set(idx, p - start(idx));
+                wBytes.addAndGet(w, r);
+                long now = System.currentTimeMillis();
+                lastProgressAt = now;
+                if (p == stop) {
+                    // bahagian mungkin dipendekkan selepas dituntut: bakinya dilepaskan oleh work()
+                    if (!advance(w) || idx + 1 - first >= span) return;
+                    idx++;
                 }
+                if (now - winAt < WINDOW_MS) continue;
+                long rate = (p - winFrom) * 1000 / (now - winAt), ref = peers(w);
+                wRate.set(w, rate);
+                learn(w, rate);
+                peak = Math.max(peak, rate);
+                boolean crawl = rate < ref / 4, sag = rate < peak / 4 && rate < SLOW_ABS;
+                if (crawl || sag) slow++; else { slow = 0; good = p; }
+                // baki sedikit: menghabiskannya lebih cepat daripada menyambung semula
+                if (slow >= wNeed[w] && start(idx) + len(idx) - p > rate) {
+                    wOld[w] = rate;
+                    wLived[w] = sag ? Math.max(1, good - from) : 0;
+                    throw new Slow((rate >> 10) + " KB/s (puncak " + (peak >> 10) + ", lain " + (ref >> 10) + ")");
+                }
+                if (span < SPAN && now - spanAt > spanWait) { span = Math.min(SPAN, span * 2); spanAt = now; }
+                winAt = now; winFrom = p;
             }
-            // aliran tamat sebelum hujung cebisan (sambungan diputus tanpa ralat): cuba semula
-            if (!cancel.cancelled() && p <= end) throw new IOException("sambungan tamat awal");
         } finally {
             h.disconnect();
         }

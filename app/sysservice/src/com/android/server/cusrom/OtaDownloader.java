@@ -274,8 +274,8 @@ final class OtaDownloader {
 
     // ------------------------------------------------------------------ muat turun cebisan
     /**
-     * Muat turun ke "<fail>.part" dengan ChunkDownloader (cebisan 4 MB, sambungan baharu setiap
-     * cebisan, 8 pekerja); kemajuan dalam "<fail>.parts" supaya boleh disambung selepas batal/reboot.
+     * Muat turun ke "<fail>.part" dengan ChunkDownloader (8 sambungan, setiap satu membaca bahagian
+     * panjang dan diganti jika merangkak); kemajuan dalam "<fail>.parts" supaya boleh disambung selepas batal/reboot.
      * Fail akhir hanya wujud selepas semua cebisan siap (rename).
      */
     static File part(File f) { return OtaFiles.part(f); }
@@ -287,11 +287,27 @@ final class OtaDownloader {
         return ChunkDownloader.partial(part(f), parts(f), size);
     }
 
+    /** Jenis rangkaian untuk log kelajuan (tiada nama Wi-Fi). */
+    private String network() {
+        try {
+            android.net.ConnectivityManager cm = ctx.getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities c = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            if (c == null) return "tiada";
+            return (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "wifi"
+                    : c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ? "data" : "lain")
+                    + (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ? "+vpn" : "")
+                    + (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? "" : ", bermeter")
+                    + ", isyarat " + c.getSignalStrength() + ", anggaran " + c.getLinkDownstreamBandwidthKbps() / 8 + " KB/s";
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
     private void download(String url, File file, long size, String name, long dt) throws Exception {
         File tmp = part(file);
         ChunkDownloader d = new ChunkDownloader(url, tmp, parts(file), size,
                 new ChunkDownloader.Log() {
-                    @Override public void i(String m) { Slog.i(TAG, m); }
+                    @Override public void i(String m) { Slog.i(TAG, m.startsWith("kelajuan") ? m + ", rangkaian " + network() : m); }
                     @Override public void w(String m) { Slog.w(TAG, m); }
                 }, () -> cancel);
         // kelajuan (bait/s) + sambungan aktif dalam medan mesej: "kelajuan,sambungan"

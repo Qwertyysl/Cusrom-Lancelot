@@ -61,6 +61,13 @@ jobs:
       - name: Enjin Rust sepadan dengan kod Java
         run: |
           bash app/rust/parity/run.sh "$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar"
+      - name: Enjin muat turun ROM (rangkaian tiruan, had masa)
+        run: |
+          javac -nowarn -d uji-dl app/sysservice/src/com/android/server/cusrom/ChunkDownloader.java $(find app/sysservice/uji -name '*.java')
+          mkdir a b
+          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun a biasa jauh dihad & P=$!
+          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun b merangkak putus jeda ditolak
+          wait $P
       - name: Benarkan KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
