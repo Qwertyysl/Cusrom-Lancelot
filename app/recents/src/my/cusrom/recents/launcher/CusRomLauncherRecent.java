@@ -670,6 +670,14 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
 
     private void menu(TaskView v, float x, float y) {
         try {
+            if (getEnableDrawingLiveTile()) {
+                // selagi app hidup, butang kembali pergi kepadanya, bukan kepada menu: tukar kepada gambar dahulu seperti launcher asal
+                int giliran = sentuhan;
+                switchToScreenshot(() -> finishRecentsAnimation(true, false, () -> utama.post(() -> {
+                    if (giliran == sentuhan && dalam && !isyarat && v.getParent() == this && !getEnableDrawingLiveTile()) menu(v, x, y);
+                })));
+                return;
+            }
             TaskContainer k = v.getFirstTaskContainer();
             List<?> l = k == null ? null : getTaskOverlayFactory().getEnabledShortcuts(v, k);
             if (l == null || l.isEmpty()) return;

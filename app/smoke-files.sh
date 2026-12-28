@@ -125,7 +125,10 @@ siapa -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE
 echo "== kelajuan (MB/s, storan sama)"
 # cakera mesti senyap dan cache kosong sebelum setiap satu, jika tidak yang kedua menanggung tulisan yang pertama
 senyap() { sh "sync; echo 3 > /proc/sys/vm/drop_caches"; sleep 3; }
-for i in 1 2; do senyap; sh "cd $A/Ujian; time cp filem.bin tuju/cp$i.bin" 2>&1 | grep real; done; senyap
+UA=$(sh stat -c %u /data/data/$P | tr -d '\r')
+# root dan pengguna app: Android melayan storan app melalui FUSE, jadi hanya cp sebagai pengguna app setanding dengan enjin kita
+senyap; sh "cd $A/Ujian; time cp filem.bin tuju/cp1.bin" 2>&1 | grep real
+senyap; sh "su $UA,$UA,9997,3003 sh -c 'cd $A/Ujian && time cp filem.bin tuju/cp2.bin'" 2>&1 | tail -4; senyap
 adb logcat -c; folder $A/Ujian; tekan filem.bin 1 0 800; tekan Copy 1; tekan tuju 2; tekan "Copy here" 0; tunggu 0
 adb logcat -d -v epoch -s CusRomFail | grep -E "mula 0|tamat op=0"
 adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1

@@ -26,8 +26,9 @@ jobs:
           for c in core fail; do mkdir -p ../asas/app/rust/$c/examples; cp app/rust/$c/examples/ukur.rs ../asas/app/rust/$c/examples/; done
           for d in .. .; do [ $d = . ] && r=$PWD || r=$PWD/../asas; (cd $r/app/rust && cargo build --release --locked -p cusrom-core --example ukur && cargo build --release --locked --target-dir target/fail -p cusfail --example ukur) & done; wait
       - name: Ujian pada ARM64
-        run: cd app/rust && cargo test --release --locked -p cusrom-core -p cusfail
+        run: cd app/rust && cargo test --release --locked -p cusrom-core -p cusfail -- --nocapture
       - name: Sebelum dan selepas
+        if: always()
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"; grep -m1 -oE "asimdhp" /proc/cpuinfo
           for i in 1 2; do for v in asas baru; do

@@ -514,9 +514,13 @@ mod tests {
             let a = Tensor { ch: cin, side, d: noise(cin * side * side, 7) };
             let (w, b) = (noise(cin * cout * k * k, 9), noise(cout, 11));
             let (r, e) = (conv(&a, cout, k, dil, true, &w, &b).d, naive(&a, cout, k, dil, &w, &b));
-            // f16 mempunyai 11 bit; jumlah 54 tap di sini tidak melebihi beberapa unit
-            let had = if separuh() { 2e-2 } else { 1e-4 };
-            assert!(r.iter().zip(&e).all(|(p, q)| (p - q).abs() < had), "{side} {cin} {cout} {k} {dil}");
+            // f16: jumlah separa di sini mencapai 8..16, jadi setiap langkah membundar sehingga 2^-8 dan 64 langkah satu blok
+            // memberi sisihan kira-kira 0.02. Lajur atau pemberat yang tersilap memberi ralat beberapa unit.
+            let (had, rms) = if separuh() { (0.1, 0.02) } else { (1e-4, 1e-4) };
+            let d: Vec<f32> = r.iter().zip(&e).map(|(p, q)| (p - q).abs()).collect();
+            let (m, s) = (d.iter().fold(0f32, |a, &b| a.max(b)), (d.iter().map(|v| v * v).sum::<f32>() / d.len() as f32).sqrt());
+            println!("{side} {cin} {cout} {k} {dil}: ralat terbesar {m:.4}, rms {s:.4}");
+            assert!(m < had && s < rms, "{side} {cin} {cout} {k} {dil}: {m} {s}");
         }
     }
 
