@@ -42,7 +42,9 @@ gambar() {
   python3 - "$1" <<'PY'
 import base64, io, sys
 from PIL import Image
-im = Image.open('/tmp/s.png').convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=62)
+# Android 37 menulis amaran "Multiple displays" sebelum PNG
+d = open('/tmp/s.png', 'rb').read(); d = d[max(0, d.find(b'\x89PNG')):]
+im = Image.open(io.BytesIO(d)).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=62)
 print('GAMBAR', sys.argv[1], base64.b64encode(b.getvalue()).decode())
 PY
 }

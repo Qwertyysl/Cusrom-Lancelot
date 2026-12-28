@@ -67,9 +67,11 @@ adb logcat -c; folder $A/Ujian; tekan "Foto Kerja" 1 0 800; tekan Copy 1; tekan 
 if [ -n "$SD" ]; then
   echo "== batal pindah ke kad SD"
   H=$(sh sha256sum $A/Ujian/filem.bin | cut -c1-64)
-  adb logcat -c; folder $A/Ujian; tekan filem.bin 1 0 800; tekan Move 1; folder /storage/$SD; sh "input tap 1 1"; tekan "Move here" 0
-  gambar pindah; sh settings put system user_rotation 1; sleep 2; gambar pindah_landskap; sh settings put system user_rotation 0
-  adb logcat -d -s CusRomFail | grep -q "tamat op=1" || { tekan Pause 1; gambar jeda; tekan Cancel 0; }
+  adb logcat -c; folder $A/Ujian; tekan filem.bin 1 0 800; tekan Move 1; folder /storage/$SD; sh "input tap 1 1"
+  sh settings put system user_rotation 1; sleep 3; tekan "Move here" 0; sleep 0.4
+  read -r H2 W2 < <(sh wm size | tail -1 | grep -oE "[0-9]+x[0-9]+" | tr x ' ')
+  sh input tap $((W2 * 714 / 1000)) $((H2 * 727 / 1000)); sleep 1; gambar pindah_landskap; sh settings put system user_rotation 0; sleep 2; gambar pindah
+  adb logcat -d -s CusRomFail | grep -q "tamat op=1" || tekan Cancel 0
   tunggu 1
   if adb logcat -d -s CusRomFail | grep -q "tamat op=1 tahap=4"; then
     [ "$(sh sha256sum $A/Ujian/filem.bin | cut -c1-64)" = "$H" ] || gagal "asal berubah selepas batal"

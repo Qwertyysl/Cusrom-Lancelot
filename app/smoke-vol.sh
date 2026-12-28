@@ -23,7 +23,8 @@ volum() {   # akhiran sisi
     n=$(date +%s%N); sh settings put global cusrom_vol_req "3:1:$n"
     sleep 1; gambar vol$g$1
     [ "$(sh settings get global cusrom_vol_ack | tr -d '\r')" = "$n" ] || { echo "GAGAL: volume $g$1 tidak dijawab"; FAIL=1; }
-    for _ in 1 2 3; do f=$(adb shell dumpsys window windows | tr -d '\r' | grep -A40 "CusRomVolume" | grep -oE "[^a-zA-Z]frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]" | head -1 | grep -oE "[-0-9]+"); [ -n "$f" ] && break; sleep 0.4; done
+    for _ in 1 2 3; do f=$(adb shell dumpsys window windows | tr -d '\r' | grep -A40 "CusRomVolume" | grep -oE "[^a-zA-Z]frame=\[[-0-9]+,[-0-9]+\]\[[-0-9]+,[-0-9]+\]" | head -1 | grep -oE "[-0-9]+"); [ -n "$f" ] && break
+      sh settings put global cusrom_vol_req "3:1:$((++n))"; sleep 0.7; done   # tertutup sementara gambar diambil
     set -- "$1" "$2" $f
     [ $# = 6 ] || { echo "GAGAL: volume $g$1 tiada tetingkap ($f)"; FAIL=1; set -- "$1" "$2"; continue; }
     x=$((($3+$5)/2)); y=$((($4+$6)/2)); set -- "$1" "$2"

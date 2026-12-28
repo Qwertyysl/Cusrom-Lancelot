@@ -5,7 +5,7 @@ set -uo pipefail
 D="$1"; P=my.cusrom.assistant; FAIL=0
 H="$(cd "$(dirname "$0")" && pwd)"
 # SystemUI Android 16 tiada ClockViewIds, jadi lapisan jam hanya boleh diuji pada Android 17 seperti ROM
-ARG17=("$@"); source "$H/imej17.sh"
+ARG17=("$@"); CIRI_MATI=-HasSharedSlotsHostMemoryAllocator source "$H/imej17.sh"
 source "$H/emulator.sh"
 gagal() { echo "GAGAL: $*"; FAIL=1; }
 hidup() {   # but semula dan tunggu
@@ -38,7 +38,9 @@ im.save('/tmp/orang.jpg', quality=92)
 PY
 adb push /tmp/orang.jpg /sdcard/Pictures/orang.jpg >/dev/null
 sh content call --method scan_volume --uri content://media --arg external_primary >/dev/null; sleep 3
-ID=$(sh "content query --uri content://media/external/images/media --projection _id --where \"_display_name='orang.jpg'\"" | grep -oE "_id=[0-9]+" | cut -d= -f2)
+# Android 17 tidak membenarkan root adb memberi kebenaran URI media, jadi gambar diletak dalam folder app sendiri
+F=/data/data/$P/files/orang.jpg; UG=$(sh stat -c %u /data/data/$P | tr -d "\r")
+sh "mkdir -p /data/data/$P/files; cp /sdcard/Pictures/orang.jpg $F; chown -R $UG:$UG /data/data/$P/files; restorecon -R /data/data/$P/files"
 sh settings put system accelerometer_rotation 0; sh settings put system screen_off_timeout 600000
 tekan() {   # <teks tepat> [tunggu] [ke berapa]
   local xy i
@@ -57,9 +59,9 @@ if n: print(*n[int(sys.argv[2])])" "$1" "${3:-0}")
   done
   gagal "tiada '$1' di skrin"; gambar tiada; return 1
 }
-buka() { sh am force-stop $P; adb logcat -c; sh am start -W -n $P/.lock.GayaActivity -d "content://media/external/images/media/$ID" --grant-read-uri-permission >/dev/null
+buka() { sh am force-stop $P; adb logcat -c; sh am start -W -n $P/.lock.GayaActivity -d "file://$F" >/dev/null
   local i; for i in $(seq 40); do adb logcat -d -s CusRomKunci | grep -q "sedia, objek" && break; sleep 1; done; sleep 2; }
-buka; adb logcat -d -s CusRomKunci | tail -4
+buka; adb logcat -d -s CusRomKunci | head -8
 adb logcat -d -s CusRomKunci | grep -q "sedia, objek true" || gagal "objek tidak dikesan"
 gambar pilih
 sh cmd uimode night yes; sleep 3; gambar pilih_gelap; sh cmd uimode night no; sleep 3
@@ -87,5 +89,5 @@ sh settings put global cusrom_lock 0; sleep 2; kunci; gambar kunci_android
 sh settings put global cusrom_lock 5; sleep 3
 [ "$(pidof_ui)" = "$B" ] || gagal "SystemUI dimulakan semula"
 adb logcat -d -s CusRomKunci:W AndroidRuntime:E | grep -vE "beginning of" | tail -20
-adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1
+lapor_ranap; adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1
 exit $FAIL
