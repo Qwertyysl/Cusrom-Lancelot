@@ -433,7 +433,9 @@ public final class Wijet extends View {
     }
 
     private void contohApp(Canvas c, String k, float x, float y, float w, float h) {
-        latar(c, x, y, w, h);
+        // gelap: banyak widget app ditulis dengan warna putih
+        cat.setColor(bulatLatar);
+        c.drawRoundRect(x, y, x + w, y + h, 22 * u, 22 * u, cat);
         Drawable v = gambarApp.get(k);
         float bawah = y + h - 28 * u, atas = y + 10 * u;
         if (v != null && v.getIntrinsicWidth() > 0) {
@@ -443,7 +445,7 @@ public final class Wijet extends View {
             v.draw(c);
         }
         String n = namaApp.get(k);
-        teks(c, nipis, n == null ? "" : n, x + w / 2, y + h - 11 * u, 12.5f * u, w - 24 * u, kadSub, Paint.Align.CENTER);
+        teks(c, nipis, n == null ? "" : n, x + w / 2, y + h - 11 * u, 12.5f * u, w - 24 * u, 0xFFFFFFFF, Paint.Align.CENTER);
     }
 
     /** Lapisan hanya semasa pudar. */

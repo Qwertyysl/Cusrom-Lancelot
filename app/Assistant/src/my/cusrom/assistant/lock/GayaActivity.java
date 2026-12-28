@@ -219,10 +219,15 @@ public final class GayaActivity extends Activity {
         if (sunting) binaSunting(); else binaPilih();
         setContentView(akar);
         akar.requestApplyInsets();
+        warnaBar();
+        segar();
+    }
+
+    /** Ikon bar sistem: putih di atas foto penuh, ikut tema apabila pratonton mengecil. */
+    private void warnaBar() {
         android.view.WindowInsetsController w = getWindow().getInsetsController();
         int terang = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        if (w != null) w.setSystemBarsAppearance(p.dark || sunting && !landskap ? 0 : terang, terang);
-        segar();
+        if (w != null) w.setSystemBarsAppearance(p.dark || sunting && !landskap && helaian != S_WIJET ? 0 : terang, terang);
     }
 
     private LinearLayout lajur(boolean menegak) {
@@ -339,7 +344,7 @@ public final class GayaActivity extends Activity {
         LinearLayout bar = lajur(false);
         int gelap = 0xE61B1E29, putih = 0xFFFFFFFF;
         TextView batal = pil(getString(android.R.string.cancel), landskap ? p.surfaceHi : gelap, landskap ? p.onSurface : putih, () -> habis(false));
-        TextView siapBtn = pil(getString(R.string.kunci_siap), landskap ? p.primary : putih, landskap ? p.onPrimary : 0xFF15171C, () -> habis(true));
+        TextView siapBtn = pil(getString(R.string.kunci_siap), p.primary, p.onPrimary, () -> habis(true));
         bar.addView(batal);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         bar.addView(siapBtn);
@@ -406,6 +411,7 @@ public final class GayaActivity extends Activity {
         kad.setPivotX(kad.getWidth() / 2f);
         kad.setPivotY(0);
         kad.setClipToOutline(k);
+        warnaBar();
         kad.animate().scaleX(s).scaleY(s).translationY(k ? atas : 0).setDuration(320).setInterpolator(new PathInterpolator(0.2f, 0.9f, 0.25f, 1f)).start();
     }
 
@@ -537,7 +543,18 @@ public final class GayaActivity extends Activity {
                 TextView t = Ui.text(this, getString(R.string.kunci_w_petua), 13, p.onSurfaceVar, false);
                 t.setPadding(dp(20), 0, dp(20), 0);
                 l.addView(t);
-                Ui.chips(l, null, new String[] {getString(R.string.kunci_w_bulat), getString(R.string.kunci_w_kad)}, wBulat ? 0 : 1, i -> { wBulat = i == 0; isiLembar(); });
+                LinearLayout tab = lajur(false);
+                tab.setPadding(dp(16), dp(12), dp(16), dp(14));
+                for (int i = 0; i < 2; i++) {
+                    boolean b = i == 0, on = b == wBulat;
+                    TextView q = pil(getString(b ? R.string.kunci_w_bulat : R.string.kunci_w_kad), on ? p.primary : p.surfaceHi, on ? p.onPrimary : p.onSurface, () -> { wBulat = b; isiLembar(); });
+                    q.setPadding(dp(8), 0, dp(8), 0);
+                    q.setSelected(on);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                    lp.setMargins(dp(4), 0, dp(4), 0);
+                    tab.addView(q, lp);
+                }
+                l.addView(tab, new LinearLayout.LayoutParams(-1, -2));
                 galeriWijet(l);
                 if (!wBulat) {
                     LinearLayout b = lajur(true);
