@@ -16,7 +16,7 @@ IMG="${IMG:-$("$TOOLS/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;a
 echo "imej: $IMG"
 "$TOOLS/sdkmanager" emulator platform-tools "$IMG" >/tmp/sdk.log 2>&1 || { tail -5 /tmp/sdk.log; exit 1; }
 echo no | "$TOOLS/avdmanager" create avd -n hal -k "$IMG" -d pixel_5 --force || exit 1
-"$SDK/emulator/emulator" -avd hal -no-window -no-audio -no-boot-anim -no-snapshot \
+"$SDK/emulator/emulator" -avd hal -no-window -no-audio -no-boot-anim -no-snapshot -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator \
     -gpu swiftshader_indirect -camera-back none -camera-front none -accel on >/tmp/emu.log 2>&1 &
 EMU=$!
 sh() { timeout "${W:-30}" "$ADB" shell "$@" 2>&1 | tr -d '\r'; }

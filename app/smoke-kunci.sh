@@ -5,7 +5,7 @@ set -uo pipefail
 D="$1"; P=my.cusrom.assistant; FAIL=0
 H="$(cd "$(dirname "$0")" && pwd)"
 # SystemUI Android 16 tiada ClockViewIds, jadi lapisan jam hanya boleh diuji pada Android 17 seperti ROM
-ARG17=("$@"); CIRI_MATI=-HasSharedSlotsHostMemoryAllocator source "$H/imej17.sh"
+ARG17=("$@"); source "$H/imej17.sh"
 source "$H/emulator.sh"
 gagal() { echo "GAGAL: $*"; FAIL=1; }
 hidup() {   # but semula dan tunggu
@@ -20,6 +20,7 @@ U=$(sh pm path com.android.systemui | tr -d '\r' | sed 's/package://' | head -1)
 python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tmp/ui2.apk; LAPIS=$?
 [ $LAPIS = 0 ] || { kelas_ada /tmp/ui.apk "ScrimView|ClockViewIds"; imej_lain; }
 [ $LAPIS = 0 ] || gagal "SystemUI emulator tidak sepadan, lapisan jam tidak diuji (editor sahaja)"
+uji_grafik
 [ $LAPIS = 0 ] && timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null && sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
 sh pm grant $P android.permission.WRITE_SECURE_SETTINGS

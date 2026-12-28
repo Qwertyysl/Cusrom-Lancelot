@@ -11,8 +11,8 @@ yes | "$BIN/sdkmanager" --licenses >/dev/null 2>&1
 ls -l /dev/kvm
 "$SDK/emulator/emulator" -accel-check || true
 echo no | "$BIN/avdmanager" create avd -n smoke -k "$IMG" -d pixel_5 --force || exit 1
-"$SDK/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot ${EMU_OPT:-} \
-    -gpu swiftshader_indirect -camera-back none -camera-front none -accel on >/tmp/emu.log 2>&1 &
+"$SDK/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot \
+    -gpu swiftshader_indirect -camera-back none -camera-front none -accel on ${EMU_OPT:-} >/tmp/emu.log 2>&1 &
 EMU=$!
 booted=0
 for i in $(seq 100); do
