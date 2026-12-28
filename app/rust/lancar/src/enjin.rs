@@ -17,7 +17,7 @@ pub mod t {
     pub const GAYA: u32 = 36; pub const SAIZ: u32 = 39; pub const NAMA: u32 = 40; pub const TEMA: u32 = 41; pub const SEBARIS: u32 = 42; pub const LATAR: u32 = 43;
     pub const LACI: u32 = 44; pub const KOL: u32 = 46; pub const BENTUK: u32 = 49; pub const INFO: u32 = 50; pub const ALIH: u32 = 51; pub const NYAH: u32 = 52;
     pub const SEMUA: u32 = 53; pub const TIADA: u32 = 54; pub const Q: u32 = 11; pub const HURUF: u32 = 1_000_000; pub const KERTAS: u32 = 56; pub const TUKAR_NAMA: u32 = 57; pub const CADANG: u32 = 58; pub const WEB: u32 = 60;
-    pub const TUTUP: u32 = 61; pub const SEBELUM: u32 = 62; pub const MAIN: u32 = 63; pub const JEDA: u32 = 64; pub const SETERUS: u32 = 65; pub const BUKA_LACI: u32 = 66;
+    pub const TUTUP: u32 = 61; pub const SEBELUM: u32 = 62; pub const MAIN: u32 = 63; pub const JEDA: u32 = 64; pub const SETERUS: u32 = 65; pub const BUKA_LACI: u32 = 66; pub const PEK: u32 = 67; pub const NAMA_PEK: u32 = 68;
     pub const APP: u32 = 1000; pub const FOLDER: u32 = 100_000;
 }
 pub mod g {
@@ -36,7 +36,7 @@ mod w {
 pub mod p {
     pub const LANCAR: i32 = 1; pub const INFO: i32 = 2; pub const NYAH: i32 = 3; pub const NOTIFIKASI: i32 = 4; pub const GETAR: i32 = 7; pub const MEDIA: i32 = 8;
     pub const PAPAN_KEKUNCI: i32 = 9; pub const JAM: i32 = 10; pub const NAMA_FOLDER: i32 = 11; pub const KERTAS: i32 = 12; pub const WEB: i32 = 13; pub const TARIKH: i32 = 14;
-    pub const IKON: i32 = 15; pub const LAGU: i32 = 16; pub const BAR: i32 = 17;
+    pub const IKON: i32 = 15; pub const LAGU: i32 = 16; pub const BAR: i32 = 17; pub const PEK: i32 = 18;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -53,7 +53,7 @@ fn camp(a: f32, b: f32, p: f32) -> f32 { a + (b - a) * p }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Aksi {
     Kosong, Lancar(usize), Folder(u32), Kumpulan(u8), BukaLaci, TutupLaci, Siap, Tab(u8), Gaya(u8), Laci(u8), Kol(u8), Bentuk(u8), Togol(u8), Saiz, Cip(u8),
-    Media(u8), Menu(u8), TutupMenu, TutupFolder, NamaFolder(u32), Jam, Tarikh, Kertas, Web, Medan, Huruf, Lagu,
+    Media(u8), Menu(u8), TutupMenu, TutupFolder, NamaFolder(u32), Jam, Tarikh, Kertas, Web, Medan, Huruf, Lagu, Pek,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -404,6 +404,7 @@ impl Enjin {
             Aksi::Jam => self.keluar.push_back((p::JAM, String::new())),
             Aksi::Tarikh => self.keluar.push_back((p::TARIKH, String::new())),
             Aksi::Kertas => self.keluar.push_back((p::KERTAS, String::new())),
+            Aksi::Pek => self.keluar.push_back((p::PEK, String::new())),
             Aksi::Lagu => self.keluar.push_back((p::LAGU, String::new())),
             Aksi::Web => self.web(),
             Aksi::Medan => self.papan(true),

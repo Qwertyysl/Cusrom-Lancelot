@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="my.cusrom.uji.pek">
+    <application android:label="Uji Warna" android:hasCode="false">
+        <activity android:name="android.app.Activity" android:exported="true">
+            <intent-filter><action android:name="com.novalauncher.THEME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+        </activity>
+    </application>
+</manifest>

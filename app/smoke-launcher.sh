@@ -84,7 +84,14 @@ for g in "One hand:b" "Board:c" "Daily:a"; do
   laras; [ "${g#*:}" = b ] && gambar laras; tekan "${g%:*}" 1.5; tekan Done 2; gambar "gaya_${g#*:}"
 done
 laras; tekan Icons 1; gambar laras_ikon; tekan "Icon colours follow the theme" 1; tekan Shape 1; tekan Done 3; gambar ikon_tema
-laras; tekan Icons 1; tekan "Icon colours follow the theme" 1; tekan Shape 1 1; tekan Grid 1; gambar laras_grid; tekan 5 1; tekan Drawer 1; tekan "By group" 1; tekan Done 2; gambar grid5
+laras; tekan Icons 1; tekan "Icon colours follow the theme" 1; tekan Done 1
+for u in warna garis; do timeout 60 "$ADB" install "$D/uji-pek-$u.apk" || gagal "pek ujian $u"; done; sleep 3
+for u in "Uji Warna:my.cusrom.uji.pek" "Lawnicons:my.cusrom.overlay.themed.lawnicons"; do
+  adb logcat -c; laras; tekan Icons 1; tekan "Icon pack" 3; gambar "pek_senarai_${u%%[: ]*}"; tekan "${u%:*}" 3; adb logcat -d -s CusRomLancar | grep "pek ${u#*:}: [1-9]" | tail -1 || gagal "pek ${u%:*} tidak dimuat"
+  tekan Done 2; gambar "pek_${u%%[: ]*}"
+done
+adb logcat -c; "$ADB" uninstall my.cusrom.overlay.themed.lawnicons >/dev/null; sleep 4; gambar pek_dibuang; laras; tekan Icons 1; tekan "Icon pack" 2; tekan "App icons" 1; tekan Done 1; "$ADB" uninstall my.cusrom.uji.pek >/dev/null
+laras; tekan Icons 1; tekan Shape 1 1; tekan Grid 1; gambar laras_grid; tekan 5 1; tekan Drawer 1; tekan "By group" 1; tekan Done 2; gambar grid5
 tarik $((W/2)) $((T*75/100)) $((W/2)) $((T*35/100)); sleep 2; gambar laci_kumpulan; tekan Tools 2; gambar laci_kumpulan_buka; sh input keyevent 4; sleep 1; sh input keyevent 4; sleep 1
 laras; tekan Grid 1; tekan 4 1; tekan Drawer 1; tekan "By letter" 1; tekan Done 2
 

@@ -1,0 +1,5 @@
+<icons>
+    <icon package="com.android.deskclock" drawable="@drawable/jam"/>
+    <icon package="com.google.android.deskclock" drawable="@drawable/jam"/>
+    <icon package="com.android.settings" drawable="@drawable/gigi"/>
+</icons>

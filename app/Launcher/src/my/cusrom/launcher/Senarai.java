@@ -32,6 +32,8 @@ final class Senarai {
     final List<LauncherActivityInfo> apps = new ArrayList<>();
     final List<String> kunci = new ArrayList<>(), nama = new ArrayList<>();
     final Map<String, Integer> ke = new HashMap<>();
+    /** Empat app biasa, untuk contoh pek ikon. */
+    final int[] contoh = {-1, -1, -1, -1};
     final String rekod;
 
     Senarai(Context c) {
@@ -47,6 +49,8 @@ final class Senarai {
                 String k = n.flattenToString() + "#" + siri, t = String.valueOf(a.getLabel()).replaceAll("[\\t\\r\\n]+", " ");
                 Integer p = siri == um.getSerialNumberForUser(android.os.Process.myUserHandle()) ? peranan.remove(n.getPackageName()) : null;
                 ke.put(k, apps.size());
+                int s = p == null ? -1 : java.util.Arrays.asList(1, 3, 4, 15).indexOf(p);
+                if (s >= 0) contoh[s] = apps.size();
                 apps.add(a); kunci.add(k); nama.add(t);
                 o.append(k).append('\t').append(t).append('\t').append(p == null ? 0 : p).append('\t').append(kumpulan(a.getApplicationInfo(), p)).append('\n');
             }
@@ -96,10 +100,33 @@ final class Senarai {
     }
 
     /** Ikon n x n dalam bentuk pilihan. Berjalan pada thread latar; Rust memotong tepinya. */
-    static Bitmap ikon(LauncherActivityInfo a, int n, int bentuk, boolean tema, int latar, int isi) {
-        Drawable d;
-        try { d = a.getIcon(0); } catch (RuntimeException e) { d = null; }
-        if (d == null) return null;
+    static Bitmap ikon(LauncherActivityInfo a, int n, int bentuk, boolean tema, int latar, int isi, Pek pek) {
+        Drawable d = pek == null ? null : pek.ikon(a.getComponentName());
+        if (d != null && !pek.garis && !(d instanceof AdaptiveIconDrawable)) {   // bentuknya sudah ditentukan oleh pek
+            Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            lukis(d, new Canvas(b), 0, n);
+            return keras(b);
+        }
+        if (d != null && pek.garis) {
+            Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.drawColor(latar);
+            d = d.mutate();
+            d.setTint(isi);
+            int m = Math.round(n * 0.22f);
+            lukis(d, c, m, n - m);
+            Rs.ikon(b, bentuk);
+            return keras(b);
+        }
+        if (d == null) {
+            try { d = a.getIcon(0); } catch (RuntimeException e) { d = null; }
+            if (d == null) return null;
+            if (pek != null && pek.garis) tema = true;   // tiada dalam set: ikon asalnya diwarnakan supaya sepadan
+            else if (pek != null) {
+                Bitmap b = pek.plat(d, a.getComponentName(), n);
+                if (b != null) return keras(b);
+            }
+        }
         Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         if (d instanceof AdaptiveIconDrawable) {
@@ -128,6 +155,9 @@ final class Senarai {
             lukis(d, c, m, n - m);
         }
         Rs.ikon(b, bentuk);
+        return keras(b);
+    }
+    private static Bitmap keras(Bitmap b) {
         Bitmap h = b.copy(Bitmap.Config.HARDWARE, false);
         if (h == null) return b;
         b.recycle();

@@ -53,6 +53,9 @@ public final class Utama extends Activity {
     private LauncherApps la;
     private Senarai senarai;
     private Bitmap[] ikon = {};
+    private Pek pek;                            // thread ikon sahaja
+    private volatile boolean pekLama = true;
+    private String namaPek = "";
     private boolean[] diminta = {};
     private volatile int giliran;               // ikon daripada kumpulan lama dibuang
     private String jam = "", tarikh = "", penggera = "", bateri = "", lagu = "", artis = "";
@@ -156,7 +159,7 @@ public final class Utama extends Activity {
         papan.tema();
         bar();
         masa();
-        if ((Rs.tetapan() >> 4 & 15) != 0) ikonSemula();
+        if ((Rs.tetapan() >> 4 & 15) != 0 || !pilihanPek().isEmpty()) ikonSemula();
     }
 
     // ---------------------------------------------------------------- app
@@ -179,10 +182,92 @@ public final class Utama extends Activity {
                 if (!sudahMula) { Rs.mula(Rs.b(fail.getPath()), Rs.b(s.rekod), Rs.b(getString(R.string.folder_harian) + "\n" + getString(R.string.folder_kerja))); sudahMula = true; }
                 else Rs.apps(Rs.b(s.rekod), Rs.b(dibuang));
                 senarai = s;
+                namaPek = "";
+                pekLama = true;      // pek itu sendiri mungkin baru dipasang, dikemas kini atau dibuang
                 ikonSemula();
                 Log.i(TAG, "senarai " + s.apps.size() + " app dalam " + (android.os.SystemClock.uptimeMillis() - t) + " ms");
             });
         });
+    }
+
+    // ---------------------------------------------------------------- pek ikon
+    private String pilihanPek() { return getSharedPreferences("pek", 0).getString("id", ""); }
+
+    /** Pada thread ikon. */
+    private Pek pek() {
+        if (pekLama) {
+            pekLama = false;
+            pek = Pek.buka(this, pilihanPek());
+        }
+        return pek;
+    }
+
+    private void namaPek() {
+        String id = pilihanPek();
+        namaPek = getString(R.string.t_pek_asal);
+        for (String[] p : Pek.semua(this)) if (p[0].equals(id)) namaPek = p[1];
+        papan.invalidate();
+    }
+
+    /** Senarai pek dengan contoh sebenar ikonnya. */
+    private void pilihPek() {
+        if (senarai == null) return;
+        java.util.List<String[]> l = Pek.semua(this);
+        String kini = pilihanPek();
+        int t = Rs.tetapan(), n = Math.round(38 * papan.d), jarak = Math.round(6 * papan.d), latarIkon = papan.latarIkon, isi = papan.isiIkon;
+        android.widget.LinearLayout isian = new android.widget.LinearLayout(this);
+        isian.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setPadding(0, 2 * jarak, 0, 0);
+        sv.addView(isian);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.t_pek).setView(sv).setNegativeButton(R.string.t_tutup, null);
+        Intent kedai = new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=icon%20pack&c=apps"));
+        if (kedai.resolveActivity(getPackageManager()) != null) b.setNeutralButton(R.string.t_pek_lagi, (d, i) -> startActivity(kedai));
+        AlertDialog dialog = b.create();
+        Senarai s = senarai;
+        for (String[] p : l) {
+            android.widget.LinearLayout baris = new android.widget.LinearLayout(this);
+            baris.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            baris.setMinimumHeight(Math.round(64 * papan.d));
+            baris.setPadding(4 * jarak, jarak, 3 * jarak, jarak);
+            android.util.TypedValue v = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, v, true);
+            baris.setBackgroundResource(v.resourceId);
+            android.widget.RadioButton radio = new android.widget.RadioButton(this);
+            radio.setChecked(p[0].equals(kini));
+            radio.setClickable(false);
+            radio.setText(p[1]);
+            radio.setTextSize(16);
+            radio.setSingleLine(true);
+            radio.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            baris.addView(radio, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+            android.widget.ImageView[] g = new android.widget.ImageView[4];
+            for (int i = 0; i < 4; i++) {
+                g[i] = new android.widget.ImageView(this);
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(n, n);
+                lp.leftMargin = jarak;
+                if (i < 3 || papan.getWidth() > papan.d * 380) baris.addView(g[i], lp);
+            }
+            baris.setOnClickListener(w -> {
+                getSharedPreferences("pek", 0).edit().putString("id", p[0]).apply();
+                pekLama = true;
+                namaPek();
+                ikonSemula();
+                dialog.dismiss();
+            });
+            isian.addView(baris);
+            lukisan.execute(() -> {
+                Pek x = Pek.buka(this, p[0]);
+                for (int i = 0; i < 4; i++) {
+                    if (s.contoh[i] < 0) continue;
+                    Bitmap m;
+                    try { m = Senarai.ikon(s.apps.get(s.contoh[i]), n, t & 15, (t >> 4 & 15) != 0, latarIkon, isi, x); } catch (RuntimeException | OutOfMemoryError e) { Log.w(TAG, "contoh pek", e); return; }
+                    android.widget.ImageView w = g[i];
+                    h.post(() -> w.setImageBitmap(m));
+                }
+            });
+        }
+        dialog.show();
     }
 
     private void ikonSemula() {
@@ -205,7 +290,7 @@ public final class Utama extends Activity {
             lukisan.execute(() -> {
                 if (g != giliran) return;
                 Bitmap b;
-                try { b = Senarai.ikon(a, n, t & 15, (t >> 4 & 15) != 0, latarIkon, isi); } catch (RuntimeException | OutOfMemoryError e) { Log.w(TAG, "ikon " + a.getComponentName(), e); return; }
+                try { b = Senarai.ikon(a, n, t & 15, (t >> 4 & 15) != 0, latarIkon, isi, pek()); } catch (RuntimeException | OutOfMemoryError e) { Log.w(TAG, "ikon " + a.getComponentName(), e); return; }
                 h.post(() -> { if (g == giliran && b != null) { ikon[i] = b; papan.invalidate(); } });
             });
         }
@@ -226,18 +311,19 @@ public final class Utama extends Activity {
             case 6: return lagu;
             case 7: return artis;
             case 11: return papan.medan.getText().toString();
+            case 68: if (namaPek.isEmpty()) namaPek(); return namaPek;
             default:
                 int r = id < TEKS.length ? TEKS[id] : 0;
                 return r == 0 ? "" : getString(r);
         }
     }
-    private static final int[] TEKS = new int[67];
+    private static final int[] TEKS = new int[68];
     static {
         int[] m = {10, R.string.t_cari, 20, R.string.t_kerap, 21, R.string.t_sosial, 22, R.string.t_kerja, 23, R.string.t_media, 24, R.string.t_main, 25, R.string.t_alat, 30, R.string.t_laras, 31, R.string.t_siap,
                 32, R.string.t_susunan, 33, R.string.t_ikon, 34, R.string.t_grid, 35, R.string.t_laci, 36, R.string.t_gaya_a, 37, R.string.t_gaya_b, 38, R.string.t_gaya_c, 39, R.string.t_saiz, 40, R.string.t_nama,
                 41, R.string.t_tema, 42, R.string.t_sebaris, 43, R.string.t_latar, 44, R.string.t_laci1, 45, R.string.t_laci2, 46, R.string.n4, 47, R.string.n5, 48, R.string.n6, 49, R.string.t_bentuk, 50, R.string.t_info,
                 51, R.string.t_alih, 52, R.string.t_nyah, 53, R.string.t_semua, 54, R.string.t_tiada, 56, R.string.t_kertas, 57, R.string.t_tukar_nama, 58, R.string.t_cadang, 60, R.string.t_web, 61, R.string.t_tutup,
-                62, R.string.t_sebelum, 63, R.string.t_mainkan, 64, R.string.t_jeda, 65, R.string.t_seterus, 66, R.string.t_buka_laci};
+                62, R.string.t_sebelum, 63, R.string.t_mainkan, 64, R.string.t_jeda, 65, R.string.t_seterus, 66, R.string.t_buka_laci, 67, R.string.t_pek};
         for (int i = 0; i < m.length; i += 2) TEKS[m[i]] = m[i + 1];
     }
 
@@ -297,6 +383,7 @@ public final class Utama extends Activity {
             case 14: startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()))); break;
             case 15: ikonSemula(); break;
             case 16: muzik(); break;
+            case 18: pilihPek(); break;
             case 17: laciBuka = a.equals("1"); bar(); break;
             default:
         }

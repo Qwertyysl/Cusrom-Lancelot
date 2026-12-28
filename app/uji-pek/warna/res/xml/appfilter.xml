@@ -1,0 +1,6 @@
+<resources>
+    <iconback img1="plat"/>
+    <scale factor="0.6"/>
+    <item component="ComponentInfo{com.android.deskclock/com.android.deskclock.DeskClock}" drawable="jam"/>
+    <item component="ComponentInfo{com.google.android.deskclock/com.android.deskclock.DeskClock}" drawable="jam"/>
+</resources>

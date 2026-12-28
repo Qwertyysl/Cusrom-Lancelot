@@ -4,6 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 const KIRI: f32 = 0.0;
 const TENGAH: f32 = 1.0;
+const KANAN: f32 = 2.0;
 const TEBAL: f32 = 4.0;
 const NIPIS: f32 = 8.0;
 const BAYANG: f32 = 16.0;
@@ -556,13 +557,14 @@ impl Enjin {
     }
 
     fn lembar_laras(&mut self, t: &Tata) {
+        const TINGGI: f32 = 350.0;
         let p = self.laras.x;
         let hidup = self.laras.ke == 1.0;
         let tet = self.s.tet.clone();
         let [_, at, ka, ba] = self.inset;
         let r = if t.lebar { let l = 340.0; R::b(self.lw - ka - (l + 12.0) * p, at + 8.0, l, self.lh - at - ba - 16.0) }
-            else { let h = 304.0 + ba; R::b(0.0, self.lh - h * p, self.lw, h + 40.0) };
-        let akhir = if t.lebar { self.lw - ka - 352.0 } else { self.lh - 304.0 - ba };
+            else { let h = TINGGI + ba; R::b(0.0, self.lh - h * p, self.lw, h + 40.0) };
+        let akhir = if t.lebar { self.lw - ka - 352.0 } else { self.lh - TINGGI - ba };
         let hidup = hidup && if t.lebar { (r.x - akhir).abs() < 60.0 } else { (r.y - akhir).abs() < 60.0 };
         self.kotak(r, 30.0, w::MUKA);
         if hidup { self.sentuhan(r, Aksi::Kosong, 0, None); }
@@ -610,6 +612,10 @@ impl Enjin {
                 }
                 self.suis(x, y + 90.0, lebar, t::NAMA, tet.nama, Aksi::Togol(0), hidup);
                 self.suis(x, y + 134.0, lebar, t::TEMA, tet.tema, Aksi::Togol(1), hidup);
+                let b = R::b(x, y + 178.0, lebar, 44.0);
+                self.teks(t::PEK, x, b.cy(), lebar * 0.45, 15.0, w::TEKS, KIRI);
+                self.teks(t::NAMA_PEK, x + lebar, b.cy(), lebar * 0.5, 15.0, w::UTAMA, KANAN + TEBAL);
+                if hidup { self.sentuhan(b, Aksi::Pek, t::PEK, None); }
             }
             2 => {
                 self.teks(t::SEBARIS, x, y + 10.0, lebar, 14.0, w::TEKS, KIRI);

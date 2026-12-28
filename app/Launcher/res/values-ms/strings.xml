@@ -25,6 +25,9 @@
     <string name="t_laci1">Ikut huruf</string>
     <string name="t_laci2">Ikut kumpulan</string>
     <string name="t_bentuk">Bentuk</string>
+    <string name="t_pek">Pek ikon</string>
+    <string name="t_pek_asal">Ikon app</string>
+    <string name="t_pek_lagi">Cari lagi</string>
     <string name="t_info">Maklumat app</string>
     <string name="t_alih">Alih keluar</string>
     <string name="t_nyah">Nyahpasang</string>

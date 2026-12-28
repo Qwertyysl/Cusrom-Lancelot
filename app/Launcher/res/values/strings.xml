@@ -25,6 +25,9 @@
     <string name="t_laci1">By letter</string>
     <string name="t_laci2">By group</string>
     <string name="t_bentuk">Shape</string>
+    <string name="t_pek">Icon pack</string>
+    <string name="t_pek_asal">App icons</string>
+    <string name="t_pek_lagi">Find more</string>
     <string name="t_info">App info</string>
     <string name="t_alih">Remove</string>
     <string name="t_nyah">Uninstall</string>
