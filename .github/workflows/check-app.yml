@@ -163,7 +163,11 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - name: Bina APK
         env: { ABIS: "x86_64" }
-        run: bash app/build.sh apk-out
+        run: |
+          bash app/build.sh apk-out
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android33-clang"
+          (cd app/rust && cargo build --release --locked --target x86_64-linux-android -p cusfail --example ukur_fail)
+          cp app/rust/target/x86_64-linux-android/release/examples/ukur_fail apk-out/ukur-fail
       - name: Benarkan KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -23,8 +23,8 @@ jobs:
       - name: Bina kedua-dua versi
         run: |
           git worktree add ../asas "$ASAS"
-          for c in core fail; do mkdir -p ../asas/app/rust/$c/examples; cp app/rust/$c/examples/ukur.rs ../asas/app/rust/$c/examples/; done
-          for d in .. .; do [ $d = . ] && r=$PWD || r=$PWD/../asas; (cd $r/app/rust && cargo build --release --locked -p cusrom-core --example ukur && cargo build --release --locked --target-dir target/fail -p cusfail --example ukur) & done; wait
+          for c in core fail; do mkdir -p ../asas/app/rust/$c/examples; cp app/rust/$c/examples/*.rs ../asas/app/rust/$c/examples/; done
+          for d in .. .; do [ $d = . ] && r=$PWD || r=$PWD/../asas; (cd $r/app/rust && cargo build --release --locked -p cusrom-core --example ukur && cargo build --release --locked -p cusfail --example ukur_fail) & done; wait
       - name: Ujian pada ARM64
         run: cd app/rust && cargo test --release --locked -p cusrom-core -p cusfail -- --nocapture
       - name: Sebelum dan selepas
@@ -34,7 +34,7 @@ jobs:
           for i in 1 2; do for v in asas baru; do
             [ $v = asas ] && r=../asas || r=.
             UKUR_TOPENG=$v.topeng $r/app/rust/target/release/examples/ukur app/Gallery/res/raw/subjek.bin > $v.$i
-            mkdir -p tmp-$v; $r/app/rust/target/fail/release/examples/ukur tmp-$v >> $v.$i; rm -rf "tmp-$v"
+            mkdir -p tmp-$v; $r/app/rust/target/release/examples/ukur_fail tmp-$v >> $v.$i; rm -rf "tmp-$v"
           done; done
           python3 - <<'PY'
           def baca(v):

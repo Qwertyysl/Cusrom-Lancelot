@@ -70,7 +70,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     private final float dp;
     private int gaya = -1;
     private static boolean ditanda;
-    private boolean dalam, isyarat, menunggu, rosak;
+    private boolean dalam, isyarat, menunggu, rosak, gambar;
     /** 0 = susunan launcher, 1 = gaya penuh */
     private float t;
     private ValueAnimator anim;
@@ -187,6 +187,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
 
     @Override public void onGestureAnimationStart(GroupedTaskInfo i) {
         isyarat = true;
+        gambar = false;
         if (gaya == TINDAN) sedia(); else lepas();
         super.onGestureAnimationStart(i);
     }
@@ -217,11 +218,17 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
                 List<TaskView> l = kad();
                 // app hidup yang bukan kad pertama akan dialihkan oleh tindanan apabila ditatal
                 boolean alih = gaya == GRID || gaya == TINDAN && !l.isEmpty() && l.get(0) != getRunningTaskView();
-                if (alih && getEnableDrawingLiveTile())
-                    switchToScreenshot(() -> finishRecentsAnimation(true, false, () -> utama.post(this::masuk)));
+                if (alih && hidup()) jadiGambar(this::masuk);
                 else masuk();
             } catch (Throwable e) { gagal("masuk", e); }
         });
+    }
+
+    /** Launcher tidak memadam penandanya selepas app menjadi gambar, jadi kita mengingatnya sendiri. */
+    private boolean hidup() { return !gambar && getEnableDrawingLiveTile(); }
+
+    private void jadiGambar(Runnable lepas) {
+        switchToScreenshot(() -> finishRecentsAnimation(true, false, () -> utama.post(() -> { gambar = true; lepas.run(); })));
     }
 
     private void masuk() {
@@ -670,13 +677,13 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
 
     private void menu(TaskView v, float x, float y) {
         try {
-            if (getEnableDrawingLiveTile()) {
+            if (hidup()) {
                 // selagi app hidup, butang kembali pergi kepadanya, bukan kepada menu: tukar kepada gambar dahulu seperti launcher asal
                 int giliran = sentuhan;
                 float mx = x, my = y;
-                switchToScreenshot(() -> finishRecentsAnimation(true, false, () -> utama.post(() -> {
-                    if (giliran == sentuhan && dalam && !isyarat && v.getParent() == this && !getEnableDrawingLiveTile()) menu(v, mx, my);
-                })));
+                jadiGambar(() -> {
+                    if (giliran == sentuhan && dalam && !isyarat && v.getParent() == this) menu(v, mx, my);
+                });
                 return;
             }
             TaskContainer k = v.getFirstTaskContainer();
