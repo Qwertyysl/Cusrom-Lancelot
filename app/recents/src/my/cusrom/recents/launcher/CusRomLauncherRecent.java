@@ -673,8 +673,9 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
             if (getEnableDrawingLiveTile()) {
                 // selagi app hidup, butang kembali pergi kepadanya, bukan kepada menu: tukar kepada gambar dahulu seperti launcher asal
                 int giliran = sentuhan;
+                float mx = x, my = y;
                 switchToScreenshot(() -> finishRecentsAnimation(true, false, () -> utama.post(() -> {
-                    if (giliran == sentuhan && dalam && !isyarat && v.getParent() == this && !getEnableDrawingLiveTile()) menu(v, x, y);
+                    if (giliran == sentuhan && dalam && !isyarat && v.getParent() == this && !getEnableDrawingLiveTile()) menu(v, mx, my);
                 })));
                 return;
             }
