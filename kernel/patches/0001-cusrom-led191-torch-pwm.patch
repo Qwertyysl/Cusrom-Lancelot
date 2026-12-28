@@ -26,7 +26,7 @@ index c1fe026..891d95b 100644
 + * returns it to full when the torch goes off, so camera flash stays full.
 + * PWM runs only for timeout-less (torch) enables; flash always has a timeout.
 + *****************************************************************************/
-+#define LED191_LEVELS 10
++#define LED191_LEVELS 5
 +#define LED191_PWM_PERIOD_US 2000
 +
 +static unsigned int led191_timeout_ms;

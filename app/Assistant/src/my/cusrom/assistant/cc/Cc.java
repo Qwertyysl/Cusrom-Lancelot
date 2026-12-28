@@ -1248,7 +1248,7 @@ public final class Cc {
     int rootHeight() { return root != null && root.getHeight() > 0 ? root.getHeight() : ctx.getResources().getDisplayMetrics().heightPixels; }
 
     /**
-     * Tekan lama lampu suluh: pancaran yang mengembang ke atas mengikut kecerahan. Panel kekal
+     * Tekan lama lampu suluh: gelangsar kecerahan besar di atas panel (gaya iOS). Panel kekal
      * terbuka; ketik di luar kad untuk tutup kad sahaja.
      */
     private void showTorch() {
@@ -1282,33 +1282,23 @@ public final class Cc {
                 : t.adjustable() ? Math.round(t.level() * 100f / max) + "%" : ctx.getString(R.string.state_on));
         label.run();
 
-        final my.cusrom.assistant.torch.Pancar sl = new my.cusrom.assistant.torch.Pancar(ctx, OFF, FG);
+        CcSlider sl = new CcSlider(ctx);
         sl.setContentDescription(ctx.getString(R.string.cc_t_torch));
-        sl.tahap(max);
-        sl.nilai(!t.isOn() ? 0f : t.adjustable() ? t.level() / (float) max : 1f, false);
-        final Runnable ubah = () -> {
-            sl.nilai(!t.isOn() ? 0f : t.adjustable() ? t.level() / (float) max : 1f, true);
+        android.graphics.drawable.Drawable ic = ctx.getDrawable(R.drawable.ic_m_flashlight).mutate();
+        sl.setIcon(ic);
+        sl.setValue(t.isOn() ? (t.adjustable() ? t.level() / (float) max : 1f) : 0f);
+        sl.setListener((v, done) -> safe(() -> {
+            if (t.adjustable()) {
+                if (v < 0.04f) { if (t.isOn()) t.set(false, t.level()); }
+                else t.set(true, Math.max(1, Math.round(v * max)));
+            } else if (done || (v >= 0.5f) != t.isOn()) {
+                t.set(v >= 0.5f, t.level());
+            }
             label.run();
             refreshSoon();
-        };
-        sl.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) { if (t.available()) t.addListener(ubah); }
-            @Override public void onViewDetachedFromWindow(View v) { t.removeListener(ubah); }
-        });
-        sl.dengar(new my.cusrom.assistant.torch.Pancar.Dengar() {
-            @Override public void nilai(float v, boolean tamat) {
-                safe(() -> {
-                    int n = Math.round(v * max);
-                    if (n <= 0) { if (t.isOn()) t.set(false, t.level()); }
-                    else if (!t.isOn() || n != t.level()) t.set(true, n);
-                    label.run();
-                    refreshSoon();
-                });
-            }
-            @Override public void ketik() { safe(t::toggle); }
-        });
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(230), dp(330));
-        sp.topMargin = dp(14);
+        }));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(120), dp(300));
+        sp.topMargin = dp(18);
         card.addView(sl, sp);
         // landskap: gelangsar dipendekkan supaya seluruh kad muat antara bar sistem
         card.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);

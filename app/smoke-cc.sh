@@ -151,30 +151,35 @@ semua_susun() {
 }
 # tiga rupa Pusat Kawalan: buka, tekan jubin, tekan lama, halaman media, dan spring mesti berhenti sendiri
 titik() { adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "titik $1 [0-9]+ [0-9]+" | tail -1 | cut -d' ' -f3-; }
-# kad lampu suluh: pancaran mengembang bila ditarik ke atas, menguncup bila ditarik ke bawah, dan kekal dalam kad
+# kad lampu suluh: slider ditarik melepasi bawah dan atas mesti kekal utuh (bulat, dalam kad)
 suluh() {   # nama; panel sudah terbuka
   local t c x y0 y1 y2 y3 arah hujung; t=$(titik torch); [ -n "$t" ] || { echo "GAGAL: suluh $1: tiada jubin"; FAIL=1; return; }
   sh input motionevent DOWN $t; sleep 1.2; sh input motionevent UP $t; sleep 2
-  c=$(adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "suluh [0-9 ]+" | tail -1); read -r _ x y0 y1 y2 y3 <<<"$c"
-  [ -n "$y3" ] || { echo "GAGAL: suluh $1: kad tidak dibuka"; FAIL=1; return; }
-  for arah in atas bawah; do
-    local m; [ $arah = bawah ] && { hujung=$((y3 - 4)); m=$((y1 + 20)); } || { hujung=$((y0 + 4)); m=$((y2 - 20)); }
-    sh "input motionevent DOWN $x $m; for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE $x \$(($m + ($hujung - $m) * i / 8)); done; input motionevent MOVE $x $hujung"; sleep 1
-    gambar suluh$1_$arah; adb exec-out screencap -p > /tmp/w/suluh_$arah.png; sh input motionevent UP $x $hujung; sleep 1
-  done
-  python3 - $x $y0 $y1 $y2 $y3 <<'PY' || { echo "GAGAL: suluh $1: pancaran salah"; FAIL=1; }
+  for arah in bawah atas; do
+    c=$(adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "suluh [0-9 ]+" | tail -1); read -r _ x y0 y1 y2 y3 <<<"$c"
+    [ -n "$y3" ] || { echo "GAGAL: suluh $1: kad tidak dibuka"; FAIL=1; return; }
+    [ $arah = bawah ] && hujung=$((y3 - 4)) || hujung=$((y0 + 4))
+    sh input motionevent DOWN $x $(((y1 + y2) / 2)); sh input motionevent MOVE $x $(((y1 + y2 + 2 * hujung) / 4)); sh input motionevent MOVE $x $hujung; sleep 1
+    gambar suluh$1_$arah; adb exec-out screencap -p > /tmp/w/suluh.png; sh input motionevent UP $x $hujung; sleep 1
+    python3 - $x $y0 $y1 $y2 $y3 $arah <<'PY' || { echo "GAGAL: suluh $1 $arah: gelangsar terpotong"; FAIL=1; }
 import sys
 from PIL import Image
-x, y0, y1, y2, y3 = map(int, sys.argv[1:6])
-def ukur(n):
-    im = Image.open(f'/tmp/w/suluh_{n}.png').convert('RGB')
-    cahaya = lambda a, b: (lambda p: p[0] > 150 and p[0] - p[2] > 40)(im.getpixel((a, b)))
-    l = lambda f: sum(cahaya(a, int(y1 + (y2 - y1) * f)) for a in range(im.width))
-    return l(.15), l(.5), sum(cahaya(x, b) for b in range(y0, y1))
-a, b = ukur('atas'), ukur('bawah')
-print('lebar cahaya (15%, 50%, luar kad)', a, b)
-sys.exit(not (a[0] > a[1] > 20 and a[2] == 0 and b[0] == b[1] == 0))
+x, y0, y1, y2, y3 = map(int, sys.argv[1:6]); im = Image.open('/tmp/w/suluh.png').convert('RGB')
+kad = im.getpixel((x, y3 - 5))
+beza = lambda p: sum(abs(a - b) for a, b in zip(im.getpixel(p), kad)) > 12
+def lebar(y):
+    n = 0
+    while beza((x - n, y)): n += 1
+    return n
+luar = y2 if sys.argv[6] == 'bawah' else y1          # hujung yang ditarik
+d = 1 if sys.argv[6] == 'bawah' else -1
+t = (y1 + y2) // 2 + d * (y2 - y1) // 4
+while y0 < t < y3 - 1 and beza((x, t)): t += d
+print('hujung', t, 'asal', luar, 'separuh lebar di hujung', lebar(t - 2 * d), 'di tengah', lebar((y1 + y2) // 2))
+# hujung bulat menyempit; hujung yang dipotong rata kekal lebar, atau berhenti tepat di bingkai asal
+sys.exit(not (abs(t - luar) > 4 and lebar(t - 2 * d) < lebar((y1 + y2) // 2) * 0.35))
 PY
+  done
   sh input keyevent BACK; sleep 1.5
 }
 rupa() {   # akhiran
