@@ -237,7 +237,7 @@ def kuasa_rust(binari, vendor: Path, work: Path):
             raise ValueError(f"ruang vendor tinggal {kosong >> 10} KB")
     except ValueError as e:
         print(f"::warning::Power HAL Rust dilangkau ({e}); HAL C++ kekal", flush=True)
-        return
+        return False
     for sub, isi, lb in (("bin/hw/cusrom-power-service", Path(binari).read_bytes(), label),
                          (f"etc/init/{asal}.rc", baharu.encode(), "u:object_r:vendor_configs_file:s0")):
         akar = work / f"kuasa-{sub.split('/')[0]}"
@@ -246,6 +246,7 @@ def kuasa_rust(binari, vendor: Path, work: Path):
         f.write_bytes(isi)
         run(*tool("ext4inject"), vendor, "--add", akar, "--label", lb)
     print("   Power HAL: Rust, dengan HAL C++ sebagai sandaran")
+    return True
 
 
 def main():
@@ -608,6 +609,7 @@ def main():
         apps.append("Fon+BentukIkon")
 
     # ---------------------------------------------------------- 3c. tuning prestasi (vendor)
+    hal_note = "tidak"
     if profile != "asal":
         log(f"Tuning prestasi: {profile}")
         ph = work / "vendortree" / "etc"
@@ -628,7 +630,7 @@ def main():
         if profile == "laju":
             run(*tool("ext4inject"), imgs["product"], "--add", HERE.parent / "app" / "perf")
         if cfg["tuning"].get("powerhal_rust", False) or os.environ.get("CUSROM_POWERHAL_RUST"):
-            kuasa_rust(a.powerhal, imgs["vendor"], work)
+            hal_note = "ya" if kuasa_rust(a.powerhal, imgs["vendor"], work) else "dilangkau"
 
     # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (Updater verifyPackage)
     ota_key, ota_cert = ota_keys(work)
@@ -947,6 +949,7 @@ def main():
         "pin4_autoconfirm": pin4_note,
         "hide_screenrecord_chip": rec_note,
         "lock_clock": jam_note,
+        "powerhal_rust": hal_note,
         "recents_styles": recents_note,
         "three_finger_screenshot": gesture_note,
         "kernel_patches": KPATCHES.split() if KPATCHES else [],

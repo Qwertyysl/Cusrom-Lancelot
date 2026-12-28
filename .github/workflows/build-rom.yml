@@ -469,6 +469,9 @@ jobs:
           cat out/CHANGELOG.txt
 
       - name: Nota release
+        env:
+          # ROM ujian: tag ujian-* dan prerelease, jadi Updater telefon dan lancelot-tool tidak menawarkannya kepada sesiapa
+          UJIAN: ${{ (github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true') && '1' || '' }}
         run: |
           python3 - <<'EOF'
           import json, os
@@ -486,19 +489,27 @@ jobs:
                    "### Cara pasang", "Guna **lancelot-tool** (lihat README) — pilih *Pasang ROM*.",
                    "Tool akan download, semak checksum dan flash secara automatik.", "",
                    "### Perubahan"] + [f"- {l}" for l in log]
+          ujian = os.environ.get('UJIAN') == '1'
+          if ujian:
+              hal = m.get('powerhal_rust', 'tidak')
+              notes[1:1] = ["", "**ROM UJIAN.** Bahagian di bawah belum pernah berjalan pada telefon. Simpan ROM biasa dalam SD card sebelum pasang.", "",
+                            f"- Power HAL Rust: **{hal}**", f"- Jam skrin kunci CusRom: **{m['lock_clock']}**", f"- Gaya Recents CusRom: **{m['recents_styles']}**", ""]
+              i = notes.index("### Cara pasang")
+              notes[i + 1:i + 3] = ["Muat turun fail zip dan pasang dari recovery. lancelot-tool dan Updater tidak menawarkan ROM ujian."]
           open('out/NOTES.md', 'w').write("\n".join(notes))
-          open('out/TAG', 'w').write(f"rom-{m['version']}-{os.environ['GITHUB_RUN_NUMBER']}")
-          open('out/TITLE', 'w').write(m.get('build_name', 'CusROM'))
+          open('out/TAG', 'w').write(("ujian" if ujian else "rom") + f"-{m['version']}-{os.environ['GITHUB_RUN_NUMBER']}")
+          open('out/TITLE', 'w').write(('UJIAN: ' if ujian else '') + m.get('build_name', 'CusROM'))
           EOF
 
       - name: Terbitkan GitHub Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          TAG=$(cat out/TAG)
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md \
+          TAG=$(cat out/TAG); PRE=""; case "$TAG" in ujian-*) PRE="--prerelease";; esac
+          gh release create "$TAG" $PRE --target "$GITHUB_SHA" --title "$(cat out/TITLE)" --notes-file out/NOTES.md \
             out/*.zip out/*.img out/manifest.json out/SHA256SUMS
 
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
+        if: "!(github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true')"
         env:
           GH_TOKEN: "${{ github.token }}"
           # Kemas kini dari phone: Updater muat turun & sahkan (sijil CusRom dalam otacerts sistem),
