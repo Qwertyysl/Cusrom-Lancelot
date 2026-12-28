@@ -74,7 +74,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     private float t;
     private ValueAnimator anim;
 
-    private final Matrix m = new Matrix();
+    private final Matrix m = new Matrix(), n = new Matrix();
     private final Rect r = new Rect();
     private final RectF petak = new RectF();
     private final Path potong = new Path();
@@ -90,6 +90,9 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     private LinearLayout bar;
     private TextView ram;
     private Meter meter;
+    /** 1 = dalam Recents, pudar ke 0 bila keluar */
+    private float nampak;
+    private ValueAnimator pudarA;
     private PopupWindow menu;
 
     public CusRomLauncherRecent(Context c, AttributeSet a) {
@@ -134,7 +137,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         lepas();
         try {
             setDisallowScrollToClearAll(gaya != ASAL);
-            setChildrenDrawingOrderEnabled(gaya == TINDAN);
+            setChildrenDrawingOrderEnabled(gaya == TINDAN || gaya == GRID);
             pasangBar();
         } catch (Throwable e) { gagal("gaya", e); }
         Log.i(TAG, "gaya " + gaya);
@@ -161,7 +164,10 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         geser = tekan = null;
         buka = -1;
         if (menu != null) menu.dismiss();
-        for (int i = getChildCount() - 1; i >= 0; i--) getChildAt(i).setAnimationMatrix(null);
+        for (int i = getChildCount() - 1; i >= 0; i--) {
+            getChildAt(i).setAnimationMatrix(null);
+            if (getChildAt(i) instanceof TaskView) cip((TaskView) getChildAt(i), 1);
+        }
         invalidate();
     }
 
@@ -169,7 +175,8 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         super.setOverviewStateEnabled(on);
         dalam = on;
         if (gaya <= ASAL) return;
-        if (on) { kiraRam(); tunggu(); } else if (menu != null) menu.dismiss();
+        if (on) { pudar(1); kiraRam(); tunggu(); }
+        else { pudar(0); if (menu != null) menu.dismiss(); }
     }
 
     @Override public void onGestureAnimationStart(GroupedTaskInfo i) {
@@ -207,7 +214,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
             simpan().edit().putInt(CUBA, simpan().getInt(CUBA, 0) + 1).commit();
             utama.postDelayed(() -> simpan().edit().putInt(CUBA, 0).apply(), 3000);
         }
-        Log.i(TAG, "masuk gaya " + gaya + ", kad " + kad().size());
+        Log.i(TAG, "masuk gaya " + gaya + ", kad " + kad().size() + ", putaran " + putaran());
         gerak(1, 360, null);
         loadVisibleTaskData();
     }
@@ -234,13 +241,20 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         return l;
     }
 
+    private int putaran() { return getPagedOrientationHandler() == null ? 0 : Math.round(getPagedOrientationHandler().getDegreesRotated()) % 360; }
+
+    /** Landskap: tetingkap launcher kekal potret dan kad diputar menghadap pengguna, jadi grid memakai susunan tindanan. */
+    private int pakai() { return gaya == GRID && putaran() % 180 != 0 ? TINDAN : gaya; }
+
     private boolean aktif() { return gaya > ASAL && gaya != BESAR && t > 0 && !showAsGrid(); }
 
-    @Override protected int getChildDrawingOrder(int n, int i) { return gaya == TINDAN ? n - 1 - i : super.getChildDrawingOrder(n, i); }
+    @Override protected int getChildDrawingOrder(int n, int i) { return pakai() == TINDAN ? n - 1 - i : super.getChildDrawingOrder(n, i); }
 
     @Override public boolean onPreDraw() {
-        if (gaya <= ASAL || !dalam && t == 0) return true;
+        if (bar == null && gaya <= ASAL) return true;
         try {
+            letakBar();
+            if (gaya <= ASAL || !dalam && t == 0) return true;
             if (tatal.computeScrollOffset()) { gy = tatal.getCurrY(); invalidate(); }
             if (gaya != BESAR && t == 1 && isSplitSelectionActive() && (anim == null || !anim.isRunning())) gerak(0, 220, null);
             susun();
@@ -258,14 +272,23 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
             tetap(v, m);
         }
         if (l.isEmpty()) return;
-        if (gaya == GRID) { hadGrid(l.size()); }
-        boolean tegak = Math.abs(getPagedOrientationHandler().getDegreesRotated()) % 180 == 90;
+        if (pakai() == GRID) { hadGrid(l.size()); }
+        boolean tegak = putaran() % 180 != 0;
         float jarak = jarak(l, tegak);
         for (int i = 0; i < l.size(); i++) {
             View v = l.get(i);
-            if (gaya == TINDAN) tindan(v, tegak, jarak); else grid(v, i);
+            if (pakai() == TINDAN) tindan(v, tegak, jarak); else grid(v, i);
             tetap(v, m);
+            cip(l.get(i), pakai() == GRID ? 1 - t : 1);
         }
+    }
+
+    /** Label grid menggantikan cip nama launcher; alfanya diurus launcher, jadi kita kecilkan sahaja. */
+    private void cip(TaskView v, float s) {
+        TaskContainer k = v.getFirstTaskContainer();
+        if (k == null || k.getIconView() == null) return;
+        n.setScale(s, s);
+        tetap(k.getIconView(), n);
     }
 
     private static void tetap(View v, Matrix m) {
@@ -349,7 +372,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     }
 
     @Override protected boolean drawChild(Canvas c, View v, long masa) {
-        if (gaya != GRID || !aktif() || !(v instanceof TaskView)) return super.drawChild(c, v, masa);
+        if (pakai() != GRID || !aktif() || !(v instanceof TaskView)) return super.drawChild(c, v, masa);
         int i = kad().indexOf(v);
         if (i == buka) return super.drawChild(c, v, masa);
         RectF q = petak(i);
@@ -399,7 +422,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     /** Launcher hanya memuat dua kad di kiri dan kanan; grid perlukan semua yang nampak. */
     @Override public void loadVisibleTaskData() {
         super.loadVisibleTaskData();
-        if (gaya != GRID || !dalam || rosak) return;
+        if (pakai() != GRID || !dalam || rosak) return;
         try {
             ArrayList<Integer> id = new ArrayList<>();
             List<TaskView> l = kad();
@@ -418,7 +441,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     }
 
     /** Pengawal leret launcher bekerja pada kedudukan asal kad, jadi dalam grid tiada kad untuknya. */
-    @Override public boolean isTaskViewVisible(TaskView v) { return !(gaya == GRID && t > 0) && super.isTaskViewVisible(v); }
+    @Override public boolean isTaskViewVisible(TaskView v) { return !(pakai() == GRID && t > 0) && super.isTaskViewVisible(v); }
 
     // ---------------------------------------------------------------- sentuhan
     private final Runnable lama = () -> {
@@ -431,17 +454,17 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     /** Kad paling atas pada titik yang dilihat. */
     private View di(float x, float y) {
         List<TaskView> l = kad();
-        boolean tegak = Math.abs(getPagedOrientationHandler().getDegreesRotated()) % 180 == 90;
+        boolean tegak = putaran() % 180 != 0;
         float j = l.isEmpty() ? 1 : jarak(l, tegak);
         for (int i = 0; i < l.size(); i++) {
             TaskView v = l.get(i);
             if (v.getAlpha() < 0.1f) continue;
-            if (gaya == GRID && t > 0) {
+            if (pakai() == GRID && t > 0) {
                 RectF q = petak(i);
                 if (x >= q.left && x < q.right && y >= q.top - kepala() && y < q.bottom) return v;
                 continue;
             }
-            if (gaya == TINDAN && t > 0) tindan(v, tegak, j); else m.reset();
+            if (pakai() == TINDAN && t > 0) tindan(v, tegak, j); else m.reset();
             petak.set(0, 0, v.getWidth(), v.getHeight());
             petak.offset(v.getTranslationX(), v.getTranslationY());
             m.mapRect(petak);
@@ -477,10 +500,10 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
                 default:
             }
             if (dipegang) return batal(e);
-            if (gaya == GRID && t > 0) return sentuhGrid(e);
-            if (gaya == TINDAN && t > 0 && e.getActionMasked() == MotionEvent.ACTION_UP && !bergerak && tekan != null) {
+            if (pakai() == GRID && t > 0) return sentuhGrid(e);
+            if (pakai() == TINDAN && t > 0 && e.getActionMasked() == MotionEvent.ACTION_UP && !bergerak && tekan != null) {
                 List<TaskView> l = kad();
-                boolean tegak = Math.abs(getPagedOrientationHandler().getDegreesRotated()) % 180 == 90;
+                boolean tegak = putaran() % 180 != 0;
                 if (halaman(tekan, tegak, jarak(l, tegak)) > 0.25f) {
                     // kad di belakang: bawa ke depan dahulu, kemudian buka dari situ
                     View v = tekan;
@@ -505,7 +528,7 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     @Override public void onPageEndTransition() {
         super.onPageEndTransition();
         int i = buka;
-        if (gaya != TINDAN || i < 0) return;
+        if (pakai() != TINDAN || i < 0) return;
         buka = -1;
         if (dalam && i < getChildCount() && getCurrentPage() == i) { View v = getChildAt(i); utama.post(v::performClick); }
     }
@@ -612,10 +635,26 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
             w.setElevation(12 * dp);
             w.setOutsideTouchable(true);
             w.setBackgroundDrawable(b.getBackground());
-            int tinggi = l.size() * px(48) + px(16);
+            int tinggi = l.size() * px(48) + px(16), pus = putaran();
+            if (pus % 180 != 0) {
+                int sisi = Math.max(tinggi, px(232));
+                FrameLayout f = new FrameLayout(getContext());
+                b.setRotation(pus);
+                f.addView(b, new FrameLayout.LayoutParams(px(232), tinggi, Gravity.CENTER));
+                w.setContentView(f);
+                w.setWidth(sisi);
+                w.setHeight(sisi);
+                w.setBackgroundDrawable(null);
+                w.setElevation(0);
+                b.setElevation(12 * dp);
+                y += (tinggi / 3f) - sisi / 2f;
+                x += px(116) - sisi / 2f;
+                tinggi = sisi;
+                y += tinggi / 3f;
+            }
             int[] at = new int[2];
             getLocationInWindow(at);
-            int mx = Math.round(Math.max(px(12), Math.min(getWidth() - px(244), x - px(116))));
+            int mx = Math.round(Math.max(px(12), Math.min(getWidth() - w.getWidth() - px(12), x - px(116))));
             int my = Math.round(Math.max(tepi().top + px(12), Math.min(getHeight() - tinggi - px(48), y - tinggi / 3f)));
             menu = w;
             w.setOnDismissListener(() -> menu = null);
@@ -627,25 +666,21 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
     // ---------------------------------------------------------------- RAM dan buang semua
     private int px(float v) { return Math.round(v * dp); }
 
-    /** Bar duduk dalam OverviewActionsView, jadi ia muncul, pudar dan mengelak bar navigasi bersama butang asal. */
+    /** Bar kita dalam kandungan tetingkap launcher; butang asal launcher ditolak keluar skrin dan terus diurus launcher. */
     private void pasangBar() {
         OverviewActionsView a = getActionsView();
-        if (a == null) { if (gaya > ASAL) utama.postDelayed(() -> { if (bar == null && gaya > ASAL && getActionsView() != null) pasangBar(); }, 500); return; }
+        ViewGroup akar = getRootView().findViewById(android.R.id.content);
+        if (a == null || akar == null) { if (gaya > ASAL) utama.postDelayed(() -> { if (bar == null && gaya > ASAL && getActionsView() != null) pasangBar(); }, 500); return; }
         View asal = a.findViewById(getResources().getIdentifier("action_buttons", "id", getContext().getPackageName()));
-        if (bar != null) { a.removeView(bar); bar = null; }
+        if (bar != null) { akar.removeView(bar); bar = null; }
         if (asal == null) return;
-        asal.setTranslationY(gaya > ASAL ? 100000 : 0);       // launcher terus mengurus alfa dan keterlihatannya
+        asal.setTranslationY(gaya > ASAL ? 100000 : 0);
         if (gaya <= ASAL) return;
         int muka = warna(android.R.color.system_neutral2_50, android.R.color.system_neutral2_800);
         int teks = warna(android.R.color.system_neutral1_900, android.R.color.system_neutral1_50);
         int utamaW = warna(android.R.color.system_accent1_600, android.R.color.system_accent1_200);
         int atas = warna(android.R.color.system_accent1_0, android.R.color.system_accent1_800);
-        bar = new LinearLayout(getContext()) {
-            @Override protected void onMeasure(int w, int h) {
-                int had = Math.min(MeasureSpec.getSize(w) - px(40), px(420));
-                super.onMeasure(MeasureSpec.makeMeasureSpec(had, MeasureSpec.EXACTLY), h);
-            }
-        };
+        bar = new LinearLayout(getContext());
         bar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout kiri = new LinearLayout(getContext());
         kiri.setOrientation(LinearLayout.VERTICAL);
@@ -663,14 +698,14 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         semua.setGravity(Gravity.CENTER);
         semua.setText(getResources().getIdentifier("recents_clear_all", "string", getContext().getPackageName()));
         semua.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), latar(utamaW, 24), null));
-        semua.setOnClickListener(v -> { if (t > 0 && gaya == GRID) buangGrid(); else buangSemua(); });
+        semua.setOnClickListener(v -> { if (t > 0 && pakai() == GRID) buangGrid(); else buangSemua(); });
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, px(48), 1);
         sp.leftMargin = px(10);
         bar.addView(semua, sp);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((FrameLayout.LayoutParams) asal.getLayoutParams());
-        lp.width = -1;
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        a.addView(bar, lp);
+        bar.setElevation(6 * dp);
+        bar.setClipChildren(false);
+        bar.setVisibility(INVISIBLE);
+        akar.addView(bar, new FrameLayout.LayoutParams(px(320), px(48), Gravity.TOP | Gravity.LEFT));
         kiraRam();
     }
 
@@ -688,18 +723,44 @@ public final class CusRomLauncherRecent extends LauncherRecentsView implements V
         if (bar != null) utama.post(() -> { try { pasangBar(); } catch (Throwable e) { gagal("bar", e); } });
     }
 
-    @Override protected void onLayout(boolean c, int l, int a, int r, int b) {
-        super.onLayout(c, l, a, r, b);
-        // launcher menukar jidar butang asal ikut mod navigasi dan orientasi; bar ikut jidar yang sama
-        if (bar == null || getActionsView() == null) return;
-        View asal = getActionsView().getChildAt(0);
-        if (asal == null || asal == bar) return;
-        FrameLayout.LayoutParams d = (FrameLayout.LayoutParams) asal.getLayoutParams(), k = (FrameLayout.LayoutParams) bar.getLayoutParams();
-        if (k.bottomMargin != d.bottomMargin || k.topMargin != d.topMargin) {
-            k.bottomMargin = d.bottomMargin;
-            k.topMargin = d.topMargin;
-            bar.post(bar::requestLayout);
+    private void pudar(float ke) {
+        if (pudarA != null) pudarA.cancel();
+        if (ke == 1 || nampak == 0) { nampak = ke; return; }
+        pudarA = ValueAnimator.ofFloat(nampak, ke);
+        pudarA.setDuration(140);
+        pudarA.addUpdateListener(v -> { nampak = (float) v.getAnimatedValue(); if (bar != null) bar.invalidate(); });
+        pudarA.start();
+    }
+
+    /** Dipanggil sebelum setiap bingkai: bar mengikut kad, bar navigasi dan arah telefon. */
+    private void letakBar() {
+        if (bar == null) return;
+        float a = isSplitSelectionActive() || kad().isEmpty() ? 0 : t * nampak;
+        int lihat = a > 0.01f ? VISIBLE : INVISIBLE;
+        if (bar.getVisibility() != lihat) bar.setVisibility(lihat);
+        if (lihat != VISIBLE) return;
+        bar.setAlpha(a);
+        int pus = putaran(), w = getWidth(), h = getHeight();
+        boolean sisi = pus % 180 != 0;
+        Rect e = tepi();
+        int lebar = Math.min((sisi ? h - e.top - e.bottom : w) - px(40), px(420));
+        if (bar.getLayoutParams().width != lebar && lebar > 0) {
+            bar.getLayoutParams().width = lebar;
+            utama.post(bar::requestLayout);
         }
+        View k = kad().get(0);
+        float cx = w / 2f, cy;
+        if (sisi) {                                // bawah pengguna ialah sisi kiri (90) atau kanan (270) tetingkap
+            float ruang = Math.max((w - k.getWidth()) / 4f, 32 * dp);
+            cx = pus == 90 ? ruang + e.left : w - ruang - e.right;
+            cy = (h + e.top - e.bottom) / 2f;
+        } else {
+            float bawah = h - e.bottom - 40 * dp;
+            cy = pakai() == GRID ? bawah : Math.min(bawah, k.getTop() + k.getHeight() + 44 * dp);
+        }
+        bar.setRotation(sisi ? pus : 0);
+        bar.setTranslationX(cx - bar.getWidth() / 2f);
+        bar.setTranslationY(cy - bar.getHeight() / 2f);
     }
 
     private void buangGrid() {

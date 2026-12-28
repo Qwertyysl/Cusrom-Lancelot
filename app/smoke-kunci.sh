@@ -23,8 +23,8 @@ python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tm
 uji_grafik
 [ $LAPIS = 0 ] && timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null && sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
-sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
 hidup
+sh pm grant $P android.permission.WRITE_SECURE_SETTINGS
 pidof_ui() { sh pidof com.android.systemui | tr -d '\r'; }
 [ -n "$(pidof_ui)" ] || gagal "SystemUI yang ditampal tidak hidup"
 [ $LAPIS != 0 ] || [ "$(sh settings get global cusrom_lock_capable | tr -d '\r')" = 1 ] || { gagal "lapisan jam tidak dipasang dalam SystemUI"; adb logcat -d | grep -E "CusRomKunci|AndroidRuntime" | tail -30; }

@@ -31,7 +31,14 @@ isi() {
   sh am start -W -a android.intent.action.VIEW -t "vnd.android.cursor.dir/contact" -f 0x10000000 >/dev/null; sleep 1.5
 }
 atas() { sh dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }
-isyarat() { sh input swipe $((W/2)) $((T-8)) $((W/2)) $((T*55/100)) 900; sleep 2.5; }    # leret perlahan dari bawah
+# leretan sebagai peristiwa berasingan: emulator perlahan menggabungkan "input swipe" menjadi satu gerakan. tarik x1 y1 x2 y2 [tahan]
+tarik() { sh "input motionevent DOWN $1 $2; for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE \$(($1 + ($3 - $1) * i / 8)) \$(($2 + ($4 - $2) * i / 8)); done; sleep ${5:-0}; input motionevent UP $3 $4"; }
+isyarat() { tarik $((W/2)) $((T-6)) $((W/2)) $((T*55/100)) 0.8; sleep 3; }    # leret dari bawah dan tahan
+teks() { sh uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; adb exec-out cat /data/local/tmp/u.xml | python3 -c "
+import re,sys
+m=re.search(r'text=\"'+re.escape(sys.argv[1])+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
+if m: a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)" "$1"; }
+sebab() { adb logcat -d | grep -E "TaskView|CusRomRecents|RecentsView|ActivityTaskManager: START" | tail -${1:-15} | cut -c1-260; }
 sihat() { sh pidof system_server | tr -d '\r'; }
 # tunggu sistem pulih selepas ranap grafik emulator
 pulih() { local i; for i in $(seq 40); do sh dumpsys activity activities 2>/dev/null | grep -q "topResumedActivity.*$L" && break; sh input keyevent 82 >/dev/null 2>&1; sh input keyevent 3 >/dev/null 2>&1; sleep 3; done; sleep 4; }
@@ -51,29 +58,30 @@ gaya() {
   sh settings put global cusrom_recents $g; sleep 1; isi; adb logcat -c
   sh input keyevent KEYCODE_APP_SWITCH; sleep 3; gambar "gaya$g"
   log | grep "masuk gaya $g" || gagal "gaya $g tidak masuk"
-  sh input swipe $((W/2)) $((T/2)) $((W/2)) $((T/2)) 900; sleep 1.5; gambar "gaya${g}_menu"; sh input keyevent 4; sleep 1
+  sh input swipe $((W/3)) $((T*45/100)) $((W/3)) $((T*45/100)) 900; sleep 1.5; gambar "gaya${g}_menu"; sh input keyevent 4; sleep 1
   log | grep -q "menu " || gagal "menu gaya $g tidak keluar"
-  if [ $g = 3 ]; then sh input swipe $((W/2)) $((T*70/100)) $((W/2)) $((T*35/100)) 300; else sh input swipe $((W*35/100)) $((T/2)) $((W*75/100)) $((T/2)) 250; fi
+  if [ $g = 3 ]; then tarik $((W/2)) $((T*70/100)) $((W/2)) $((T*35/100)); else tarik $((W*35/100)) $((T/2)) $((W*80/100)) $((T/2)); fi
   sleep 1.5; gambar "gaya${g}_tatal"
   A="$(atas)"; if [ $g = 1 ]; then sh input tap $((W*4/100)) $((T/2)); else sh input tap $((W/3)) $((T/2)); fi; sleep 3; gambar "gaya${g}_buka"
-  B="$(atas)"; echo "sebelum: $A"; echo "selepas: $B"; grep -q "$L" <<<"$B" && gagal "gaya $g: ketik kad tidak membuka app"
-  adb logcat -c; isyarat; gambar "gaya${g}_isyarat"; log | grep -q "masuk gaya $g" || gagal "gaya $g tidak masuk selepas isyarat"
-  sh input keyevent 3; sleep 2
+  B="$(atas)"; echo "sebelum: $A"; echo "selepas: $B"; grep -q "$L" <<<"$B" && { gagal "gaya $g: ketik kad tidak membuka app"; sebab; }
+  adb logcat -c; isyarat; gambar "gaya${g}_isyarat"; log | grep -q "masuk gaya $g" || { gagal "gaya $g tidak masuk selepas isyarat"; sebab; }
+  sh input keyevent 3; sleep 2; gambar "gaya${g}_utama"
 }
 gelap() { local g; sh cmd uimode night yes; sleep 3; for g in 1 3; do sh settings put global cusrom_recents $g; sleep 1; sh input keyevent KEYCODE_APP_SWITCH; sleep 3; gambar gelap$g; sh input keyevent 3; sleep 1; done; sh cmd uimode night no; sleep 3; }
 landskap() {
   local g; sh am start -W -a android.settings.SETTINGS >/dev/null; sh settings put system user_rotation 1; sleep 4
-  for g in 1 2 3; do sh settings put global cusrom_recents $g; sleep 1; sh input keyevent KEYCODE_APP_SWITCH; sleep 3; gambar "landskap$g"; sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 2; done
+  for g in 1 2 3; do sh settings put global cusrom_recents $g; sleep 1; sh input keyevent KEYCODE_APP_SWITCH; sleep 3; gambar "landskap$g"; log | grep "masuk gaya" | tail -1; sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 2; done
   sh settings put system user_rotation 0; sleep 3
 }
 n() { sh dumpsys activity recents | grep -c "Recent #"; }
 buang() {
   local X Y Z; sh settings put global cusrom_recents 1; sleep 1; isi; sh input keyevent 3; sleep 1; X=$(n); sh input keyevent KEYCODE_APP_SWITCH; sleep 3
-  sh input swipe $((W/2)) $((T/2)) $((W/2)) $((T/12)) 200; sleep 2; gambar tutup_satu; Y=$(n); echo "app: $X -> $Y"; [ "$Y" -lt "$X" ] || gagal "leret atas tidak menutup app"
-  sh input tap $((W*70/100)) $((T*90/100)); sleep 3; gambar buang_semua; Z=$(n); echo "app: $Y -> $Z"
+  tarik $((W/2)) $((T/2)) $((W/2)) $((T/14)); sleep 2; gambar tutup_satu; Y=$(n); echo "app: $X -> $Y"; [ "$Y" -lt "$X" ] || gagal "leret atas tidak menutup app"
+  sh input tap $(teks "Clear all"); sleep 3; gambar buang_semua; Z=$(n); echo "app: $Y -> $Z"
   log | grep -q "buang semua" || gagal "butang buang semua tidak ditekan"; [ "$Z" -lt "$Y" ] || gagal "app tidak dibuang"
   sh input keyevent 3; sleep 1
 }
+sh cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 5
 "$ADB" logcat -b crash -c
 cuba "Android asal" asal
 SP=$(sihat); P=$(pl)

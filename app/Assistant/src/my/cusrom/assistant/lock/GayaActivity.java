@@ -104,7 +104,7 @@ public final class GayaActivity extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         bina();
         Uri u = getIntent().getData();
-        if (u != null && "content".equals(u.getScheme())) buka(u); else semasa();
+        if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) buka(u); else semasa();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::undur);
     }
 
@@ -258,7 +258,8 @@ public final class GayaActivity extends Activity {
             TextView n = Ui.text(this, getString(nm[i]), 12, p.onSurfaceVar, false);
             n.setPadding(0, dp(6), 0, 0);
             n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            l.addView(n);
+            n.setGravity(Gravity.CENTER);
+            l.addView(n, new LinearLayout.LayoutParams(-1, -2));
             alat.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
         }
         kanan.addView(alat, new LinearLayout.LayoutParams(-1, -2));

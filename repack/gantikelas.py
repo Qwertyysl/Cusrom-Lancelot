@@ -46,6 +46,7 @@ KAEDAH = {
                   ("Lcom/android/quickstep/views/TaskView;", "getFirstTaskContainer", False),
                   ("Lcom/android/quickstep/views/TaskView;", "getSnapshotViews", False),
                   ("Lcom/android/quickstep/views/TaskContainer;", "getTask", False),
+                  ("Lcom/android/quickstep/views/TaskContainer;", "getIconView", False),
                   ("Lcom/android/quickstep/TaskOverlayFactory;", "getEnabledShortcuts", False),
                   ("Lcom/android/launcher3/popup/SystemShortcut;", "setIconAndLabelFor", False)),
 }
