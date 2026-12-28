@@ -715,6 +715,7 @@ public final class GameSpace {
         };
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(10), dp(10), dp(10), dp(8));
+        box.setClipChildren(false);   // jubin berdenyut melepasi barisnya
         box.setBackground(round(GLASS, 22));
         box.setElevation(dp(8));
 
@@ -728,6 +729,7 @@ public final class GameSpace {
 
         grid = new LinearLayout(svc);
         grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setClipChildren(false);
         box.addView(grid);
 
         info = label("", 12, DIM, false);
@@ -837,6 +839,8 @@ public final class GameSpace {
         for (int r = 0; r < 2; r++) {
             LinearLayout row = new LinearLayout(svc);
             row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setClipChildren(false);
+            row.setClipToPadding(false);
             if (r > 0) row.setPadding(0, dp(6), 0, 0);
             for (int c = 0; c < 4; c++) {
                 if (c > 0) gap(row, 6);

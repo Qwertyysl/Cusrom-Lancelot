@@ -442,6 +442,7 @@ abstract class Tile extends FrameLayout {
             boolean row = w >= 4 && h == 1;
             g.setColumnCount(row ? 4 : 2);
             g.setUseDefaultMargins(false);
+            g.setClipChildren(false);   // butang membesar bila ditekan
             int size = shown > 0 ? shown : dp(56);
             for (int i = 0; i < 4; i++) {
                 FrameLayout b = new FrameLayout(c);
@@ -484,6 +485,7 @@ abstract class Tile extends FrameLayout {
                 ics[i] = iv;
             }
             FrameLayout box = new FrameLayout(c);
+            box.setClipChildren(false);
             box.addView(g, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
             int p = dp(6);
             box.setPadding(p, p, p, p);

@@ -150,6 +150,38 @@ semua_susun() {
   susun susun_tiga$1 "$A,media:3:2,rec:1:1,saver:1:1,game:2:1"
 }
 # tiga rupa Pusat Kawalan: buka, tekan jubin, tekan lama, halaman media, dan spring mesti berhenti sendiri
+titik() { adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "titik $1 [0-9]+ [0-9]+" | tail -1 | cut -d' ' -f3-; }
+# kad lampu suluh: slider ditarik melepasi bawah dan atas mesti kekal utuh (bulat, dalam kad)
+suluh() {   # nama; panel sudah terbuka
+  local t c x y0 y1 y2 y3 arah hujung; t=$(titik torch); [ -n "$t" ] || { echo "GAGAL: suluh $1: tiada jubin"; FAIL=1; return; }
+  sh input motionevent DOWN $t; sleep 1.2; sh input motionevent UP $t; sleep 2
+  for arah in bawah atas; do
+    c=$(adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "suluh [0-9 ]+" | tail -1); read -r _ x y0 y1 y2 y3 <<<"$c"
+    [ -n "$y3" ] || { echo "GAGAL: suluh $1: kad tidak dibuka"; FAIL=1; return; }
+    [ $arah = bawah ] && hujung=$((y3 - 4)) || hujung=$((y0 + 4))
+    sh input motionevent DOWN $x $(((y1 + y2) / 2)); sh input motionevent MOVE $x $(((y1 + y2 + 2 * hujung) / 4)); sh input motionevent MOVE $x $hujung; sleep 1
+    gambar suluh$1_$arah; adb exec-out screencap -p > /tmp/w/suluh.png; sh input motionevent UP $x $hujung; sleep 1
+    python3 - $x $y0 $y1 $y2 $y3 $arah <<'PY' || { echo "GAGAL: suluh $1 $arah: gelangsar terpotong"; FAIL=1; }
+import sys
+from PIL import Image
+x, y0, y1, y2, y3 = map(int, sys.argv[1:6]); im = Image.open('/tmp/w/suluh.png').convert('RGB')
+kad = im.getpixel((x, y3 - 5))
+beza = lambda p: sum(abs(a - b) for a, b in zip(im.getpixel(p), kad)) > 12
+def lebar(y):
+    n = 0
+    while beza((x - n, y)): n += 1
+    return n
+luar = y2 if sys.argv[6] == 'bawah' else y1          # hujung yang ditarik
+d = 1 if sys.argv[6] == 'bawah' else -1
+t = (y1 + y2) // 2 + d * (y2 - y1) // 4
+while y0 < t < y3 - 1 and beza((x, t)): t += d
+print('hujung', t, 'asal', luar, 'separuh lebar di hujung', lebar(t - 2 * d), 'di tengah', lebar((y1 + y2) // 2))
+# hujung bulat menyempit; hujung yang dipotong rata kekal lebar, atau berhenti tepat di bingkai asal
+sys.exit(not (abs(t - luar) > 4 and lebar(t - 2 * d) < lebar((y1 + y2) // 2) * 0.35))
+PY
+  done
+  sh input keyevent BACK; sleep 1.5
+}
 rupa() {   # akhiran
   local k
   for k in 0 1 2; do
@@ -161,12 +193,13 @@ rupa() {   # akhiran
     adb logcat -d -s CusRomSusun | grep -v titik | grep media | tail -1 | grep -q MUAT || { echo "GAGAL: rupa $k$1: butang media tidak penuh"; FAIL=1; }
     if [ -z "$1" ]; then
       # bukan uiautomator: ia mematikan servis aksesibiliti, jadi panel tertutup
-      titik() { adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "titik $1 [0-9]+ [0-9]+" | tail -1 | cut -d' ' -f3-; }
       local a b; a=$(titik rot); b=$(titik dns); [ -n "$a" ] && [ -n "$b" ] || { echo "GAGAL: rupa $k: jubin tidak dijumpai"; FAIL=1; }; echo "rupa $k: putar=$a dns=$b"
       [ -n "$a" ] && { sh input tap $a; gambar rupa${k}_tekan; sh input tap $a; sleep 1; }
       [ -n "$b" ] && { sh input motionevent DOWN $b; sleep 1.5; sh input motionevent UP $b; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; adb logcat -d -s CusRomCC | grep -q "kad dibuka" || { echo "GAGAL: rupa $k: tekan lama tidak membuka kad"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
+      [ $k != 1 ] && suluh $k
       [ $k = 0 ] && { sh input keyevent BACK; sleep 2; sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 3; sh input swipe 540 1500 540 700 250; sleep 2; gambar rupa0_media; adb logcat -d -s CusRomCC | grep -q "halaman 2" || { echo "GAGAL: halaman media"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
     fi
+    [ "$1" = _landskap ] && [ $k = 0 ] && suluh landskap
     sh input keyevent BACK; sleep 1
     adb logcat -d -s CusRomSusun | grep -q "tenang -0" || { echo "GAGAL: rupa $k$1 tidak tertutup"; FAIL=1; }
   done

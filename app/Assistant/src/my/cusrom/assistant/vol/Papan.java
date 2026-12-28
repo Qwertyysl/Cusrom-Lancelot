@@ -320,13 +320,16 @@ final class Papan extends View implements Choreographer.FrameCallback {
         c.translate(-at[0], -at[1]);
         c.scale(d, d);
         hits.clear();
-        float e = cl(exp.x, 0, 1.15f), E = Math.min(1f, e), st = stretch.x;
+        float e = cl(exp.x, 0, 1.15f), E = Math.min(1f, e), st;
         closedRect(cl(wide.x, 0, 1.15f));
         if (style == PULAU) {   // tumbuh dari pulau
             float q = cl(s, 0, 1.12f), W = mix(92, closed.width(), q), H = mix(26, closed.height(), q), y = closed.top;
             closed.set(w / 2 - W / 2, y, w / 2 + W / 2, y + H);
         }
         cur.set(mix(closed.left, open.left, e), mix(closed.top, open.top, e), mix(closed.right, open.right, e), mix(closed.bottom, open.bottom, e));
+        // regangan kekal dalam ruang MARGIN tetingkap, juga bagi panel tinggi atau saiz besar
+        float most = (MARGIN - 4) / Math.max(1, style == PULAU ? cur.width() / 2 : cur.height());
+        st = cl(stretch.x, -most, most);
         float away = (1 - s) * (right ? 1 : -1), px = right ? cur.right : cur.left, py = st > 0 ? cur.bottom : cur.top;
         float z = 1;
         if (style == IOS) c.translate(away * 80, 0);

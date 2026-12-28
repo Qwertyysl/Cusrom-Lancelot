@@ -176,7 +176,8 @@
     "Settings > Wallpaper and a long press on the home screen now open CusRom Wallpaper & style. It can set the home screen on its own, and More opens the Android picker for colours, icons and fonts",
     "CusRom Files is the default file manager: the Android Files icon is hidden and Downloads opens in CusRom Files. Apps can still use the Android file picker",
     "Control Centre: a Settings button next to Power, and the header is one row, so the empty space above the controls is gone",
-    "Photo editor and camera colour styles run about 2 to 3 times faster and background removal about 2 times faster; night photos and HDR also finish sooner. Measured on an ARM test server, with the same picture quality"
+    "Photo editor and camera colour styles run about 2 to 3 times faster and background removal about 2 times faster; night photos and HDR also finish sooner. Measured on an ARM test server, with the same picture quality",
+    "Control Centre: the flashlight slider is no longer cut off while you drag it, and its card fits in landscape. The volume panel, connection buttons and game panel tiles had similar cut edges and are fixed too"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -354,6 +355,7 @@
     "Tetapan > Kertas dinding dan tekan lama skrin utama kini membuka Kertas dinding & gaya CusRom. Ia boleh menetapkan skrin utama sahaja, dan butang Lagi membuka pemilih Android untuk warna, ikon dan fon",
     "Fail CusRom ialah pengurus fail lalai: ikon Files Android disorokkan dan Muat turun dibuka dalam Fail CusRom. App lain masih boleh menggunakan pemilih fail Android",
     "Pusat Kawalan: butang Tetapan di sebelah Kuasa, dan kepala menjadi satu baris, jadi ruang kosong di atas kawalan sudah tiada",
-    "Penyunting foto dan gaya warna kamera kira-kira 2 hingga 3 kali lebih laju, dan buang latar kira-kira 2 kali lebih laju; foto malam dan HDR juga siap lebih cepat. Diukur pada pelayan ujian ARM, dengan kualiti gambar yang sama"
+    "Penyunting foto dan gaya warna kamera kira-kira 2 hingga 3 kali lebih laju, dan buang latar kira-kira 2 kali lebih laju; foto malam dan HDR juga siap lebih cepat. Diukur pada pelayan ujian ARM, dengan kualiti gambar yang sama",
+    "Pusat Kawalan: gelangsar lampu suluh tidak lagi terpotong semasa ditarik, dan kadnya muat dalam landskap. Panel volum, butang sambungan dan jubin panel game mempunyai tepi terpotong yang serupa dan turut dibaiki"
   ]
 }

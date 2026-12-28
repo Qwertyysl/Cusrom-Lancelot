@@ -140,7 +140,10 @@ final class CcSlider extends View {
     private void stretch(float o) {
         if (Gaya.cur == Gaya.PIXEL || (o == 0 && over == 0)) return;
         over = o;
-        float z = Math.min(0.09f, Math.abs(o) * 0.14f), a = 1.04f * (1 + z), b = 1.04f * (1 - z * 0.55f);
+        // hujung bergerak paling banyak 18dp (menegak) atau 13dp (melintang), walaupun gelangsar panjang: kekal dalam kad dan skrin
+        float len = vertical() ? getHeight() : getWidth(), room = Cc.dp(getContext(), vertical() ? 18 : 13);
+        float most = Math.max(0f, Math.min(0.09f, (room - 0.02f * len) / (1.02f * len)));
+        float z = Math.min(most, Math.abs(o) * 0.14f), a = 1.04f * (1 + z), b = 1.04f * (1 - z * 0.55f);
         animate().cancel();
         setScaleX(vertical() ? b : a);
         setScaleY(vertical() ? a : b);

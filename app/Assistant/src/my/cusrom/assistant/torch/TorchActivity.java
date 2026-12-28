@@ -36,7 +36,8 @@ public class TorchActivity extends Activity {
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setClickable(true);
         bar = new Bar(this);
-        col.addView(bar, new LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 320)));
+        col.addView(bar, new LinearLayout.LayoutParams(Ui.dp(this, 120),
+                Math.min(Ui.dp(this, 320), getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 120))));
         label = Ui.text(this, "", 15, 0xFFFFFFFF, true);
         label.setGravity(Gravity.CENTER);
         label.setPadding(Ui.dp(this, 24), Ui.dp(this, 20), Ui.dp(this, 24), 0);

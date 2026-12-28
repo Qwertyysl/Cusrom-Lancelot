@@ -1254,7 +1254,7 @@ public final class Cc {
     private void showTorch() {
         if (sheet == null || panelEditing()) return;
         final my.cusrom.assistant.torch.Torch t = my.cusrom.assistant.torch.Torch.get(ctx);
-        if (!t.available()) return;
+        if (!t.available() && !Log.isLoggable("CusRomSusun", Log.DEBUG)) return;   // DEBUG: ujian emulator tanpa lampu suluh
         list = null;
         sheet.removeAllViews();
         sheet.setBackgroundColor((BG & 0x00FFFFFF) | 0x99000000);
@@ -1266,6 +1266,8 @@ public final class Cc {
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setClickable(true);
         card.setPadding(dp(24), dp(22), dp(24), dp(26));
+        card.setClipChildren(false);   // gelangsar membesar sedikit bila ditekan atau ditarik melepasi hujung
+        card.setClipToPadding(false);
         GradientDrawable g = new GradientDrawable();
         g.setColor(SHEET);
         g.setCornerRadius(dp(32));
@@ -1298,10 +1300,20 @@ public final class Cc {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(120), dp(300));
         sp.topMargin = dp(18);
         card.addView(sl, sp);
+        // landskap: gelangsar dipendekkan supaya seluruh kad muat antara bar sistem
+        card.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int most = rootHeight() - 2 * Math.max(statusBarH(), navBarH()) - dp(16);
+        sp.height = Math.max(dp(120), Math.min(sp.height, sp.height - card.getMeasuredHeight() + most));
 
         sheet.addView(card, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         sheet.setVisibility(View.VISIBLE);
         morphIn(card, anchor);
+        if (Log.isLoggable("CusRomSusun", Log.DEBUG)) card.postDelayed(() -> {   // ujian: tengah x; atas kad, atas/bawah gelangsar, bawah kad
+            int[] a = new int[2], b = new int[2];
+            card.getLocationOnScreen(a);
+            sl.getLocationOnScreen(b);
+            Log.d("CusRomSusun", "suluh " + (b[0] + sl.getWidth() / 2) + " " + a[1] + " " + b[1] + " " + (b[1] + sl.getHeight()) + " " + (a[1] + card.getHeight()));
+        }, 900);
         Log.i(TAG, "lampu suluh: gelangsar");
     }
 
@@ -1401,10 +1413,10 @@ public final class Cc {
         sheet.setVisibility(View.VISIBLE);
 
         // mula di atas jubin, membesar ke kedudukan akhir; panel di belakang mengecil dan hilang
-        big.setPivotX(0);
-        big.setPivotY(0);
-        big.setTranslationX(tx - sx);
-        big.setTranslationY(ty - sy);
+        // pangsi kekal di tengah supaya gelangsar membesar sekata bila ditekan kemudian
+        final float mx = tx + tw / 2 - sx - w / 2f, my = ty + th / 2 - sy - hgt / 2f;
+        big.setTranslationX(mx);
+        big.setTranslationY(my);
         big.setScaleX(tw / w);
         big.setScaleY(th / hgt);
         gerak.hide(t, true);
@@ -1424,9 +1436,7 @@ public final class Cc {
             optsF.animate().cancel();
             optsF.animate().alpha(0f).setDuration(140).start();
             content.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(CURTAIN).start();
-            big.setPivotX(0);
-            big.setPivotY(0);
-            big.animate().translationX(tx - sx).translationY(ty - sy).scaleX(tw / w).scaleY(th / hgt)
+            big.animate().translationX(mx).translationY(my).scaleX(tw / w).scaleY(th / hgt)
                     .setDuration(300).setInterpolator(CURTAIN).withEndAction(() -> {
                         if (gerak != null) gerak.hide(t, false);
                         t.refresh();
