@@ -121,7 +121,7 @@ public final class Pancar extends View {
                 lepas = Math.round(v * tahap);
                 return true;
             case MotionEvent.ACTION_MOVE: {
-                if (!tarik && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) { tarik = true; downY = e.getY(); }
+                if (!tarik && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) { tarik = true; downY += Math.max(-slop, Math.min(slop, e.getY() - downY)); }
                 if (!tarik) return true;
                 v = Math.max(0, Math.min(1, mula + (downY - e.getY()) / (getHeight() - 78 * d)));
                 invalidate();

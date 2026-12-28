@@ -118,9 +118,14 @@ final class Papan extends FrameLayout {
 
     // ---------------------------------------------------------------- sentuhan
     @Override public boolean onTouchEvent(MotionEvent e) {
-        int a = e.getActionMasked();
-        if (a == MotionEvent.ACTION_POINTER_DOWN || a == MotionEvent.ACTION_POINTER_UP) a = MotionEvent.ACTION_CANCEL;   // dua jari: batalkan
-        if (a > MotionEvent.ACTION_CANCEL) return true;
+        int a;   // nombor enjin: 0 turun, 1 gerak, 2 angkat, 3 batal (bukan nombor Android)
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: a = 0; break;
+            case MotionEvent.ACTION_MOVE: a = 1; break;
+            case MotionEvent.ACTION_UP: a = 2; break;
+            case MotionEvent.ACTION_CANCEL: case MotionEvent.ACTION_POINTER_DOWN: a = 3; break;   // jari kedua membatalkan
+            default: return true;
+        }
         Rs.sentuh(a, e.getX() / d, e.getY() / d, e.getEventTime() / 1000.0);
         u.acara();
         invalidate();

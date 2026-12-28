@@ -159,7 +159,7 @@ suluh() {   # nama; panel sudah terbuka
   [ -n "$y3" ] || { echo "GAGAL: suluh $1: kad tidak dibuka"; FAIL=1; return; }
   for arah in atas bawah; do
     local m; [ $arah = bawah ] && { hujung=$((y3 - 4)); m=$((y1 + 20)); } || { hujung=$((y0 + 4)); m=$((y2 - 20)); }
-    sh input motionevent DOWN $x $m; sh input motionevent MOVE $x $(((m + hujung) / 2)); sh input motionevent MOVE $x $hujung; sleep 1
+    sh "input motionevent DOWN $x $m; for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE $x \$(($m + ($hujung - $m) * i / 8)); done; input motionevent MOVE $x $hujung"; sleep 1
     gambar suluh$1_$arah; adb exec-out screencap -p > /tmp/w/suluh_$arah.png; sh input motionevent UP $x $hujung; sleep 1
   done
   python3 - $x $y0 $y1 $y2 $y3 <<'PY' || { echo "GAGAL: suluh $1: pancaran salah"; FAIL=1; }
