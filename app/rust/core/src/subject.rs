@@ -1,4 +1,4 @@
-//! Subjek gambar untuk skrin kunci: rangkaian U^2-Net kecil (app/model/subjek.bin) dijalankan terus di sini, tanpa
+//! Subjek gambar untuk skrin kunci: rangkaian U^2-Net kecil (app/Assistant/res/raw/subjek.bin, dijana oleh app/model/tukar.py) dijalankan terus di sini, tanpa
 //! pustaka ML, kemudian tepi topeng dikemaskan mengikut gambar (penapis berpandu).
 use crate::par;
 
@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn model_rosak_ditolak() {
         assert!(Net::parse(b"").is_none() && Net::parse(b"CRS1").is_none() && Net::parse(&[255; 4000]).is_none());
-        let m = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../model/subjek.bin")).unwrap();
+        let m = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Assistant/res/raw/subjek.bin")).unwrap();
         assert!(Net::parse(&m[..m.len() - 2]).is_none());
         assert_eq!(Net::parse(&m).unwrap().steps.len(), 252);
     }
@@ -403,7 +403,7 @@ mod tests {
     /// Cakera terang atas latar gelap: topeng mesti mengikut cakera itu, dan tepinya kemas selepas refine.
     #[test]
     fn cakera_dikesan() {
-        let m = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../model/subjek.bin")).unwrap();
+        let m = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Assistant/res/raw/subjek.bin")).unwrap();
         let net = Net::parse(&m).unwrap();
         let (w, h) = (270usize, 480usize);
         let inside = |x: usize, y: usize| (x as f32 - 135.0).powi(2) + (y as f32 - 260.0).powi(2) < 80f32.powi(2);

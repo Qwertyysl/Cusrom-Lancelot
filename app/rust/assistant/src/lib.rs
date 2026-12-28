@@ -48,8 +48,8 @@ pub extern "system" fn Java_my_cusrom_assistant_face_Rs_features(
 #[cfg(target_os = "android")]
 mod kaca {
     use super::guard;
-    use cusrom_core::glass;
-    use jni::objects::{JClass, JObject};
+    use cusrom_core::{glass, subject};
+    use jni::objects::{JByteArray, JClass, JObject};
     use jni::sys::{jboolean, jfloat, jint};
     use jni::JNIEnv;
     use std::ffi::c_void;
@@ -131,6 +131,31 @@ mod kaca {
             let look = glass::Look { tint: tint as u32, mix, lo, hi, chroma };
             let (w, h, stride) = (s.info.width as usize, s.info.height as usize, s.info.stride as usize);
             Some(glass::backdrop(sp, w, h, stride, op, ow, oh, radius.clamp(0, 64) as usize, look).into())
+        })
+    }
+
+    /// `src` RGBA -> `mask` (lebar x tinggi bait): subjek gambar, tepi sudah dikemaskan.
+    #[no_mangle]
+    pub extern "system" fn Java_my_cusrom_assistant_lock_Subject_detect(
+        env: JNIEnv, _: JClass, model: JByteArray, src: JObject, mask: JByteArray,
+    ) -> jboolean {
+        guard(0, || {
+            let net = subject::Net::parse(&env.convert_byte_array(&model).ok()?)?;
+            let m = {
+                let s = Pixels::lock(&env, &src)?;
+                // SAFETY: stride * tinggi bait dikunci selagi `s` hidup.
+                let px = unsafe { std::slice::from_raw_parts(s.ptr, s.len()) };
+                let (w, h, stride) = (s.info.width as usize, s.info.height as usize, s.info.stride as usize);
+                let mut m = subject::detect(&net, px, w, h, stride)?;
+                subject::refine(px, stride, &mut m, w, h, (w.min(h) / 90).max(2)).then_some(m)?
+            };
+            if env.get_array_length(&mask).ok()? as usize != m.len() {
+                return None;
+            }
+            // SAFETY: i8 dan u8 sama susun atur.
+            let m = unsafe { std::slice::from_raw_parts(m.as_ptr().cast::<i8>(), m.len()) };
+            env.set_byte_array_region(&mask, 0, m).ok()?;
+            Some(1)
         })
     }
 }

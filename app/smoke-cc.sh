@@ -45,7 +45,7 @@ buka() {
 }
 
 halaman() {   # nama, komponen
-  sh am start -W --activity-clear-task -n "$2" >/dev/null 2>&1; sleep "${3:-3}"
+  sh am start -W --activity-clear-task -n $2 >/dev/null 2>&1; sleep "${3:-3}"
   gambar "$1"
 }
 semua() {   # akhiran nama gambar
@@ -81,9 +81,18 @@ sh cmd uimode night yes; sleep 2
 semua _gelap
 sh cmd uimode night no; sleep 3
 semua _cerah
+# editor skrin kunci: subjek dikesan oleh Rust, kemudian dipasang dan dibaca semula
+timeout 60 curl -sfL -o /tmp/subjek.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png &&
+  "$ADB" push /tmp/subjek.png /data/local/tmp/subjek.png >/dev/null && sh chmod 644 /data/local/tmp/subjek.png
+sh setenforce 0
+"$ADB" logcat -c
+halaman kunci_cerah "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
+"$ADB" logcat -d -s CusRomLock | tail -5
+"$ADB" logcat -d -s CusRomLock | grep -q "subjek true" || { echo "GAGAL: subjek tidak dikesan"; FAIL=1; }
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3
 semua _landskap
+halaman kunci_landskap "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
 sh settings put system user_rotation 0
 kill $SRV
 if "$ADB" logcat -d -b crash | grep -q "Process: my.cusrom"; then echo "RANAP"; "$ADB" logcat -d -b crash | tail -40; FAIL=1; fi

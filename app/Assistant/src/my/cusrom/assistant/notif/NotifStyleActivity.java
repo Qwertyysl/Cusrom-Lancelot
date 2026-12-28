@@ -44,6 +44,13 @@ public class NotifStyleActivity extends Activity {
         });
         Ui.note(root, getString(R.string.cc_note));
 
+        // SystemUI menetapkan nilai ini bila lapisan jam kaca sudah dimuat
+        if (Settings.Global.getInt(getContentResolver(), "cusrom_lock_capable", 0) == 1) {
+            Ui.section(root, getString(R.string.lockscr_title));
+            Ui.nav(Ui.group(root), R.drawable.ic_m_lock, getString(R.string.lockscr_title), getString(R.string.lockscr_sub),
+                    () -> startActivity(new android.content.Intent(this, my.cusrom.assistant.lock.LockScreenActivity.class)));
+        }
+
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
         island = Ui.choice(g, getString(R.string.pill_style_island), getString(R.string.pill_style_island_sub), () -> set("island"));

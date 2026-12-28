@@ -399,6 +399,9 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
+        <activity android:name=".lock.LockScreenActivity" android:label="@string/lockscr_title" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:theme="@style/Theme.Assistant" />
         <activity android:name=".notif.NotifStyleActivity" android:label="@string/uiux_title"
             android:exported="false" android:theme="@style/Theme.Assistant" />
         <!-- Tekan lama jubin QS: penghala tanpa UI (lampu suluh / DNS) -->

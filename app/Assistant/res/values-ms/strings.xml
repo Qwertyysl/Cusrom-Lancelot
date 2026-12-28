@@ -888,4 +888,22 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="update_conn_retries">%1$d kali cuba semula</string>
     <string name="update_conn_err_slow">terlalu perlahan, dibuka semula</string>
     <string name="update_conn_err_net">sambungan terputus</string>
+    <string name="lockscr_title">Skrin kunci</string>
+    <string name="lockscr_sub">Jam kaca tinggi dengan gambar anda di hadapannya</string>
+    <string name="lockscr_tool">Sentuh pratonton untuk</string>
+    <string name="lockscr_move">Gerak gambar</string>
+    <string name="lockscr_add">Tambah subjek</string>
+    <string name="lockscr_erase">Padam subjek</string>
+    <string name="lockscr_height">Tinggi jam</string>
+    <string name="lockscr_front">Subjek di hadapan jam</string>
+    <string name="lockscr_photo">Pilih gambar</string>
+    <string name="lockscr_apply">Guna</string>
+    <string name="lockscr_off">Guna skrin kunci Android</string>
+    <string name="lockscr_finding">Mencari subjek…</string>
+    <string name="lockscr_found">Subjek dijumpai. Gerak atau cubit gambar supaya ia bertindih dengan jam.</string>
+    <string name="lockscr_none">Tiada subjek yang jelas. Pilih Tambah subjek dan lukis di atasnya.</string>
+    <string name="lockscr_bad">Gambar ini tidak dapat dibuka.</string>
+    <string name="lockscr_applying">Memasang…</string>
+    <string name="lockscr_done">Skrin kunci dikemas kini</string>
+    <string name="lockscr_failed">Skrin kunci tidak dapat dipasang. Cuba gambar lain.</string>
 </resources>

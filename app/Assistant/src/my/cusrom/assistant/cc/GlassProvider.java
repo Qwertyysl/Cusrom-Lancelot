@@ -52,6 +52,7 @@ public final class GlassProvider extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle in) {
         enforce();
+        if ("lock".equals(method)) return lock();
         if (!"wall".equals(method) || in == null) return null;
         long id = Binder.clearCallingIdentity();
         try {
@@ -65,6 +66,26 @@ public final class GlassProvider extends ContentProvider {
             Binder.restoreCallingIdentity(id);
         }
     }
+
+    /** Skrin kunci kaca: kertas dinding skrin kunci yang kabur, kedudukan jam dan subjek. */
+    private Bundle lock() {
+        long id = Binder.clearCallingIdentity();
+        try {
+            Context c = getContext();
+            Bundle out = my.cusrom.assistant.lock.LockStore.data(c);
+            WallpaperManager wm = WallpaperManager.getInstance(c);
+            boolean own = wm.getWallpaperId(WallpaperManager.FLAG_LOCK) > 0;
+            Bitmap src = own ? picture(wm, WallpaperManager.FLAG_LOCK) : null;
+            Bitmap b = src == null ? raw(c) : Glass.blurred(src, W, Math.round(W * screenRatio(c)), RADIUS);
+            out.putParcelable("wall", b);
+            return out;
+        } finally {
+            Binder.restoreCallingIdentity(id);
+        }
+    }
+
+    /** Kaca bagi satu gambar skrin penuh (pratonton editor skrin kunci). */
+    public static Bitmap glassOf(Context c, Bitmap b) { return Glass.blurred(b, W, Math.round(W * screenRatio(c)), RADIUS); }
 
     private static boolean listening;
 
@@ -93,7 +114,7 @@ public final class GlassProvider extends ContentProvider {
             boolean live = wm.getWallpaperInfo() != null;
             int id = live ? -2 : wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM);
             if (raw != null && id == rawId && !live) return raw;
-            Bitmap src = live ? colours(wm) : picture(wm);
+            Bitmap src = live ? colours(wm) : picture(wm, WallpaperManager.FLAG_SYSTEM);
             if (src == null) src = colours(wm);
             Bitmap out = src == null ? null : Glass.blurred(src, W, Math.round(W * screenRatio(c)), RADIUS);
             if (out == null) return null;
@@ -112,8 +133,8 @@ public final class GlassProvider extends ContentProvider {
     }
 
     /** Fail kertas dinding dinyahkod pada saiz kecil terus, bukan 1080p penuh. */
-    private static Bitmap picture(WallpaperManager wm) {
-        try (ParcelFileDescriptor f = wm.getWallpaperFile(WallpaperManager.FLAG_SYSTEM)) {
+    private static Bitmap picture(WallpaperManager wm, int which) {
+        try (ParcelFileDescriptor f = wm.getWallpaperFile(which)) {
             if (f != null) {
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
