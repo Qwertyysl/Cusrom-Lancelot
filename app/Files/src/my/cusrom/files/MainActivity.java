@@ -172,7 +172,7 @@ public final class MainActivity extends Activity {
         List<String> l = Storan.tamat(this);
         if (l.isEmpty()) return;
         long id = Rs.mula(Rs.PADAM, Rs.b(l), new byte[0], 0);
-        long[] s = new long[8];
+        long[] s = new long[9];
         while (Rs.status(id, s) && s[0] < Rs.SIAP) try { Thread.sleep(100); } catch (InterruptedException e) { break; }
         Rs.kawal(id, 3);
     }
@@ -995,7 +995,7 @@ public final class MainActivity extends Activity {
     }
 
     private void tinjau(long id) {
-        long[] s = new long[8];
+        long[] s = new long[9];
         if (id != cari || id == 0 || !Rs.status(id, s)) return;
         if (s[7] != temui) { temui = (int) s[7]; senarai.set(F.baca(Rs.teks(id, 2), null)); }
         if (s[0] < Rs.SIAP) { ui.postDelayed(() -> tinjau(id), 90); return; }

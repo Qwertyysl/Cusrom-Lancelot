@@ -17,7 +17,7 @@ final class Rs {
 
     /** Pilihan pertembungan: 0 simpan kedua-dua, 1 ganti, 2 langkau; carian: 1 = termasuk yang tersorok. */
     static native long mula(int apa, byte[] dari, byte[] ke, int pilih);
-    /** {tahap, bait, jumlah bait, fail, jumlah fail, gagal, dilangkau, ditemui} */
+    /** {tahap, bait, jumlah bait, fail, jumlah fail, gagal, dilangkau, ditemui, perubahan yang tidak boleh diundur} */
     static native boolean status(long id, long[] o);
     /** 0 fail semasa, 1 ralat pertama, 2 hasil. */
     static native byte[] teks(long id, int apa);

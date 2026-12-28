@@ -96,4 +96,6 @@
     <string name="channel">Operasi fail</string>
     <string name="ok">OK</string>
     <string name="many">terlalu banyak</string>
+    <string name="e_cancel_part">Dibatalkan. Fail yang sudah dipindah, diganti atau dibuang kekal begitu</string>
+    <string name="e_full_part">Ruang tidak cukup. Fail yang sudah dipindah atau diganti kekal begitu</string>
 </resources>

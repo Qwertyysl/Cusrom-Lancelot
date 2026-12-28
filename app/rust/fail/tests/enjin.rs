@@ -100,6 +100,7 @@ fn bertembung() {
             assert_eq!(fs::read_to_string(d.join("x/h")).unwrap(), "h");
             assert_eq!(d.join("x (1)/f").exists(), baru == 1);
             assert_eq!(fs::read_to_string(if baru == 1 { d.join("x (1)/g") } else { d.join("x/g") }).unwrap(), "g");
+            assert_eq!(k.kekal.load(Relaxed) > 0, pindah || dasar == Dasar::Ganti);
             // yang dilangkau kekal di tempat asal
             assert_eq!(s.join("x/f").exists(), !pindah || dasar == Dasar::Langkau);
         }

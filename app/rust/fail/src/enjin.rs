@@ -59,6 +59,8 @@ pub struct Kerja {
     /// Laluan hasil (dipisah NUL) untuk imbasan media, atau rekod carian.
     pub hasil: Mutex<Vec<u8>>,
     pub temui: AtomicU64,
+    /// Perubahan yang tidak boleh diundur (rename, ganti, padam): "batal" tidak bermaksud "tiada yang berubah".
+    pub kekal: AtomicU64,
     cipta: Mutex<Vec<(PathBuf, bool)>>,
 }
 
@@ -206,6 +208,8 @@ pub fn salin(k: &Kerja, sumber: &[PathBuf], ke: &Path, dasar: Dasar, pindah: boo
     if !pindah { return Ok(()); }
     // semua salinan sudah selamat pada storan tujuan: barulah asal dibuang
     k.tahap.store(KEMAS, SeqCst);
+    // nama fail juga mesti berada di cakera, bukan isinya sahaja
+    for d in dir.iter().map(|x| x.1.as_path()).chain([tuju.as_path()]) { if let Ok(f) = File::open(d) { let _ = f.sync_all(); } }
     for (_, t) in &lambat { if ada(t) { k.hasilkan(t); } }
     let _ = serentak(butir.len(), &|i| {
         if jadi[i].load(Acquire) { if let Err(e) = fs::remove_file(&butir[i].dari) { k.catat(&butir[i].dari, &e); } }
@@ -235,7 +239,7 @@ fn cepat(k: &Kerja, s: &Path, t: &Path, dasar: Dasar, lambat: &mut Vec<(PathBuf,
         }
     };
     match r {
-        Ok(()) => { k.fail.fetch_add(1, Relaxed); }
+        Ok(()) => { k.fail.fetch_add(1, Relaxed); k.kekal.fetch_add(1, Relaxed); }
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => lambat.push((s.into(), t.into())),
         Err(e) => k.catat(s, &e),
     }
@@ -314,7 +318,7 @@ fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<bool> {
         ganti = dasar == Dasar::Ganti && !m.is_dir();
     }
     if b.pautan {
-        let t = if ganti { fs::remove_file(&b.ke)?; b.ke.clone() } else { unik(&b.ke) };
+        let t = if ganti { fs::remove_file(&b.ke)?; k.kekal.fetch_add(1, Relaxed); b.ke.clone() } else { unik(&b.ke) };
         std::os::unix::fs::symlink(fs::read_link(&b.dari)?, &t)?;
         k.dicipta(&t, false);
         return Ok(true);
@@ -326,11 +330,12 @@ fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<bool> {
     // SAFETY: panggilan nasihat pada fd yang hidup.
     unsafe { libc::posix_fadvise(a.as_raw_fd(), 0, 0, libc::POSIX_FADV_SEQUENTIAL); }
     let n = alir(k, &a, z)?;
-    if n != m.len() || z.metadata()?.len() != n { return Err(Gagal::Lain("fail berubah semasa disalin".into())); }
+    let m2 = a.metadata()?;
+    if n != m.len() || z.metadata()?.len() != n || (m2.len(), m2.mtime(), m2.mtime_nsec()) != (m.len(), m.mtime(), m.mtime_nsec()) { return Err(Gagal::Lain("fail berubah semasa disalin".into())); }
     if let Ok(t) = m.modified() { let _ = z.set_modified(t); }
     if kekal { z.sync_all()?; }
     let t = s.jadi(&b.ke, ganti)?;
-    if !ganti { k.dicipta(&t, false); }
+    if ganti { k.kekal.fetch_add(1, Relaxed); } else { k.dicipta(&t, false); }
     Ok(true)
 }
 
@@ -368,7 +373,7 @@ pub fn padam(k: &Kerja, p: &[PathBuf]) -> Res<()> {
     k.tahap.store(JALAN, SeqCst);
     serentak(f.len(), &|i| {
         k.semak()?;
-        match fs::remove_file(&f[i].dari) { Ok(()) => { k.fail.fetch_add(1, Relaxed); } Err(e) => k.catat(&f[i].dari, &e) }
+        match fs::remove_file(&f[i].dari) { Ok(()) => { k.fail.fetch_add(1, Relaxed); k.kekal.fetch_add(1, Relaxed); } Err(e) => k.catat(&f[i].dari, &e) }
         Ok(())
     })?;
     for (x, _) in d.iter().rev() {

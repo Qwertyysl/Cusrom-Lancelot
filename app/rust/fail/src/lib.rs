@@ -58,12 +58,12 @@ pub extern "system" fn Java_my_cusrom_files_Rs_mula(env: JNIEnv, _: JClass, apa:
     })).unwrap_or(0)
 }
 
-/// {tahap, bait, jumlah bait, fail, jumlah fail, gagal, dilangkau, ditemui}; false = kerja tiada.
+/// {tahap, bait, jumlah bait, fail, jumlah fail, gagal, dilangkau, ditemui, kekal}; false = kerja tiada.
 #[no_mangle]
 pub extern "system" fn Java_my_cusrom_files_Rs_status(env: JNIEnv, _: JClass, id: jlong, o: JLongArray) -> jboolean {
     let Some(k) = ambil(id) else { return 0 };
     let v = [k.tahap.load(SeqCst) as i64, k.bait.load(Relaxed) as i64, k.jumlah.load(Relaxed) as i64, k.fail.load(Relaxed) as i64,
-        k.jumlah_fail.load(Relaxed) as i64, k.gagal.load(Relaxed) as i64, k.langkau.load(Relaxed) as i64, k.temui.load(Relaxed) as i64];
+        k.jumlah_fail.load(Relaxed) as i64, k.gagal.load(Relaxed) as i64, k.langkau.load(Relaxed) as i64, k.temui.load(Relaxed) as i64, k.kekal.load(Relaxed) as i64];
     env.set_long_array_region(&o, 0, &v).is_ok().into()
 }
 

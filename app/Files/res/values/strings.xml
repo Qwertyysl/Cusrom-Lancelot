@@ -96,4 +96,6 @@
     <string name="channel">File operations</string>
     <string name="ok">OK</string>
     <string name="many">very many</string>
+    <string name="e_cancel_part">Cancelled. Files already moved, replaced or deleted stay that way</string>
+    <string name="e_full_part">Not enough space. Files already moved or replaced stay that way</string>
 </resources>

@@ -35,7 +35,7 @@ public final class Tugas extends Service {
         final List<String> dari;
         final String ke, tajuk;
         long id;
-        final long[] st = new long[8];
+        final long[] st = new long[9];
         boolean jeda;
         private long t0, b0;
         double laju;
@@ -158,8 +158,8 @@ public final class Tugas extends Service {
         String m;
         switch ((int) k.st[0]) {
             case Rs.SIAP: m = k.st[5] > 0 ? getString(R.string.done_err, k.st[5], ralat) : getString(R.string.done); break;
-            case Rs.BATAL: m = getString(R.string.e_cancel); break;
-            case Rs.PENUH: m = getString(R.string.e_full); break;
+            case Rs.BATAL: m = getString(k.st[8] > 0 ? R.string.e_cancel_part : R.string.e_cancel); break;
+            case Rs.PENUH: m = getString(k.st[8] > 0 ? R.string.e_full_part : R.string.e_full); break;
             default: m = "DALAM_DIRI".equals(ralat) ? getString(R.string.e_self) : "KATA_LALUAN".equals(ralat) ? getString(R.string.e_pass) : getString(R.string.e_fail, ralat);
         }
         Toast.makeText(this, m, k.st[0] == Rs.SIAP && k.st[5] == 0 ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
