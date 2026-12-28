@@ -11,7 +11,7 @@
     "Control Centre redesigned: solid background, round and capsule tiles with colours taken from your system theme (wallpaper colours, light or dark), separate Wi-Fi, Bluetooth, mobile data and airplane tiles, a large media card and a curtain opening animation. Swipe up anywhere to close it (the panel follows your finger; volume and brightness sliders keep vertical drags), and swipe down from the top left while it is open to go straight to notifications. Your saved layout is reset once to the new default",
     "Control Centre: long-press Wi-Fi or Bluetooth to open a list of saved networks in range or paired devices; tap one to connect (Bluetooth: tap again to disconnect), with a link to settings at the bottom",
     "Updates: the full changelog row and GitHub link were removed; the in-page list remains",
-    "Control Centre: long-press the Flashlight tile for a large brightness slider on top of the panel; tap outside it to close just the slider",
+    "Control Centre: long-press the Flashlight tile and drag up: the beam grows and widens as it gets brighter, now in ten levels. The phone has a single LED, so the light itself brightens but does not spread wider",
     "Camera: new HDR+ switch (on by default). When the camera reports them, photos ask for the phone's own MediaTek multi-frame noise reduction and HDR, and fall back to a normal photo if the camera refuses",
     "Camera: tapping the last photo opens your phone's gallery instead of Google Photos. You can pick any gallery app in Camera settings",
     "Settings search: the Icon pack result now opens",
@@ -178,7 +178,11 @@
     "Control Centre: a Settings button next to Power, and the header is one row, so the empty space above the controls is gone",
     "Photo editor and camera colour styles run about 2 to 3 times faster and background removal about 2 times faster; night photos and HDR also finish sooner. Measured on an ARM test server, with the same picture quality",
     "Control Centre: the flashlight slider is no longer cut off while you drag it, and its card fits in landscape. The volume panel, connection buttons and game panel tiles had similar cut edges and are fixed too",
-    "Wallpaper & style: the photo subject is found once and remembered, so reopening the same picture or applying a wallpaper no longer repeats that work on every CPU core. Leaving the screen, or the background remover in Gallery, now stops it"
+    "Wallpaper & style: the photo subject is found once and remembered, so reopening the same picture or applying a wallpaper no longer repeats that work on every CPU core. Leaving the screen, or the background remover in Gallery, now stops it",
+    "New CusRom launcher, now the default home screen, with its layout, touch, animation and search engine written in Rust. Three layouts (Daily, One hand, Board), two app drawers (by letter, by group), folders, drag and drop, icon size, shape and theme colours, 4 to 6 columns, portrait and landscape. Long-press the home screen to change it",
+    "The first start switches the home screen to the CusRom launcher once; your old launcher layout is not carried over. You can switch back in Settings > Apps > Default apps > Home app",
+    "Recents keeps the CusRom styles, RAM information and Clear all when another launcher is the default",
+    "Lock screen with a CusRom clock: notifications wait as icons at the bottom. Drag the icons up, or tap them, and the cards rise while the wallpaper blurs slightly. The clock keeps its size and place behind the subject. Swiping up anywhere else still unlocks"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -191,7 +195,7 @@
     "Pusat Kawalan direka semula: latar legap, jubin bulat dan kapsul dengan warna ikut tema sistem (warna kertas dinding, terang atau gelap), jubin Wi-Fi, Bluetooth, data mudah alih dan mod pesawat berasingan, kad media besar dan animasi buka seperti tirai. Leret ke atas di mana-mana untuk tutup (panel ikut jari; gelangsar kelantangan dan kecerahan kekal untuk seretan menegak), dan leret ke bawah dari kiri atas semasa ia terbuka untuk terus ke pemberitahuan. Susunan yang disimpan ditetapkan semula sekali kepada lalai baharu",
     "Pusat Kawalan: tekan lama Wi-Fi atau Bluetooth untuk senarai rangkaian tersimpan dalam julat atau peranti berpasangan; ketik untuk sambung (Bluetooth: ketik lagi untuk putus), dengan pautan ke tetapan di bawah",
     "Kemas kini: baris senarai perubahan penuh dan pautan GitHub dibuang; senarai dalam halaman kekal",
-    "Pusat Kawalan: tekan lama jubin Lampu suluh untuk gelangsar kecerahan besar di atas panel; ketik di luar untuk tutup gelangsar sahaja",
+    "Pusat Kawalan: tekan lama jubin Lampu suluh dan seret ke atas: pancaran memanjang dan melebar apabila makin terang, kini sepuluh tahap. Telefon ini ada satu LED sahaja, jadi cahaya sebenar bertambah terang tetapi tidak bertambah lebar",
     "Kamera: suis HDR+ baharu (hidup secara lalai). Jika kamera melaporkannya, foto meminta pengurangan hingar berbilang bingkai dan HDR MediaTek milik telefon, dan kembali ke foto biasa jika kamera menolak",
     "Kamera: ketik foto terakhir membuka galeri telefon, bukan Google Photos. Mana-mana app galeri boleh dipilih dalam tetapan Kamera",
     "Carian Tetapan: hasil Pek ikon kini boleh dibuka",
@@ -358,6 +362,10 @@
     "Pusat Kawalan: butang Tetapan di sebelah Kuasa, dan kepala menjadi satu baris, jadi ruang kosong di atas kawalan sudah tiada",
     "Penyunting foto dan gaya warna kamera kira-kira 2 hingga 3 kali lebih laju, dan buang latar kira-kira 2 kali lebih laju; foto malam dan HDR juga siap lebih cepat. Diukur pada pelayan ujian ARM, dengan kualiti gambar yang sama",
     "Pusat Kawalan: gelangsar lampu suluh tidak lagi terpotong semasa ditarik, dan kadnya muat dalam landskap. Panel volum, butang sambungan dan jubin panel game mempunyai tepi terpotong yang serupa dan turut dibaiki",
-    "Kertas dinding & gaya: objek foto dikesan sekali dan diingat, jadi membuka semula gambar yang sama atau memasang kertas dinding tidak lagi mengulang kerja itu pada semua teras CPU. Keluar dari skrin itu, atau dari buang latar dalam Galeri, kini menghentikannya"
+    "Kertas dinding & gaya: objek foto dikesan sekali dan diingat, jadi membuka semula gambar yang sama atau memasang kertas dinding tidak lagi mengulang kerja itu pada semua teras CPU. Keluar dari skrin itu, atau dari buang latar dalam Galeri, kini menghentikannya",
+    "Launcher CusRom baharu, kini skrin utama lalai, dengan enjin susun atur, sentuhan, animasi dan carian ditulis dalam Rust. Tiga susunan (Harian, Satu tangan, Papan), dua laci app (ikut huruf, ikut kumpulan), folder, seret dan lepas, saiz, bentuk dan warna tema ikon, 4 hingga 6 lajur, potret dan landskap. Tekan lama skrin utama untuk menukarnya",
+    "Permulaan pertama menukar skrin utama kepada launcher CusRom sekali sahaja; susunan launcher lama tidak dibawa. Boleh ditukar semula dalam Tetapan > Apl > Apl lalai > Apl skrin utama",
+    "Recents mengekalkan gaya CusRom, maklumat RAM dan Kosongkan semua apabila launcher lain menjadi lalai",
+    "Skrin kunci dengan jam CusRom: notifikasi menunggu sebagai ikon di bawah. Seret ikon ke atas, atau ketik, dan kad naik sementara kertas dinding kabur sedikit. Jam kekal saiz dan tempatnya di belakang objek. Leret ke atas di tempat lain masih membuka kunci"
   ]
 }

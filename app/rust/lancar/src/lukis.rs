@@ -38,6 +38,9 @@ impl Enjin {
         self.kira.clear();
         if self.lw < 1.0 { return false; }
         let t = self.tata();
+        // laci menutup bar status: warna ikonnya mesti ikut laci, bukan kertas dinding
+        let bar = self.laci.x > 0.6;
+        if bar != self.bar { self.bar = bar; self.keluar.push_back((p::BAR, u8::from(bar).to_string())); }
         if self.laci.x < 0.999 { self.rumah(&t); }
         if self.laras.x > 0.002 { self.lembar_laras(&t); }
         if self.laci.x > 0.002 { self.lembar_laci(); }
@@ -138,7 +141,9 @@ impl Enjin {
         let (l, z) = (had(self.laci.x), self.laras.x);
         self.a = had(1.0 - l * 1.8) * had(self.masuk.x) * (1.0 - 0.72 * had(self.fol.x) * f32::from(self.laci.x < 0.5));
         let hidup = self.laci.ke == 0.0 && self.laras.ke == 0.0;
-        let s = (1.0 - 0.07 * l) * (0.94 + 0.06 * self.masuk.x) * (1.0 - if t.lebar { 0.36 } else { 0.38 } * z);
+        // landskap: pratonton muat di sebelah kiri panel
+        let kecil = if t.lebar { (1.0 - (self.lw - self.inset[0] - self.inset[2] - 374.0) / self.lw).clamp(0.36, 0.7) } else { 0.38 };
+        let s = (1.0 - 0.07 * l) * (0.94 + 0.06 * self.masuk.x) * (1.0 - kecil * z);
         self.ubah(camp(self.lw / 2.0, if t.lebar { self.inset[0] + 10.0 } else { self.lw / 2.0 }, z), camp(self.lh / 2.0, if t.lebar { self.lh / 2.0 } else { self.inset[1] + 6.0 }, z), s, 0.0);
         if z > 0.01 { let a = 0.16 * had(z); self.kotak_a(R::b(0.0, 0.0, self.lw, self.lh), 40.0, w::PUTIH, a); }
         let v = self.pandang(t);

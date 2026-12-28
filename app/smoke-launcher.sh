@@ -80,7 +80,7 @@ tarik $((W/2)) $((T*75/100)) $((W/2)) $((T*35/100)); sleep 2; gambar laci_kumpul
 laras; tekan Grid 1; tekan 4 1; tekan Drawer 1; tekan "By letter" 1; tekan Done 2
 
 echo "== folder, seret, simpanan"
-tekan Work 2; gambar folder; sh input keyevent 4; sleep 1
+xy=$(di Daily); read -r X Y <<<"$xy"; sh input tap $((X + W * 10 / 100)) $((Y + T * 23 / 1000)); sleep 2; gambar folder; sh input keyevent 4; sleep 1
 sleep 1; A=$(susun); xy=$(di Settings); [ -n "$xy" ] || gagal "tiada Settings di skrin utama"
 read -r X Y <<<"$xy"
 sh "input motionevent DOWN $X $Y; sleep 0.8; for i in 1 2 3 4 5 6; do input motionevent MOVE $((X + (W/2 - X) / 6)) \$(($Y + i * ($T * 72 / 100 - $Y) / 6)); done; sleep 0.5"; gambar seret; sh input motionevent UP $((X + (W/2 - X) / 6)) $((T*72/100)); sleep 2; gambar seret_siap

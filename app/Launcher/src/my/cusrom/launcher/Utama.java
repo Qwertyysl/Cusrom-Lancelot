@@ -131,6 +131,7 @@ public final class Utama extends Activity {
             sesi.onActiveSessionsChanged(m.getActiveSessions(null));
         } catch (SecurityException e) { Log.w(TAG, "tiada akses media: " + e.getMessage()); }
         Rs.tanda(0);
+        bar();
         papan.invalidate();
     }
 
@@ -153,6 +154,7 @@ public final class Utama extends Activity {
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         papan.tema();
+        bar();
         masa();
         if ((Rs.tetapan() >> 4 & 15) != 0) ikonSemula();
     }
@@ -244,6 +246,15 @@ public final class Utama extends Activity {
     /** Dari dalam onDraw: peristiwa (tekan lama, tarikan di tepi) dijalankan selepas bingkai siap. */
     void acaraNanti() { if (!dijadual) { dijadual = true; h.post(() -> { dijadual = false; acara(); }); } }
 
+    private static boolean laciBuka;           // enjin hidup lebih lama daripada aktiviti
+
+    private void bar() {
+        boolean cerah = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        android.view.WindowInsetsController k = getWindow().getInsetsController();
+        int b = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+        if (k != null) k.setSystemBarsAppearance(laciBuka && cerah ? b : 0, b);
+    }
+
     void acara() {
         byte[] b = Rs.peristiwa();
         if (b == null) return;
@@ -286,6 +297,7 @@ public final class Utama extends Activity {
             case 14: startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis()))); break;
             case 15: ikonSemula(); break;
             case 16: muzik(); break;
+            case 17: laciBuka = a.equals("1"); bar(); break;
             default:
         }
     }
