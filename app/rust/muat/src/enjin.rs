@@ -592,8 +592,8 @@ impl Enjin {
         Ok(())
     }
 
-    /// Median kadar sambungan lain yang sedang menerima. Di hujung muat turun yang tinggal mungkin hanya yang merangkak,
-    /// jadi median mereka tidak dipercayai: median terakhir semasa kebanyakan pekerja masih menerima yang dipakai.
+    /// Kadar biasa sambungan lain (dua pertiga dari bawah: tahan walaupun separuh merangkak). Dikemas kini hanya semasa
+    /// semua pekerja menerima: di hujung muat turun yang laju habis dahulu dan yang merangkak jadi majoriti.
     fn peers(&self, w: usize) -> u64 {
         let mut r: Vec<u64> = (0..WORKERS)
             .filter(|o| *o != w && self.w[*o].state.load(Relaxed) == RECV)
@@ -601,13 +601,13 @@ impl Enjin {
             .filter(|r| *r > 0)
             .collect();
         let fleet = self.fleet.load(Relaxed);
-        let ramai = r.len() > WORKERS / 2;
-        if r.len() < 3 || !ramai && fleet > 0 {
+        let penuh = r.len() == WORKERS - 1;
+        if r.len() < 3 || !penuh && fleet > 0 {
             return fleet;
         }
         r.sort_unstable();
-        let m = r[r.len() / 2];
-        if ramai {
+        let m = r[r.len() * 2 / 3];
+        if penuh {
             self.fleet.store(m, Relaxed);
         }
         m
