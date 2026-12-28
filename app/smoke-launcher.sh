@@ -85,7 +85,9 @@ for g in "One hand:b" "Board:c" "Daily:a"; do
 done
 laras; tekan Icons 1; gambar laras_ikon; tekan "Icon colours follow the theme" 1; tekan Shape 1; tekan Done 3; gambar ikon_tema
 laras; tekan Icons 1; tekan "Icon colours follow the theme" 1; tekan Done 1
-for u in warna garis; do timeout 60 "$ADB" install "$D/uji-pek-$u.apk" || gagal "pek ujian $u"; done; sleep 3
+timeout 60 "$ADB" install "$D/uji-pek-garis.apk"; sleep 5; rumah 2; gambar pek_lalai
+adb logcat -d -s CusRomLancar | grep -q "pek my.cusrom.overlay.themed.lawnicons: [1-9]" || gagal "Lawnicons bukan pek lalai"
+for u in warna garis; do timeout 60 "$ADB" install -r "$D/uji-pek-$u.apk" || gagal "pek ujian $u"; done; sleep 3
 for u in "Uji Warna:my.cusrom.uji.pek" "Lawnicons:my.cusrom.overlay.themed.lawnicons"; do
   adb logcat -c; laras; tekan Icons 1; tekan "Icon pack" 3; gambar "pek_senarai_${u%%[: ]*}"; tekan "${u%:*}" 3; adb logcat -d -s CusRomLancar | grep "pek ${u#*:}: [1-9]" | tail -1 || gagal "pek ${u%:*} tidak dimuat"
   tekan Done 2; gambar "pek_${u%%[: ]*}"

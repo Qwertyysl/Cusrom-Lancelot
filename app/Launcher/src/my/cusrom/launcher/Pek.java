@@ -54,6 +54,10 @@ final class Pek {
         return l;
     }
 
+    static String lalai(Context c) {
+        try { c.getPackageManager().getPackageInfo(DALAM[0][0], 0); return DALAM[0][0]; } catch (PackageManager.NameNotFoundException e) { return ""; }
+    }
+
     /** null = ikon asal, atau pek itu sudah dibuang atau rosak. */
     static Pek buka(Context c, String id) {
         if (id.isEmpty()) return null;

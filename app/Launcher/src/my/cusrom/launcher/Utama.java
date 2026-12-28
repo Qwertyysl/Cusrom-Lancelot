@@ -191,7 +191,11 @@ public final class Utama extends Activity {
     }
 
     // ---------------------------------------------------------------- pek ikon
-    private String pilihanPek() { return getSharedPreferences("pek", 0).getString("id", ""); }
+    /** Belum memilih: Lawnicons jika ada dalam ROM. "" = pengguna memilih ikon asal app. */
+    private String pilihanPek() {
+        String id = getSharedPreferences("pek", 0).getString("id", null);
+        return id != null ? id : Pek.lalai(this);
+    }
 
     /** Pada thread ikon. */
     private Pek pek() {
