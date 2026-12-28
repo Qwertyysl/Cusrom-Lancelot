@@ -17,7 +17,7 @@ timeout 90 "$ADB" remount; hidup; timeout 90 "$ADB" remount || exit 1
 L=$(sh "cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN" | tail -1 | cut -d/ -f1 | tr -d '\r')
 U=$(sh pm path "$L" | tr -d '\r' | sed 's/package://' | head -1); echo "launcher: $L $U"
 "$ADB" pull "$U" /tmp/l3.apk >/dev/null
-python3 "$H/../repack/gantikelas.py" recents /tmp/l3.apk "$D/cusrom-recents.dex" /tmp/l32.apk || imej_lain || { gagal "launcher emulator tidak sepadan, gaya tidak diuji"; exit 1; }
+python3 "$H/../repack/gantikelas.py" recents /tmp/l3.apk "$D/cusrom-recents.dex" /tmp/l32.apk || { kelas_ada /tmp/l3.apk "RecentsView|QuickstepLauncher"; imej_lain; } || { gagal "launcher emulator tidak sepadan, gaya tidak diuji"; exit 1; }
 timeout 90 "$ADB" push /tmp/l32.apk "$U" >/dev/null; sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 hidup
 sh settings put system accelerometer_rotation 0; sh settings put system screen_off_timeout 600000

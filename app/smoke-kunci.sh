@@ -18,7 +18,7 @@ timeout 90 "$ADB" remount; hidup; timeout 90 "$ADB" remount || exit 1
 U=$(sh pm path com.android.systemui | tr -d '\r' | sed 's/package://' | head -1); echo "SystemUI: $U"
 "$ADB" pull "$U" /tmp/ui.apk >/dev/null
 python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tmp/ui2.apk; LAPIS=$?
-[ $LAPIS = 0 ] || imej_lain
+[ $LAPIS = 0 ] || { kelas_ada /tmp/ui.apk "ScrimView|ClockViewIds"; imej_lain; }
 [ $LAPIS = 0 ] || gagal "SystemUI emulator tidak sepadan, lapisan jam tidak diuji (editor sahaja)"
 [ $LAPIS = 0 ] && timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null && sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
