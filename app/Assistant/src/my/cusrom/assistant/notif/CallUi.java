@@ -678,7 +678,7 @@ public final class CallUi {
                 waves.addView(w, wl);
                 int late = i * 150;
                 w.setScaleY(5f / 16f);
-                pace.add(t -> w.setScaleY((5 + 11 * Pace.swing(t - late, 450)) / 16f));
+                pace.add(ms -> w.setScaleY((5 + 11 * Pace.swing(ms - late, 450)) / 16f));
             }
             pill.addView(waves, new LinearLayout.LayoutParams(-2, dp(18)));
             pill.setContentDescription(svc.getString(R.string.call_controls));
