@@ -11,33 +11,63 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AttributeSet;
 import android.util.Log;
 import com.android.launcher3.views.ScrimView;
+import java.io.File;
+import java.io.FileOutputStream;
 import my.cusrom.glass.GlassKit;
 
 /**
- * Laci app dan Recents Launcher3 dengan latar kaca. launcherglass.py menukar nama kelas dalam layout launcher.xml
+ * Laci app dan Recents Launcher3 dengan latar kaca. apkglass.py menukar nama kelas dalam layout launcher.xml
  * kepada kelas ini (nama mesti 37 aksara, sama panjang dengan kelas asal); kod launcher tidak disentuh.
  *
  * Launcher melukis sheet laci sebagai satu Path berwarna rata melalui kanvas ini. Path yang sama dilukis dengan
  * kertas dinding kabur, jadi bilangan lukisan setiap bingkai hampir tidak berubah. Sebarang ralat = lukisan asal.
+ *
+ * Launcher yang ranap = phone tanpa skrin utama, jadi pembina tidak boleh melontar apa-apa, dan jika launcher mati tiga
+ * kali tidak lama selepas kaca dihidupkan, kaca dimatikan sehari. Diuji pada Android sebenar oleh app/uji-kaca.sh.
  */
 public final class ScrimInGlass extends ScrimView {
     private static final String TAG = "CusRomGlass";
-    private final Sheet sheet = new Sheet();
+    private static final int MAX_TRY = 3;
+    private static final long ALIVE_MS = 20_000, RETRY_MS = 86_400_000;
+    private static boolean tried;
+    private Sheet sheet;
     private final Paint back = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-    private final boolean dark;
-    private final int recents, tint;
+    private boolean dark;
+    private int recents, tint;
     private Bitmap wall;
-    private boolean broken, loading;
+    private volatile boolean broken;
+    private boolean loading;
 
     public ScrimInGlass(Context c, AttributeSet a) {
         super(c, a);
-        dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        tint = c.getColor(dark ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_10);
-        recents = attr(c, "overviewScrimColor");
+        try {
+            dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+            tint = c.getColor(dark ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_10);
+            recents = attr(c, "overviewScrimColor");
+        } catch (Throwable t) {
+            Log.w(TAG, "bina", t);
+            broken = true;
+        }
+    }
+
+    /** Kiraan (saiz fail) ditulis sebelum kaca pertama dilukis dan dibuang selepas launcher hidup ALIVE_MS. */
+    private boolean allowed(Context c) {
+        if (tried) return true;
+        File f = new File(c.getNoBackupFilesDir(), "kaca-cuba");
+        int n = f.isFile() && System.currentTimeMillis() - f.lastModified() < RETRY_MS ? (int) f.length() : 0;
+        if (n >= MAX_TRY) { Log.i(TAG, "kaca dimatikan: launcher mati " + n + " kali"); return false; }
+        try (FileOutputStream o = new FileOutputStream(f)) {
+            o.write(new byte[n + 1]);
+        } catch (java.io.IOException e) { Log.w(TAG, "kiraan", e); }
+        tried = true;
+        new Handler(Looper.getMainLooper()).postDelayed(f::delete, ALIVE_MS);
+        return true;
     }
 
     private static int attr(Context c, String name) {
@@ -55,13 +85,13 @@ public final class ScrimInGlass extends ScrimView {
         Context c = getContext();
         new Thread(() -> {
             Bitmap b = null;
-            try { b = GlassKit.wall(c, tint, dark); } catch (Throwable t) { Log.w(TAG, "latar", t); }
+            try { if (allowed(c)) b = GlassKit.wall(c, tint, dark); else broken = true; } catch (Throwable t) { Log.w(TAG, "latar", t); }
             final Bitmap r = b;
             post(() -> {
                 loading = false;
                 if (r == wall) return;
                 wall = r;
-                sheet.shader = null;
+                if (sheet != null) sheet.shader = null;
                 back.setShader(null);
                 invalidate();
             });
@@ -85,7 +115,7 @@ public final class ScrimInGlass extends ScrimView {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
-        sheet.shader = null;
+        if (sheet != null) sheet.shader = null;
         back.setShader(null);
     }
 
@@ -99,6 +129,7 @@ public final class ScrimInGlass extends ScrimView {
                 back.setAlpha(bg >>> 24);
                 c.drawRect(0, 0, getWidth(), getHeight(), back);
             }
+            if (sheet == null) sheet = new Sheet();
             if (sheet.shader == null) sheet.shader = shader();
             sheet.to = c;
             super.onDraw(sheet);
@@ -109,7 +140,7 @@ public final class ScrimInGlass extends ScrimView {
             super.onDraw(c);
             return;
         } finally {
-            sheet.to = null;
+            if (sheet != null) sheet.to = null;
         }
         c.restoreToCount(save);
     }
@@ -161,6 +192,8 @@ public final class ScrimInGlass extends ScrimView {
         @Override public void scale(float x, float y) { to.scale(x, y); }
         @Override public int getWidth() { return to.getWidth(); }
         @Override public int getHeight() { return to.getHeight(); }
-        @Override public boolean isHardwareAccelerated() { return to.isHardwareAccelerated(); }
+        @Override public boolean isHardwareAccelerated() {
+            return to != null && to.isHardwareAccelerated();   // dipanggil oleh pembina Canvas, sebelum 'to' diisi
+        }
     }
 }
