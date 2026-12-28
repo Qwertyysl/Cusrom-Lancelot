@@ -1,0 +1,15 @@
+# Enjin launcher CusRom (my.cusrom.launcher): susun atur, sentuhan, fizik, carian, folder, simpanan dan arahan lukis
+[package]
+name = "cuslancar"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+
+[target.'cfg(target_os = "android")'.dependencies]
+cusrom-bitmap = { path = "../bitmap" }

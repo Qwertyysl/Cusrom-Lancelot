@@ -116,6 +116,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cuslancar"
+version = "0.1.0"
+dependencies = [
+ "cusrom-bitmap",
+ "jni",
+]
+
+[[package]]
 name = "cusmuat"
 version = "0.1.0"
 dependencies = [
