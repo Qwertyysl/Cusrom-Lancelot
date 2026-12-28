@@ -74,6 +74,35 @@ final class Naik extends View {
     private static float had(float x) { return Math.max(0f, Math.min(1f, x)); }
     private static float campur(float a, float b, float t) { return a + (b - a) * t; }
 
+    private float tengahX;
+    private int lebarAsal, lebarKita = -1;            // landskap: lebar susun atur senarai dipinjam supaya muat di sebelah jam
+
+    private void lebar(int px) {
+        ViewGroup.LayoutParams l = senarai.getLayoutParams();
+        if (l == null) return;
+        if (px < 0) {
+            if (lebarKita < 0) return;
+            if (l.width == lebarKita) { l.width = lebarAsal; senarai.setLayoutParams(l); }
+            lebarKita = -1;
+        } else if (l.width != px) {
+            if (l.width != lebarKita || lebarKita < 0) lebarAsal = l.width;
+            l.width = lebarKita = px;
+            senarai.setLayoutParams(l);
+        }
+    }
+
+    /** Tepi kanan (tetingkap) yang tidak dipotong oleh induk senarai. */
+    private int kananBebas(int w) {
+        int k = w;
+        for (android.view.ViewParent q = senarai.getParent(); q instanceof ViewGroup; q = q.getParent()) {
+            ViewGroup g = (ViewGroup) q;
+            if (!g.getClipChildren() || g.getWidth() == 0) continue;
+            g.getLocationInWindow(di);
+            k = Math.min(k, di[0] + g.getWidth() - (g.getClipToPadding() ? g.getPaddingRight() : 0));
+        }
+        return k;
+    }
+
     void tutup() { p = v = ke = skrol = laju = 0; mod = 0; }
 
     /** Pulangkan senarai kepada SystemUI. */
@@ -86,6 +115,7 @@ final class Naik extends View {
         senarai.setTranslationX(0);
         senarai.setTransitionAlpha(1f);
         senarai.setClipBounds(null);
+        lebar(-1);
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
@@ -120,6 +150,9 @@ final class Naik extends View {
         if (bawah <= atas) { atas = bawah = 0; if (baris.isEmpty()) { ke = 0; if (mod == 3) mod = 0; } }
 
         boolean landskap = w > h;
+        float kad0 = w * 0.4f, kad1 = landskap ? kananBebas(w) : w;     // landskap: kad di kanan, jam di kiri
+        tengahX = landskap ? (kad0 + kad1) / 2 : w / 2f;
+        lebar(landskap ? Math.round(Math.min(kad1 - kad0, dp(560))) : -1);
         senarai.getLocationInWindow(di);
         float asasY = di[1] - senarai.getTranslationY(), asasX = di[0] - senarai.getTranslationX();
         float had0 = landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.62f), isi = bawah - atas, muat = Math.min(isi, dasar - had0);
@@ -128,9 +161,7 @@ final class Naik extends View {
         atasKad = dasar - muat;
         jarak = Math.max(dp(160), Math.min(muat, dp(280)));
         float y = atasKad - (asasY + atas) - skrol + (1 - p) * dp(96);
-        // landskap: kad di separuh kanan, jam di kiri
-        float lebarS = senarai.getWidth(), x = landskap ? Math.min(w - lebarS - dp(12), w * 0.72f - lebarS / 2) - asasX : 0;
-        if (landskap && lebarS > w * 0.56f) x = w * 0.72f - lebarS / 2 - asasX;
+        float x = landskap ? tengahX - senarai.getWidth() / 2f - asasX : 0;
         akhirY = y * a;
         akhirX = x * a;
         float k = had((p - 0.1f) / 0.5f);
@@ -145,7 +176,7 @@ final class Naik extends View {
         terpakai = true;
         if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
         if (getAlpha() != a) setAlpha(a);
-        susunIkon(w, asasX + akhirX, landskap);
+        susunIkon(asasX + akhirX);
         return had(p);
     }
 
@@ -170,9 +201,9 @@ final class Naik extends View {
     private float kiri;
     private int bil = -1;
 
-    private void susunIkon(int w, float kiriSenarai, boolean landskap) throws ReflectiveOperationException {
+    private void susunIkon(float kiriSenarai) throws ReflectiveOperationException {
         int n = Math.min(MAKS, baris.size()), slot = n + (baris.size() > MAKS ? 1 : 0);
-        float langkah = dp(44), tengah = landskap ? w * 0.72f : w / 2f;
+        float langkah = dp(44), tengah = tengahX;
         long t = SystemClock.uptimeMillis();
         for (int i = 0; i < baris.size(); i++) {
             View b = baris.get(i);
@@ -244,7 +275,7 @@ final class Naik extends View {
     private boolean padaIkon(float x, float y) {
         if (baris.isEmpty() || p > 0.5f) return false;
         int n = Math.min(MAKS + 1, baris.size());
-        float c = getWidth() > getHeight() ? getWidth() * 0.72f : getWidth() / 2f, l = Math.max(dp(80), n * dp(22) + dp(24));
+        float c = tengahX, l = Math.max(dp(80), n * dp(22) + dp(24));
         return Math.abs(x - c) < l && y > dasar - dp(56) && y < dasar + dp(12);
     }
 

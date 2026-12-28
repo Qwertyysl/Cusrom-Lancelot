@@ -111,11 +111,12 @@ uji_naik() {   # <nama>
   sh "for i in 7 8 9 10; do input motionevent MOVE $x \$(($y - i * 45)); done; input motionevent UP $x $((y - 450))"; sleep 2; gambar "$1_naik"
   adb logcat -d -s CusRomKunci | grep -q "kad naik" || { gagal "$1: kad tidak naik"; adb logcat -d -s CusRomKunci | tail; return; }
   sh dumpsys window | grep -qE "(mKeyguardShowing|KeyguardShowing|showing)=true" || gagal "$1: seretan ikon membuka kunci"
-  # kad sebenar menerima sentuhan di tempat baharunya: leret ke sisi membuangnya
-  sh input swipe $((x - 150)) $((y - 20)) $((x + 350)) $((y - 20)) 200; sleep 2; gambar "$1_buang"
-  echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || gagal "$1: kad tidak menerima leretan"
   sh "input motionevent DOWN $x $((y - 60)); for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE $x \$(($y - 60 + i * 28)); done; input motionevent UP $x $((y + 164))"; sleep 1.5; gambar "$1_turun"
   adb logcat -d -s CusRomKunci | grep -q "kad turun" || gagal "$1: kad tidak turun"
+  sh input tap $x $y; sleep 2      # ketik ikon juga membuka kad
+  # kad sebenar menerima sentuhan di tempat baharunya: leret ke sisi membuangnya
+  sh input swipe $((x - 400)) $((y - 20)) $((x + 400)) $((y - 20)) 250; sleep 2; gambar "$1_buang"
+  echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || gagal "$1: kad tidak menerima leretan"
 }
 for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
 sh settings put system user_rotation 1; sleep 4; kunci; gambar kunci_landskap; hantar UjianL; sleep 2; uji_naik landskap; sh settings put system user_rotation 0; sleep 3; kunci
