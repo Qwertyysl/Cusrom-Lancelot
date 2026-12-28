@@ -177,7 +177,8 @@
     "CusRom Files is the default file manager: the Android Files icon is hidden and Downloads opens in CusRom Files. Apps can still use the Android file picker",
     "Control Centre: a Settings button next to Power, and the header is one row, so the empty space above the controls is gone",
     "Photo editor and camera colour styles run about 2 to 3 times faster and background removal about 2 times faster; night photos and HDR also finish sooner. Measured on an ARM test server, with the same picture quality",
-    "Control Centre: the flashlight slider is no longer cut off while you drag it, and its card fits in landscape. The volume panel, connection buttons and game panel tiles had similar cut edges and are fixed too"
+    "Control Centre: the flashlight slider is no longer cut off while you drag it, and its card fits in landscape. The volume panel, connection buttons and game panel tiles had similar cut edges and are fixed too",
+    "Wallpaper & style: the photo subject is found once and remembered, so reopening the same picture or applying a wallpaper no longer repeats that work on every CPU core. Leaving the screen, or the background remover in Gallery, now stops it"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -356,6 +357,7 @@
     "Fail CusRom ialah pengurus fail lalai: ikon Files Android disorokkan dan Muat turun dibuka dalam Fail CusRom. App lain masih boleh menggunakan pemilih fail Android",
     "Pusat Kawalan: butang Tetapan di sebelah Kuasa, dan kepala menjadi satu baris, jadi ruang kosong di atas kawalan sudah tiada",
     "Penyunting foto dan gaya warna kamera kira-kira 2 hingga 3 kali lebih laju, dan buang latar kira-kira 2 kali lebih laju; foto malam dan HDR juga siap lebih cepat. Diukur pada pelayan ujian ARM, dengan kualiti gambar yang sama",
-    "Pusat Kawalan: gelangsar lampu suluh tidak lagi terpotong semasa ditarik, dan kadnya muat dalam landskap. Panel volum, butang sambungan dan jubin panel game mempunyai tepi terpotong yang serupa dan turut dibaiki"
+    "Pusat Kawalan: gelangsar lampu suluh tidak lagi terpotong semasa ditarik, dan kadnya muat dalam landskap. Panel volum, butang sambungan dan jubin panel game mempunyai tepi terpotong yang serupa dan turut dibaiki",
+    "Kertas dinding & gaya: objek foto dikesan sekali dan diingat, jadi membuka semula gambar yang sama atau memasang kertas dinding tidak lagi mengulang kerja itu pada semua teras CPU. Keluar dari skrin itu, atau dari buang latar dalam Galeri, kini menghentikannya"
   ]
 }
