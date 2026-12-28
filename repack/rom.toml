@@ -82,6 +82,18 @@ system_ext = [
 "ro.logd.size.main" = "4M"
 "ro.logd.size.system" = "2M"
 "ro.logd.size.kernel" = "2M"
+# Log yang tidak berguna kepada pengguna tetapi memakan CPU. RILMUXD (servis modem) menulis > 20 baris bagi
+# setiap mesej modem: 10 ribu daripada 41 ribu baris log peranti (26-27 Dis), ~800 seminit walaupun melahu.
+# Vendor sudah menyenyapkan 254 tag lain dengan cara ini (tiada satu pun muncul dalam log peranti), kecuali yang ini.
+"log.tag.RILMUXD" = "S"
+# Baris nyahpepijat semasa buka panel, Recents dan app; amaran dan ralat kekal.
+"log.tag.WindowManagerShell" = "I"
+"log.tag.WindowManager" = "I"
+"log.tag.RecentTasksController" = "I"
+"log.tag.LauncherStateManager" = "I"
+"log.tag.InetDiagMessage" = "I"
+"log.tag.WifiThroughputPredictor" = "I"
+"log.tag.Accelerometer" = "W"
 # Mod PC: JANGAN set persist.wm.debug.desktop_mode_enforce_device_restrictions di sini. Jika
 # "false", Android 17 hidupkan mod desktop (garis "app handle" di atas SETIAP app) dan suis Mod PC
 # tidak dapat mematikannya. Servis CusRom dalam system_server set prop itu ikut suis Mod PC.

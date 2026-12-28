@@ -165,7 +165,8 @@
     "Camera: photos are ready much sooner. The camera was asking the MediaTek HAL for multi-exposure HDR on every photo, even in ordinary scenes; it no longer does. Our own HDR+ still runs when the scene needs it and now works on each frame while the next one is being captured, and multi-frame noise reduction is only requested in lower light",
     "New CusRom Gallery in the glass theme: albums, photos grouped by day, trash and favourites, photo editor (crop, 12 adjustments, 11 filters, drawing), video trimming, compression of photos and videos, and background removal with finger touch-up. Edits are always saved as a copy",
     "New 3D wallpaper: your photo is split into a background and a subject with depth, and the layers move as you tilt the phone. Adjustable depth and background blur; it draws only while the home screen is visible and the phone is moving",
-    "Browser: the ad filter opens from a ready-made file instead of parsing every list again on each launch, and checks each request faster"
+    "Browser: the ad filter opens from a ready-made file instead of parsing every list again on each launch, and checks each request faster",
+    "Less background work: the modem service no longer writes hundreds of log lines a minute, and debug logging is off while you open panels, Recents and apps"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -332,6 +333,7 @@
     "Kamera: foto siap jauh lebih cepat. Sebelum ini kamera meminta HDR berbilang dedahan daripada HAL MediaTek pada setiap foto, walaupun adegan biasa; kini tidak lagi. HDR+ kita sendiri masih berjalan bila adegan memerlukannya dan memproses setiap bingkai sementara bingkai seterusnya ditangkap, dan pengurangan hingar berbilang bingkai hanya diminta dalam cahaya kurang",
     "Galeri CusRom baharu bertema kaca: album, susunan ikut hari, tong sampah dan kegemaran, editor foto (potong, 12 pelarasan, 11 penapis, lukisan), potong video, mampatan foto dan video, serta buang latar yang boleh dibetulkan dengan jari. Suntingan sentiasa disimpan sebagai salinan",
     "Kertas dinding 3D baharu: foto dipecahkan kepada latar dan subjek dengan kedalaman, dan lapisannya bergerak bila telefon dicondongkan. Kedalaman dan kabur latar boleh dilaras; ia hanya melukis bila skrin utama kelihatan dan telefon bergerak",
-    "Browser: penapis iklan dibuka daripada fail siap guna, bukan menghurai semula setiap senarai pada setiap pembukaan, dan memeriksa setiap permintaan lebih laju"
+    "Browser: penapis iklan dibuka daripada fail siap guna, bukan menghurai semula setiap senarai pada setiap pembukaan, dan memeriksa setiap permintaan lebih laju",
+    "Kurang kerja latar: servis modem tidak lagi menulis ratusan baris log seminit, dan log nyahpepijat dimatikan semasa membuka panel, Recents dan app"
   ]
 }
