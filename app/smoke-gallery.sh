@@ -15,6 +15,9 @@ sh appops set $G MANAGE_MEDIA allow
 sh settings put system accelerometer_rotation 0
 sh am start -W -n my.cusrom.assistant/.HubActivity >/dev/null 2>&1; sleep 3
 
+source "$(dirname "$0")/uji-kaca.sh"
+uji_kaca "$(dirname "$0")" "$D" || FAIL=1
+
 mkdir -p /tmp/g && cd /tmp/g
 timeout 60 curl -sfL -o orang.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png || exit 1
 python3 - <<'PY'
