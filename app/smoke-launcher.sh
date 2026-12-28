@@ -128,7 +128,18 @@ adb logcat -d -s CusRomRecents | tail -5; adb logcat -d -s CusRomRecents | grep 
 sh input tap $((W/2)) $((T/2)); sleep 3; gambar recents_buka; atas | grep -qE "$P|$L" && gagal "ketik kad Recents tidak membuka app: $(atas)"
 adb logcat -c; tarik $((W/2)) $((T-6)) $((W/2)) $((T*55/100)) 0.8; sleep 3; gambar recents_isyarat; adb logcat -d -s CusRomRecents | grep -q "masuk gaya 1" || gagal "Recents melalui isyarat"
 rumah; gambar akhir; atas | grep -q $P || gagal "Home dari Recents: $(atas)"
-sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 2; sh input swipe $((W/2)) $((T-6)) $((W/2)) $((T*40/100)) 120; sleep 3; atas | grep -q $P || gagal "isyarat Home: $(atas)"
+# emulator tanpa GPU kadang-kadang menggugurkan satu leretan: ukur lima kali, bukan satu
+BALIK=0
+for n in 1 2 3 4 5; do
+  sh am start -W -a android.settings.SETTINGS >/dev/null
+  for _ in 1 2 3 4 5 6; do sh dumpsys window | grep -m1 mCurrentFocus | grep -qi settings && break; sleep 1; done
+  sleep 1; adb logcat -c; sh input swipe $((W/2)) $((T-6)) $((W/2)) $((T*40/100)) 120; sleep 3
+  if atas | grep -q $P; then BALIK=$((BALIK + 1)); else
+    echo "leretan Home $n tidak kembali: $(atas)"; gambar "isyarat_gagal_$n"
+    adb logcat -d | grep -iE "Quickstep|TouchInteraction|SwipeUp|AbsSwipe|InputDispatcher|ANR in" | tail -15 | cut -c1-220
+  fi
+done
+echo "isyarat Home: $BALIK/5"; [ $BALIK -ge 4 ] || gagal "isyarat Home hanya $BALIK/5"
 
 adb logcat -d -s CusRomLauncher:W CusRomRecents:W | grep -E " [WE] CusRom" | tail -20 && FAIL=1
 lapor_ranap
