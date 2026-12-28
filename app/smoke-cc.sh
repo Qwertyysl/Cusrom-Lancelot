@@ -12,17 +12,19 @@ sh() { timeout 30 "$ADB" shell "$@"; }
 pip install --quiet --break-system-packages pillow || true
 
 timeout 120 "$ADB" install -r -g "$APK" || exit 1
+sh am start -W -n $PKG/.MainActivity >/dev/null 2>&1; sleep 3   # keluar daripada keadaan "stopped"
 sh pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
 sh settings put global cusrom_cc 1
 sh settings put global cusrom_cc_capable 1
 sh settings put secure enabled_accessibility_services $PKG/$PKG.helper.SystemHelperService
 sh settings put secure accessibility_enabled 1
-sleep 6
-"$ADB" logcat -c
+sleep 8
+"$ADB" logcat -d -s CusRomCC CusRomHelper AndroidRuntime | tail -30
+sh dumpsys accessibility | grep -iE "Bound services|Enabled services|Crashed|Binding" | cut -c1-300
 
 gambar() {
   "$ADB" exec-out screencap -p > /tmp/s.png
-  python3 -I - "$1" <<'PY'
+  python3 - "$1" <<'PY'
 import base64, io, sys
 from PIL import Image
 im = Image.open('/tmp/s.png').convert('RGB'); im.thumbnail((760, 760)); b = io.BytesIO(); im.save(b, 'JPEG', quality=72)

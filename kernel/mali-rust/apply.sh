@@ -9,10 +9,10 @@ M=$SRC/drivers/gpu/mediatek/gpu_mali/mali_valhall/mali-r32p1/drivers/gpu/arm/mid
 # Krat ini diterjemah daripada fail C yang tepat ini (sumber.tar.xz). Jika LineageOS atau CIP mengubahnya, kernel
 # baharu tetap dipakai tetapi sumber driver dikembalikan kepada versi yang diterjemah (krat dan glue mesti
 # sepadan), dan perubahannya disimpan supaya boleh diterjemah: semak dengan alat/, kemudian kemas kini
-# rust/, sumber.sha256 dan sumber.tar.xz.
-beza="$SRC/.cusrom-mali-beza.patch"; rm -f "$beza"
+# rust/, sumber.sha256 dan sumber.tar.xz. tidak-dikompil.txt: fail yang tidak masuk kernel lancelot (CSF, platform lain, ujian).
+beza="$SRC/.cusrom-mali-beza.patch"; rm -f "$beza" "$SRC/.cusrom-mali-beza.txt"
 lama=$( (cd "$M" && sha256sum -c --quiet "$H/sumber.sha256" 2>/dev/null) | sed -n 's/: FAILED.*//p' || true)
-baharu=$( (cd "$M" && find . -name '*.[ch]' ! -path './rust/*' | LC_ALL=C sort) | grep -vxFf <(awk '{print $2}' "$H/sumber.sha256") || true)
+baharu=$( (cd "$M" && find . -name '*.[ch]' ! -path './rust/*' | LC_ALL=C sort) | grep -vxFf <(awk '{print $2}' "$H/sumber.sha256"; cat "$H/tidak-dikompil.txt") || true)
 if [ -n "$lama$baharu" ]; then
   T=$(mktemp -d); mkdir "$T/a"; tar -xJf "$H/sumber.tar.xz" -C "$T/a"
   for f in $lama $baharu; do
@@ -20,6 +20,7 @@ if [ -n "$lama$baharu" ]; then
   done
   for f in $lama; do install -D -m644 "$T/a/$f" "$M/$f"; done
   rm -rf "$T"
+  echo $lama $baharu | wc -w > "$SRC/.cusrom-mali-beza.txt"
   echo "::warning::Driver Mali LineageOS berubah, perlu diterjemah ke Rust: $(echo $lama $baharu)"
   (cd "$M" && sha256sum -c --quiet "$H/sumber.sha256")
 fi

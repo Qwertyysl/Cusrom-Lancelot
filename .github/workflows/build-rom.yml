@@ -190,6 +190,7 @@ jobs:
           if [ -n "$MALI_RUST" ]; then
             mali_bukti || { echo "::error::Driver Mali Rust: hanya $n simbol, $u objek C"; exit 1; }
             cp kernel-src/.cusrom-mali-beza.patch kout/mali-beza.patch 2>/dev/null || true
+            cp kernel-src/.cusrom-mali-beza.txt kout/mali-beza.txt 2>/dev/null || true
             echo "Driver Mali penuh dalam Rust: $n simbol, $u objek C" | tee kout/mali-rust.txt >> kout/rust.txt
           fi
           cat kout/rust.txt
@@ -234,6 +235,7 @@ jobs:
             kout/ksu.txt
             kout/mali-rust.txt
             kout/mali-beza.patch
+            kout/mali-beza.txt
 
   gapps:
     name: GApps minimum
@@ -457,6 +459,8 @@ jobs:
           import json, os
           m = json.load(open('out/manifest.json'))
           gpu = 'Rust' if os.path.exists('kernel-out/mali-rust.txt') else 'C'
+          if os.path.exists('kernel-out/mali-beza.txt'):
+              gpu += f" ({open('kernel-out/mali-beza.txt').read().strip()} fail LineageOS belum diterjemah)"
           log = [l.strip() for l in open('out/CHANGELOG.txt') if l.strip()]
           notes = [f"## {m.get('build_name', m['name'] + ' ' + m['version'])} — Redmi 9 (lancelot)", "",
                    f"- Android {m['android']} | kernel: **{m['kernel']}** | driver GPU: **{gpu}**",
