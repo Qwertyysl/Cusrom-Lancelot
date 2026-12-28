@@ -67,6 +67,20 @@ public final class LockScreenActivity extends Activity {
         if (u != null) open(u); else current();
     }
 
+    private final android.content.BroadcastReceiver minute = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { stage.face.tick(); }
+    };
+
+    @Override protected void onStart() {
+        super.onStart();
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_TIME_TICK);
+        f.addAction(Intent.ACTION_TIME_CHANGED);
+        registerReceiver(minute, f);
+        stage.face.tick();
+    }
+
+    @Override protected void onStop() { super.onStop(); unregisterReceiver(minute); }
+
     /** Putaran skrin: susun semula, gambar dan topeng kekal. */
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);

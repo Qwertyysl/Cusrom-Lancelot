@@ -78,7 +78,7 @@ halaman kunci_cerah "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/sub
 adb logcat -d -s CusRomLock | tail -5
 # semua bentuk angka jam kaca
 sh settings put global auto_time 0
-for t in 1234 0756 2309 1058; do sh date "0103${t}2027.10" >/dev/null; sleep 2; gambar jam_$t; done
+for t in 1234 0756 2309 1058; do sh date "0103${t}2027.10" >/dev/null; sh am broadcast -a android.intent.action.TIME_SET >/dev/null; sleep 2; gambar jam_$t; done
 adb logcat -d -s CusRomLock | grep -q "subjek true" || { echo "GAGAL: subjek tidak dikesan"; FAIL=1; }
 # tekan Apply: kertas dinding dipasang, subjek disimpan, dan SystemUI boleh membacanya melalui GlassProvider
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
