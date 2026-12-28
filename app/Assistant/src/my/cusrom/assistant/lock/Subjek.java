@@ -28,7 +28,7 @@ public final class Subjek {
 
     /** Kaburkan bitmap ARGB_8888 kecil di tempat; false = biarkan tanpa kabur. */
     static boolean kaburkan(Bitmap b, int r) {
-        try { return ok && kabur(b, r); } catch (Throwable t) { Log.w("CusRomKunci", "kabur", t); return false; }
+        try { return LIB && kabur(b, r); } catch (Throwable t) { Log.w("CusRomKunci", "kabur", t); return false; }
     }
 
     private static final java.util.concurrent.atomic.AtomicInteger GILIRAN = new java.util.concurrent.atomic.AtomicInteger();
