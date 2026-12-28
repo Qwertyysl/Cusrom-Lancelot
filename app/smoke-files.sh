@@ -7,7 +7,7 @@ source "$(dirname "$0")/emulator.sh"
 gagal() { echo "GAGAL: $*"; FAIL=1; }
 adb root >/dev/null; sleep 3; adb wait-for-device
 timeout 120 "$ADB" install -r -g "$D/Files.apk" || exit 1
-sh appops set $P MANAGE_EXTERNAL_STORAGE allow
+sh appops set --uid $P MANAGE_EXTERNAL_STORAGE allow; sh appops get $P MANAGE_EXTERNAL_STORAGE
 sh settings put system accelerometer_rotation 0
 # kad SD maya: storan kedua yang sebenar, jadi rename antara storan gagal dengan EXDEV seperti pada telefon
 sh sm set-virtual-disk true; sleep 4
@@ -52,6 +52,7 @@ B=$(jum "$A/Ujian/Foto Kerja")
 sh am start -W -n $P/.MainActivity >/dev/null; sleep 6; gambar utama
 sh cmd uimode night yes; sleep 3; gambar utama_gelap; sh cmd uimode night no; sleep 3
 sh settings put system user_rotation 1; sleep 4; gambar utama_landskap; sh settings put system user_rotation 0; sleep 3
+sh uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q 'text="Allow"' && { echo "GAGAL: kebenaran storan tidak diberi"; exit 1; }
 tekan Images 3; gambar kategori; sh input keyevent 4; sleep 1
 folder $A/Ujian; sleep 2; gambar senarai
 sh settings put system user_rotation 1; sleep 4; gambar senarai_landskap; sh settings put system user_rotation 0; sleep 3
