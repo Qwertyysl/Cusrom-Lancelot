@@ -176,7 +176,7 @@
     "Settings > Wallpaper and a long press on the home screen now open CusRom Wallpaper & style. It can set the home screen on its own, and More opens the Android picker for colours, icons and fonts",
     "CusRom Files is the default file manager: the Android Files icon is hidden and Downloads opens in CusRom Files. Apps can still use the Android file picker",
     "Control Centre: a Settings button next to Power, and the header is one row, so the empty space above the controls is gone",
-    "Photo editor, background remover, portrait edges and camera colour styles run much faster with the same result"
+    "Photo editor and camera colour styles run about 2 to 3 times faster with exactly the same result; background remover and portrait edges are also faster, with a barely visible difference at the edge"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -354,6 +354,6 @@
     "Tetapan > Kertas dinding dan tekan lama skrin utama kini membuka Kertas dinding & gaya CusRom. Ia boleh menetapkan skrin utama sahaja, dan butang Lagi membuka pemilih Android untuk warna, ikon dan fon",
     "Fail CusRom ialah pengurus fail lalai: ikon Files Android disorokkan dan Muat turun dibuka dalam Fail CusRom. App lain masih boleh menggunakan pemilih fail Android",
     "Pusat Kawalan: butang Tetapan di sebelah Kuasa, dan kepala menjadi satu baris, jadi ruang kosong di atas kawalan sudah tiada",
-    "Penyunting foto, buang latar, tepi potret dan gaya warna kamera berjalan jauh lebih laju dengan hasil yang sama"
+    "Penyunting foto dan gaya warna kamera kira-kira 2 hingga 3 kali lebih laju dengan hasil yang sama tepat; buang latar dan tepi potret juga lebih laju, dengan beza yang hampir tidak kelihatan pada tepi"
   ]
 }
