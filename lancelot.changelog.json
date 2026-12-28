@@ -1,21 +1,63 @@
 {
-  "version": "20261227",
-  "name": "CusRom 20261227 R1",
-  "datetime": 1798409364,
-  "tag": "rom-20261227-71",
+  "version": "20261228",
+  "name": "CusRom 20261228 R1",
+  "datetime": 1798431444,
+  "tag": "rom-20261228-73",
   "changelog": [
-    "Updater: a partly downloaded update is no longer deleted after a restart when Resume was tapped without internet, and Pause responds quickly while the connection is down",
-    "Freeze recorder: the system log is kept on the phone, so the cause of a freeze can be found even after a forced restart (Assistant, can be turned off)",
-    "GPU power: heavy screen composition no longer holds the GPU at its maximum frequency; the frequency now follows the actual load",
-    "Whole-phone freezes (\"System UI isn't responding\"): the graphics driver no longer loses its \"cache flush done\" signal, the most likely cause. If the GPU still gets stuck, the driver tries to recover after about half a second instead of over ten"
+    "More of the Mali-G52 kernel driver is now in Rust (GPU page tables, MMU lock region, cycle estimator, performance counters), checked against the original code. No change in game speed is expected",
+    "Smoother system after installing: a build mistake left many core system functions uncompiled, so they ran slower than they should. They are now compiled in full, together with the launcher and Control Centre",
+    "The Mali GPU driver in the kernel is now the Rust version in every ROM",
+    "Control Centre: new glass look. The screen behind the panel is blurred and tiles are see-through with a light edge. Switch back to the solid look in UI/UX",
+    "Glass look everywhere: besides the Control Centre, CusRom Assistant, Browser, Camera menus, the app drawer and Recents now use a blurred version of your wallpaper. It is prepared once in Rust and then drawn as a plain picture, with no live blur. Turn it off in Assistant > UI/UX > Solid",
+    "Camera: photos are ready much sooner. The camera was asking the MediaTek HAL for multi-exposure HDR on every photo, even in ordinary scenes; it no longer does. Our own HDR+ still runs when the scene needs it and now works on each frame while the next one is being captured, and multi-frame noise reduction is only requested in lower light",
+    "New CusRom Gallery in the glass theme: albums, photos grouped by day, trash and favourites, photo editor (crop, 12 adjustments, 11 filters, drawing), video trimming, compression of photos and videos, and background removal with finger touch-up. Edits are always saved as a copy",
+    "New 3D wallpaper: your photo is split into a background and a subject with depth, and the layers move as you tilt the phone. Adjustable depth and background blur; it draws only while the home screen is visible and the phone is moving",
+    "Browser: the ad filter opens from a ready-made file instead of parsing every list again on each launch, and checks each request faster",
+    "Less background work: while music plays, the Live Activity island draws 15 frames a second instead of 60 and stops completely when a full-screen app hides it; the modem service no longer writes hundreds of log lines a minute"
   ],
   "changelog_ms": [
-    "Updater: kemas kini yang separuh dimuat turun tidak lagi dipadam selepas telefon dimulakan semula jika Sambung ditekan tanpa internet, dan Jeda cepat bertindak balas semasa sambungan putus",
-    "Rakaman hang: log sistem disimpan dalam telefon supaya punca hang boleh dicari walaupun selepas mula semula paksa (Assistant, boleh dimatikan)",
-    "Kuasa GPU: komposisi skrin yang berat tidak lagi menahan GPU pada frekuensi maksimum; frekuensi kini ikut beban sebenar",
-    "Seluruh telefon beku (\"System UI tidak bertindak balas\"): pemandu grafik tidak lagi kehilangan isyarat \"cache flush siap\", punca yang paling mungkin. Jika GPU tetap tersekat, pemandu cuba pulih selepas kira-kira setengah saat, bukan belasan saat"
+    "Lebih banyak bahagian pemandu kernel Mali-G52 kini dalam Rust (jadual halaman GPU, kunci kawasan MMU, pengira kitaran, pembilang prestasi), disemak dengan kod asal. Kelajuan game dijangka sama",
+    "Sistem lebih lancar selepas pasang: kesilapan binaan menyebabkan banyak fungsi teras sistem tidak dikompil, jadi ia berjalan lebih perlahan. Kini semuanya dikompil penuh, termasuk launcher dan Pusat Kawalan",
+    "Driver GPU Mali dalam kernel kini versi Rust dalam setiap ROM",
+    "Pusat Kawalan: rupa kaca baharu. Skrin di belakang panel dikaburkan dan jubin lut cahaya dengan tepi bercahaya. Tukar balik kepada rupa legap di UI/UX",
+    "Rupa kaca di semua tempat: selain Pusat Kawalan, CusRom Assistant, Browser, menu Kamera, laci app dan Recents kini memakai kertas dinding anda yang dikaburkan. Ia disediakan sekali dalam Rust dan dilukis sebagai gambar biasa, tiada kabur masa nyata. Matikan di Assistant > UI/UX > Legap",
+    "Kamera: foto siap jauh lebih cepat. Sebelum ini kamera meminta HDR berbilang dedahan daripada HAL MediaTek pada setiap foto, walaupun adegan biasa; kini tidak lagi. HDR+ kita sendiri masih berjalan bila adegan memerlukannya dan memproses setiap bingkai sementara bingkai seterusnya ditangkap, dan pengurangan hingar berbilang bingkai hanya diminta dalam cahaya kurang",
+    "Galeri CusRom baharu bertema kaca: album, susunan ikut hari, tong sampah dan kegemaran, editor foto (potong, 12 pelarasan, 11 penapis, lukisan), potong video, mampatan foto dan video, serta buang latar yang boleh dibetulkan dengan jari. Suntingan sentiasa disimpan sebagai salinan",
+    "Kertas dinding 3D baharu: foto dipecahkan kepada latar dan subjek dengan kedalaman, dan lapisannya bergerak bila telefon dicondongkan. Kedalaman dan kabur latar boleh dilaras; ia hanya melukis bila skrin utama kelihatan dan telefon bergerak",
+    "Browser: penapis iklan dibuka daripada fail siap guna, bukan menghurai semula setiap senarai pada setiap pembukaan, dan memeriksa setiap permintaan lebih laju",
+    "Kurang kerja latar: semasa muzik dimainkan, pulau Live Activity melukis 15 bingkai sesaat dan bukan 60, serta berhenti sepenuhnya bila app skrin penuh menyoroknya; servis modem tidak lagi menulis ratusan baris log seminit"
   ],
   "history": [
+    {
+      "version": "20261228",
+      "name": "CusRom 20261228 R1",
+      "datetime": 1798431444,
+      "tag": "rom-20261228-73",
+      "changelog": [
+        "More of the Mali-G52 kernel driver is now in Rust (GPU page tables, MMU lock region, cycle estimator, performance counters), checked against the original code. No change in game speed is expected",
+        "Smoother system after installing: a build mistake left many core system functions uncompiled, so they ran slower than they should. They are now compiled in full, together with the launcher and Control Centre",
+        "The Mali GPU driver in the kernel is now the Rust version in every ROM",
+        "Control Centre: new glass look. The screen behind the panel is blurred and tiles are see-through with a light edge. Switch back to the solid look in UI/UX",
+        "Glass look everywhere: besides the Control Centre, CusRom Assistant, Browser, Camera menus, the app drawer and Recents now use a blurred version of your wallpaper. It is prepared once in Rust and then drawn as a plain picture, with no live blur. Turn it off in Assistant > UI/UX > Solid",
+        "Camera: photos are ready much sooner. The camera was asking the MediaTek HAL for multi-exposure HDR on every photo, even in ordinary scenes; it no longer does. Our own HDR+ still runs when the scene needs it and now works on each frame while the next one is being captured, and multi-frame noise reduction is only requested in lower light",
+        "New CusRom Gallery in the glass theme: albums, photos grouped by day, trash and favourites, photo editor (crop, 12 adjustments, 11 filters, drawing), video trimming, compression of photos and videos, and background removal with finger touch-up. Edits are always saved as a copy",
+        "New 3D wallpaper: your photo is split into a background and a subject with depth, and the layers move as you tilt the phone. Adjustable depth and background blur; it draws only while the home screen is visible and the phone is moving",
+        "Browser: the ad filter opens from a ready-made file instead of parsing every list again on each launch, and checks each request faster",
+        "Less background work: while music plays, the Live Activity island draws 15 frames a second instead of 60 and stops completely when a full-screen app hides it; the modem service no longer writes hundreds of log lines a minute"
+      ],
+      "changelog_ms": [
+        "Lebih banyak bahagian pemandu kernel Mali-G52 kini dalam Rust (jadual halaman GPU, kunci kawasan MMU, pengira kitaran, pembilang prestasi), disemak dengan kod asal. Kelajuan game dijangka sama",
+        "Sistem lebih lancar selepas pasang: kesilapan binaan menyebabkan banyak fungsi teras sistem tidak dikompil, jadi ia berjalan lebih perlahan. Kini semuanya dikompil penuh, termasuk launcher dan Pusat Kawalan",
+        "Driver GPU Mali dalam kernel kini versi Rust dalam setiap ROM",
+        "Pusat Kawalan: rupa kaca baharu. Skrin di belakang panel dikaburkan dan jubin lut cahaya dengan tepi bercahaya. Tukar balik kepada rupa legap di UI/UX",
+        "Rupa kaca di semua tempat: selain Pusat Kawalan, CusRom Assistant, Browser, menu Kamera, laci app dan Recents kini memakai kertas dinding anda yang dikaburkan. Ia disediakan sekali dalam Rust dan dilukis sebagai gambar biasa, tiada kabur masa nyata. Matikan di Assistant > UI/UX > Legap",
+        "Kamera: foto siap jauh lebih cepat. Sebelum ini kamera meminta HDR berbilang dedahan daripada HAL MediaTek pada setiap foto, walaupun adegan biasa; kini tidak lagi. HDR+ kita sendiri masih berjalan bila adegan memerlukannya dan memproses setiap bingkai sementara bingkai seterusnya ditangkap, dan pengurangan hingar berbilang bingkai hanya diminta dalam cahaya kurang",
+        "Galeri CusRom baharu bertema kaca: album, susunan ikut hari, tong sampah dan kegemaran, editor foto (potong, 12 pelarasan, 11 penapis, lukisan), potong video, mampatan foto dan video, serta buang latar yang boleh dibetulkan dengan jari. Suntingan sentiasa disimpan sebagai salinan",
+        "Kertas dinding 3D baharu: foto dipecahkan kepada latar dan subjek dengan kedalaman, dan lapisannya bergerak bila telefon dicondongkan. Kedalaman dan kabur latar boleh dilaras; ia hanya melukis bila skrin utama kelihatan dan telefon bergerak",
+        "Browser: penapis iklan dibuka daripada fail siap guna, bukan menghurai semula setiap senarai pada setiap pembukaan, dan memeriksa setiap permintaan lebih laju",
+        "Kurang kerja latar: semasa muzik dimainkan, pulau Live Activity melukis 15 bingkai sesaat dan bukan 60, serta berhenti sepenuhnya bila app skrin penuh menyoroknya; servis modem tidak lagi menulis ratusan baris log seminit"
+      ]
+    },
     {
       "version": "20261227",
       "name": "CusRom 20261227 R1",
