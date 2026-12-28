@@ -136,7 +136,7 @@ PY
     adb logcat -d -s CusRomSusun | grep -q media && break
   done
   sleep 1; gambar "$1"
-  l=$(adb logcat -d -s CusRomSusun | grep media | sort -u); echo "$l" | tail -2
+  l=$(adb logcat -d -s CusRomSusun | grep -v titik | grep media | sort -u); echo "$l" | tail -2
   echo "$l" | tail -1 | grep -q "MUAT" || { echo "GAGAL: $1: butang media tidak penuh"; FAIL=1; }
   sh input keyevent BACK; sleep 1
 }
@@ -158,14 +158,14 @@ rupa() {   # akhiran
     gambar rupa$k$1
     adb logcat -d -s CusRomCC | grep -q "dibuka" || { echo "GAGAL: rupa $k$1 tidak dibuka"; FAIL=1; }
     adb logcat -d -s CusRomSusun | grep -q "tenang 1.0" || { echo "GAGAL: rupa $k$1: animasi tidak berhenti"; FAIL=1; }
-    adb logcat -d -s CusRomSusun | grep media | tail -1 | grep -q MUAT || { echo "GAGAL: rupa $k$1: butang media tidak penuh"; FAIL=1; }
+    adb logcat -d -s CusRomSusun | grep -v titik | grep media | tail -1 | grep -q MUAT || { echo "GAGAL: rupa $k$1: butang media tidak penuh"; FAIL=1; }
     if [ -z "$1" ]; then
       # bukan uiautomator: ia mematikan servis aksesibiliti, jadi panel tertutup
       titik() { adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "titik $1 [0-9]+ [0-9]+" | tail -1 | cut -d' ' -f3-; }
       local a b; a=$(titik rot); b=$(titik dns); [ -n "$a" ] && [ -n "$b" ] || { echo "GAGAL: rupa $k: jubin tidak dijumpai"; FAIL=1; }; echo "rupa $k: putar=$a dns=$b"
       [ -n "$a" ] && { sh input tap $a; gambar rupa${k}_tekan; sh input tap $a; sleep 1; }
-      [ -n "$b" ] && { sh input swipe $b $b 900; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; sh input keyevent BACK; sleep 1; }
-      [ $k = 0 ] && { sh input swipe 540 1500 540 700 250; sleep 2; gambar rupa0_media; adb logcat -d -s CusRomCC | grep -q "halaman 2" || { echo "GAGAL: halaman media"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
+      [ -n "$b" ] && { sh input motionevent DOWN $b; sleep 1.5; sh input motionevent UP $b; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; sh input keyevent BACK; sleep 1; }
+      [ $k = 0 ] && { sh input keyevent BACK; sleep 2; sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 3; sh input swipe 540 1500 540 700 250; sleep 2; gambar rupa0_media; adb logcat -d -s CusRomCC | grep -q "halaman 2" || { echo "GAGAL: halaman media"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
     fi
     sh input keyevent BACK; sleep 1
     adb logcat -d -s CusRomSusun | grep -q "tenang -0" || { echo "GAGAL: rupa $k$1 tidak tertutup"; FAIL=1; }
