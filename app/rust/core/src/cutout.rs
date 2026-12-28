@@ -92,11 +92,18 @@ fn islands(m: &mut [u8], w: usize, h: usize) {
     }
 }
 
-/// Subjek RGBA pradarab. Pada tepi separa lut, warna latar diganti dengan warna subjek terdekat yang pejal, jadi
-/// tiada bingkai putih atau gelap bila diletakkan di atas latar lain.
-pub fn cut(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut [u8], os: usize) -> bool {
-    if w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * h || os < w * 4 || out.len() < os * h {
-        return false;
+/// Warna subjek yang bersih (R, G, B satah berasingan): pada tepi separa lut, warna latar diganti dengan warna subjek
+/// terdekat yang pejal, jadi tiada bingkai putih atau gelap bila diletakkan di atas latar lain.
+pub struct Tone {
+    w: usize,
+    h: usize,
+    /// Purata pejal sekitar piksel; .3 = keyakinan 0..1.
+    d: Vec<[f32; 4]>,
+}
+
+pub fn tone(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize) -> Option<Tone> {
+    if w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * (h - 1) + w * 4 {
+        return None;
     }
     let solid: Vec<f32> = mask.iter().map(|&a| ((a as f32 - 236.0) / 19.0).max(0.0)).collect();
     // dua jejari: dekat untuk tepi biasa, jauh untuk rambut yang tiada piksel pejal berhampiran
@@ -110,22 +117,49 @@ pub fn cut(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut 
         (s, c)
     };
     let (a, b) = (avg(near), avg(near * 5));
-    par::each(out.chunks_mut(os).take(h).enumerate(), || (), |_, (y, row)| {
-        for x in 0..w {
-            let i = y * w + x;
-            let al = mask[i] as f32 / 255.0;
-            let p = &px[y * stride + x * 4..][..3];
-            let o = &mut row[x * 4..][..4];
-            // keyakinan pada purata dekat; selebihnya daripada purata jauh
-            let k = (a.0[i] * 12.0).min(1.0);
-            let t = ((1.0 - al) * 4.0).min(1.0);
-            for c in 0..3 {
-                let own = p[c] as f32;
-                let far = if b.0[i] > 1e-4 { b.1[c][i] / b.0[i] } else { own };
-                let f = if a.0[i] > 1e-4 { a.1[c][i] / a.0[i] * k + far * (1.0 - k) } else { far };
-                o[c] = (((own + (f - own) * t) * al) + 0.5) as u8;
+    let d = (0..w * h).map(|i| {
+        if b.0[i] <= 1e-4 {
+            return [0.0; 4];
+        }
+        let k = (a.0[i] * 12.0).min(1.0);
+        let c = [0, 1, 2].map(|c| {
+            let far = b.1[c][i] / b.0[i];
+            if a.0[i] > 1e-4 { a.1[c][i] / a.0[i] * k + far * (1.0 - k) } else { far }
+        });
+        [c[0], c[1], c[2], 1.0]
+    });
+    Some(Tone { w, h, d: d.collect() })
+}
+
+/// Potong `px` (saiz penuh) di tempatnya: alfa dari `mask` dan warna tepi dari `t`, kedua-duanya boleh lebih kecil
+/// daripada gambar. Hasil RGBA pradarab. Memori tambahan tidak bergantung pada saiz gambar.
+pub fn cut(px: &mut [u8], stride: usize, w: usize, h: usize, mask: &[u8], t: &Tone) -> bool {
+    if w < 8 || h < 8 || stride < w * 4 || px.len() < stride * (h - 1) + w * 4 || mask.len() != t.w * t.h {
+        return false;
+    }
+    let same = t.w == w && t.h == h;
+    let axis = |i: usize, n: usize, m: usize| {
+        let f = ((i as f32 + 0.5) * m as f32 / n as f32 - 0.5).clamp(0.0, m as f32 - 1.0);
+        (f as usize, (f as usize + 1).min(m - 1), f.fract())
+    };
+    let xs: Vec<_> = (0..w).map(|x| axis(x, w, t.w)).collect();
+    par::each(px.chunks_mut(stride).take(h).enumerate(), || (), |_, (y, row)| {
+        let (y0, y1, fy) = axis(y, h, t.h);
+        for (o, &(x0, x1, fx)) in row.chunks_exact_mut(4).zip(&xs) {
+            let k = [(y0 * t.w + x0, (1.0 - fx) * (1.0 - fy)), (y0 * t.w + x1, fx * (1.0 - fy)), (y1 * t.w + x0, (1.0 - fx) * fy), (y1 * t.w + x1, fx * fy)];
+            let a = if same { mask[k[0].0] as f32 } else { k.iter().map(|&(i, k)| mask[i] as f32 * k).sum::<f32>() };
+            let al = a / 255.0;
+            let mix = ((1.0 - al) * 4.0).min(1.0);
+            let mut f = [0f32; 4];
+            if mix > 0.0 && al > 0.0 {
+                k.iter().for_each(|&(i, k)| (0..4).for_each(|c| f[c] += t.d[i][c] * k));
             }
-            o[3] = mask[i];
+            for c in 0..3 {
+                let own = o[c] as f32;
+                let v = if f[3] > 0.01 { own + (f[c] / f[3] - own) * mix } else { own };
+                o[c] = (v * al + 0.5) as u8;
+            }
+            o[3] = (a + 0.5) as u8;
         }
     });
     true
@@ -259,8 +293,9 @@ mod tests {
     fn tepi_tanpa_warna_latar() {
         let (w, h) = (240, 200);
         let (px, m) = scene(w, h);
-        let mut o = vec![0u8; w * h * 4];
-        assert!(cut(&px, w * 4, &m, w, h, &mut o, w * 4));
+        let mut o = px.clone();
+        let t = tone(&px, w * 4, &m, w, h).unwrap();
+        assert!(cut(&mut o, w * 4, w, h, &m, &t));
         for (p, &a) in o.chunks_exact(4).zip(&m) {
             assert_eq!(p[3], a);
             if a > 40 {
@@ -269,6 +304,18 @@ mod tests {
                 assert!((p[0] as f32 * k - 220.0).abs() < 22.0 && p[2] as f32 * k < 62.0, "{p:?}");
             }
         }
+    }
+
+    #[test]
+    fn topeng_kecil_pada_gambar_penuh() {
+        let ((w, h), (px, _)) = ((480, 400), scene(480, 400));
+        let (sp, sm) = scene(240, 200);
+        let t = tone(&sp, 240 * 4, &sm, 240, 200).unwrap();
+        let mut o = px.clone();
+        assert!(cut(&mut o, w * 4, w, h, &sm, &t));
+        assert_eq!(o[(200 * w + 240) * 4..][..4], [220, 40, 30, 255]);
+        assert_eq!(o[..4], [0, 0, 0, 0]);
+        assert!(!cut(&mut o, w * 4, w, h, &sm[1..], &t));
     }
 
     #[test]

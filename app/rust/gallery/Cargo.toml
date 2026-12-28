@@ -1,0 +1,13 @@
+[package]
+name = "cusgallery"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+cusrom-core = { path = "../core" }
+cusrom-bitmap = { path = "../bitmap" }
+jni = { version = "0.21", default-features = false }

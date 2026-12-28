@@ -8,11 +8,6 @@ APK="$1"
 PKG=my.cusrom.assistant
 source "$(dirname "$0")/emulator.sh"
 FAIL=0
-# semua panggilan adb ada had masa: satu arahan tergantung tidak boleh menghabiskan masa seluruh ujian
-adb() { timeout 40 "$ADB" "$@" || { [ $? = 124 ] && echo "LAMBAT: adb $*" | cut -c1-160 >&2; return 1; }; }
-sh() { adb shell "$@"; }
-pip install --quiet --break-system-packages pillow || true
-
 adb root >/dev/null; sleep 3; adb wait-for-device   # aktiviti dalaman (exported=false) dibuka terus
 timeout 120 "$ADB" install -r -g "$APK" || exit 1
 sh am start -W -n $PKG/.HubActivity >/dev/null 2>&1; sleep 3   # keluar daripada keadaan "stopped"
@@ -25,16 +20,6 @@ sleep 8
 adb logcat -d -s CusRomCC CusRomHelper AndroidRuntime | tail -30
 sh dumpsys accessibility | grep -iE "Bound services|Enabled services|Crashed|Binding" | cut -c1-300
 
-gambar() {
-  echo "[$SECONDS s] $1"
-  adb exec-out screencap -p > /tmp/s.png
-  python3 - "$1" <<'PY'
-import base64, io, sys
-from PIL import Image
-im = Image.open('/tmp/s.png').convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=62)
-print('GAMBAR', sys.argv[1], base64.b64encode(b.getvalue()).decode())
-PY
-}
 buka() {
   adb logcat -c
   sh settings put global cusrom_cc_open "$(date +%s%N)"
@@ -103,7 +88,7 @@ adb logcat -d -s CusRomLock | tail -5
 V=$(sh settings get global cusrom_lock); echo "cusrom_lock=$V"; sh ls -l /data/data/$PKG/files/
 case "$V" in ''|0|null) echo "GAGAL: skrin kunci tidak dipasang"; FAIL=1;; esac
 sh ls /data/data/$PKG/files/subjek.webp >/dev/null 2>&1 || { echo "GAGAL: subjek tidak disimpan"; FAIL=1; }
-L=$(sh su "$(sh stat -c %u /data/data/$PKG | tr -d '\r')" content call --uri content://my.cusrom.assistant.glass --method lock 2>&1); echo "$L" | cut -c1-400
+L=$(sh su 1000 content call --uri content://my.cusrom.assistant.glass --method lock 2>&1); echo "$L" | cut -c1-400   # uid sistem, seperti SystemUI
 for k in wall= subject= box= screen=; do echo "$L" | grep -q "$k" || { echo "GAGAL: GlassProvider lock tanpa $k"; FAIL=1; }; done
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3

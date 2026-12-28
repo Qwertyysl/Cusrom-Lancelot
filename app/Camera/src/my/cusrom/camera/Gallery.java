@@ -11,13 +11,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * App galeri untuk butang foto terakhir. Urutan: pilihan pengguna dalam Tetapan, galeri lalai sistem
+ * App galeri untuk butang foto terakhir. Urutan: pilihan pengguna dalam Tetapan, Galeri CusRom, galeri lalai sistem
  * (jika bukan Google Photos), galeri sistem lain, kemudian pemilih Android.
  */
 final class Gallery {
     private static final String TAG = "CusRomCam";
     static final String KEY = "gallery";
     private static final String PHOTOS = "com.google.android.apps.photos";
+    private static final String OURS = "my.cusrom.gallery";
     private static final String REVIEW = "com.android.camera.action.REVIEW";
     /** URI content contoh: penapis galeri biasanya mensyaratkan skema content. */
     private static final Uri SAMPLE = Uri.parse("content://media/external/images/media/1");
@@ -48,6 +49,7 @@ final class Gallery {
         PackageManager pm = c.getPackageManager();
         String want = prefs.gs(KEY, "");
         if (!want.isEmpty() && handles(c, want, u, type)) return want;
+        if (handles(c, OURS, u, type)) return OURS;
         ResolveInfo d = pm.resolveActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, type), PackageManager.MATCH_DEFAULT_ONLY);
         String def = d == null || d.activityInfo == null ? null : d.activityInfo.packageName;
         // "android" = ResolverActivity (tiada lalai dipilih)

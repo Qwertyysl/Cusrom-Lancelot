@@ -22,3 +22,19 @@ for i in $(seq 100); do
 done
 if [ $booted != 1 ]; then echo "emulator tidak boot"; tail -60 /tmp/emu.log; exit 1; fi
 echo "boot selepas ~$((i * 5)) s"
+
+# semua panggilan adb ada had masa: satu arahan tergantung tidak boleh menghabiskan masa seluruh ujian
+adb() { timeout 40 "$ADB" "$@" || { [ $? = 124 ] && echo "LAMBAT: adb $*" | cut -c1-160 >&2; return 1; }; }
+sh() { adb shell "$@"; }
+pip install --quiet --break-system-packages pillow || true
+# Tangkapan skrin sebagai base64 (blok GAMBAR) kerana artifact tidak dapat dibuka dari semua tempat.
+gambar() {
+  echo "[$SECONDS s] $1"
+  adb exec-out screencap -p > /tmp/s.png
+  python3 - "$1" <<'PY'
+import base64, io, sys
+from PIL import Image
+im = Image.open('/tmp/s.png').convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=62)
+print('GAMBAR', sys.argv[1], base64.b64encode(b.getvalue()).decode())
+PY
+}

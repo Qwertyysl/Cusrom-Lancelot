@@ -225,6 +225,7 @@ def main():
     ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
     ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
+    ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
     ap.add_argument("--l3dex", help="cusrom-launcher.dex (latar kaca laci app dan Recents)")
@@ -474,6 +475,22 @@ def main():
                     print("   Jelly dibuang: app/Jelly")
                 else:
                     print("   AMARAN: replace_jelly=true tapi /product/app/Jelly tiada -> dilangkau")
+        # Galeri CusRom: dipasang bersama Glimpse. Glimpse hanya dibuang bila
+        # apps.replace_glimpse = true (selepas Galeri CusRom disahkan pada peranti).
+        if cam_cfg.get("cusrom_gallery", False):
+            if not a.gallery or not Path(a.gallery).is_file():
+                sys.exit("apps.cusrom_gallery=true tapi --gallery tiada")
+            (tree / "app" / "CusGallery").mkdir(parents=True, exist_ok=True)
+            shutil.copy(a.gallery, tree / "app" / "CusGallery" / "CusGallery.apk")
+            apps.append("Galeri")
+            if cam_cfg.get("replace_glimpse", False):
+                ls = subprocess.run(["debugfs", "-R", "ls -p /app", imgs["product"]],
+                                    capture_output=True, text=True).stdout
+                if "/Glimpse/" in ls:
+                    stale.append("app/Glimpse")
+                    print("   Glimpse dibuang: app/Glimpse")
+                else:
+                    print("   AMARAN: replace_glimpse=true tapi /product/app/Glimpse tiada -> dilangkau")
         if gpu_ok:
             (tree / "app" / "CusRomGpuDriver").mkdir(parents=True, exist_ok=True)
             shutil.copy(a.gpudriver, tree / "app" / "CusRomGpuDriver" / "CusRomGpuDriver.apk")

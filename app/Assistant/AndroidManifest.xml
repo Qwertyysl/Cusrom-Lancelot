@@ -8,6 +8,8 @@
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
 
+    <!-- halaman yang dibuka oleh app CusRom lain (Galeri); kunci tandatangan yang sama -->
+    <permission android:name="my.cusrom.permission.SUITE" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- semak kemas kini CusRom harian (JSON OTA di GitHub) -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -401,7 +403,8 @@
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
-        <activity android:name=".lock.LockScreenActivity" android:label="@string/lockscr_title" android:exported="false"
+        <activity android:name=".lock.LockScreenActivity" android:label="@string/lockscr_title" android:exported="true"
+            android:permission="my.cusrom.permission.SUITE"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:theme="@style/Theme.Assistant" />
         <activity android:name=".notif.NotifStyleActivity" android:label="@string/uiux_title"

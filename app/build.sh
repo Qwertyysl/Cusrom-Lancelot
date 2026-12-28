@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bina Assistant.apk, Camera.apk dan Browser.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
+# Bina Assistant.apk, Camera.apk, Browser.apk dan Gallery.apk tanpa Gradle (aapt2 + javac + d8 + apksigner dari Android SDK).
 # Guna:  app/build.sh <folder-output>
 # Perlu: ANDROID_HOME (runner GitHub ubuntu sudah ada), JDK 17+, Rust + NDK (app/rust).
 # ABIS: ABI pustaka Rust (lalai arm64-v8a sahaja; CI menambah x86_64 untuk emulator).
@@ -25,7 +25,7 @@ else
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CusROM" >/dev/null 2>&1
 fi
 
-# Pustaka Rust (Browser: penapis iklan, Kamera: HDR+/malam/gaya, Assistant: imbasan muka) -> $W/jni/<crate>/lib/<abi>/*.so
+# Pustaka Rust (Browser: penapis iklan, Kamera: HDR+/malam/gaya, Assistant: imbasan muka, Galeri: suntingan) -> $W/jni/<crate>/lib/<abi>/*.so
 NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
 NBIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -x "$NBIN/aarch64-linux-android33-clang" ] || { echo "NDK tiada ($NBIN)"; exit 1; }
@@ -36,18 +36,19 @@ for abi in ${ABIS:-arm64-v8a}; do
   case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
   rustup target add "$t"
   (cd "$HERE/rust" && cargo build --release --locked --target "$t")
-  for l in cusbrowser cuscamera cusassistant; do
+  for l in cusbrowser cuscamera cusassistant cusgallery; do
     install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
   done
 done
 
-# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust]
+# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust] [folder res tambahan]
 build_apk() {
-  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" B="$W/$2"
+  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" MORE="${5:-}" B="$W/$2"
   mkdir -p "$B/classes" "$B/stubs"
   "$BT/aapt2" compile --dir "$APP/res" -o "$B/res.zip"
+  [ -z "$MORE" ] || "$BT/aapt2" compile --dir "$MORE" -o "$B/res2.zip"
   "$BT/aapt2" link -I "$JAR" --manifest "$APP/AndroidManifest.xml" -o "$B/base.apk" \
-    --java "$B/gen" --min-sdk-version 33 --target-sdk-version 36 "$B/res.zip"
+    --java "$B/gen" --min-sdk-version 33 --target-sdk-version 36 "$B"/res*.zip
   local CP="$JAR"
   if [ -n "$STUBS" ]; then
     # Stub @SystemApi — compile sahaja, TIDAK masuk APK
@@ -72,6 +73,9 @@ build_apk() {
 build_apk "$HERE/Assistant" Assistant "$HERE/stubs" cusassistant
 build_apk "$HERE/Camera" Camera "" cuscamera
 build_apk "$HERE/Browser" Browser "" cusbrowser
+# model pengesan objek dikongsi dengan Assistant (satu fail dalam repo)
+install -D "$HERE/Assistant/res/raw/subjek.bin" "$W/gres/raw/subjek.bin"
+build_apk "$HERE/Gallery" Gallery "" cusgallery "$W/gres"
 
 # Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
 mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"
