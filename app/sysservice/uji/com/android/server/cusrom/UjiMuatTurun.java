@@ -142,14 +142,33 @@ public final class UjiMuatTurun {
                 for (int r; (r = f.read(b)) > 0; p += r) for (int i = 0; i < r; i++) if (b[i] != at(p + i)) bad++;
             }
             check(bad == 0, name + ": " + bad + " bait salah");
+            check(System.getProperty("enjin", d.engine).equals(d.engine), name + ": enjin " + d.engine + ", " + MuatRust.SEBAB);
             check(maxSec <= 0 || sec <= maxSec, name + ": terlalu lambat, had " + maxSec + " s");
-            System.out.printf("%-10s %5.1f s  %5.1f MB/s  %3d sambungan%n", name, sec, c.size / sec / (1 << 20), s.conns.get());
+            System.out.printf("%-4s %-10s %5.1f s  %5.1f MB/s  %3d sambungan%n", d.engine, name, sec, c.size / sec / (1 << 20), s.conns.get());
             return sec;
         } finally { tmp.delete(); parts.delete(); }
     }
 
     public static void main(String[] a) throws Exception {
         File dir = new File(a[0]);
+        if (a.length == 4 && a[1].equals("nyata")) {   // <folder> nyata <url https> <saiz>: TLS, lencongan dan pelayan sebenar
+            File tmp = new File(dir, "nyata.part"), parts = new File(dir, "nyata.parts");
+            long size = Long.parseLong(a[3]), t0 = System.nanoTime();
+            ChunkDownloader.Log log = new ChunkDownloader.Log() {
+                @Override public void i(String m) { System.out.println("   " + m); }
+                @Override public void w(String m) { i(m); }
+            };
+            ChunkDownloader d = new ChunkDownloader(a[2], tmp, parts, size, log, () -> false);
+            d.run((x, v, k) -> { });
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            try (InputStream in = new java.io.FileInputStream(tmp)) {
+                byte[] b = new byte[1 << 20];
+                for (int r; (r = in.read(b)) > 0; ) md.update(b, 0, r);
+            }
+            System.out.printf("%s nyata %.1f s sha256 %064x%n", d.engine, (System.nanoTime() - t0) / 1e9,
+                    new java.math.BigInteger(1, md.digest()));
+            System.exit(System.getProperty("enjin", d.engine).equals(d.engine) ? 0 : 1);
+        }
         Set<String> only = a.length > 1 ? Set.of(java.util.Arrays.copyOfRange(a, 1, a.length)) : null;
         double k = Double.parseDouble(System.getProperty("had", "0"));   // pendaraban had masa; 0 = tiada had
         for (String n : new String[] {"biasa", "jauh", "telefon", "dihad", "dihad2", "merangkak", "putus", "jeda", "ditolak"}) {

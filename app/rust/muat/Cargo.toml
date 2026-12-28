@@ -1,0 +1,14 @@
+# Enjin muat turun ROM (dimuat oleh system_server melalui /system/lib64/libcusmuat.so)
+[package]
+name = "cusmuat"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+# rustls + ring + sijil akar Mozilla; tiada OpenSSL dan tiada panggilan ke Java dari thread rangkaian
+ureq = { version = "2.12", default-features = false, features = ["tls"] }

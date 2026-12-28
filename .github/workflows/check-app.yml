@@ -60,13 +60,25 @@ jobs:
       - name: Enjin Rust sepadan dengan kod Java
         run: |
           bash app/rust/parity/run.sh "$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar"
-      - name: Enjin muat turun ROM (rangkaian tiruan, had masa)
+      - name: Enjin muat turun ROM (rangkaian tiruan dengan had masa, dan pelayan sebenar)
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          javac -nowarn -d uji-dl app/sysservice/src/com/android/server/cusrom/ChunkDownloader.java $(find app/sysservice/uji -name '*.java')
-          mkdir a b
-          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun a biasa jauh telefon & P=$!
-          java -Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun b merangkak putus jeda ditolak dihad dihad2
-          wait $P
+          javac -nowarn -d uji-dl app/sysservice/src/com/android/server/cusrom/{ChunkDownloader,MuatRust}.java $(find app/sysservice/uji -name '*.java')
+          cargo build --release --locked --manifest-path app/rust/Cargo.toml -p cusmuat
+          mkdir a b c
+          U="-Dhad=1.5 -cp uji-dl com.android.server.cusrom.UjiMuatTurun"
+          R="-Denjin=rust -Dcusmuat=$PWD/app/rust/target/release/libcusmuat.so"
+          java $R $U a biasa jauh telefon & P=$!
+          java $R $U b merangkak putus jeda ditolak dihad dihad2 & Q=$!
+          # sandaran Java, tanpa pustaka
+          java -Denjin=java $U c biasa merangkak putus jeda
+          wait $P && wait $Q
+          # TLS, lencongan dan pelayan sebenar: boot.img keluaran terakhir, disemak dengan SHA256SUMS keluaran itu
+          curl -sfL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" > rel.json
+          L=$(python3 -c "import json;print(*[(a['browser_download_url'],a['size']) for a in json.load(open('rel.json'))['assets'] if a['name']=='boot.img'][0])")
+          mkdir n && java $R -cp uji-dl com.android.server.cusrom.UjiMuatTurun n nyata $L | tee n.txt
+          curl -sfL "$(cut -d' ' -f1 <<<"$L" | sed 's/boot.img$/SHA256SUMS/')" | grep -E ' [*]?boot.img$' | cut -d' ' -f1 > sha.txt
+          test -s sha.txt && grep -q "$(cat sha.txt)" n.txt
       - name: Benarkan KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

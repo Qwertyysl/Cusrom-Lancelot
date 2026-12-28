@@ -25,6 +25,9 @@ import java.util.concurrent.atomic.AtomicLongArray;
  *
  * Kemajuan disimpan setiap cebisan 4 MB (bait bersambung dari awal cebisan) dalam fail ".parts" supaya boleh disambung
  * selepas batal/reboot. Tiada kebergantungan Android: diuji oleh app/sysservice/uji pada JVM dan emulator.
+ *
+ * Enjin utama ialah Rust (MuatRust); kod Java di sini mengambil alih, dari kemajuan yang sama, jika pustaka itu tiada,
+ * panik, atau tidak menerima sijil pelayan, dan apabila sistem memakai proksi HTTP.
  */
 final class ChunkDownloader {
     interface Log { void i(String m); void w(String m); }
@@ -218,8 +221,66 @@ final class ChunkDownloader {
 
     // ------------------------------------------------------------------ muat turun
 
+    /** Pemegang enjin Rust semasa ia berjalan (dikunci oleh urlLock), dan gambaran terakhirnya. */
+    private long rust;
+    private String lastShot;
+    /** Enjin yang menyiapkan kerja ini: "rust" atau "java" (log dan ujian). */
+    String engine = "java";
+
     /** Muat turun ke `tmp`; selesai = semua bait ditulis dan dipaksa ke storan. */
     void run(Progress progress) throws Exception {
+        String why = !MuatRust.OK ? MuatRust.SEBAB : System.getProperty("https.proxyHost") != null ? "proksi HTTP" : runRust(progress);
+        if (why == null || cancel.cancelled()) return;
+        log.w("enjin Java dipakai: " + why);
+        engine = "java";
+        runJava(progress);
+    }
+
+    /** null = selesai atau dibatalkan; teks = sebab enjin Java perlu mengambil alih. */
+    private String runRust(Progress progress) throws Exception {
+        long h = MuatRust.mula(url, tmp.getPath(), parts.getPath(), size, spanWaitMs);
+        if (h == 0) return "Rust tidak bermula";
+        synchronized (urlLock) { rust = h; }
+        engine = "rust";
+        try {
+            long tick = 0;
+            while (true) {
+                if (cancel.cancelled()) MuatRust.batal(h);
+                long[] s = MuatRust.keadaan(h);
+                String l = MuatRust.log(h);
+                if (l != null && !l.isEmpty()) {
+                    for (String m : l.split("\n")) if (m.charAt(0) == 'w') log.w(m.substring(1)); else log.i(m.substring(1));
+                }
+                if (s == null) return "keadaan Rust tidak dapat dibaca";
+                if (s[0] != 0) break;
+                if (s[4] != tick) {
+                    tick = s[4];
+                    progress.update(s[1], s[2], (int) s[3]);
+                }
+                Thread.sleep(100);
+            }
+            String r = MuatRust.hasil(h);
+            if (r == null) return "keputusan Rust tidak dapat dibaca";
+            if (r.isEmpty()) return null;
+            if (r.startsWith("!")) return r.substring(1);
+            throw new IOException(r);
+        } finally {
+            synchronized (urlLock) {
+                lastShot = MuatRust.gambaran(h);
+                rust = 0;
+                MuatRust.batal(h);
+                // enjin mesti berhenti menulis sebelum fail disentuh oleh Java
+                for (int i = 0; i < 400; i++) {
+                    long[] s = MuatRust.keadaan(h);
+                    if (s != null && s[0] != 0) break;
+                    Thread.sleep(50);
+                }
+                MuatRust.lepas(h);
+            }
+        }
+    }
+
+    private void runJava(Progress progress) throws Exception {
         // permintaan pertama juga dicuba semula (rangkaian / 429 / 5xx), bukan terus gagal
         for (int tryNo = 0; ; tryNo++) {
             try {
@@ -479,6 +540,12 @@ final class ChunkDownloader {
      * baris setiap sambungan: "keadaan cebisan peratusCebisan bait/s cubaan ralat".
      */
     String snapshot() {
+        if ("rust".equals(engine)) {
+            synchronized (urlLock) {
+                String s = rust != 0 ? MuatRust.gambaran(rust) : lastShot;
+                if (s != null) return s;
+            }
+        }
         StringBuilder b = new StringBuilder();
         int done = 0;
         StringBuilder map = new StringBuilder(n);

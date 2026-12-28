@@ -227,6 +227,7 @@ def main():
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
+    ap.add_argument("--muat", help="libcusmuat.so arm64 (enjin muat turun ROM; tanpanya enjin Java dipakai)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
@@ -688,6 +689,13 @@ def main():
                     (tree / prefix.strip("/")).mkdir(parents=True, exist_ok=True)
                     shutil.move(str(work / "fwtree" / "framework"), str(tree / prefix.strip("/") / "framework"))
                 run(*tool("ext4inject"), img, "--add", tree, "--remove", *stale)
+                # enjin muat turun Rust: dimuat oleh servis di atas; tanpa fail ini ia memakai enjin Java
+                if want_gesture and a.muat and Path(a.muat).is_file():
+                    lt = work / "muattree" / prefix.strip("/") / "lib64"
+                    lt.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(a.muat, lt / "libcusmuat.so")
+                    run(*tool("ext4inject"), img, "--add", work / "muattree", "--label", "u:object_r:system_lib_file:s0")
+                    print("   enjin muat turun: Rust (libcusmuat.so)")
     if pin4:
         # Settings: tanpa ini, Settings MEMATIKAN auto-confirm setiap kali PIN < 6 digit disimpan
         se = imgs["system_ext"]

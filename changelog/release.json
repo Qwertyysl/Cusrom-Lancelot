@@ -167,7 +167,8 @@
     "Updater: the ROM download engine was rewritten. Connections that crawl are now replaced within seconds, each connection reads long sections instead of reconnecting every 4 MB, and the log records the download speed",
     "Removed: the glass look (Control Centre, Assistant, Browser, Camera, Gallery, app drawer, Recents) and the 3D wallpaper. Everything is back to solid colours that follow your system theme",
     "CusRom Gallery is now the default gallery, and the LineageOS gallery (Glimpse) is removed. If Glimpse was on your home screen, add the new Gallery icon from the app drawer",
-    "Control Centre: tiles always fill the width of the panel. As you add more, rows get lower and then the panel scrolls, and the media player rearranges itself so its buttons are never cut off, in portrait and landscape"
+    "Control Centre: tiles always fill the width of the panel. As you add more, rows get lower and then the panel scrolls, and the media player rearranges itself so its buttons are never cut off, in portrait and landscape",
+    "ROM updates are now downloaded by an engine written in Rust. The previous engine stays as a fallback and continues from the same progress"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -336,6 +337,7 @@
     "Kemas kini: enjin muat turun ROM ditulis semula. Sambungan yang merangkak kini diganti dalam beberapa saat, setiap sambungan membaca bahagian panjang dan tidak lagi menyambung semula setiap 4 MB, dan log merekod kelajuan muat turun",
     "Dibuang: rupa kaca (Pusat Kawalan, Assistant, Browser, Kamera, Galeri, laci app, Recents) dan kertas dinding 3D. Semuanya kembali kepada warna legap yang ikut tema sistem",
     "Galeri CusRom kini galeri lalai, dan galeri LineageOS (Glimpse) dibuang. Jika Glimpse ada pada skrin utama anda, tambah ikon Galeri baharu dari laci app",
-    "Pusat Kawalan: jubin sentiasa memenuhi lebar panel. Bila jubin ditambah, baris jadi lebih rendah dan kemudian panel diskrol, dan pemain media menyusun semula dirinya supaya butang tidak terpotong, dalam potret dan landskap"
+    "Pusat Kawalan: jubin sentiasa memenuhi lebar panel. Bila jubin ditambah, baris jadi lebih rendah dan kemudian panel diskrol, dan pemain media menyusun semula dirinya supaya butang tidak terpotong, dalam potret dan landskap",
+    "Kemas kini ROM kini dimuat turun oleh enjin yang ditulis dalam Rust. Enjin sebelum ini kekal sebagai sandaran dan menyambung dari kemajuan yang sama"
   ]
 }

@@ -31,6 +31,9 @@ NBIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -x "$NBIN/aarch64-linux-android33-clang" ] || { echo "NDK tiada ($NBIN)"; exit 1; }
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NBIN/aarch64-linux-android33-clang"
 export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NBIN/x86_64-linux-android33-clang"
+# ring (TLS enjin muat turun) ada bahagian C dan assembly
+export CC_aarch64_linux_android="$NBIN/aarch64-linux-android33-clang" CC_x86_64_linux_android="$NBIN/x86_64-linux-android33-clang"
+export AR_aarch64_linux_android="$NBIN/llvm-ar" AR_x86_64_linux_android="$NBIN/llvm-ar"
 RT="${CARGO_TARGET_DIR:-$HERE/rust/target}"
 for abi in ${ABIS:-arm64-v8a}; do
   case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "ABI $abi?"; exit 1 ;; esac
@@ -39,6 +42,8 @@ for abi in ${ABIS:-arm64-v8a}; do
   for l in cusbrowser cuscamera cusassistant cusgallery; do
     install -D "$RT/$t/release/lib$l.so" "$W/jni/$l/lib/$abi/lib$l.so"
   done
+  # dimuat oleh system_server dari /system/lib64 (bukan pustaka app)
+  install -D -m 644 "$RT/$t/release/libcusmuat.so" "$OUT/muat/$abi/libcusmuat.so"
 done
 
 # build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust]
