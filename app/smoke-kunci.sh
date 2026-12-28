@@ -78,6 +78,8 @@ sh cmd uimode night yes; sleep 3; gambar pilih_gelap; sh cmd uimode night no; sl
 adb logcat -d -s CusRomKunci | grep -q " subjek " && gagal "tema bertukar: objek dikesan semula"
 sh settings put system user_rotation 1; sleep 4; gambar pilih_landskap; sh settings put system user_rotation 0; sleep 3
 for g in Big Magazine Tall; do tekan "$g" 2; gambar "gaya_$g"; done
+tekan Widgets 2; gambar widget; tekan RAM 1 1; gambar widget_ram; tekan "Close panel" 1; tekan Done 2
+sh settings put system user_rotation 1; sleep 4; tekan Widgets 2; gambar widget_landskap; sh settings put system user_rotation 0; sleep 3; tekan "Close panel" 1; tekan Cancel 2
 tekan Big 2; tekan Clock 2; gambar sunting_jam
 sh settings put system user_rotation 1; sleep 4; gambar sunting_landskap; sh settings put system user_rotation 0; sleep 3
 tekan "Close panel" 1; gambar sunting
@@ -96,7 +98,18 @@ kunci() {
   sh input keyevent KEYCODE_SLEEP; sleep 6; sh input keyevent KEYCODE_WAKEUP; sleep 3
   sh dumpsys window | grep -qE "(mKeyguardShowing|KeyguardShowing|showing)=true" || { gagal "skrin tidak terkunci"; sh dumpsys window policy | grep -iE "keyguard|showing" | head -8; }
 }
-kunci; gambar kunci
+# data widget yang tetap: bateri, penggera, acara
+sh cmd battery unplug; sh dumpsys battery set level 63
+sh am start -W -a android.intent.action.SET_ALARM --ei android.intent.extra.alarm.HOUR 6 --ei android.intent.extra.alarm.MINUTES 45 --ez android.intent.extra.alarm.SKIP_UI true >/dev/null; sleep 2; sh input keyevent 3
+KINI=$(($(sh date +%s | tr -d '\r') * 1000))
+sh content insert --uri "content://com.android.calendar/calendars?caller_is_syncadapter=true\&account_name=uji\&account_type=LOCAL" --bind account_name:s:uji --bind account_type:s:LOCAL --bind name:s:uji --bind calendar_displayName:s:uji --bind calendar_access_level:i:700 --bind ownerAccount:s:uji --bind visible:i:1 --bind sync_events:i:1
+CAL=$(sh content query --uri content://com.android.calendar/calendars --projection _id | grep -oE "_id=[0-9]+" | tail -1 | cut -d= -f2)
+sh "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$CAL --bind title:s:Mesyuarat --bind dtstart:l:$((KINI + 3600000)) --bind dtend:l:$((KINI + 7200000)) --bind eventTimezone:s:UTC"
+kunci; sleep 2; gambar kunci; adb logcat -d -s CusRomKunci | grep "widget [0-9]" | tail -2
+sh content call --uri content://$P.kunci --method wijet | tr -d '\r' | cut -c1-400
+sh content call --uri content://$P.kunci --method wijet | grep -q Mesyuarat || gagal "acara kalendar tidak sampai kepada widget"
+adb logcat -d -s CusRomKunci | grep -q "widget [0-9]" || gagal "widget tiada di skrin kunci"
+adb logcat -d -s CusRomKunci:W | grep -E "widget|kalendar" | grep -v beginning && gagal "ralat widget"
 sh cmd uimode night yes; sleep 3; gambar kunci_gelap; sh cmd uimode night no; sleep 2
 sh pm grant com.android.shell android.permission.POST_NOTIFICATIONS
 hantar() { sh "su 2000 cmd notification post -S bigtext -t $1 $1 'Pemberitahuan di skrin kunci'" 2>&1 | tail -1; }   # root tidak dibenarkan menghantar

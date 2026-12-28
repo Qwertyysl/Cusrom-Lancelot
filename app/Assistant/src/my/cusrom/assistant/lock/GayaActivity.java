@@ -54,6 +54,7 @@ import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 import my.cusrom.kunci.Jam;
 import my.cusrom.kunci.Muka;
+import my.cusrom.kunci.Wijet;
 
 /**
  * Kertas dinding dan gaya skrin kunci. Halaman pertama: leret antara gaya siap. Sentuh satu gaya untuk menyunting
@@ -61,9 +62,9 @@ import my.cusrom.kunci.Muka;
  * diletak di hadapan jam (depth); jam dilukis oleh kelas yang sama dengan SystemUI.
  */
 public final class GayaActivity extends Activity {
-    private static final int PILIH = 1, MAX = 2600, KECIL = 1000;
+    private static final int PILIH = 1, KALENDAR = 2, MAX = 2600, KECIL = 1000;
     private static final int GERAK = 0, TAMBAH = 1, PADAM = 2;
-    private static final int TIADA = 0, S_GAMBAR = 1, S_JAM = 2, S_WARNA = 3, S_DEPTH = 4;
+    private static final int TIADA = 0, S_GAMBAR = 1, S_JAM = 2, S_WARNA = 3, S_DEPTH = 4, S_WIJET = 5;
     private static final int[] NAMA = {R.string.kunci_klasik, R.string.kunci_besar, R.string.kunci_majalah, R.string.kunci_tinggi};
     private static final int[] WARNA = {0xFFFFFFFF, 0xFFF6E7CF, 0xFFF7C28B, 0xFFFF9C86, 0xFFA9C0FF, 0xFF9FE0B5, 0xFFD6B3FF, 0xFF15171C};
     private static final int[] PENAPIS = {R.string.kunci_f0, R.string.kunci_f1, R.string.kunci_f2, R.string.kunci_f3, R.string.kunci_f4};
@@ -92,6 +93,8 @@ public final class GayaActivity extends Activity {
     private final Matrix lamaDi = new Matrix();
     private boolean lamaDepth;
     private int lamaPenapis;
+    private Wijet.Pilihan wijet, lamaWijet;
+    private Bundle isiWijet = new Bundle();
 
     private Ui.Pal p;
     private boolean landskap;
@@ -109,11 +112,13 @@ public final class GayaActivity extends Activity {
         for (int i = 0; i < 4; i++) siap[i] = Jam.siap(i);
         Jam ada = KunciStore.jam(this);
         if (ada != null) { pilih = ada.susun; siap[pilih] = ada; }
+        wijet = KunciStore.wijet(this);
         getWindow().setDecorFitsSystemWindows(false);
         // memasang kertas dinding menukar warna tema, dan Android membina semula skrin ini: sambung, jangan mula semula
         GayaActivity l = (GayaActivity) getLastNonConfigurationInstance();
         if (l != null) sambung(l);
         bina();
+        dataWijet();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::undur);
         if (foto != null) {
             Bitmap f = foto;
@@ -147,6 +152,9 @@ public final class GayaActivity extends Activity {
         lamaDi.set(l.lamaDi);
         lamaDepth = l.lamaDepth;
         lamaPenapis = l.lamaPenapis;
+        wijet = l.wijet;
+        lamaWijet = l.lamaWijet;
+        isiWijet = l.isiWijet;
         sibuk = l.sibuk;
         memasang = l.memasang;
         kata = l.kata;
@@ -289,18 +297,18 @@ public final class GayaActivity extends Activity {
 
         LinearLayout alat = lajur(false);
         alat.setPadding(dp(12), dp(4), dp(12), dp(4));
-        int[] ik = {R.drawable.ic_m_photo, R.drawable.ic_m_alarm, R.drawable.ic_m_palette, R.drawable.ic_m_person, R.drawable.ic_m_settings};
-        int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth, R.string.kunci_lagi};
-        for (int i = 0; i < 5; i++) {
+        int[] ik = {R.drawable.ic_m_photo, R.drawable.ic_m_alarm, R.drawable.ic_m_palette, R.drawable.ic_m_person, R.drawable.ic_m_widget, R.drawable.ic_m_settings};
+        int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth, R.string.kunci_widget, R.string.kunci_lagi};
+        for (int i = 0; i < 6; i++) {
             final int k = i + 1;
             LinearLayout l = lajur(true);
             l.setGravity(Gravity.CENTER_HORIZONTAL);
             ImageView v = Ui.icon(this, ik[i], p.onSecondaryC, 24);
             v.setScaleType(ImageView.ScaleType.CENTER);
             v.setBackground(Ui.ripple(this, bulat(p.secondaryC, 20), p.onSecondaryC));
-            v.setContentDescription(getString(i == 4 ? R.string.kunci_lagi_sub : nm[i]));
-            v.setOnClickListener(w -> { if (k == 5) lagi(); else { mula(); helaian(k); } });
-            l.addView(v, new LinearLayout.LayoutParams(dp(56), dp(52)));
+            v.setContentDescription(getString(i == 5 ? R.string.kunci_lagi_sub : nm[i]));
+            v.setOnClickListener(w -> { if (k == 6) lagi(); else { mula(); helaian(k); } });
+            l.addView(v, new LinearLayout.LayoutParams(dp(50), dp(50)));
             TextView n = Ui.text(this, getString(nm[i]), 12, p.onSurfaceVar, false);
             n.setPadding(0, dp(6), 0, 0);
             n.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -361,6 +369,7 @@ public final class GayaActivity extends Activity {
             lamaDi.set(di);
             lamaDepth = depth;
             lamaPenapis = penapis;
+            lamaWijet = wijet.salin();
             mod = GERAK;
             helaian = TIADA;
             sunting = true;
@@ -374,7 +383,8 @@ public final class GayaActivity extends Activity {
             di.set(lamaDi);
             depth = lamaDepth;
             penapis = lamaPenapis;
-        }
+            wijet = lamaWijet;
+        } else if (!wijet.sama(KunciStore.wijet(this))) KunciStore.simpan(this, wijet);
         sunting = false;
         helaian = TIADA;
         mod = GERAK;
@@ -396,14 +406,14 @@ public final class GayaActivity extends Activity {
             lembar.setBackground(null);
             LinearLayout l = lajur(false);
             l.setGravity(Gravity.CENTER);
-            int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth};
-            for (int i = 0; i < 4; i++) {
+            int[] nm = {R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth, R.string.kunci_widget};
+            for (int i = 0; i < 5; i++) {
                 final int k = i + 1;
-                boolean on = k == S_DEPTH && depth && topeng != null;
+                boolean on = k == S_DEPTH && depth && topeng != null || k == S_WIJET && (wijet.bulat || wijet.kad);
                 TextView t = pil(getString(nm[i]), on ? p.primary : landskap ? p.surfaceHi : 0xE61B1E29, on ? p.onPrimary : landskap ? p.onSurface : 0xFFFFFFFF, () -> helaian(k));
-                t.setPadding(dp(16), 0, dp(16), 0);
+                t.setPadding(dp(12), 0, dp(12), 0);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-                lp.setMargins(dp(4), 0, dp(4), 0);
+                lp.setMargins(dp(3), 0, dp(3), 0);
                 l.addView(t, lp);
             }
             TextView petua = Ui.text(this, getString(R.string.kunci_petua), 13, landskap ? p.onSurfaceVar : 0xFFFFFFFF, false);
@@ -411,7 +421,13 @@ public final class GayaActivity extends Activity {
             if (!landskap) petua.setShadowLayer(dp(4), 0, dp(1), 0xA0000000);
             petua.setPadding(dp(24), 0, dp(24), dp(12));
             lembar.addView(petua, new LinearLayout.LayoutParams(-1, -2));
-            lembar.addView(l, new LinearLayout.LayoutParams(-1, -2));
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.setFillViewport(true);
+            hs.setPadding(dp(8), 0, dp(8), 0);
+            hs.setClipToPadding(false);
+            hs.addView(l, new FrameLayout.LayoutParams(-2, -2));
+            lembar.addView(hs, new LinearLayout.LayoutParams(-1, -2));
             lembar.setPadding(0, dp(12), 0, bawah + dp(14));
             return;
         }
@@ -424,7 +440,7 @@ public final class GayaActivity extends Activity {
         LinearLayout kepala = lajur(false);
         kepala.setGravity(Gravity.CENTER_VERTICAL);
         kepala.setPadding(dp(20), 0, dp(8), 0);
-        int[] nm = {0, R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth};
+        int[] nm = {0, R.string.kunci_gambar, R.string.kunci_jam, R.string.kunci_warna, R.string.kunci_depth, R.string.kunci_widget};
         kepala.addView(Ui.text(this, getString(nm[helaian]), 18, p.onSurface, true), new LinearLayout.LayoutParams(0, -2, 1));
         ImageView x = Ui.icon(this, R.drawable.ic_m_down, p.onSurface, 24);
         x.setScaleType(ImageView.ScaleType.CENTER);
@@ -498,6 +514,19 @@ public final class GayaActivity extends Activity {
                 l.addView(f, new LinearLayout.LayoutParams(-1, -2));
                 break;
             }
+            case S_WIJET: {
+                Ui.toggle(l, 0, getString(R.string.kunci_w_bulat), null, wijet.bulat, on -> { wijet.bulat = on; tunjuk(); });
+                pilihWijet(l, true);
+                Ui.toggle(l, 0, getString(R.string.kunci_w_kad), getString(R.string.kunci_w_kad_sub), wijet.kad, on -> { wijet.kad = on; tunjuk(); });
+                pilihWijet(l, false);
+                if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    LinearLayout b = lajur(true);
+                    b.setPadding(dp(20), 0, dp(20), dp(8));
+                    Ui.button(b, getString(R.string.kunci_w_kalendar), Ui.BTN_TONAL, () -> requestPermissions(new String[] {android.Manifest.permission.READ_CALENDAR}, KALENDAR));
+                    l.addView(b);
+                }
+                break;
+            }
             default: {
                 Ui.toggle(l, 0, getString(R.string.kunci_depth_on), getString(R.string.kunci_depth_sub), depth, on -> { depth = on; tunjuk(); });
                 Ui.Chips[] c = new Ui.Chips[1];
@@ -509,6 +538,40 @@ public final class GayaActivity extends Activity {
                 status = t;
             }
         }
+    }
+
+    // ---------------------------------------------------------------- widget
+    private void pilihWijet(LinearLayout l, boolean bulatan) {
+        int n = Wijet.SEMUA.length, had = bulatan ? Wijet.MAKS_BULAT : Wijet.MAKS_KAD, isi = bulatan ? wijet.isiBulat : wijet.isiKad;
+        String[] nm = new String[n];
+        boolean[] on = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            nm[i] = getString(getResources().getIdentifier(Wijet.NAMA[i], "string", getPackageName()));
+            on[i] = (isi & Wijet.SEMUA[i]) != 0;
+        }
+        Ui.cipBanyak(l, nm, on, i -> {
+            int m = bulatan ? wijet.isiBulat : wijet.isiKad, b = m ^ Wijet.SEMUA[i];
+            // kad: satu acara penuh dan dua separuh
+            boolean penuh = b > m && (Integer.bitCount(b) > had || !bulatan && Integer.bitCount(b & ~Wijet.ACARA) > 2);
+            if (penuh) { Toast.makeText(this, getString(R.string.kunci_w_penuh, bulatan ? had : 2), Toast.LENGTH_SHORT).show(); return false; }
+            if (bulatan) wijet.isiBulat = b; else wijet.isiKad = b;
+            tunjuk();
+            return b > m;
+        });
+    }
+
+    private void dataWijet() {
+        kerja.execute(() -> {
+            Bundle b = KunciStore.dataWijet(this);
+            try { Wijet.tempatan(this, b); } catch (RuntimeException e) { Log.w("CusRomKunci", "data widget", e); }
+            utama.post(() -> { isiWijet = b; tunjuk(); });
+        });
+    }
+
+    @Override public void onRequestPermissionsResult(int q, String[] n, int[] r) {
+        if (q != KALENDAR) return;
+        dataWijet();
+        if (sunting && helaian == S_WIJET) isiLembar();
     }
 
     // ---------------------------------------------------------------- gambar
@@ -796,6 +859,7 @@ public final class GayaActivity extends Activity {
     /** Skrin potret kecil atau penuh: gambar, kemudian jam dengan objek di hadapannya. */
     private final class Kad extends FrameLayout {
         final Muka muka;
+        final Wijet widget;
         private final View gbr;
         private final Paint cat = new Paint(Paint.FILTER_BITMAP_FLAG);
         final boolean penuh;
@@ -810,6 +874,9 @@ public final class GayaActivity extends Activity {
             addView(gbr);
             muka = new Muka(c, c.getAssets());
             addView(muka);
+            widget = new Wijet(c, c);
+            widget.contoh();
+            addView(widget);
             setBackgroundColor(0xFF101114);
             if (!penuh || landskap) {
                 setOutlineProvider(new ViewOutlineProvider() {
@@ -843,6 +910,9 @@ public final class GayaActivity extends Activity {
 
         void tunjuk() {
             muka.jam(gaya < 0 ? jam() : siap[gaya]);
+            widget.pilihan(wijet);
+            widget.data(isiWijet);
+            widget.letak(muka.kotak(), getHeight() * 0.82f, getWidth() / 2f, getWidth());
             if (foto == null) return;
             ColorFilter f = penapis();
             cat.setColorFilter(f);

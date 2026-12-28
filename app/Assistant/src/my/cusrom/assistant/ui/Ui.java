@@ -509,6 +509,32 @@ public final class Ui {
         return ch;
     }
 
+    /** Cip pelbagai pilihan. `ketik` memulangkan keadaan baharu cip itu. */
+    public static void cipBanyak(LinearLayout group, String[] labels, boolean[] on, java.util.function.IntPredicate ketik) {
+        Context c = group.getContext();
+        Pal p = pal(c);
+        Flow flow = new Flow(c, dp(c, 8));
+        flow.setPadding(0, 0, 0, 0);
+        for (int i = 0; i < labels.length; i++) {
+            final int n = i;
+            Chips satu = new Chips();
+            satu.p = p;
+            TextView t = text(c, labels[i], 14, p.onSurfaceVar, true);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setMinHeight(dp(c, 40));
+            t.setCompoundDrawablePadding(dp(c, 6));
+            t.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+            satu.items.add(t);
+            satu.select(on[i] ? 0 : -1);
+            t.setSelected(on[i]);
+            t.setOnClickListener(v -> { boolean b = ketik.test(n); satu.select(b ? 0 : -1); v.setSelected(b); });
+            flow.addView(t);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(dp(c, 20), dp(c, 2), dp(c, 16), dp(c, 14));
+        group.addView(flow, lp);
+    }
+
     /** Susun atur aliran ringkas (anak membalut ke baris baharu). */
     static final class Flow extends ViewGroup {
         final int gap;

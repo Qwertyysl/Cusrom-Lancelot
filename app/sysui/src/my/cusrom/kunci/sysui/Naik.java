@@ -74,7 +74,7 @@ final class Naik extends View {
     private static float had(float x) { return Math.max(0f, Math.min(1f, x)); }
     private static float campur(float a, float b, float t) { return a + (b - a) * t; }
 
-    private float tengahX;
+    private float tengahX, lebarX;
     private int lebarAsal, lebarKita = -1;            // landskap: lebar susun atur senarai dipinjam supaya muat di sebelah jam
 
     private void lebar(int px) {
@@ -102,6 +102,11 @@ final class Naik extends View {
         }
         return k;
     }
+
+    /** Untuk kad widget: tepi atas ikon notifikasi (juga semasa tiada notifikasi, supaya kad tidak melompat), dan ruang landskap. */
+    float atasIkon() { return dasar - dp(44); }
+    float tengah() { return tengahX; }
+    float lebar() { return lebarX; }
 
     void tutup() { p = v = ke = skrol = laju = 0; mod = 0; }
 
@@ -152,10 +157,11 @@ final class Naik extends View {
         boolean landskap = w > h;
         float kad0 = w * 0.4f, kad1 = landskap ? kananBebas(w) : w;     // landskap: kad di kanan, jam di kiri
         tengahX = landskap ? (kad0 + kad1) / 2 : w / 2f;
+        lebarX = kad1 - kad0;
         lebar(landskap ? Math.round(Math.min(kad1 - kad0, dp(560))) : -1);
         senarai.getLocationInWindow(di);
         float asasY = di[1] - senarai.getTranslationY(), asasX = di[0] - senarai.getTranslationX();
-        float had0 = landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.62f), isi = bawah - atas, muat = Math.min(isi, dasar - had0);
+        float had0 = landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.66f), isi = bawah - atas, muat = Math.min(isi, dasar - had0);
         lebih = Math.max(0, isi - muat);
         skrol = Math.min(skrol, lebih + dp(80));
         atasKad = dasar - muat;

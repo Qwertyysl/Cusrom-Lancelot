@@ -26,6 +26,7 @@ import android.widget.FrameLayout;
 import com.android.systemui.scrim.ScrimView;
 import my.cusrom.kunci.Jam;
 import my.cusrom.kunci.Muka;
+import my.cusrom.kunci.Wijet;
 
 /**
  * Jam skrin kunci CusRom dalam SystemUI. repack/gantikelas.py menukar nama kelas ScrimView dalam super_notification_shade.xml
@@ -49,7 +50,13 @@ public final class ScrimKunciView extends ScrimView {
     private long loadAt;
     private Muka face;
     private Naik naik;
-    private boolean naikGagal;
+    private Wijet wijet;
+    private boolean naikGagal, wijetGagal, wijetMuat;
+    private long wijetPada;
+    private int gembokW = -1, idGembok;
+    private float dasarKad;
+    private final android.graphics.RectF kotakJam = new android.graphics.RectF();
+    private volatile Context pakej;
     private int bawahJam, bawahJamW = -1;
     private ViewGroup keyguard;
     private PowerManager power;
@@ -81,6 +88,7 @@ public final class ScrimKunciView extends ScrimView {
             View k = getRootView().findViewById(id("keyguard_root_view"));
             if (!(k instanceof ViewGroup) || !(getParent() instanceof FrameLayout)) throw new IllegalStateException("susun atur lain");
             keyguard = (ViewGroup) k;
+            idGembok = id("device_entry_icon_view");
             power = getContext().getSystemService(PowerManager.class);
 
             cr().registerContentObserver(Settings.Global.getUriFor(KEY), false, new ContentObserver(main) {
@@ -90,10 +98,15 @@ public final class ScrimKunciView extends ScrimView {
             f.addAction(Intent.ACTION_TIME_CHANGED);
             f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
             f.addAction(Intent.ACTION_USER_UNLOCKED);
+            f.addAction(Intent.ACTION_BATTERY_CHANGED);
+            f.addAction(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
             getContext().registerReceiver(new BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent i) {
-                    if (Intent.ACTION_USER_UNLOCKED.equals(i.getAction())) reload();
-                    else if (face != null) face.detik();
+                    String a = String.valueOf(i.getAction());
+                    if (a.equals(Intent.ACTION_USER_UNLOCKED)) { reload(); return; }
+                    // tiada kerja jika skrin kunci tidak dilihat: data dibaca semula setiap kali skrin hidup
+                    if (wijet != null && face != null && face.getVisibility() == VISIBLE) isiWijet(20_000);
+                    if (face != null && !a.equals(Intent.ACTION_BATTERY_CHANGED)) face.detik();
                 }
             }, f, Context.RECEIVER_NOT_EXPORTED);
             WallpaperManager.getInstance(getContext()).addOnColorsChangedListener((c, which) -> reload(), main);
@@ -127,7 +140,8 @@ public final class ScrimKunciView extends ScrimView {
             try {
                 d = cr().call("my.cusrom.assistant.kunci", "lock", null, null);
                 if (d != null) {
-                    aset = getContext().createPackageContext("my.cusrom.assistant", 0).getAssets();
+                    pakej = getContext().createPackageContext("my.cusrom.assistant", 0);
+                    aset = pakej.getAssets();
                     d.setClassLoader(Bitmap.class.getClassLoader());
                     s = gambar(d, "subject");
                     kl = gambar(d, "kabur_latar");
@@ -180,6 +194,17 @@ public final class ScrimKunciView extends ScrimView {
             naik = n;
         } catch (Throwable t) { gagalNaik(t); }
         face.jam(Jam.dari(d.getBundle("jam")));
+        if (naik != null && !wijetGagal) try {
+            if (wijet == null) {
+                Wijet v = new Wijet(getContext(), pakej);
+                v.setVisibility(INVISIBLE);
+                FrameLayout p = (FrameLayout) getParent();
+                p.addView(v, p.indexOfChild(face) + 1, new FrameLayout.LayoutParams(-1, -1));
+                wijet = v;
+            }
+            wijet.pilihan(Wijet.Pilihan.dari(d.getBundle("wijet")));
+            isiWijet(0);
+        } catch (Throwable t) { gagalWijet(t); }
         bawahJamW = -1;
         Log.i(TAG, "jam dipasang, objek " + (subject != null));
         invalidate();
@@ -190,6 +215,7 @@ public final class ScrimKunciView extends ScrimView {
         Log.w(TAG, "notifikasi", t);
         naikGagal = true;
         buangNaik();
+        buangWijet();
         if (face != null) { face.kabur(0); face.tepi(false); }
     }
 
@@ -201,8 +227,65 @@ public final class ScrimKunciView extends ScrimView {
         if (n.getParent() instanceof ViewGroup) ((ViewGroup) n.getParent()).removeView(n);
     }
 
+    /** Widget sahaja yang hilang; jam dan notifikasi kekal. */
+    private void gagalWijet(Throwable t) {
+        Log.w(TAG, "widget", t);
+        wijetGagal = true;
+        buangWijet();
+    }
+
+    private void buangWijet() {
+        Wijet v = wijet;
+        wijet = null;
+        if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
+    /** Baca data widget di belakang, paling kerap sekali setiap `jarak` ms. */
+    private void isiWijet(long jarak) {
+        long t = SystemClock.elapsedRealtime();
+        if (wijet == null || wijetMuat || wijetPada != 0 && t - wijetPada < jarak) return;
+        wijetMuat = true;
+        wijetPada = t;
+        Context c = getContext();
+        new Thread(() -> {
+            Bundle b = null;
+            try {
+                b = cr().call("my.cusrom.assistant.kunci", "wijet", null, null);
+                if (b == null) b = new Bundle();
+                Wijet.tempatan(c, b);
+                // ikut tetapan Android untuk kandungan sulit di skrin kunci
+                if (c.getSystemService(android.app.KeyguardManager.class).isDeviceSecure()
+                        && Settings.Secure.getInt(cr(), "lock_screen_allow_private_notifications", 1) == 0) b.remove("acara");
+            } catch (Throwable e) { Log.w(TAG, "data widget: " + e); }
+            final Bundle data = b;
+            main.post(() -> {
+                wijetMuat = false;
+                if (data != null && wijet != null) try { wijet.data(data); } catch (Throwable e) { gagalWijet(e); }
+            });
+        }, "cusrom-widget").start();
+    }
+
+    /** Kedudukan ikut jam, ikon notifikasi dan gembok Android; p: kad notifikasi naik. */
+    private void ikutWijet(int w, int h, float a, float p) {
+        Wijet v = wijet;
+        if (v.rosak()) throw new IllegalStateException("lukisan widget");
+        if (v.getVisibility() != VISIBLE) { v.setVisibility(VISIBLE); v.masuk(); }
+        if (v.getAlpha() != a) v.setAlpha(a);
+        float dasar = naik.atasIkon();
+        View g = idGembok == 0 ? null : keyguard.findViewById(idGembok);
+        if (w < h && g != null && g.getVisibility() == VISIBLE && g.getHeight() > 0) {
+            // hanya kedudukan susun atur: gembok beranimasi dan pudar semasa dibuka
+            float y = keyguard.getTop() + g.getTop();
+            if (y > h / 2f) dasar = Math.min(dasar, y);
+        }
+        v.letak(kotakJam, dasar, naik.tengah(), naik.lebar());
+        v.naik(p);
+        if (gembokW != w || dasarKad != dasar) { gembokW = w; dasarKad = dasar; Log.i(TAG, "widget " + w + "x" + h + ", dasar " + Math.round(dasar)); }
+    }
+
     private void remove() {
         buangNaik();
+        buangWijet();
         Muka f = face;
         face = null;
         subject = null;
@@ -239,6 +322,7 @@ public final class ScrimKunciView extends ScrimView {
             if (f.getVisibility() != (on ? VISIBLE : INVISIBLE)) f.setVisibility(on ? VISIBLE : INVISIBLE);
             if (!on) {
                 if (naik != null) { naik.lepas(); f.kabur(0); }
+                if (wijet != null && wijet.getVisibility() != INVISIBLE) wijet.setVisibility(INVISIBLE);
                 if (!awake) stock(1f);
                 return;
             }
@@ -260,10 +344,12 @@ public final class ScrimKunciView extends ScrimView {
             if (naik != null) {
                 f.ringkas(false, 0, 0);
                 f.tepi(w > h);
-                if (bawahJamW != w) { bawahJamW = w; bawahJam = Math.round(f.kotak().bottom); }
+                if (bawahJamW != w) { bawahJamW = w; kotakJam.set(f.kotak()); bawahJam = Math.round(kotakJam.bottom); }
                 float p = -1;
-                try { p = naik.ikut(a, bawahJam); } catch (Throwable t) { gagalNaik(t); }
+                int bawah = wijet == null ? bawahJam : Math.max(bawahJam, Math.round(wijet.bawahBulat()));
+                try { p = naik.ikut(a, bawah); } catch (Throwable t) { gagalNaik(t); }
                 if (p >= 0) f.kabur(p);
+                if (p >= 0 && wijet != null) try { ikutWijet(w, h, a, p); } catch (Throwable t) { gagalWijet(t); }
                 return;
             }
             View small = keyguard.findViewById(hidden[1]), large = keyguard.findViewById(hidden[0]);
@@ -281,6 +367,7 @@ public final class ScrimKunciView extends ScrimView {
         super.onScreenStateChanged(state);
         if (!host || state != SCREEN_STATE_ON) return;
         if (naik != null) naik.tutup();
+        if (wijet != null) { wijet.masuk(); isiWijet(3000); }
         if (face != null) { face.detik(); face.masuk(); }
         else if (SystemClock.elapsedRealtime() - loadAt > RETRY_MS) reload();
     }

@@ -34,6 +34,15 @@ sh "chmod 755 /system/priv-app/CusLauncher; chmod 644 /system/priv-app/CusLaunch
 hidup
 sh settings put system accelerometer_rotation 0; sh settings put system screen_off_timeout 600000
 sh cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+# kelas sebenar dari services.jar ROM menukar skrin utama lalai, sekali sahaja
+siapa() { sh cmd role get-role-holders android.app.role.HOME | tr -d '\r'; }
+"$ADB" push "$D/cusrom-services.dex" "$D/uji-rumah.dex" /data/local/tmp/ >/dev/null; sh "chmod 644 /data/local/tmp/*.dex"
+sh settings delete global cusrom_home_set >/dev/null; echo "lalai asal: $(siapa)"; adb logcat -c
+rumah_uji() { sh "su 1000 env CLASSPATH=/data/local/tmp/cusrom-services.dex:/data/local/tmp/uji-rumah.dex app_process /system/bin com.android.server.cusrom.UjiRumah" 2>&1 | tail -15; }
+rumah_uji; adb logcat -d -s CusRomRumah | tail -5; echo "lalai selepas: $(siapa)"
+{ siapa | grep -q $P && [ "$(sh settings get global cusrom_home_set | tr -d '\r')" = 1 ]; } || { gagal "RumahLalai tidak menukar skrin utama lalai"; adb logcat -d | grep -E "AndroidRuntime|RoleController|RoleService" | tail -20; }
+sh cmd role add-role-holder android.app.role.HOME "$L" 0; sleep 2; rumah_uji
+siapa | grep -q $P && gagal "pilihan pengguna ditukar semula oleh RumahLalai"
 sh cmd role add-role-holder android.app.role.HOME $P 0; sleep 3
 read -r W T < <(sh wm size | tail -1 | grep -oE "[0-9]+x[0-9]+" | tr x ' ')
 atas() { sh dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }

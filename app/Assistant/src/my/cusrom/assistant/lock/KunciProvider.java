@@ -27,9 +27,10 @@ public final class KunciProvider extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle in) {
         semak();
-        if (!"lock".equals(method)) return null;
         long id = Binder.clearCallingIdentity();
-        try { return KunciStore.data(getContext()); } finally { Binder.restoreCallingIdentity(id); }
+        try {
+            return "lock".equals(method) ? KunciStore.data(getContext()) : "wijet".equals(method) ? KunciStore.dataWijet(getContext()) : null;
+        } finally { Binder.restoreCallingIdentity(id); }
     }
 
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }

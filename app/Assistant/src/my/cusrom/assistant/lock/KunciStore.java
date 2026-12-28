@@ -19,6 +19,7 @@ import android.view.Display;
 import java.io.File;
 import java.io.FileOutputStream;
 import my.cusrom.kunci.Jam;
+import my.cusrom.kunci.Wijet;
 
 /**
  * Skrin kunci yang disimpan. Kertas dinding dan subjek dibuat daripada gambar dan kedudukan yang sama, jadi
@@ -71,6 +72,43 @@ public final class KunciStore {
     private static void simpan(SharedPreferences.Editor e, Jam j) {
         e.putInt("susun", j.susun).putInt("fon", j.fon).putInt("tebal", j.tebal).putInt("warna", j.warna)
                 .putFloat("saiz", j.saiz).putFloat("x", j.x).putFloat("atas", j.atas).putBoolean("tarikh", j.tarikh);
+    }
+
+    static Wijet.Pilihan wijet(Context c) {
+        Wijet.Pilihan w = new Wijet.Pilihan();
+        SharedPreferences p = prefs(c);
+        w.bulat = p.getBoolean("w_bulat", w.bulat);
+        w.kad = p.getBoolean("w_kad", w.kad);
+        w.isiBulat = p.getInt("w_isi_bulat", w.isiBulat);
+        w.isiKad = p.getInt("w_isi_kad", w.isiKad);
+        return w;
+    }
+
+    /** Berkuat kuasa terus: tidak perlu memasang kertas dinding semula. */
+    static void simpan(Context c, Wijet.Pilihan w) {
+        prefs(c).edit().putBoolean("w_bulat", w.bulat).putBoolean("w_kad", w.kad).putInt("w_isi_bulat", w.isiBulat).putInt("w_isi_kad", w.isiKad).commit();
+        if (on(c)) setOn(c, true);
+    }
+
+    /** Yang tidak boleh dibaca oleh SystemUI sendiri: acara kalendar dalam 24 jam dan iklan disekat hari ini. */
+    static Bundle dataWijet(Context c) {
+        Bundle b = new Bundle();
+        long[][] s = my.cusrom.assistant.dns.Dns.days(c, 1);
+        if (s[0][0] > 0) b.putLong("sekat", s[0][1]);
+        if (c.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) return b;
+        long kini = System.currentTimeMillis();
+        android.net.Uri u = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath(String.valueOf(kini)).appendPath(String.valueOf(kini + 86_400_000L)).build();
+        // acara bermasa didahulukan daripada yang sepanjang hari
+        try (android.database.Cursor q = c.getContentResolver().query(u, new String[] {"title", "begin", "end", "allDay"},
+                "visible = 1 AND selfAttendeeStatus != 2 AND end > ?", new String[] {String.valueOf(kini)}, "allDay, begin")) {
+            if (q != null && q.moveToFirst()) {
+                b.putString("acara", q.getString(0));
+                b.putLong("acara_mula", q.getLong(1));
+                b.putLong("acara_tamat", q.getLong(2));
+                b.putBoolean("acara_hari", q.getInt(3) == 1);
+            }
+        } catch (RuntimeException e) { Log.w("CusRomKunci", "kalendar", e); }
+        return b;
     }
 
     /** SystemUI ROM ini boleh melukis jam kita (ditulis oleh ScrimKunciView). */
@@ -194,6 +232,7 @@ public final class KunciStore {
         Bundle out = new Bundle();
         Jam j = jam(c);
         out.putBundle("jam", (j == null ? Jam.siap(0) : j).ke());
+        out.putBundle("wijet", wijet(c).ke());
         try {
             Rect b = Rect.unflattenFromString(p.getString("box", ""));
             int id = WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_LOCK);
