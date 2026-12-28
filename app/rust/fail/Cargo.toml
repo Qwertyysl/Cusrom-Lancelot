@@ -1,0 +1,15 @@
+# Enjin pengurus fail CusRom (my.cusrom.files): senarai, salin, pindah, padam, zip dan cari
+[package]
+name = "cusfail"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+libc = "0.2"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+zip = { version = "2", default-features = false, features = ["flate2", "deflate-flate2"] }
