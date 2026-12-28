@@ -26,6 +26,10 @@ on:
         description: 'UJIAN: jam skrin kunci CusRom dalam SystemUI'
         type: boolean
         default: false
+      recents_styles:
+        description: 'UJIAN: tiga gaya Recents CusRom dalam launcher'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["repack/**", "powerhal/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
@@ -421,13 +425,14 @@ jobs:
           CUSROM_OTA_KEY: ${{ secrets.CUSROM_OTA_KEY }}
           CUSROM_OTA_CERT: ${{ secrets.CUSROM_OTA_CERT }}
           CUSROM_DL_CACHE: ${{ github.workspace }}/dl-cache
+          CUSROM_RECENTS: ${{ github.event.inputs.recents_styles == 'true' && '1' || '' }}
           CUSROM_LOCK_CLOCK: ${{ github.event.inputs.lock_clock == 'true' && '1' || '' }}
           CUSROM_POWERHAL_RUST: ${{ github.event.inputs.powerhal_rust == 'true' && '1' || '' }}
         run: |
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"
           [ -z "$G" ] && echo "::warning::Pemacu PanVK gagal dibina — ROM tanpa pilihan PanVK"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --gallery app-out/Gallery.apk --files app-out/Files.apk --powerhal app-out/powerhal/cusrom-power-service --uidex app-out/cusrom-sysui.dex --sysdex app-out/cusrom-services.dex --muat app-out/muat/arm64-v8a/libcusmuat.so --overlays app-out/themes $K $G
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --gallery app-out/Gallery.apk --files app-out/Files.apk --powerhal app-out/powerhal/cusrom-power-service --uidex app-out/cusrom-sysui.dex --l3dex app-out/cusrom-recents.dex --sysdex app-out/cusrom-services.dex --muat app-out/muat/arm64-v8a/libcusmuat.so --overlays app-out/themes $K $G
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)

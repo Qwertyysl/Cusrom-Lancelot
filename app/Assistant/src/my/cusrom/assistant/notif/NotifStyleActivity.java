@@ -1,10 +1,12 @@
 package my.cusrom.assistant.notif;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.cc.Cc;
@@ -21,7 +23,7 @@ import my.cusrom.assistant.vol.Vol;
  */
 public class NotifStyleActivity extends Activity {
     private Ui.Row island, pill, android, ccCusrom, ccAndroid;
-    private final Ui.Row[] looks = new Ui.Row[3];
+    private final Ui.Row[] looks = new Ui.Row[3], recents = new Ui.Row[4];
     private LinearLayout islandTypes, volOpts;
     private final Ui.Row[] vols = new Ui.Row[7];
 
@@ -67,6 +69,29 @@ public class NotifStyleActivity extends Activity {
         Ui.toggle(volOpts, R.drawable.ic_m_volume, getString(R.string.vol_pct), null, Vol.get(this, Vol.PCT, 1) == 1,
                 on -> { Vol.set(this, Vol.PCT, on ? 1 : 0); tryVol(); });
         Ui.note(root, getString(R.string.vol_note));
+
+        Ui.section(root, getString(R.string.rc_title));
+        LinearLayout rg = Ui.group(root);
+        int[][] rs = {{R.string.rc_android, R.string.rc_android_sub}, {R.string.rc_stack, R.string.rc_stack_sub},
+                {R.string.rc_big, R.string.rc_big_sub}, {R.string.rc_grid, R.string.rc_grid_sub}};
+        for (int i : new int[] {1, 2, 3, 0}) recents[i] = Ui.choice(rg, getString(rs[i][0]), getString(rs[i][1]), () -> {
+            try { Settings.Global.putInt(getContentResolver(), "cusrom_recents", i); }
+            catch (RuntimeException e) { Log.w("CusRomRecents", "tetapan", e); }
+            refresh();
+        });
+        TextView rn = Ui.note(root, getString(R.string.rc_note));
+        new Thread(() -> {
+            // launcher ROM ini mungkin belum ada gaya kita (binaan tanpa recents_styles)
+            boolean ada = false;
+            try {
+                String l = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_HOME), 0).activityInfo.packageName;
+                createPackageContext(l, CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY).getClassLoader()
+                        .loadClass("my.cusrom.recents.launcher.CusRomLauncherRecent");
+                ada = true;
+            } catch (Throwable e) { Log.i("CusRomRecents", "tiada dalam launcher: " + e); }
+            if (!ada) runOnUiThread(() -> { rg.setAlpha(0.5f); rn.setText(R.string.needs_newer_build); });
+        }).start();
 
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
@@ -147,6 +172,8 @@ public class NotifStyleActivity extends Activity {
         int vol = Vol.get(this, Vol.STYLE, 0);
         for (int i = 0; i < vols.length; i++) vols[i].mark(vol == i);
         volOpts.setAlpha(vol == 0 ? 0.5f : 1f);
+        int rc = Settings.Global.getInt(getContentResolver(), "cusrom_recents", 1);
+        for (int i = 0; i < 4; i++) recents[i].mark(rc == i);
         for (int i = 0; i < 3; i++) { looks[i].mark(Gaya.get(this) == i); looks[i].view.setAlpha(cc ? 1f : 0.5f); }
     }
 }

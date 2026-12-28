@@ -971,4 +971,14 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="kunci_memasang">Memasang…</string>
     <string name="kunci_selesai">Skrin kunci dikemas kini</string>
     <string name="kunci_gagal">Kertas dinding tidak dapat dipasang. Cuba foto lain.</string>
+    <string name="rc_title">Recents</string>
+    <string name="rc_android">Android</string>
+    <string name="rc_android_sub">Launcher seperti asal</string>
+    <string name="rc_stack">Tindanan</string>
+    <string name="rc_stack_sub">Kad bertindih, leret untuk kipas semua app</string>
+    <string name="rc_big">Kad besar</string>
+    <string name="rc_big_sub">Satu app di tengah, jiran di tepi</string>
+    <string name="rc_grid">Grid</string>
+    <string name="rc_grid_sub">Enam app sekali pandang, leret kad ke sisi untuk tutup</string>
+    <string name="rc_note">Ketiga-tiganya menunjukkan RAM digunakan dan jumlah, serta butang Buang semua. Tekan lama pada kad untuk info app, pin, skrin belah atau tetingkap.</string>
 </resources>

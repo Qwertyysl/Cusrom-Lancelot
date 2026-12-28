@@ -988,4 +988,14 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="kunci_memasang">Applying…</string>
     <string name="kunci_selesai">Lock screen updated</string>
     <string name="kunci_gagal">Could not set the wallpaper. Try another photo.</string>
+    <string name="rc_title">Recent apps</string>
+    <string name="rc_android">Android</string>
+    <string name="rc_android_sub">The launcher as it is</string>
+    <string name="rc_stack">Stack</string>
+    <string name="rc_stack_sub">Overlapping cards, swipe to fan through them</string>
+    <string name="rc_big">Large card</string>
+    <string name="rc_big_sub">One app in the middle, neighbours at the edges</string>
+    <string name="rc_grid">Grid</string>
+    <string name="rc_grid_sub">Six apps at a glance, swipe a card sideways to close it</string>
+    <string name="rc_note">All three show used and total RAM and a Clear all button. Hold a card for app info, pin, split screen or window.</string>
 </resources>

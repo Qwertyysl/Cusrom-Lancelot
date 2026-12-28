@@ -162,6 +162,9 @@ hide_screenrecord_chip = true
 # ketat oleh repack/gantikelas.py. Jam Android kekal sehingga pengguna memasang gaya, dan kembali jika ada ralat.
 # false sehingga diuji pada telefon; ROM ujian: input lock_clock pada workflow Build CusROM.
 lock_clock = false
+# Gaya Recents CusRom (tindanan, kad besar, grid): subkelas LauncherRecentsView dalam Launcher3, disemak ketat.
+# false sehingga diuji pada telefon; ROM ujian: input recents_styles pada workflow Build CusROM.
+recents_styles = false
 # Label ikon home ikut tema sistem (cerah = hitam tanpa bayang, gelap = putih berbayang), bukan
 # warna wallpaper. Patch pemalar ID tema dalam Launcher3QuickStep.apk; disahkan ketat, jika tak tepat
 # dilangkau dan label kekal ikut wallpaper.

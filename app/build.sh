@@ -98,11 +98,15 @@ javac --release 17 -cp "$JAR:$W/ssstub" -d "$W/ss" $(find "$HERE/sysservice/src"
 cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
 ls -l "$OUT/cusrom-services.dex"
 
-# Jam skrin kunci dalam SystemUI: dex tambahan yang dipasang oleh repack/gantikelas.py
-mkdir -p "$W/ui/stub" "$W/ui/cls" "$W/ui/dex"
-javac --release 17 -cp "$JAR" -d "$W/ui/stub" $(find "$HERE/sysui/stubs" -name '*.java')
-javac --release 17 -cp "$JAR:$W/ui/stub" -d "$W/ui/cls" $(find "$HERE/sysui/src" "$HERE/shared/src" -name '*.java')
-"$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ui/stub" --output "$W/ui/dex" $(find "$W/ui/cls" -name '*.class')
-cp "$W/ui/dex/classes.dex" "$OUT/cusrom-sysui.dex"
+# Dex tambahan yang dipasang oleh repack/gantikelas.py: jam skrin kunci dalam SystemUI, gaya Recents dalam Launcher3
+dex_tambahan() {   # <folder> <nama dex> [source tambahan]
+  local d="$W/x-$1"; mkdir -p "$d/stub" "$d/cls" "$d/dex"
+  javac --release 17 -cp "$JAR" -d "$d/stub" $(find "$HERE/$1/stubs" -name '*.java')
+  javac --release 17 -cp "$JAR:$d/stub" -d "$d/cls" $(find "$HERE/$1/src" ${3:-} -name '*.java')
+  "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$d/stub" --output "$d/dex" $(find "$d/cls" -name '*.class')
+  cp "$d/dex/classes.dex" "$OUT/$2"
+}
+dex_tambahan sysui cusrom-sysui.dex "$HERE/shared/src"
+dex_tambahan recents cusrom-recents.dex
 
 rm -rf "$W"

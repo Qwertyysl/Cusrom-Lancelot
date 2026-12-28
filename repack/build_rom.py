@@ -260,6 +260,7 @@ def main():
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
     ap.add_argument("--powerhal", help="cusrom-power-service arm64 (power HAL Rust, /vendor/bin/hw)")
     ap.add_argument("--uidex", help="cusrom-sysui.dex (jam skrin kunci CusRom dalam SystemUI)")
+    ap.add_argument("--l3dex", help="cusrom-recents.dex (gaya Recents CusRom dalam Launcher3)")
     ap.add_argument("--files", help="Files.apk (pengurus fail CusRom, /product/app/CusFiles)")
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
@@ -803,9 +804,13 @@ def main():
         else:
             print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
 
-    if lbl_theme:
-        # Launcher3: warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
-        log("Patch Launcher3 (label home ikut tema sistem)")
+    recents = cfg.get("framework", {}).get("recents_styles", False) or bool(os.environ.get("CUSROM_RECENTS"))
+    recents_note = "tidak"
+    if recents and not a.l3dex:
+        sys.exit("framework.recents_styles=true tapi --l3dex tiada")
+    if lbl_theme or recents:
+        # Launcher3: gaya Recents CusRom, dan warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
+        log("Patch Launcher3 (label home ikut tema sistem, gaya Recents)")
         found = None
         for part in ("system_ext", "product", "system"):
             for d in ("/priv-app/Launcher3QuickStep", "/system/priv-app/Launcher3QuickStep",
@@ -825,8 +830,20 @@ def main():
             lo = work / "Launcher3QuickStep.orig.apk"
             run("debugfs", "-R", f"dump {ldir}/Launcher3QuickStep.apk {lo}", imgs[part])
             l3 = lt / "Launcher3QuickStep.apk"
-            done = patch("launcherpatch", lo, l3) == 0
-            if not done:
+            done = label = lbl_theme and patch("launcherpatch", lo, l3) == 0
+            if recents:
+                src = work / "Launcher3.asal.apk"
+                shutil.copy(l3 if label else lo, src)
+                rc = subprocess.run([sys.executable, "-I", HERE / "gantikelas.py", "recents", src, a.l3dex, l3]).returncode
+                if rc not in (0, 3):
+                    sys.exit(f"gantikelas.py gagal ({rc})")
+                recents_note = "ya" if rc == 0 else "dilangkau: launcher tidak sepadan"
+                if rc == 0:
+                    done = True
+                elif label:
+                    shutil.copy(src, l3)
+                src.unlink()
+            if lbl_theme and not label:
                 print("::warning::patch label Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
             lo.unlink()
             if done:
@@ -930,6 +947,7 @@ def main():
         "pin4_autoconfirm": pin4_note,
         "hide_screenrecord_chip": rec_note,
         "lock_clock": jam_note,
+        "recents_styles": recents_note,
         "three_finger_screenshot": gesture_note,
         "kernel_patches": KPATCHES.split() if KPATCHES else [],
         "bootanimation": bootanim_note,

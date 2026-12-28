@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Ganti satu kelas View dalam susun atur app LineageOS dengan subkelas kita: gantikelas.py <sysui> <app.apk> <dex kita> <out.apk>
+"""Ganti satu kelas View dalam susun atur app LineageOS dengan subkelas kita: gantikelas.py <sysui|recents> <app.apk> <dex kita> <out.apk>
 
 - sysui: ScrimView dalam res/layout/super_notification_shade.xml -> kelas kita (jam skrin kunci CusRom)
+- recents: LauncherRecentsView dalam res/layout/overview_panel.xml -> kelas kita (gaya Recents)
 - nama baharu sama panjang, jadi XML binari kekal sah; dex kita ditambah sebagai classesN.dex berikutnya
 - kelas induk mesti boleh diwarisi dan ada pembina (Context, AttributeSet), dan setiap nama yang kod kita cari mesti
   wujud: tanpa semakan ini kesilapan hanya kelihatan sebagai SystemUI yang ranap semasa boot
@@ -22,11 +23,31 @@ from dexpatch import _central_entries, uleb  # noqa: E402
 TARGETS = {
     "sysui": ("res/layout/super_notification_shade.xml", "com.android.systemui.scrim.ScrimView",
               "my.cusrom.kunci.sysui.ScrimKunciView"),
+    "recents": ("res/layout/overview_panel.xml", "com.android.quickstep.views.LauncherRecentsView",
+                "my.cusrom.recents.launcher.CusRomLauncherRecent"),
 }
 # nama yang dicari oleh kod kita semasa berjalan: (dalam mana-mana dex, dalam resources.arsc)
 PERLU = {
     "sysui": (("Lcom/android/systemui/plugins/keyguard/ui/clocks/ClockViewIds;", "LOCKSCREEN_CLOCK_VIEW_LARGE",
                "LOCKSCREEN_CLOCK_VIEW_SMALL"), ("keyguard_root_view", "scrim_behind")),
+    "recents": (("mRecentsViewModel", "updateVisibleTasks"), ("overview_panel", "action_buttons", "recents_clear_all")),
+}
+# kaedah launcher yang diganti atau dipanggil: mesti ada dalam rantaian kelas; yang diganti mesti maya dan tidak final
+_R = "Lcom/android/quickstep/views/RecentsView;"
+KAEDAH = {
+    "sysui": (),
+    "recents": tuple((_R, n, True) for n in ("setOverviewStateEnabled", "onGestureAnimationStart", "onGestureAnimationEnd", "reset",
+                                             "loadVisibleTaskData", "isTaskViewVisible"))
+               + tuple((_R, n, False) for n in ("isSplitSelectionActive", "getEnableDrawingLiveTile", "showAsGrid", "setDisallowScrollToClearAll",
+                                                "switchToScreenshot", "finishRecentsAnimation", "dismissTaskView", "getActionsView",
+                                                "getClearAllButton", "getPagedOrientationHandler", "getTaskOverlayFactory"))
+               + (("Lcom/android/launcher3/PagedView;", "onPageEndTransition", True), ("Lcom/android/launcher3/PagedView;", "snapToPage", False),
+                  ("Lcom/android/launcher3/PagedView;", "setCurrentPage", False), ("Lcom/android/launcher3/PagedView;", "getCurrentPage", False),
+                  ("Lcom/android/quickstep/views/TaskView;", "getFirstTaskContainer", False),
+                  ("Lcom/android/quickstep/views/TaskView;", "getSnapshotViews", False),
+                  ("Lcom/android/quickstep/views/TaskContainer;", "getTask", False),
+                  ("Lcom/android/quickstep/TaskOverlayFactory;", "getEnabledShortcuts", False),
+                  ("Lcom/android/launcher3/popup/SystemShortcut;", "setIconAndLabelFor", False)),
 }
 MAGIC = b"APK Sig Block 42"
 assert all(len(o) == len(n) for _, o, n in TARGETS.values())
@@ -55,7 +76,7 @@ def swap(xml, old, new):
 
 
 def kelas(d, nama):
-    """(bendera kelas, [(bendera, jenis hujah) setiap pembina]) bagi satu kelas dalam dex; None jika tiada."""
+    """(bendera kelas, [(bendera, jenis hujah) setiap pembina], {kaedah maya: bendera}) bagi satu kelas; None jika tiada."""
     u = lambda o: struct.unpack_from("<I", d, o)[0]
     so, to, po, mo, n, co = u(60), u(68), u(76), u(92), u(96), u(100)
 
@@ -67,9 +88,9 @@ def kelas(d, nama):
         c = struct.unpack_from("<8I", d, co + 32 * k)
         if teks(u(to + 4 * c[0])) != nama:
             continue
-        kira, p, bina = [], c[6], []
+        kira, p, bina, maya = [], c[6], [], {}
         if not p:
-            return c[1], bina
+            return c[1], bina, maya
         for _ in range(4):
             v, p = uleb(d, p)
             kira.append(v)
@@ -85,7 +106,15 @@ def kelas(d, nama):
             if teks(nm) == "<init>":
                 q = u(po + 12 * proto + 8)
                 bina.append((fl, [teks(u(to + 4 * struct.unpack_from("<H", d, q + 4 + 2 * i)[0])) for i in range(u(q))] if q else []))
-        return c[1], bina
+        m = 0
+        for _ in range(kira[3]):
+            v, p = uleb(d, p)
+            fl, p = uleb(d, p)
+            p = uleb(d, p)[1]
+            m += v
+            nm = teks(struct.unpack_from("<I", d, mo + 8 * m + 4)[0])
+            maya[nm] = maya.get(nm, 0) | fl
+        return c[1], bina, maya
     return None
 
 
@@ -98,6 +127,11 @@ def semak(zin, dexs, target, induk):
         raise Unsafe(f"{induk} tidak boleh diwarisi (bendera {k[0]:#x})")
     if not any(fl & AWAM and h == PEMBINA for fl, h in k[1]):
         raise Unsafe(f"{induk} tiada pembina (Context, AttributeSet)")
+    for kls, nm, ganti in KAEDAH[target]:
+        j = next((x for x in (kelas(d, kls) for d in dexs) if x), None)
+        fl = j and j[2].get(nm)
+        if not fl or not fl & AWAM or ganti and fl & AKHIR:
+            raise Unsafe(f"{kls}{nm} tiada atau tidak boleh diganti")
     kod, sumber = PERLU[target]
     arsc = zin.read("resources.arsc")
     for t in kod:

@@ -4,13 +4,8 @@
 set -uo pipefail
 D="$1"; P=my.cusrom.assistant; FAIL=0
 H="$(cd "$(dirname "$0")" && pwd)"
-export EMU_OPT="-writable-system"
 # SystemUI Android 16 tiada ClockViewIds, jadi lapisan jam hanya boleh diuji pada Android 17 seperti ROM
-SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-L="$( { "$SM" --list; "$SM" --list --channel=3; } 2>/dev/null | grep -oE "system-images;android-[0-9.]+;(google_apis|default|google_apis_ps16k);x86_64" | sort -Vu)"
-echo "imej tersedia:"; grep -E "android-3[6-9]" <<<"$L"
-EMU_IMG="$(grep -E "android-3[7-9]" <<<"$L" | grep ";google_apis;" | tail -1)"; [ -n "$EMU_IMG" ] || EMU_IMG="$(grep -E "android-3[7-9]" <<<"$L" | tail -1)"
-export EMU_IMG="${EMU_IMG:-system-images;android-36;google_apis;x86_64}"; echo "guna $EMU_IMG"
+ARG17=("$@"); source "$H/imej17.sh"
 source "$H/emulator.sh"
 gagal() { echo "GAGAL: $*"; FAIL=1; }
 hidup() {   # but semula dan tunggu
@@ -23,6 +18,7 @@ timeout 90 "$ADB" remount; hidup; timeout 90 "$ADB" remount || exit 1
 U=$(sh pm path com.android.systemui | tr -d '\r' | sed 's/package://' | head -1); echo "SystemUI: $U"
 "$ADB" pull "$U" /tmp/ui.apk >/dev/null
 python3 "$H/../repack/gantikelas.py" sysui /tmp/ui.apk "$D/cusrom-sysui.dex" /tmp/ui2.apk; LAPIS=$?
+[ $LAPIS = 0 ] || imej_lain
 [ $LAPIS = 0 ] || gagal "SystemUI emulator tidak sepadan, lapisan jam tidak diuji (editor sahaja)"
 [ $LAPIS = 0 ] && timeout 90 "$ADB" push /tmp/ui2.apk "$U" >/dev/null && sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 timeout 120 "$ADB" install -r -g "$D/Assistant.apk" || exit 1
