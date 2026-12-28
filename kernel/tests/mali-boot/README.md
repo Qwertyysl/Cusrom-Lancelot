@@ -12,6 +12,8 @@ sebagai `T: ...`. Baris `T:` pemandu C dan Rust mesti sama.
 
 `binaduo.sh`, `rd.sh` dan skrip `kernel/mali-rust/alat` memakai laluan folder kerja yang tetap (`S=...`); ubah dahulu.
 
+Kernel dalam release: `simbol-rom.py <Image> <keluar>` menyenaraikan simbolnya, `but-rom.py <nama>` membutnya tanpa GPU.
+
 Binaan ujian untuk phone: workflow `Build CusROM` dengan `mali_rust`, dan `base_build` sama dengan ROM sandaran
 (asas lebih baharu memasang recovery lebih baharu, yang boleh menolak ROM sandaran).
 

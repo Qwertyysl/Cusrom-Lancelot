@@ -474,7 +474,10 @@ jobs:
               kr = open('kernel-out/mali-rust.txt').read().strip()
               notes[2:2] = ["**UJIAN. Bukan untuk kegunaan harian.** Seluruh driver GPU Mali dalam kernel ini ditulis dalam Rust dan "
                             "belum pernah dijalankan pada phone sebenar. Sandarkan data dahulu.", "", f"- {kr}",
-                            "- Jika tidak boot atau skrin hitam: masuk recovery dan pasang semula release `rom-*` terakhir.", ""]
+                            "- Cara pasang: pasang release `rom-*` dengan asas yang sama dahulu, kemudian dalam fastboot "
+                            "`fastboot flash boot boot.img` dari release ini. lancelot-tool tidak memilih release ujian.",
+                            "- Jika tidak boot atau skrin hitam: `fastboot flash boot` dengan `boot.img` release `rom-*` itu.", ""]
+              j = notes.index("### Cara pasang"); notes[j:j + 4] = []
               open('out/NOTES.md', 'w').write("\n".join(notes))
           open('out/TAG', 'w').write(f"{'ujian-mali-rust' if ujian else 'rom'}-{m['version']}-{os.environ['GITHUB_RUN_NUMBER']}")
           open('out/TITLE', 'w').write(m.get('build_name', 'CusROM') + (' UJIAN Mali Rust' if ujian else ''))
