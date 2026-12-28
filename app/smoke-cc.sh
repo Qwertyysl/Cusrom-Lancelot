@@ -71,31 +71,32 @@ semua _gelap
 sh cmd uimode night no; sleep 3
 semua _cerah
 # pulau Live Activity: berapa bingkai dilukis semasa muzik dimainkan (kelihatan, dan dalam app skrin penuh)
-cat > /tmp/w/Muzik.java <<'JAVA'
-import android.content.Context;
+mkdir -p /tmp/w/m; cat > /tmp/w/Muzik.java <<'JAVA'
+package ujian.muzik;
 import android.media.MediaMetadata;
 import android.media.session.*;
-import android.os.Looper;
-public class Muzik {
-  public static void main(String[] a) throws Exception {
-    Looper.prepareMainLooper();
-    Class<?> t = Class.forName("android.app.ActivityThread");
-    Object o = t.getMethod("systemMain").invoke(null);
-    MediaSession s = new MediaSession((Context) t.getMethod("getSystemContext").invoke(o), "muzik");
+public class Muzik extends android.app.Activity {
+  static MediaSession s;
+  @Override protected void onCreate(android.os.Bundle b) {
+    super.onCreate(b);
+    s = new MediaSession(getApplicationContext(), "muzik");
     s.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Ujian").putString(MediaMetadata.METADATA_KEY_ARTIST, "Emulator").putLong(MediaMetadata.METADATA_KEY_DURATION, 300000).build());
     s.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f).setActions(PlaybackState.ACTION_PAUSE).build());
     s.setActive(true);
-    System.out.println("sesi hidup");
-    Looper.loop();
   }
 }
 JAVA
+cat > /tmp/w/AndroidManifest.xml <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ujian.muzik"><uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+<application android:label="Muzik"><activity android:name=".Muzik" android:exported="true"/></application></manifest>
+XML
 echo '<meta name=viewport content="width=device-width"><body onclick="document.documentElement.requestFullscreen()" style="margin:0;height:100vh;background:#234">' > /tmp/w/penuh.html
-JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar; D8=$(ls "$SDK"/build-tools/*/d8 | sort -V | tail -1)
-javac -nowarn -source 17 -target 17 -cp "$JAR" -d /tmp/w/m /tmp/w/Muzik.java 2>&1 | grep -v warning
-"$D8" --min-api 33 --lib "$JAR" --output /tmp/w/muzik.jar /tmp/w/m/*.class && adb push /tmp/w/muzik.jar /data/local/tmp/muzik.jar >/dev/null && sh chmod 644 /data/local/tmp/muzik.jar
-sh setenforce 0
-"$ADB" shell "su 1000 env CLASSPATH=/data/local/tmp/muzik.jar app_process / Muzik" >/tmp/w/muzik.log 2>&1 & MUZIK=$!
+JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar; BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+( cd /tmp/w && javac -nowarn -source 17 -target 17 -cp "$JAR" -d m Muzik.java 2>/dev/null
+  "$BT/d8" --min-api 33 --lib "$JAR" --output . m/ujian/muzik/*.class && "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -o m0.apk && zip -q m0.apk classes.dex &&
+  "$BT/zipalign" -f 4 m0.apk muzik.apk && keytool -genkeypair -keystore k.jks -storepass ujian123 -alias u -keyalg RSA -dname CN=ujian >/dev/null 2>&1 &&
+  "$BT/apksigner" sign --ks k.jks --ks-pass pass:ujian123 muzik.apk ) && timeout 60 "$ADB" install -r /tmp/w/muzik.apk || { echo "GAGAL: pemain ujian tidak dibina"; FAIL=1; }
+sh am start -W -n ujian.muzik/.Muzik >/dev/null 2>&1; sleep 3
 bingkai() {   # nama, had bingkai sesaat
   sh dumpsys gfxinfo $PKG reset >/dev/null; sleep 10
   local n; n=$(sh dumpsys gfxinfo $PKG | sed -n 's/^Total frames rendered: \([0-9]*\).*/\1/p' | head -1)
@@ -104,14 +105,14 @@ bingkai() {   # nama, had bingkai sesaat
 }
 sh input keyevent HOME; sleep 8
 adb logcat -d -s CusRomMediaPill | tail -4
-adb logcat -d -s CusRomMediaPill | grep -q "dipapar: media" || { echo "GAGAL: pulau tidak dipapar"; cat /tmp/w/muzik.log | tail; FAIL=1; }
+adb logcat -d -s CusRomMediaPill | grep -q "dipapar: media" || { echo "GAGAL: pulau tidak dipapar"; sh dumpsys media_session | grep -A8 muzik | head -20; adb logcat -d -s CusRomMediaPill | grep -v "at " | head -12; FAIL=1; }
 gambar pulau
 bingkai kelihatan 20
 sh am start -W -a android.intent.action.VIEW -d "http://127.0.0.1:8099/penuh.html" $PB >/dev/null 2>&1; sleep 5; sh input tap 500 1200; sleep 4
 adb logcat -d -s CusRomMediaPill | tail -1 | grep -q "bar=tersorok\|tersorok alpha" || { echo "GAGAL: skrin penuh tidak dikesan"; adb logcat -d -s CusRomMediaPill | tail -4; FAIL=1; }
 gambar pulau_penuh
 bingkai tersorok 2
-sh input keyevent HOME; kill $MUZIK 2>/dev/null; sh pkill -f Muzik; sleep 1
+sh input keyevent HOME; adb uninstall ujian.muzik >/dev/null; sleep 1
 
 # editor skrin kunci: subjek dikesan oleh Rust, kemudian dipasang dan dibaca semula
 timeout 60 curl -sfL -o /tmp/subjek.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png &&
