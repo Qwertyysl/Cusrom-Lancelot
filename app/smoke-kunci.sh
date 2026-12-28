@@ -115,8 +115,9 @@ sh content insert --uri "content://com.android.calendar/calendars?caller_is_sync
 UIUID=$(sh stat -c %u /proc/$(pidof_ui) | tr -d "\r"); CAL=$(sh content query --uri content://com.android.calendar/calendars --projection _id | grep -oE "_id=[0-9]+" | tail -1 | cut -d= -f2)
 sh "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$CAL --bind title:s:Mesyuarat --bind dtstart:l:$((KINI + 3600000)) --bind dtend:l:$((KINI + 7200000)) --bind eventTimezone:s:UTC"
 kunci; sleep 2; gambar kunci; adb logcat -d -s CusRomKunci | grep -E "app (dipasang|gagal|tidak)" | tail -3; adb logcat -d -s CusRomKunci | grep -q "app dipasang" || gagal "widget app lain tidak dipasang"; adb logcat -d -s CusRomKunci | grep "widget [0-9]" | tail -2
-sh su $UIUID content call --uri content://$P.kunci --method wijet | tr -d '\r' | cut -c1-400
-sh su $UIUID content call --uri content://$P.kunci --method wijet | grep -q Mesyuarat || gagal "acara kalendar tidak sampai kepada widget"
+# uid SystemUI tidak dibenarkan memakai perintah `content`; uid sistem melalui semakan penyedia yang sama
+ACARA=$(sh su 1000 content call --uri content://$P.kunci --method wijet | tr -d '\r' | cut -c1-400); echo "$ACARA"
+grep -q Mesyuarat <<<"$ACARA" || gagal "acara kalendar tidak sampai kepada widget"
 adb logcat -d -s CusRomKunci | grep -q "widget [0-9]" || gagal "widget tiada di skrin kunci"
 adb logcat -d -s CusRomKunci:W | grep -E "widget|kalendar" | grep -v beginning && gagal "ralat widget"
 sh cmd uimode night yes; sleep 3; kunci; gambar kunci_gelap; sh cmd uimode night no; sleep 2

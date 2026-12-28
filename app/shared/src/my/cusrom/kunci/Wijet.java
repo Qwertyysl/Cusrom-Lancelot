@@ -324,7 +324,7 @@ public final class Wijet extends View {
         // yang terakhir dalam senarai mengalah dahulu apabila ruang tidak cukup
         if (landskap) {
             kadY = 46 * u;
-            while (!baris.isEmpty() && kadY + tinggi(baris) > dasar) baris.remove(baris.size() - 1);
+            muatkan(baris, dasar - kadY);
             // jam dua baris memenuhi tinggi skrin: bulatan pindah ke bawah kad di sebelah kanan
             if (!bulat.isEmpty() && bulatY + bulatD > h - 24 * u) {
                 bulatIkutKad = true;
@@ -341,7 +341,7 @@ public final class Wijet extends View {
                 else if (bulatY + bulatD > dasar) bulat.clear();
             }
             float had = bulat.isEmpty() || atas ? jam.bottom + 10 * u : bulatY + bulatD + 10 * u;
-            while (!baris.isEmpty() && dasar - tinggi(baris) < had) baris.remove(baris.size() - 1);
+            muatkan(baris, dasar - had);
             kadY = dasar - tinggi(baris);
         }
         for (int i = 0; i < bulat.size(); i++) {
@@ -368,8 +368,16 @@ public final class Wijet extends View {
         invalidate();
     }
 
+    /** Baris widget app direndahkan dahulu; jika masih tidak muat, baris terakhir mengalah. */
+    private void muatkan(ArrayList<ArrayList<Petak>> baris, float ruang) {
+        rapat = false;
+        if (tinggi(baris) > ruang) rapat = true;
+        while (!baris.isEmpty() && tinggi(baris) > ruang) baris.remove(baris.size() - 1);
+    }
+
+    private boolean rapat;
     private float tinggiBaris(ArrayList<Petak> b) {
-        for (Petak p : b) if (p.kunci.startsWith(APP)) return TINGGI_APP * u;
+        if (!rapat) for (Petak p : b) if (p.kunci.startsWith(APP)) return TINGGI_APP * u;
         return TINGGI * u;
     }
 
