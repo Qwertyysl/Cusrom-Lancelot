@@ -89,6 +89,19 @@ sh setenforce 0
 halaman kunci_cerah "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
 "$ADB" logcat -d -s CusRomLock | tail -5
 "$ADB" logcat -d -s CusRomLock | grep -q "subjek true" || { echo "GAGAL: subjek tidak dikesan"; FAIL=1; }
+# tekan Apply: kertas dinding dipasang, subjek disimpan, dan SystemUI boleh membacanya melalui GlassProvider
+"$ADB" shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+XY=$("$ADB" exec-out cat /sdcard/u.xml | python3 -c "
+import re,sys
+m=re.search(r'text=\"Apply\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read())
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None")
+[ "$XY" != None ] && sh input tap $XY; sleep 12
+"$ADB" logcat -d -s CusRomLock | tail -5
+V=$(sh settings get global cusrom_lock); echo "cusrom_lock=$V"; sh ls -l /data/data/$PKG/files/
+case "$V" in ''|0|null) echo "GAGAL: skrin kunci tidak dipasang"; FAIL=1;; esac
+sh ls /data/data/$PKG/files/subjek.webp >/dev/null 2>&1 || { echo "GAGAL: subjek tidak disimpan"; FAIL=1; }
+L=$(sh su "$(sh stat -c %u /data/data/$PKG | tr -d '\r')" content call --uri content://my.cusrom.assistant.glass --method lock 2>&1); echo "$L" | cut -c1-400
+for k in wall= subject= box= screen=; do echo "$L" | grep -q "$k" || { echo "GAGAL: GlassProvider lock tanpa $k"; FAIL=1; }; done
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3
 semua _landskap

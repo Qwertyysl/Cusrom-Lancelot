@@ -64,6 +64,8 @@
     <uses-permission android:name="android.permission.BIND_WALLPAPER" />
     <!-- latar kaca: kertas dinding dikecilkan dan dikaburkan (GlassProvider) -->
     <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
+    <!-- editor skrin kunci: pasang kertas dinding skrin kunci (normal) -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
     <!-- CusRom Optimize: kosongkan cache semua app (signature|privileged) & tutup app latar (normal) -->
     <uses-permission android:name="android.permission.CLEAR_APP_CACHE" />

@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.AttributeSet;
@@ -43,10 +44,11 @@ public final class ScrimGlassView extends ScrimView {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final int[] hidden = new int[DATE.length + 2];
-    private boolean host, started, loading;
+    private boolean host, started, loading, again;
     private long loadAt;
     private LockFace face;
     private ViewGroup keyguard;
+    private PowerManager power;
     private Bitmap subject;
     private Rect box;
     private int[] screen;
@@ -75,6 +77,7 @@ public final class ScrimGlassView extends ScrimView {
             View k = getRootView().findViewById(id("keyguard_root_view"));
             if (!(k instanceof ViewGroup) || !(getParent() instanceof FrameLayout)) throw new IllegalStateException("susun atur lain");
             keyguard = (ViewGroup) k;
+            power = getContext().getSystemService(PowerManager.class);
 
             cr().registerContentObserver(Settings.Global.getUriFor(KEY), false, new ContentObserver(main) {
                 @Override public void onChange(boolean self) { reload(); }
@@ -106,7 +109,8 @@ public final class ScrimGlassView extends ScrimView {
 
     // ---------------------------------------------------------------- data
     private void reload() {
-        if (!host || loading) return;
+        if (!host) return;
+        if (loading) { again = true; return; }   // tetapan bertukar semasa memuat: muat sekali lagi selepas ini
         try {
             if (Settings.Global.getInt(cr(), KEY, 0) == 0) { remove(); return; }
             if (Settings.Global.getInt(cr(), TRY, 0) >= MAX_TRY) { Log.w(TAG, "dimatikan selepas ralat berulang"); return; }
@@ -132,6 +136,7 @@ public final class ScrimGlassView extends ScrimView {
             final Bitmap cut = s;
             main.post(() -> {
                 loading = false;
+                if (again) { again = false; reload(); return; }
                 if (data != null) try { show(data, cut); } catch (Throwable t) { fail("pasang", t); }
             });
         }, "cusrom-lock").start();
@@ -193,9 +198,14 @@ public final class ScrimGlassView extends ScrimView {
         try {
             if (f.broken()) throw new IllegalStateException("lukisan");
             float a = keyguard.getAlpha();
-            boolean on = keyguard.getVisibility() == VISIBLE && a > 0.01f;
+            // paparan ambien: LightRevealScrim hitam di atas lapisan ini, jadi jam Android (di atasnya) yang dipakai
+            boolean awake = power.isInteractive();
+            boolean on = awake && keyguard.getVisibility() == VISIBLE && a > 0.01f;
             if (f.getVisibility() != (on ? VISIBLE : INVISIBLE)) f.setVisibility(on ? VISIBLE : INVISIBLE);
-            if (!on) return;
+            if (!on) {
+                if (!awake) stock(1f);
+                return;
+            }
             if (f.getAlpha() != a) f.setAlpha(a);
             stock(0f);
             int w = f.getWidth(), h = f.getHeight();
