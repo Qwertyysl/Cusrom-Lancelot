@@ -102,7 +102,7 @@ public final class Cc {
         Glass.active = Glass.enabled(c);
         Glass.dark = p.dark;
         OFF_SHEET = p.surfaceHi;
-        OFF = !Glass.active ? p.surfaceHi : p.dark ? 0x26FFFFFF : 0x80FFFFFF;
+        OFF = !Glass.active ? p.surfaceHi : my.cusrom.glass.GlassKit.cardHi(p.dark);
         ON = p.primary;
         ON_FG = p.onPrimary;
         FG = p.onSurface;
@@ -338,6 +338,7 @@ public final class Cc {
     }
 
     private void start() {
+        GlassProvider.warm(ctx);
         styleObs = new ContentObserver(h) {
             @Override public void onChange(boolean self) { apply(); }
         };
@@ -655,6 +656,7 @@ public final class Cc {
                 return;
             }
             waiting = false;
+            if (b == null) b = GlassProvider.ready(BG, Glass.dark);   // kertas dinding, supaya rupa panel tidak bertukar-tukar
             if (b == null) {
                 Glass.active = false;
                 OFF = OFF_SHEET;
@@ -673,7 +675,7 @@ public final class Cc {
         uiMode = conf.uiMode & Configuration.UI_MODE_NIGHT_MASK;
 
         scrim = new View(ctx);
-        if (glass != null) scrim.setBackground(new Glass.Backdrop(glass)); else scrim.setBackgroundColor(SCRIM);
+        if (glass != null) scrim.setBackground(new my.cusrom.glass.GlassKit.Backdrop(glass)); else scrim.setBackgroundColor(SCRIM);
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         int screenH = wm.getCurrentWindowMetrics().getBounds().height();
@@ -923,7 +925,7 @@ public final class Cc {
         g.setShape(GradientDrawable.OVAL);
         g.setColor(OFF);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)));
         b.setClickable(true);
         b.setContentDescription(ctx.getString(desc));
         b.setOnClickListener(v -> r.run());
@@ -939,7 +941,7 @@ public final class Cc {
         g.setColor(primary ? ACCENT : OFF);
         g.setCornerRadius(dp(20));
         t.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)));
         t.setClickable(true);
         t.setOnClickListener(v -> r.run());
         t.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(40)));
@@ -974,7 +976,7 @@ public final class Cc {
         ag.setColor(ON_SHEET);
         ag.setCornerRadius(dp(20));
         add.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), ag, null));
+                android.content.res.ColorStateList.valueOf(RIPPLE), ag, my.cusrom.glass.GlassKit.mask(ag)));
         LinearLayout.LayoutParams ad = new LinearLayout.LayoutParams(-1, dp(46));
         ad.topMargin = dp(10);
         bar.addView(add, ad);
@@ -1328,7 +1330,7 @@ public final class Cc {
         GradientDrawable g = Glass.shape();
         g.setShape(GradientDrawable.OVAL);
         circ.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)));
         col.addView(circ, new LinearLayout.LayoutParams(dp(56), dp(56)));
         TextView tl = Tile.text(ctx, ctx.getString(label), 12, FG, true);
         tl.setGravity(Gravity.CENTER);
@@ -1404,7 +1406,7 @@ public final class Cc {
             rb.setColor(ON_SHEET);
             rb.setCornerRadius(dp(16));
             row.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(RIPPLE), rb, null));
+                    android.content.res.ColorStateList.valueOf(RIPPLE), rb, my.cusrom.glass.GlassKit.mask(rb)));
             row.addView(Tile.icon(ctx, iconOf(id), FG, dp(22)));
             TextView tl = Tile.text(ctx, probe.label(), 15, FG, false);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1);

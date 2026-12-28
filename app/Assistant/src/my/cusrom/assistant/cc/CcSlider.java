@@ -20,7 +20,7 @@ final class CcSlider extends View {
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Path clip = new Path();
-    private final Glass.Rim rim = new Glass.Rim();
+    private final my.cusrom.glass.GlassKit.Rim rim = new my.cusrom.glass.GlassKit.Rim(Glass.dark);
     private final int touchSlop;
     private Drawable icon;
     private float value, startValue, downX, downY;

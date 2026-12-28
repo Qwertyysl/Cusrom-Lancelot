@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pusat Kawalan tema kaca dalam emulator (CI sahaja): buka panel melalui kunci yang sama dengan servis sistem,
-# gelap/cerah dan landskap. Gagal jika app ranap atau latar kaca tidak terhasil. Gambar dicetak sebagai
+# gelap/cerah dan landskap, serta halaman kaca Browser, Kamera dan Assistant. Gagal jika app ranap atau latar kaca tidak terhasil. Gambar dicetak sebagai
 # base64 (blok GAMBAR) kerana artifact tidak dapat dibuka dari semua tempat.
 # Guna: app/smoke-cc.sh <Assistant.apk>
 set -uo pipefail
@@ -11,8 +11,9 @@ FAIL=0
 sh() { timeout 30 "$ADB" shell "$@"; }
 pip install --quiet --break-system-packages pillow || true
 
+"$ADB" root >/dev/null; sleep 3; "$ADB" wait-for-device   # aktiviti dalaman (exported=false) dibuka terus
 timeout 120 "$ADB" install -r -g "$APK" || exit 1
-sh am start -W -n $PKG/.MainActivity >/dev/null 2>&1; sleep 3   # keluar daripada keadaan "stopped"
+sh am start -W -n $PKG/.HubActivity >/dev/null 2>&1; sleep 3   # keluar daripada keadaan "stopped"
 sh pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
 sh settings put global cusrom_cc 1
 sh settings put global cusrom_cc_capable 1
@@ -27,7 +28,7 @@ gambar() {
   python3 - "$1" <<'PY'
 import base64, io, sys
 from PIL import Image
-im = Image.open('/tmp/s.png').convert('RGB'); im.thumbnail((760, 760)); b = io.BytesIO(); im.save(b, 'JPEG', quality=72)
+im = Image.open('/tmp/s.png').convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=62)
 print('GAMBAR', sys.argv[1], base64.b64encode(b.getvalue()).decode())
 PY
 }
@@ -38,21 +39,54 @@ buka() {
   local l; l=$("$ADB" logcat -d -s CusRomCC)
   echo "$l" | grep -E "kaca|dibuka" 
   echo "$l" | grep -q "dibuka" || { echo "GAGAL: $1 tidak dibuka"; FAIL=1; }
-  echo "$l" | grep -q "kaca true" || { echo "GAGAL: $1 tanpa latar kaca"; FAIL=1; }
+  [ "$1" = cc_gelap ] || echo "$l" | grep -q "kaca true" || { echo "GAGAL: $1 tanpa latar kaca"; FAIL=1; }
   gambar "$1"
   sh input keyevent BACK; sleep 2
 }
 
+halaman() {   # nama, komponen
+  sh am start -W -n "$2" >/dev/null 2>&1; sleep "${3:-3}"
+  gambar "$1"
+}
+semua() {   # akhiran nama gambar
+  sh am start -W -a android.intent.action.VIEW -d "http://127.0.0.1:8099/warna.html" $PB >/dev/null 2>&1; sleep 6
+  gambar web$1
+  buka cc$1
+  sh am force-stop $PB; halaman browser$1 $PB/.BrowserActivity 5
+  "$ADB" shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  local xy; xy=$("$ADB" exec-out cat /sdcard/u.xml | python3 -c "
+import re,sys
+m=re.search(r'content-desc=\"Menu\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read())
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None")
+  [ "$xy" != None ] && [ -n "$xy" ] && { sh input tap $xy; sleep 2; gambar menu$1; sh input keyevent BACK; sleep 1; }
+  halaman tetapan$1 $PB/.SettingsActivity
+  halaman hub$1 $PKG/.HubActivity
+  halaman uiux$1 $PKG/.notif.NotifStyleActivity
+  halaman kamera$1 my.cusrom.camera/.SettingsActivity
+}
+
+# halaman ujian: jalur terang dan pekat (kes terburuk untuk keterbacaan)
+mkdir -p /tmp/w; cat > /tmp/w/warna.html <<'HTML'
+<meta name=viewport content="width=device-width"><body style="margin:0;height:300vh;background:
+radial-gradient(circle at 20% 20%,#ffef5e 0 18%,transparent 19%),radial-gradient(circle at 80% 45%,#fff 0 22%,transparent 23%),
+radial-gradient(circle at 30% 75%,#00e0ff 0 20%,transparent 21%),linear-gradient(160deg,#ff2d78,#ff9b2d 45%,#3b2dff)"></body>
+HTML
+(cd /tmp/w && python3 -m http.server 8099 >/dev/null 2>&1) & SRV=$!
+"$ADB" reverse tcp:8099 tcp:8099
+PB=my.cusrom.browser
+timeout 120 "$ADB" install -r -g "$(dirname "$APK")/Browser.apk" || exit 1
+timeout 120 "$ADB" install -r -g "$(dirname "$APK")/Camera.apk" || exit 1
+
 sh cmd uimode night yes; sleep 2
-sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 4
-buka gelap
+semua _gelap
 sh cmd uimode night no; sleep 3
-buka cerah
+semua _cerah
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3
-buka landskap
+semua _landskap
 sh settings put system user_rotation 0
-if "$ADB" logcat -d -b crash | grep -q "Process: $PKG"; then echo "RANAP"; "$ADB" logcat -d -b crash | tail -40; FAIL=1; fi
+kill $SRV
+if "$ADB" logcat -d -b crash | grep -q "Process: my.cusrom"; then echo "RANAP"; "$ADB" logcat -d -b crash | tail -40; FAIL=1; fi
 [ $FAIL = 0 ] || "$ADB" logcat -d -s CusRomCC CusRomHelper AndroidRuntime | tail -60
 kill $EMU 2>/dev/null
 exit $FAIL

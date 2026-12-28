@@ -684,7 +684,7 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="cc_style_android">Android standard</string>
     <string name="cc_style_android_sub">Satu panel untuk pemberitahuan dan tetapan pantas</string>
     <string name="cc_look_glass">Kaca</string>
-    <string name="cc_look_glass_sub">Skrin di belakang kabur, jubin lut cahaya</string>
+    <string name="cc_look_glass_sub">Kad lut cahaya atas kertas dinding yang dikaburkan: Pusat Kawalan, laci app, Kamera, Browser dan halaman ini</string>
     <string name="cc_look_solid">Legap</string>
     <string name="cc_look_solid_sub">Satu warna ikut tema sistem</string>
     <string name="cc_open">Susun kawalan</string>

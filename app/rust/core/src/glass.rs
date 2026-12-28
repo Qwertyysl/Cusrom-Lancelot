@@ -3,12 +3,24 @@
 //! Hasilnya beberapa ratus piksel sahaja; GPU membesarkannya dengan penapisan bilinear sebagai satu
 //! tekstur legap, jadi tiada kabur masa nyata pada setiap bingkai.
 
-/// Warna latar kaca. `tint` 0xRRGGBB dicampur sebanyak `mix` (0..=1), selepas ketepuan didarab `sat`.
+/// Warna latar kaca. `tint` 0xRRGGBB dicampur sebanyak `mix` (0..=1), kemudian kecerahan 0..=255 dipetakan
+/// ke `lo..=hi` supaya teks sentiasa kontras walau apa pun gambarnya, dan kepekatan warna didarab `chroma`.
 #[derive(Clone, Copy)]
 pub struct Look {
     pub tint: u32,
     pub mix: f32,
-    pub sat: f32,
+    pub lo: f32,
+    pub hi: f32,
+    pub chroma: f32,
+}
+
+impl Look {
+    /// Tiada perubahan warna.
+    pub const PLAIN: Look = Look { tint: 0, mix: 0.0, lo: 0.0, hi: 255.0, chroma: 1.0 };
+}
+
+fn luma(p: &[f32; 3]) -> f32 {
+    0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
 }
 
 /// `src` RGBA8888 (`w` x `h`, `stride` bait sebaris) -> `out` RGBA8888 padat `ow` x `oh`, legap.
@@ -34,11 +46,13 @@ pub fn backdrop(
     }
     let t = [(look.tint >> 16 & 255) as f32, (look.tint >> 8 & 255) as f32, (look.tint & 255) as f32];
     let mix = look.mix.clamp(0.0, 1.0);
+    let gain = (look.hi - look.lo) / 255.0;
     for (o, p) in out.chunks_exact_mut(4).zip(&px) {
-        let l = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+        let m: [f32; 3] = std::array::from_fn(|c| p[c] + (t[c] - p[c]) * mix);
+        let l = luma(&m);
+        let l2 = look.lo + l * gain;
         for c in 0..3 {
-            let v = (l + (p[c] - l) * look.sat).clamp(0.0, 255.0);
-            o[c] = (v + (t[c] - v) * mix + 0.5) as u8;
+            o[c] = (l2 + (m[c] - l) * look.chroma + 0.5).clamp(0.0, 255.0) as u8;
         }
         o[3] = 255;
     }
@@ -102,7 +116,7 @@ fn transpose(src: &[[f32; 3]], dst: &mut [[f32; 3]], w: usize, h: usize) {
 mod tests {
     use super::*;
 
-    const PLAIN: Look = Look { tint: 0, mix: 0.0, sat: 1.0 };
+    const PLAIN: Look = Look::PLAIN;
 
     fn flat(w: usize, h: usize, stride: usize, c: [u8; 4]) -> Vec<u8> {
         let mut v = vec![0xAA; stride * h];
@@ -123,13 +137,46 @@ mod tests {
     }
 
     #[test]
-    fn tint_and_saturation() {
+    fn tint_and_chroma() {
         let src = flat(64, 64, 256, [100, 100, 200, 255]);
         let mut out = vec![0; 8 * 8 * 4];
-        assert!(backdrop(&src, 64, 64, 256, &mut out, 8, 8, 1, Look { tint: 0xFF0000, mix: 1.0, sat: 1.0 }));
+        assert!(backdrop(&src, 64, 64, 256, &mut out, 8, 8, 1, Look { tint: 0xFF0000, mix: 1.0, ..PLAIN }));
         assert_eq!(out[..4], [255, 0, 0, 255]);
-        assert!(backdrop(&src, 64, 64, 256, &mut out, 8, 8, 1, Look { sat: 0.0, ..PLAIN }));
+        assert!(backdrop(&src, 64, 64, 256, &mut out, 8, 8, 1, Look { chroma: 0.0, ..PLAIN }));
         assert!(out[0] == out[1] && out[1] == out[2]);
+    }
+
+    /// Nisbah kontras WCAG antara dua warna sRGB.
+    fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+        let rel = |c: [f32; 3]| {
+            luma(&c.map(|v| {
+                let v = v / 255.0;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            }))
+        };
+        let (a, b) = (rel(a) + 0.05, rel(b) + 0.05);
+        if a > b { a / b } else { b / a }
+    }
+
+    /// Nilai yang dipakai Glass.java: teks utama >= 4.5 dan teks kedua >= 3.5 atas kaca dan atas jubin,
+    /// untuk semua warna gambar.
+    #[test]
+    fn text_stays_readable_on_any_picture() {
+        let dark = (Look { tint: 0x1B1B1F, mix: 0.25, lo: 14.0, hi: 62.0, chroma: 0.42 }, [227.0; 3], [199.0; 3], 0.13);
+        let light = (Look { tint: 0xFBF8FD, mix: 0.25, lo: 196.0, hi: 247.0, chroma: 0.42 }, [27.0; 3], [70.0; 3], 0.50);
+        let mut out = [0u8; 4];
+        for (look, text, sub, tile) in [dark, light] {
+            for i in 0..512usize {
+                let c = [(i & 7) * 36, (i >> 3 & 7) * 36, (i >> 6) * 36].map(|v| v as u8);
+                let src = [c[0], c[1], c[2], 255].repeat(16);
+                assert!(backdrop(&src, 4, 4, 16, &mut out, 1, 1, 0, look));
+                let bg: [f32; 3] = std::array::from_fn(|k| out[k] as f32);
+                for bg in [bg, bg.map(|v| v + (255.0 - v) * tile)] {
+                    assert!(contrast(text, bg) >= 4.5, "{c:?} {bg:?} {}", contrast(text, bg));
+                    assert!(contrast(sub, bg) >= 3.5, "{c:?} {bg:?} {}", contrast(sub, bg));
+                }
+            }
+        }
     }
 
     #[test]

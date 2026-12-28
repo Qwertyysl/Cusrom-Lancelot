@@ -70,10 +70,10 @@ public final class SettingsActivity extends Activity {
         p = Pal.of(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(p.bg);
+        p.fill(root);
         root.setFitsSystemWindows(true);
-        getWindow().setStatusBarColor(p.bg);
-        getWindow().setNavigationBarColor(p.bg);
+        getWindow().setStatusBarColor(p.wall != null ? 0 : p.bg);
+        getWindow().setNavigationBarColor(p.wall != null ? 0 : p.bg);
         getWindow().getDecorView().setSystemUiVisibility(p.dark ? 0
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout head = p.pageHeader(this, getString(page == null ? R.string.settings
@@ -260,8 +260,7 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < rows.size(); i++) {
             View v = rows.get(i);
             float t = i == 0 ? big : small, b = i == rows.size() - 1 ? big : small;
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(p.sc);
+            GradientDrawable g = Pal.shape(this, p.sc);
             g.setCornerRadii(new float[]{t, t, t, t, b, b, b, b});
             GradientDrawable mask = new GradientDrawable();
             mask.setColor(0xFFFFFFFF);

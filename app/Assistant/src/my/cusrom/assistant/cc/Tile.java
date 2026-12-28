@@ -53,7 +53,7 @@ abstract class Tile extends FrameLayout {
         GradientDrawable g = Glass.shape();
         g.setColor(color);
         g.setCornerRadius(rad);
-        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, null) : g);
+        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)) : g);
         return g;
     }
 
@@ -496,7 +496,7 @@ abstract class Tile extends FrameLayout {
                 GradientDrawable d = new GradientDrawable();
                 d.setShape(GradientDrawable.OVAL);
                 d.setColor(on ? Cc.ON : (Cc.FG & 0x00FFFFFF) | 0x1F000000);
-                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, null));
+                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, my.cusrom.glass.GlassKit.mask(d)));
                 ics[i].setImageTintList(ColorStateList.valueOf(on ? Cc.ON_FG : Cc.FG));
                 btn[i].setStateDescription(getContext().getString(!ok ? R.string.cc_unavailable : on ? R.string.state_on : R.string.state_off));
             }

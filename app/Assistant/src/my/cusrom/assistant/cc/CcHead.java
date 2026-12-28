@@ -66,7 +66,7 @@ final class CcHead {
         pg.setColor(Cc.OFF);
         pg.setCornerRadius(dp(13));
         pill.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Cc.RIPPLE), pg, null));
+                android.content.res.ColorStateList.valueOf(Cc.RIPPLE), pg, my.cusrom.glass.GlassKit.mask(pg)));
         pillDots = new LinearLayout(ctx);
         pill.addView(pillDots);
         pillTxt = Tile.text(ctx, "", 12, Cc.FG, true);

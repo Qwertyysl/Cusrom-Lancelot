@@ -114,7 +114,8 @@ mod kaca {
     /// `src` (gambar skrin) -> `out` (kecil): kecil, kabur, warna.
     #[no_mangle]
     pub extern "system" fn Java_my_cusrom_assistant_cc_Glass_backdrop(
-        env: JNIEnv, _: JClass, src: JObject, out: JObject, radius: jint, tint: jint, mix: jfloat, sat: jfloat,
+        env: JNIEnv, _: JClass, src: JObject, out: JObject, radius: jint, tint: jint, mix: jfloat, lo: jfloat,
+        hi: jfloat, chroma: jfloat,
     ) -> jboolean {
         guard(0, || {
             if env.is_same_object(&src, &out).ok()? {
@@ -127,7 +128,7 @@ mod kaca {
             }
             // SAFETY: stride * tinggi bait dikunci untuk setiap bitmap, dan kedua-duanya objek berlainan.
             let (sp, op) = unsafe { (std::slice::from_raw_parts(s.ptr, s.len()), std::slice::from_raw_parts_mut(o.ptr, o.len())) };
-            let look = glass::Look { tint: tint as u32, mix, sat };
+            let look = glass::Look { tint: tint as u32, mix, lo, hi, chroma };
             let (w, h, stride) = (s.info.width as usize, s.info.height as usize, s.info.stride as usize);
             Some(glass::backdrop(sp, w, h, stride, op, ow, oh, radius.clamp(0, 64) as usize, look).into())
         })

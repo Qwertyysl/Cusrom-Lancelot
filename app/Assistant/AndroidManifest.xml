@@ -62,6 +62,8 @@
     <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
     <!-- Ikon bertema: provider grid_control Trebuchet (signature|privileged -> privapp whitelist) -->
     <uses-permission android:name="android.permission.BIND_WALLPAPER" />
+    <!-- latar kaca: kertas dinding dikecilkan dan dikaburkan (GlassProvider) -->
+    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
     <!-- CusRom Optimize: kosongkan cache semua app (signature|privileged) & tutup app latar (normal) -->
     <uses-permission android:name="android.permission.CLEAR_APP_CACHE" />
@@ -230,6 +232,9 @@
         <!-- Fail zip "Kongsi log" (baca sahaja, hanya melalui geran URI) -->
         <provider android:name=".about.LogShare$Provider" android:authorities="my.cusrom.assistant.logs"
             android:exported="false" android:grantUriPermissions="true" />
+
+        <!-- Latar kaca untuk Kamera, Browser dan laci app; pemanggil disemak dalam GlassProvider.enforce() -->
+        <provider android:name=".cc.GlassProvider" android:authorities="my.cusrom.assistant.glass" android:exported="true" />
 
         <!-- Carian Settings: indeks semua ciri CusRom (SettingsIntelligence) -->
         <provider android:name=".SearchProvider" android:authorities="my.cusrom.assistant.search"

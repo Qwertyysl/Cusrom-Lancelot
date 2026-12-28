@@ -54,7 +54,7 @@ build_apk() {
     javac --release 17 -cp "$JAR" -d "$B/stubs" $(find "$STUBS" -name '*.java')
     CP="$JAR:$B/stubs"
   fi
-  javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" "$B/gen" -name '*.java')
+  javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" "$HERE/shared/src" "$B/gen" -name '*.java')
   "$BT/d8" --release --min-api 33 --lib "$JAR" --output "$B" $(find "$B/classes" -name '*.class')
   (cd "$B" && zip -q -j base.apk classes.dex)
   if [ -n "$JNI" ]; then
