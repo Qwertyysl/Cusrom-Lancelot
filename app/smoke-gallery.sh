@@ -149,6 +149,9 @@ adb logcat -d -s CusRom3D | grep -q "enjin: gambar true + subjek" || gagal "enji
 adb emu sensor set acceleration 4:8:4 >/dev/null; sleep 1; gambar dinding3d_condong
 adb emu sensor set acceleration -4:8:4 >/dev/null; sleep 1; gambar dinding3d_kanan
 adb logcat -d -s CusRomGal CusRomLock | tail -30
+# dalam emulator app ini bukan app sistem: satu-satunya sebab yang boleh diterima untuk gagal memasang ialah kebenaran itu
+P=$(adb logcat -d -s CusRom3D | grep "pasang" | grep -v dipasang | sort -u); echo "$P" | cut -c1-240 | head -4
+adb logcat -d -s CusRom3D | grep -q "dipasang true" || echo "$P" | grep -q "SET_WALLPAPER_COMPONENT" || gagal "kertas dinding 3D gagal dipasang kerana sebab lain"
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo RANAP; adb logcat -d -b crash | tail -40; FAIL=1; fi
 kill $EMU 2>/dev/null
 exit $FAIL
