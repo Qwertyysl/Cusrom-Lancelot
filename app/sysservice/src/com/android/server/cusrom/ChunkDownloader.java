@@ -229,6 +229,11 @@ final class ChunkDownloader {
 
     /** Muat turun ke `tmp`; selesai = semua bait ditulis dan dipaksa ke storan. */
     void run(Progress progress) throws Exception {
+        if (stuck != 0) {
+            if (!stopped(stuck, 0)) throw new IOException("enjin Rust belum berhenti");
+            MuatRust.lepas(stuck);
+            stuck = 0;
+        }
         String why = !MuatRust.OK ? MuatRust.SEBAB : System.getProperty("https.proxyHost") != null ? "proksi HTTP" : runRust(progress);
         if (why == null || cancel.cancelled()) return;
         log.w("enjin Java dipakai: " + why);
@@ -268,19 +273,33 @@ final class ChunkDownloader {
             synchronized (urlLock) {
                 lastShot = MuatRust.gambaran(h);
                 rust = 0;
-                MuatRust.batal(h);
-                // Enjin mesti berhenti menulis sebelum Java (atau larian seterusnya) menyentuh fail yang sama. Panggilan
-                // rangkaian terakhir berhad masa (paling lama kira-kira 80 s); normalnya di bawah 1 s.
-                boolean cut = false;
-                while (true) {
-                    long[] s = MuatRust.keadaan(h);
-                    if (s != null && s[0] != 0) break;
-                    try { Thread.sleep(50); } catch (InterruptedException e) { cut = true; }
-                }
-                if (cut) Thread.currentThread().interrupt();
+            }
+            MuatRust.batal(h);
+            // Enjin mesti berhenti menulis sebelum Java (atau larian seterusnya) menyentuh fail yang sama. Biasanya di
+            // bawah 1 s; panggilan rangkaian terakhir boleh memakan kira-kira 80 s. Tunggu di luar kunci paparan.
+            if (stopped(h, 100_000)) {
                 MuatRust.lepas(h);
+            } else {
+                stuck = h;   // tidak dilepaskan: larian seterusnya menyemaknya dahulu
+                throw new IOException("enjin Rust belum berhenti");
             }
         }
+    }
+
+    /** Enjin yang tidak berhenti dalam masanya: tiada enjin lain boleh menulis selagi ia hidup. */
+    private static long stuck;
+
+    private static boolean stopped(long h, long ms) {
+        long end = System.nanoTime() + ms * 1_000_000L;
+        boolean cut = false, done = false;
+        while (true) {
+            long[] s = MuatRust.keadaan(h);
+            done = s != null && s[0] != 0;
+            if (done || System.nanoTime() >= end) break;
+            try { Thread.sleep(50); } catch (InterruptedException e) { cut = true; }
+        }
+        if (cut) Thread.currentThread().interrupt();
+        return done;
     }
 
     private void runJava(Progress progress) throws Exception {
