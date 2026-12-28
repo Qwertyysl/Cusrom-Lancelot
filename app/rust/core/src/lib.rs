@@ -7,3 +7,4 @@ pub mod hdr;
 pub mod night;
 pub mod par;
 pub mod stack;
+pub mod subject;
