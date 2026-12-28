@@ -64,12 +64,19 @@ abstract class Tile extends FrameLayout {
     static final android.view.animation.Interpolator SPRING =
             new android.view.animation.OvershootInterpolator(2.6f);
 
+    /** Titik sentuhan terakhir dalam jubin (gaya Kapsul: warna merebak dari sini). */
+    float touchX = -1, touchY = -1;
+
+    @Override public boolean hasOverlappingRendering() { return false; }   // pudar semasa buka tanpa lapisan tambahan
+
     /** Badan jubin membesar (to > 1) atau mengecil sedikit semasa disentuh dan melantun bila dilepaskan. */
     void pressable(View v, float to) {
         v.setOnTouchListener((x, e) -> {
             if (cc.panelEditing()) return false;
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
+                    touchX = e.getX();
+                    touchY = e.getY();
                     x.animate().scaleX(to).scaleY(to).setDuration(120).setInterpolator(EASE).start();
                     break;
                 case android.view.MotionEvent.ACTION_UP:
@@ -149,16 +156,6 @@ abstract class Tile extends FrameLayout {
 
     static final android.view.animation.Interpolator POP =
             new android.view.animation.OvershootInterpolator(1.3f);
-
-    /** Jubin masuk baris demi baris ketika panel dibuka: timbul dari kecil dengan sedikit lantunan. */
-    void enter(long delay) {
-        setAlpha(0f);
-        setScaleX(0.82f);
-        setScaleY(0.82f);
-        setTranslationY(-dp(22));
-        animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                .setStartDelay(delay).setDuration(460).setInterpolator(POP).start();
-    }
 
     @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
         super.onSizeChanged(nw, nh, ow, oh);
@@ -268,8 +265,9 @@ abstract class Tile extends FrameLayout {
         private TextView t1, t2;
         private LinearLayout dotRow;
         private Ring ring;
-        private int shownBg, shownFg;
-        private android.animation.ValueAnimator fade;
+        private int shownFg;
+        private boolean shown, lit;
+        private Isi fill;
 
         Toggle(Cc cc, String id, int w, int h, int iconRes, int labelRes, Spec spec) {
             super(cc, id, w, h, 1);
@@ -280,6 +278,12 @@ abstract class Tile extends FrameLayout {
         }
 
         @Override String label() { return getContext().getString(labelRes); }
+
+        /** Pixel: jubin hidup bersegi bucu bulat (gelang pilihan dalam mod suai ikut bentuknya). */
+        @Override float radius() {
+            float r = super.radius();
+            return Gaya.cur == Gaya.PIXEL && lit ? Math.min(r, dp(22)) : r;
+        }
 
         @Override void build() {
             removeAllViews();
@@ -322,7 +326,9 @@ abstract class Tile extends FrameLayout {
             dl.topMargin = dp(5);
             if (!wide) box.addView(dotRow, dl);
             body = box;
-            shownBg = 0;
+            shown = false;
+            fill = new Isi();
+            box.setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), fill, null));
             box.setClickable(true);
             pressable(box, 1.07f);
             box.setOnClickListener(v -> {
@@ -331,6 +337,9 @@ abstract class Tile extends FrameLayout {
                 boolean was;
                 try { was = spec.on(); } catch (Throwable t) { was = false; }
                 kick(id, ic, !was);
+                fill.origin(touchX, touchY);
+                if (Gaya.cur == Gaya.KAPSUL) fill.light(touchX, touchY);
+                cc.tapped(this, 1f);
                 cc.safe(spec::click);
                 if (Cc.toasts(id)) {
                     boolean now = !was;
@@ -358,28 +367,18 @@ abstract class Tile extends FrameLayout {
             int busy = 0;
             if (ok) try { busy = spec.busy(); } catch (Throwable ignored) { }
             body.setAlpha(ok ? 1f : 0.4f);
-            int fg = on ? Cc.ON_FG : Cc.FG;
-            int bgc = on ? Cc.ON : Cc.OFF;
-            if (fade != null) fade.cancel();
-            if (shownBg != 0 && shownBg != bgc && isShown()) {
-                // hidup <-> mati: warna latar dan ikon beralih lembut
-                GradientDrawable g = paint(body, shownBg, radius());
-                final int fromBg = shownBg, fromFg = shownFg, toFg = fg;
-                fade = android.animation.ValueAnimator.ofFloat(0f, 1f);
-                fade.setDuration(260);
-                fade.setInterpolator(EASE);
-                android.animation.ArgbEvaluator ev = new android.animation.ArgbEvaluator();
-                fade.addUpdateListener(a -> {
-                    float f = (float) a.getAnimatedValue();
-                    g.setColor((int) ev.evaluate(f, fromBg, bgc));
-                    ic.setImageTintList(ColorStateList.valueOf((int) ev.evaluate(f, fromFg, toFg)));
-                });
-                fade.start();
-            } else {
-                paint(body, bgc, radius());
-                ic.setImageTintList(ColorStateList.valueOf(fg));
-            }
-            shownBg = bgc;
+            int fg = on ? Gaya.onFg(id) : Cc.FG;
+            float rad = super.radius(), side = Math.min(getWidth(), getHeight()) / 2f;
+            if (side > 0) rad = Math.min(rad, side);
+            fill.colors(Cc.OFF, Gaya.on(id), rad, Math.min(rad, dp(22)));
+            lit = on;
+            final int from = shownFg, to = fg;
+            final boolean to1 = on;
+            android.animation.ArgbEvaluator ev = new android.animation.ArgbEvaluator();
+            boolean turn = shown && isShown();
+            fill.set(on, turn, p -> ic.setImageTintList(ColorStateList.valueOf((int) ev.evaluate(to1 ? p : 1f - p, from, to))));
+            if (!turn) ic.setImageTintList(ColorStateList.valueOf(fg));
+            shown = true;
             shownFg = fg;
             ring.set(busy != 0, fg);
             if (t1 != null) {
@@ -388,7 +387,7 @@ abstract class Tile extends FrameLayout {
                 if (busy != 0) s = getContext().getString(busy > 0 ? R.string.cc_turning_on : R.string.cc_turning_off);
                 else try { s = spec.sub(on); } catch (Throwable t) { s = null; }
                 t2.setText(s != null ? s : getContext().getString(on ? R.string.state_on : R.string.state_off));
-                t2.setTextColor(on ? (Cc.ON_FG & 0x00FFFFFF) | 0xB3000000 : Cc.DIM);
+                t2.setTextColor(on ? (fg & 0x00FFFFFF) | 0xCC000000 : Cc.DIM);
                 if (t2.length() == 0) t2.setVisibility(View.GONE);
                 else if (t1.getLineCount() <= 1) t2.setVisibility(View.VISIBLE);
             }
@@ -418,6 +417,8 @@ abstract class Tile extends FrameLayout {
         final Spec[] specs;
         private final View[] btn = new View[4];
         private final ImageView[] ics = new ImageView[4];
+        private final Isi[] fills = new Isi[4];
+        private boolean first = true;
         private View body;
         private int shown;
 
@@ -447,6 +448,8 @@ abstract class Tile extends FrameLayout {
                 ImageView iv = new ImageView(c);
                 iv.setImageResource(icons[i]);
                 b.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+                fills[i] = new Isi();
+                b.setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), fills[i], null));
                 b.setClickable(true);
                 b.setContentDescription(c.getString(labels[i]));
                 final int k = i;
@@ -457,6 +460,9 @@ abstract class Tile extends FrameLayout {
                     boolean was;
                     try { was = specs[k].on(); } catch (Throwable t) { was = false; }
                     kick(GROUP_IDS[k], iv, !was);
+                    fills[k].origin(touchX, touchY);
+                    if (Gaya.cur == Gaya.KAPSUL) fills[k].light(touchX, touchY);
+                    cc.tapped(this, 0.4f);
                     cc.safe(specs[k]::click);
                     cc.toast(c.getString(labels[k]), !was);
                     cc.refreshSoon();
@@ -483,7 +489,9 @@ abstract class Tile extends FrameLayout {
             box.setPadding(p, p, p, p);
             body = box;
             addView(box, new FrameLayout.LayoutParams(-1, -1));
+            first = true;
             refresh();
+            first = false;
         }
 
         /** Butang bulat sebesar yang muat dalam jubin (sel lebih rendah bila jubin bertambah). */
@@ -510,11 +518,12 @@ abstract class Tile extends FrameLayout {
                 boolean on;
                 try { on = ok && specs[i].on(); } catch (Throwable t) { on = false; }
                 btn[i].setAlpha(ok ? 1f : 0.4f);
-                GradientDrawable d = new GradientDrawable();
-                d.setShape(GradientDrawable.OVAL);
-                d.setColor(on ? Cc.ON : (Cc.FG & 0x00FFFFFF) | 0x1F000000);
-                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, null));
-                ics[i].setImageTintList(ColorStateList.valueOf(on ? Cc.ON_FG : Cc.FG));
+                float rad = shown / 2f;
+                int fg = on ? Gaya.onFg(GROUP_IDS[i]) : Cc.FG;
+                fills[i].colors((Cc.FG & 0x00FFFFFF) | 0x1F000000, Gaya.on(GROUP_IDS[i]), rad, rad * 0.62f);
+                ImageView iv = ics[i];
+                fills[i].set(on, !first && isShown(), p -> { if (p >= 0.35f) iv.setImageTintList(ColorStateList.valueOf(fg)); });
+                iv.setImageTintList(ColorStateList.valueOf(fg));
                 btn[i].setStateDescription(getContext().getString(!ok ? R.string.cc_unavailable : on ? R.string.state_on : R.string.state_off));
             }
         }
@@ -544,6 +553,7 @@ abstract class Tile extends FrameLayout {
         @Override void build() {
             removeAllViews();
             s = new CcSlider(getContext());
+            s.spin = "bright".equals(id);
             s.setContentDescription(label());
             s.setListener((v, done) -> {
                 if (cc.panelEditing()) return;
@@ -586,6 +596,9 @@ abstract class Tile extends FrameLayout {
         void next();
         void seek(long ms);
         void open();
+        /** Bilangan pemain yang aktif; lebih 1 = kad boleh dileret ke pemain lain. */
+        int count();
+        void select(int dir);
     }
 
     /** Pemain media gaya Android: seni album sebagai latar, nama app, bar kedudukan, kawalan. */
@@ -602,7 +615,9 @@ abstract class Tile extends FrameLayout {
         private long fitted;
         private Bitmap shown;
         private Boolean lastPlaying;
-        private int fg = Cc.FG;
+        private Ombak wave;
+        private float swX, swY;
+        private boolean swipe;
 
         Player(Cc cc, int w, int h, Media m) {
             super(cc, "media", w, h, 4);
@@ -615,6 +630,7 @@ abstract class Tile extends FrameLayout {
         @Override void build() {
             removeAllViews();
             shown = null;
+            wave = null;
             Context c = getContext();
             boolean tall = h >= 2;
             FrameLayout card = new FrameLayout(c);
@@ -667,6 +683,17 @@ abstract class Tile extends FrameLayout {
                 bar = new android.widget.SeekBar(c);
                 bar.setPadding(dp(8), 0, dp(8), 0);
                 bar.setMax(1000);
+                if (Gaya.cur == Gaya.PIXEL) {
+                    wave = new Ombak(getResources().getDisplayMetrics().density);
+                    bar.setProgressDrawable(wave);
+                    GradientDrawable th = new GradientDrawable();
+                    th.setColor(0xFFFFFFFF);
+                    th.setCornerRadius(dp(2));
+                    th.setSize(dp(4), dp(20));
+                    bar.setThumb(th);
+                    bar.setThumbOffset(dp(2));
+                    bar.setSplitTrack(false);
+                }
                 bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
                     long dur;
                     @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean user) {
@@ -815,6 +842,62 @@ abstract class Tile extends FrameLayout {
             android.util.Log.d("CusRomSusun", o + (ok ? " MUAT" : " TERPOTONG"));
         }
 
+        @Override protected void onDetachedFromWindow() {
+            if (wave != null) wave.play(false);
+            super.onDetachedFromWindow();
+        }
+
+        /** Leret kiri/kanan: tukar antara pemain yang aktif (bar kedudukan kekal boleh diseret). */
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            if (cc.panelEditing()) return false;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    swX = e.getX();
+                    swY = e.getY();
+                    swipe = m.count() > 1;
+                    if (swipe && bar != null && seekRow.getVisibility() == View.VISIBLE) {
+                        android.graphics.Rect q = new android.graphics.Rect(0, 0, bar.getWidth(), bar.getHeight());
+                        offsetDescendantRectToMyCoords(bar, q);
+                        if (q.contains((int) swX, (int) swY)) swipe = false;
+                    }
+                    return false;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float dx = e.getX() - swX;
+                    if (!swipe || Math.abs(dx) < dp(14) || Math.abs(dx) < Math.abs(e.getY() - swY) * 1.4f) return false;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (!swipe || body == null) return super.onTouchEvent(e);
+            float dx = e.getX() - swX;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_MOVE:
+                    box.setTranslationX(dx * 0.7f);
+                    box.setAlpha(Math.max(0.15f, 1f - Math.abs(dx) / Math.max(1, getWidth())));
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if (Math.abs(dx) > getWidth() * 0.18f) {
+                        int dir = dx < 0 ? 1 : -1;
+                        m.select(dir);
+                        lastPlaying = null;
+                        refresh();
+                        box.setTranslationX(dir * getWidth() * 0.45f);
+                    }
+                    // terus ke bawah: kembali ke tempat dengan lantunan
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    swipe = false;
+                    box.animate().translationX(0f).alpha(1f).setDuration(420).setInterpolator(POP).start();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
         static String fmt(long ms) {
             long s = Math.max(0, ms / 1000);
             return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
@@ -852,10 +935,11 @@ abstract class Tile extends FrameLayout {
             if (tall) {
                 // butang main: bulatan penuh warna tema
                 GradientDrawable pg = new GradientDrawable();
-                pg.setShape(GradientDrawable.OVAL);
-                pg.setColor(Cc.ON);
+                pg.setColor(Gaya.fill());
+                // Pixel: segi bucu bulat semasa bermain, bulatan bila dijeda
+                pg.setCornerRadius(Gaya.cur == Gaya.PIXEL && Boolean.TRUE.equals(lastPlaying) ? dp(15) : dp(60));
                 play.setBackground(pg);
-                play.setImageTintList(ColorStateList.valueOf(Cc.ON_FG));
+                play.setImageTintList(ColorStateList.valueOf(Gaya.cur == Gaya.PIXEL ? Cc.ON_FG : Cc.ON == Gaya.fill() ? Cc.ON_FG : 0xFF1B1C22));
             } else {
                 play.setBackground(null);
                 play.setImageTintList(ColorStateList.valueOf(c));
@@ -898,8 +982,9 @@ abstract class Tile extends FrameLayout {
             }
             scrim.setVisibility(onArt ? View.VISIBLE : View.GONE);
             bg.setVisibility(onArt ? View.VISIBLE : View.GONE);
-            tint(onArt ? 0xFFFFFFFF : Cc.FG, onArt ? 0xCCFFFFFF : Cc.DIM);
+            if (wave != null) wave.play(n != null && n.live && n.playing);
             if (n == null) {
+                tint(onArt ? 0xFFFFFFFF : Cc.FG, onArt ? 0xCCFFFFFF : Cc.DIM);
                 t1.setText(R.string.cc_no_media);
                 t2.setText("");
                 play.setImageResource(R.drawable.ic_m_play);
@@ -923,6 +1008,7 @@ abstract class Tile extends FrameLayout {
                 play.animate().rotation(0f).scaleX(1f).scaleY(1f).setDuration(360).setInterpolator(SPRING).start();
             }
             lastPlaying = n.playing;
+            tint(onArt ? 0xFFFFFFFF : Cc.FG, onArt ? 0xCCFFFFFF : Cc.DIM);
             play.setImageResource(n.playing ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
             if (head != null) {
                 app.setText(n.app);

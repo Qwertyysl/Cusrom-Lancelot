@@ -77,15 +77,10 @@ public final class Cc {
     /** Kunci susunan versi 2 (gaya C): susunan lama ditetapkan semula sekali. */
     static final String PREF_LAYOUT = "cc_layout4";   // 4: gaya iOS (susunan lama ditetapkan semula sekali)
     static final String[] PREF_LAYOUT_OLD = {"cc_layout2", "cc_layout3"};
-    /**
-     * Gaya iOS: sambungan bulat + Bluetooth / Jangan Ganggu lebar, hotspot & cast di sebelah gelangsar
-     * tinggi, kemudian lampu suluh, DNS, kalkulator, media 4x2. Landskap: dipecah pada baris 4
-     * (tiada jubin 2 tinggi merentas), dua blok 4 baris sama tinggi.
-     */
-    static final String DEFAULT_LAYOUT = "wifi:1:1,air:1:1,bt:2:1,data:1:1,rot:1:1,focus:2:1,hot:1:1,cast:1:1,"
-            + "vol:1:2,bright:1:2,torch:2:1,dns:2:1,calc:2:1,media:4:2,game:2:1,rec:1:1,saver:1:1";
+    private static final int DRAG_DP = 440;
     static final String[] ALL = {"wifi", "air", "bt", "data", "conn", "media", "focus", "bright", "vol", "rot", "torch",
-            "hot", "cast", "rec", "game", "dns", "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings"};
+            "hot", "cast", "rec", "game", "dns", "saver", "dark", "camera", "shot", "lock", "timer", "calc", "settings",
+            "batt", "ram"};
     /** StatusBarManager.DISABLE2_QUICK_SETTINGS (tersembunyi). */
     private static final int DISABLE2_QS = 1;
 
@@ -134,6 +129,12 @@ public final class Cc {
     private Runnable expanded;
     private ScrollView scroll;
     private CcGrid grid;
+    private Pegas gerak;
+    /** Gaya iOS: halaman kedua (pemain media besar), dengan penanda halaman di tepi. */
+    private FrameLayout page2;
+    private Tile.Player bigMedia;
+    private LinearLayout marks;
+    private boolean onPage2;
     private FrameLayout sheet;
     private TextView editHint;
     private boolean closing;
@@ -329,7 +330,7 @@ public final class Cc {
     }
 
     public static void resetLayout(Context c) {
-        android.content.SharedPreferences.Editor e = Features.prefs(c).edit().remove(PREF_LAYOUT);
+        android.content.SharedPreferences.Editor e = Features.prefs(c).edit().remove(Gaya.pref(Gaya.get(c)));
         for (String k : PREF_LAYOUT_OLD) e.remove(k);
         e.apply();
     }
@@ -454,7 +455,7 @@ public final class Cc {
      * putar skrin menutup; tukar tema membina semula panel.
      */
     private final class Root extends FrameLayout {
-        private static final int NONE = 0, DRAG = 1, NOTIF = 2, PULL = 3;
+        private static final int NONE = 0, DRAG = 1, NOTIF = 2, PULL = 3, PAGE = 4;
         private float dx0, dy0, grab;
         private int mode;
         private boolean topLeft;
@@ -487,17 +488,20 @@ public final class Cc {
                 return true;
             }
             // tarik ke bawah lagi: panel meregang seperti getah dan melantun balik (gaya iOS)
-            if (free() && !topLeft && expanded == null && dy > slop && dy > dx && !scroll.canScrollVertically(-1)) {
+            if (free() && !topLeft && expanded == null && !onPage2 && dy > slop && dy > dx && !scroll.canScrollVertically(-1)) {
                 mode = PULL;
-                pullStart();
+                return true;
+            }
+            if (free() && onPage2 && Math.abs(dy) > slop && Math.abs(dy) > dx) {
+                if (dy > 0) { mode = PAGE; return true; }
+            } else if (free() && dy < -slop && -dy > dx && !scroll.canScrollVertically(1) && page2 != null
+                    && marks.getVisibility() == VISIBLE && dy0 < getHeight() * 0.8f) {
+                mode = PAGE;
                 return true;
             }
             if (free() && dy < -slop && -dy > dx && !scroll.canScrollVertically(1)) {
                 mode = DRAG;
-                grab = e.getY() - scroll.getTranslationY();   // ditangkap semasa animasi buka: tiada lompatan
-                scroll.animate().cancel();
-                scrim.animate().cancel();
-                scroll.setAlpha(1f);   // animasi buka (pudar masuk) dibatalkan separuh jalan
+                grab = e.getY() - (gerak.goal() - 1f) * dp(DRAG_DP);
                 return true;
             }
             return false;
@@ -532,16 +536,21 @@ public final class Cc {
                     if (mode == NONE) decide(e);
                     if (mode == DRAG) follow(Math.min(0f, e.getY() - grab));
                     if (mode == PULL) pull(Math.max(0f, e.getY() - dy0));
+                    if (mode == PAGE) pageAt(e.getY() - dy0);
                     return true;
                 case MotionEvent.ACTION_UP: {
                     if (mode == DRAG) {
                         vt.computeCurrentVelocity(1000);
                         float v = vt.getYVelocity();
-                        float t = -scroll.getTranslationY();
-                        if (t > scroll.getHeight() * 0.25f || v < -dp(900)) hide();
-                        else settle();
+                        gerak.fling(v / dp(DRAG_DP) * 0.6f);
+                        if (gerak.goal() < 0.62f || v < -dp(900)) hide();
+                        else gerak.to(1f);
                     } else if (mode == PULL) {
-                        pullRelease();
+                        gerak.to(1f);
+                    } else if (mode == PAGE) {
+                        vt.computeCurrentVelocity(1000);
+                        float v = vt.getYVelocity(), m = e.getY() - dy0;
+                        page(onPage2 ? !(m > dp(80) || v > dp(700)) : m < -dp(80) || v < -dp(700), true);
                     } else if (mode == NONE && Math.abs(e.getY() - dy0) < slop && Math.abs(e.getX() - dx0) < slop) {
                         back();
                     }
@@ -549,8 +558,8 @@ public final class Cc {
                     return true;
                 }
                 case MotionEvent.ACTION_CANCEL:
-                    if (mode == DRAG) settle();
-                    if (mode == PULL) pullRelease();
+                    if (mode == DRAG || mode == PULL) gerak.to(1f);
+                    if (mode == PAGE) page(onPage2, true);
                     release();
                     return true;
                 default:
@@ -578,50 +587,96 @@ public final class Cc {
         }
     }
 
-    /** Panel ikut jari semasa leret ke atas; lapisan pudar seiring. */
-    private void follow(float ty) {
-        if (scroll == null || scrim == null) return;
-        scroll.setTranslationY(ty);
-        int hgt = Math.max(1, scroll.getHeight());
-        scrim.setAlpha(Math.max(0f, 1f + ty / hgt));
-    }
+    /** Panel ikut jari semasa leret ke atas; setiap jubin mengekorinya dengan springnya sendiri. */
+    private void follow(float ty) { if (gerak != null) gerak.to(Math.max(0f, 1f + ty / dp(DRAG_DP))); }
 
-    private static final android.view.animation.Interpolator BOUNCE =
-            new android.view.animation.OvershootInterpolator(1.8f);
-
-    private void pullStart() {
-        if (grid == null) return;
-        content.animate().cancel();
-        for (Tile t : grid.tiles) {
-            t.animate().cancel();   // animasi buka belum habis: terus ke keadaan akhir
-            t.setAlpha(1f);
-            t.setScaleX(1f);
-            t.setScaleY(1f);
-        }
-    }
-
-    /** Regangan getah: makin jauh ditarik makin perlahan; baris bawah bergerak lebih jauh (jarak meregang). */
+    /** Regangan getah: makin jauh ditarik makin perlahan. */
     private void pull(float d) {
-        if (grid == null) return;
-        float p = dp(110) * (1f - 1f / (1f + d / dp(300)));
-        content.setTranslationY(p * 0.45f);
-        for (Tile t : grid.tiles) {
-            float f = (grid.rowInBlock(t) + 1f) / grid.blockRows(t);
-            t.setTranslationY(p * 0.55f * f);
+        float f = 1f - 1f / (1f + d / dp(300));
+        if (gerak != null) gerak.to(1f + f * (Gaya.cur == Gaya.KAPSUL ? 0.17f : 0.3f));
+    }
+
+    /** Jubin ditekan. */
+    void tapped(Tile t, float force) { if (gerak != null && !panelEditing()) gerak.tap(t, force); }
+
+    // ------------------------------------------------------------------ halaman kedua (gaya iOS)
+    private void buildPage2(int maxW, int top, int bottom, int screenH) {
+        bigMedia = new Tile.Player(this, 4, 2, media());
+        page2 = new FrameLayout(ctx);
+        page2.setClickable(true);
+        int free = screenH - top - bottom;
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, Math.min(dp(430), free), Gravity.CENTER);
+        p.leftMargin = p.rightMargin = dp(24);
+        page2.addView(bigMedia, p);
+        page2.setPadding(0, top, 0, bottom);
+        page2.setVisibility(View.GONE);
+        page2.setOnClickListener(v -> back());
+        root.addView(page2, new FrameLayout.LayoutParams(maxW, -1, Gravity.CENTER_HORIZONTAL));
+        marks = new LinearLayout(ctx);
+        marks.setOrientation(LinearLayout.VERTICAL);
+        for (int r : new int[]{R.drawable.ic_m_sun, R.drawable.ic_m_music}) {
+            ImageView v = Tile.icon(ctx, r, FG, dp(13));
+            ((LinearLayout.LayoutParams) v.getLayoutParams()).bottomMargin = dp(8);
+            marks.addView(v);
         }
+        marks.setVisibility(View.GONE);
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.END);
+        mp.rightMargin = dp(5);
+        root.addView(marks, mp);
     }
 
-    private void pullRelease() {
-        if (grid == null) return;
-        content.animate().translationY(0f).setDuration(480).setInterpolator(BOUNCE).start();
-        for (Tile t : grid.tiles) t.animate().translationY(0f).setDuration(480).setInterpolator(BOUNCE).start();
+    private void refreshPage2() {
+        if (page2 == null) return;
+        Tile.Snap n = null;
+        try { n = bigMedia.m.snap(); } catch (Throwable ignored) { }
+        boolean has = n != null && !panelEditing();
+        marks.setVisibility(has ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < 2; i++) marks.getChildAt(i).setAlpha((i == 1) == onPage2 ? 1f : 0.35f);
+        if (onPage2) { if (has) bigMedia.refresh(); else page(false, true); }
     }
 
-    /** Leretan tidak cukup jauh: panel kembali ke tempat. */
-    private void settle() {
-        if (scroll == null || scrim == null) return;
-        scroll.animate().translationY(0).alpha(1f).setDuration(260).setInterpolator(CURTAIN).start();
-        scrim.animate().alpha(1f).setDuration(200).start();
+    /** Halaman mengikut jari: dy negatif = ke atas. */
+    private void pageAt(float dy) {
+        if (page2 == null) return;
+        if (page2.getVisibility() != View.VISIBLE) { page2.setVisibility(View.VISIBLE); bigMedia.refresh(); }
+        page2.animate().cancel();
+        scroll.animate().cancel();
+        float h = Math.max(1, root.getHeight()), x = Math.max(0f, Math.min(1f, (onPage2 ? 1f : 0f) - dy / (h * 0.62f)));
+        placePage(x, h);
+    }
+
+    private void placePage(float x, float h) {
+        scroll.setTranslationY(-x * h * 0.9f);
+        scroll.setScaleX(1f - 0.12f * x);
+        scroll.setScaleY(1f - 0.12f * x);
+        scroll.setAlpha(1f - Math.min(1f, x * 1.1f));
+        page2.setTranslationY((1f - x) * h * 0.9f);
+        page2.setScaleX(0.88f + 0.12f * x);
+        page2.setScaleY(0.88f + 0.12f * x);
+        page2.setAlpha(Math.min(1f, x * 1.1f));
+    }
+
+    private void page(boolean second, boolean animate) {
+        if (page2 == null || root == null) return;
+        onPage2 = second;
+        float h = Math.max(1, root.getHeight());
+        if (!animate) {
+            page2.animate().cancel();
+            scroll.animate().cancel();
+            placePage(second ? 1f : 0f, h);
+            page2.setVisibility(second ? View.VISIBLE : View.GONE);
+        } else {
+            final View p = page2;
+            if (second) p.setVisibility(View.VISIBLE);
+            android.view.animation.Interpolator it = new android.view.animation.OvershootInterpolator(0.8f);
+            scroll.animate().translationY(second ? -h * 0.9f : 0f).scaleX(second ? 0.88f : 1f).scaleY(second ? 0.88f : 1f)
+                    .alpha(second ? 0f : 1f).setDuration(480).setInterpolator(it).start();
+            p.animate().translationY(second ? 0f : h * 0.9f).scaleX(second ? 1f : 0.88f).scaleY(second ? 1f : 0.88f)
+                    .alpha(second ? 1f : 0f).setDuration(480).setInterpolator(it)
+                    .withEndAction(() -> { if (!onPage2) p.setVisibility(View.GONE); }).start();
+            Log.i(TAG, "halaman " + (second ? 2 : 1));
+        }
+        refreshPage2();
     }
 
     /** Leret dari kiri atas semasa panel terbuka: tutup terus, buka laci pemberitahuan Android. */
@@ -640,6 +695,7 @@ public final class Cc {
         long now = SystemClock.uptimeMillis();
         if (now - lastBack < 250) return;   // kekunci Back dan panggilan balik ramalan: sekali sahaja
         lastBack = now;
+        if (onPage2 && expanded == null) { page(false, true); return; }
         if (expanded != null) { expanded.run(); return; }
         if (sheet != null && sheet.getVisibility() == View.VISIBLE) { closeSheetAnimated(); return; }
         if (panelEditing()) { exitEdit(); return; }
@@ -656,6 +712,7 @@ public final class Cc {
         if (root != null) return;
         closing = false;
         theme(ctx);
+        Gaya.load(ctx, my.cusrom.assistant.ui.Ui.isDark(ctx));
         root = new Root(ctx);
         Configuration conf = ctx.getResources().getConfiguration();
         orientation = conf.orientation;
@@ -688,7 +745,8 @@ public final class Cc {
         header = new LinearLayout(ctx);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(10), 0, dp(10), 0);
-        content.addView(header, new LinearLayout.LayoutParams(-1, dp(land ? 48 : 44)));
+        int bar = dp(land ? 48 : Gaya.cur == Gaya.PIXEL ? 66 : 44);
+        content.addView(header, new LinearLayout.LayoutParams(-1, bar));
         info = new LinearLayout(ctx);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -700,7 +758,7 @@ public final class Cc {
             info.addView(head.status, sl);
             content.addView(info, new LinearLayout.LayoutParams(-1, -2));
         }
-        int headH = land ? dp(48) : dp(44) + dp(26) + dp(40);
+        int headH = land ? bar : bar + dp(26) + dp(40);
 
         grid = new CcGrid(ctx);
         grid.split = land;
@@ -728,6 +786,11 @@ public final class Cc {
         gl.topMargin = dp(6);
         content.addView(grid, gl);
         grid.setTiles(load());
+        gerak = new Pegas(scrim);
+        gerak.items(grid.tiles, header, info);
+        onPage2 = false;
+        page2 = null;
+        if (Gaya.cur == Gaya.IOS) buildPage2(maxW, top, bottom, screenH);
 
         editBar = buildEditBar();
         editBar.setVisibility(View.GONE);
@@ -750,9 +813,10 @@ public final class Cc {
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (animate) {
             // kedudukan mula ditetapkan sebelum tetingkap dilukis: tiada kelipan bingkai pertama
-            scroll.setTranslationY(-dp(36));
-            scroll.setAlpha(0f);
-            scrim.setAlpha(0f);
+            gerak.snap(0f);
+            if (marks != null) { marks.setAlpha(0f); marks.animate().alpha(1f).setStartDelay(260).setDuration(240).start(); }
+        } else {
+            gerak.snap(1f);
         }
         try {
             wm.addView(root, lp);
@@ -778,19 +842,7 @@ public final class Cc {
             if (d != null) d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         } catch (Throwable t) { Log.w(TAG, "back", t); }
         if (animate) {
-            final View s = scroll, sc = scrim;
-            s.post(() -> {
-                // gaya iOS: kepala turun & pudar masuk, jubin timbul baris demi baris dengan lantunan;
-                // gelangsar volum/kecerahan kekal tanpa animasi
-                s.animate().translationY(0).alpha(1f).setDuration(320).setInterpolator(CURTAIN).start();
-                sc.animate().alpha(1f).setDuration(260).start();
-                CcGrid g = grid;
-                if (g == null) return;
-                for (Tile t : g.tiles) {
-                    if (t instanceof Tile.Slider) continue;
-                    t.enter(60 + 38L * g.rowInBlock(t) + 12L * t.c);
-                }
-            });
+            root.post(() -> { if (gerak != null) gerak.to(1f); });
         }
         statTick = 0;
         askStatus();
@@ -810,9 +862,10 @@ public final class Cc {
         if (root == null || closing) return;
         closing = true;
         if (panelEditing()) save();
-        int hgt = Math.max(scroll.getHeight(), dp(400));
-        scroll.animate().translationY(-hgt).alpha(0f).setDuration(240).setInterpolator(LIFT).withLayer().start();
-        scrim.animate().alpha(0f).setDuration(240).withEndAction(this::hideNow).start();
+        if (onPage2) page2.animate().translationY(-page2.getHeight()).alpha(0f).setDuration(240).setInterpolator(LIFT).start();
+        if (expanded != null || sheet.getVisibility() == View.VISIBLE) sheet.animate().alpha(0f).setDuration(200).start();
+        if (marks != null) marks.animate().alpha(0f).setStartDelay(0).setDuration(120).start();
+        gerak.close(this::hideNow);
     }
 
     void hideNow() {
@@ -825,12 +878,19 @@ public final class Cc {
         try { ctx.unregisterReceiver(lister); } catch (Exception ignored) { }
         if (list != null) list.stop();
         list = null;
+        gerak.stop();
+        gerak = null;
+        page2 = null;
+        bigMedia = null;
+        marks = null;
+        onPage2 = false;
         try { wm.removeViewImmediate(root); } catch (Exception ignored) { }
         root = null;
         grid = null;
         scrim = null;
         head = null;
         expanded = null;
+        chosen = null;
         closing = false;
         my.cusrom.assistant.notif.MediaPill.refresh();
     }
@@ -848,6 +908,7 @@ public final class Cc {
         for (Tile t : grid.tiles) {
             try { t.refresh(); } catch (Throwable e) { Log.w(TAG, "segar " + t.id, e); }
         }
+        refreshPage2();
     }
 
     // ------------------------------------------------------------------ kepala & bar suai
@@ -867,6 +928,28 @@ public final class Cc {
             return;
         }
         if (info != null) info.setVisibility(View.VISIBLE);
+        if (Gaya.cur == Gaya.PIXEL && orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            LinearLayout col = new LinearLayout(ctx);
+            col.setOrientation(LinearLayout.VERTICAL);
+            android.widget.TextClock clock = new android.widget.TextClock(ctx), date = new android.widget.TextClock(ctx);
+            clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 34);
+            clock.setTextColor(FG);
+            clock.setIncludeFontPadding(false);
+            clock.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 350, false));
+            String f = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM");
+            date.setFormat12Hour(f);
+            date.setFormat24Hour(f);
+            date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
+            date.setTextColor(DIM);
+            col.addView(clock);
+            col.addView(date);
+            header.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            View ed = roundBtn(R.drawable.ic_m_edit, R.string.cc_edit, this::enterEdit);
+            ((LinearLayout.LayoutParams) ed.getLayoutParams()).setMarginEnd(dp(8));
+            header.addView(ed);
+            header.addView(powerBtn());
+            return;
+        }
         header.addView(roundBtn(R.drawable.ic_m_add, R.string.cc_edit, this::enterEdit));
         if (orientation == Configuration.ORIENTATION_LANDSCAPE && head != null) {
             // landskap: pil privasi dan baris status di antara + dan kuasa
@@ -882,10 +965,14 @@ public final class Cc {
         } else {
             header.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1));
         }
-        header.addView(roundBtn(R.drawable.ic_m_power, R.string.cc_power, () -> {
+        header.addView(powerBtn());
+    }
+
+    private View powerBtn() {
+        return roundBtn(R.drawable.ic_m_power, R.string.cc_power, () -> {
             hideNow();
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
-        }));
+        });
     }
 
     private static void detach(View v) {
@@ -948,6 +1035,24 @@ public final class Cc {
         editHint.setSingleLine(false);
         editHint.setMaxLines(3);
         bar.addView(editHint);
+        LinearLayout looks = new LinearLayout(ctx);
+        int[] names = {R.string.cc_look_ios, R.string.cc_look_pixel, R.string.cc_look_pill};
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            TextView t = pillBtn(ctx.getString(names[i]), i == Gaya.cur, () -> switchLook(k));
+            if (i != Gaya.cur) {
+                GradientDrawable lg = new GradientDrawable();
+                lg.setColor(ON_SHEET);
+                lg.setCornerRadius(dp(20));
+                t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RIPPLE), lg, null));
+            }
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, dp(40), 1);
+            if (i > 0) q.setMarginStart(dp(8));
+            looks.addView(t, q);
+        }
+        LinearLayout.LayoutParams lk = new LinearLayout.LayoutParams(-1, -2);
+        lk.topMargin = dp(10);
+        bar.addView(looks, lk);
 
 
         TextView add = pillBtn(ctx.getString(R.string.cc_add), false, this::openSheet);
@@ -975,6 +1080,8 @@ public final class Cc {
     void enterEdit() {
         if (grid == null || grid.editing()) return;
         if (needUnlock(null)) return;
+        page(false, false);
+        gerak.park(true);
         grid.setEdit(true);
         editBar.setVisibility(View.VISIBLE);
         buildHeader();
@@ -986,10 +1093,23 @@ public final class Cc {
         if (grid == null) return;
         save();
         grid.setEdit(false);
+        for (Tile t : grid.tiles) t.animate().cancel();
+        gerak.park(false);
+        gerak.items(grid.tiles, header, info);
+        gerak.snap(1f);
         editBar.setVisibility(View.GONE);
         closeSheet();
         buildHeader();
         refreshAll();
+    }
+
+    /** Tukar gaya tanpa meninggalkan mod suai; susunan gaya semasa disimpan dahulu. */
+    private void switchLook(int look) {
+        if (look == Gaya.cur || root == null) return;
+        hideNow();
+        Gaya.set(ctx, look);
+        show(false, this::enterEdit);
+        Log.i(TAG, "gaya " + look);
     }
 
     private void select(Tile t) {
@@ -1050,19 +1170,36 @@ public final class Cc {
         card.setScaleX(0.3f);
         card.setScaleY(0.3f);
         card.post(() -> {
-            float px = card.getWidth() / 2f, py = 0;
-            if (from != null && from.isAttachedToWindow()) {
-                int[] a = new int[2], c = new int[2];
-                from.getLocationInWindow(a);
-                ((View) card.getParent()).getLocationInWindow(c);
-                px = a[0] + from.getWidth() / 2f - c[0] - card.getLeft();
-                py = a[1] + from.getHeight() / 2f - c[1] - card.getTop();
+            float[] a = seat(card, from);
+            card.setPivotX(0);
+            card.setPivotY(0);
+            card.setTranslationX(a[0]);
+            card.setTranslationY(a[1]);
+            card.setScaleX(a[2]);
+            card.setScaleY(a[3]);
+            card.animate().alpha(1f).setDuration(120).start();
+            float over = Gaya.cur == Gaya.KAPSUL ? 1.5f : Gaya.cur == Gaya.IOS ? 1.0f : 0.6f;
+            for (android.animation.ObjectAnimator o : new android.animation.ObjectAnimator[]{
+                    android.animation.ObjectAnimator.ofFloat(card, "translationX", a[0], 0f),
+                    android.animation.ObjectAnimator.ofFloat(card, "translationY", a[1], 0f),
+                    android.animation.ObjectAnimator.ofFloat(card, "scaleX", a[2], 1f),
+                    android.animation.ObjectAnimator.ofFloat(card, "scaleY", a[3], 1f)}) {
+                o.setDuration(440);
+                o.setInterpolator(new android.view.animation.OvershootInterpolator(over));
+                o.start();
             }
-            card.setPivotX(Math.max(0, Math.min(card.getWidth(), px)));
-            card.setPivotY(Math.max(0, Math.min(card.getHeight(), py)));
-            card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(400)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+            if (gerak != null) gerak.burst(from, 1);
         });
+    }
+
+    /** Kedudukan dan skala kad supaya ia menutupi jubin tepat: {x, y, skala x, skala y}. */
+    private float[] seat(View card, View from) {
+        float w = Math.max(1, card.getWidth()), hh = Math.max(1, card.getHeight());
+        if (from == null || !from.isAttachedToWindow()) return new float[]{w * 0.35f, hh * 0.35f, 0.3f, 0.3f};
+        int[] a = new int[2], c = new int[2];
+        from.getLocationInWindow(a);
+        ((View) card.getParent()).getLocationInWindow(c);
+        return new float[]{a[0] - c[0] - card.getLeft(), a[1] - c[1] - card.getTop(), from.getWidth() / w, from.getHeight() / hh};
     }
 
     /** Tutup kad tekan lama dengan mengecut balik ke jubin; tiada kad = tutup terus. */
@@ -1075,7 +1212,11 @@ public final class Cc {
         list = null;
         sheet.setClickable(false);
         card.animate().cancel();
-        card.animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(180).setInterpolator(LIFT)
+        float[] q = seat(card, anchor);
+        card.setPivotX(0);
+        card.setPivotY(0);
+        if (gerak != null) gerak.burst(anchor, -1);
+        card.animate().translationX(q[0]).translationY(q[1]).scaleX(q[2]).scaleY(q[3]).alpha(0f).setDuration(230).setInterpolator(CURTAIN)
                 .withEndAction(this::closeSheet).start();
     }
 
@@ -1188,6 +1329,7 @@ public final class Cc {
         sheet.setBackgroundColor(0);
         sheet.setClickable(true);
         final CcSlider big = new CcSlider(ctx);
+        big.spin = "bright".equals(t.id);
         big.setContentDescription(t.label());
         float v0;
         try { v0 = t.level.get(); } catch (Throwable e) { v0 = 0; }
@@ -1254,7 +1396,7 @@ public final class Cc {
         big.setTranslationY(ty - sy);
         big.setScaleX(tw / w);
         big.setScaleY(th / hgt);
-        t.setAlpha(0f);
+        gerak.hide(t, true);
         big.animate().translationX(0).translationY(0).scaleX(1f).scaleY(1f).setDuration(420)
                 .setInterpolator(new android.view.animation.OvershootInterpolator(0.9f)).start();
         content.animate().cancel();
@@ -1271,9 +1413,11 @@ public final class Cc {
             optsF.animate().cancel();
             optsF.animate().alpha(0f).setDuration(140).start();
             content.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(CURTAIN).start();
+            big.setPivotX(0);
+            big.setPivotY(0);
             big.animate().translationX(tx - sx).translationY(ty - sy).scaleX(tw / w).scaleY(th / hgt)
                     .setDuration(300).setInterpolator(CURTAIN).withEndAction(() -> {
-                        t.setAlpha(1f);
+                        if (gerak != null) gerak.hide(t, false);
                         t.refresh();
                         closeSheet();
                     }).start();
@@ -1447,7 +1591,7 @@ public final class Cc {
     private List<Tile> load() {
         android.content.SharedPreferences sp = Features.prefs(ctx);
         for (String k : PREF_LAYOUT_OLD) if (sp.contains(k)) sp.edit().remove(k).apply();   // gaya lama: mula semula sekali
-        String s = sp.getString(PREF_LAYOUT, DEFAULT_LAYOUT);
+        String s = sp.getString(Gaya.pref(Gaya.cur), Gaya.layout());
         List<Tile> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (String part : s.split(",")) {
@@ -1463,8 +1607,8 @@ public final class Cc {
                 seen.add(p[0]);
             } catch (Exception e) { Log.w(TAG, "susunan " + part, e); }
         }
-        if (out.isEmpty() && !DEFAULT_LAYOUT.equals(s)) {
-            Features.prefs(ctx).edit().remove(PREF_LAYOUT).apply();
+        if (out.isEmpty() && !Gaya.layout().equals(s)) {
+            Features.prefs(ctx).edit().remove(Gaya.pref(Gaya.cur)).apply();
             return load();
         }
         return out;
@@ -1477,13 +1621,13 @@ public final class Cc {
             if (b.length() > 0) b.append(',');
             b.append(t.id).append(':').append(t.w).append(':').append(t.h);
         }
-        Features.prefs(ctx).edit().putString(PREF_LAYOUT, b.toString()).apply();
+        Features.prefs(ctx).edit().putString(Gaya.pref(Gaya.cur), b.toString()).apply();
     }
 
     private static int defW(String id) {
         switch (id) {
             case "media": return 4;
-            case "conn": case "focus": case "bt": case "torch": case "dns": case "calc": case "game": return 2;
+            case "conn": case "focus": case "bt": case "torch": case "dns": case "calc": case "game": case "batt": case "ram": return 2;
             default: return 1;
         }
     }
@@ -1519,6 +1663,8 @@ public final class Cc {
             case "lock": return R.drawable.ic_m_lock;
             case "timer": return R.drawable.ic_m_timer;
             case "calc": return R.drawable.ic_m_calc;
+            case "batt": return R.drawable.ic_m_battery;
+            case "ram": return R.drawable.ic_m_memory;
             default: return R.drawable.ic_m_settings;
         }
     }
@@ -1738,6 +1884,9 @@ public final class Cc {
                     () -> launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)));
             case "settings": return action(id, w, hh, R.drawable.ic_m_settings, R.string.cc_t_settings,
                     () -> launch(new Intent(Settings.ACTION_SETTINGS)));
+            case "batt": return new Meter(this, id, w, hh, () -> launch(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)));
+            case "ram": return new Meter(this, id, w, hh,
+                    () -> launch(new Intent(ctx, my.cusrom.assistant.opt.OptimizeActivity.class)));
             default: return null;
         }
     }
@@ -2031,13 +2180,33 @@ public final class Cc {
     /** Lagu terakhir dimainkan (dalam memori proses), untuk disambung bila tiada sesi aktif. */
     private static Tile.Snap lastMedia;
     private static String lastKey;
+    /** Pemain yang dipilih dengan leretan; dilupakan bila panel ditutup. */
+    private android.media.session.MediaSession.Token chosen;
 
     private Tile.Media media() {
         return new Tile.Media() {
+            List<MediaController> all() {
+                List<MediaController> out = new ArrayList<>();
+                try {
+                    for (MediaController c : ctx.getSystemService(MediaSessionManager.class)
+                            .getActiveSessions(new ComponentName(ctx, NotifListener.class))) if (c.getMetadata() != null) out.add(c);
+                } catch (Throwable ignored) { }
+                return out;
+            }
+            @Override public int count() { return all().size(); }
+            @Override public void select(int dir) {
+                List<MediaController> l = all();
+                MediaController now = mc();
+                if (l.size() < 2 || now == null) return;
+                int at = 0;
+                for (int i = 0; i < l.size(); i++) if (l.get(i).getSessionToken().equals(now.getSessionToken())) at = i;
+                chosen = l.get((at + dir + l.size()) % l.size()).getSessionToken();
+            }
             MediaController mc() {
                 try {
                     MediaSessionManager m = ctx.getSystemService(MediaSessionManager.class);
                     List<MediaController> l = m.getActiveSessions(new ComponentName(ctx, NotifListener.class));
+                    if (chosen != null) for (MediaController c : l) if (chosen.equals(c.getSessionToken()) && c.getMetadata() != null) return c;
                     MediaController pick = null;
                     for (MediaController c : l) {
                         PlaybackState s = c.getPlaybackState();

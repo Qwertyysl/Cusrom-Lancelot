@@ -27,7 +27,10 @@ final class CcSlider extends View {
     private Listener listener;
     private long lastSend;
     private Runnable longPress;
-    private boolean held;
+    private boolean held, pressed;
+    /** Ikon berputar mengikut paras (kecerahan). */
+    boolean spin;
+    private float over;
     private final Runnable fireLong = () -> {
         if (dragging || longPress == null) return;
         held = true;   // nilai tidak berubah; lepas jari selepas ini tidak menghantar apa-apa
@@ -62,11 +65,16 @@ final class CcSlider extends View {
 
     @Override protected void onDraw(Canvas cv) {
         track.setColor(Cc.OFF);
-        fill.setColor(Cc.ON);
+        fill.setColor(Gaya.fill());
         int w = getWidth(), h = getHeight();
         float rad = Math.min(w, h) / 2f;
         if (getParent() instanceof Tile && getParent().getParent() instanceof CcGrid)
             rad = Math.min(rad, ((CcGrid) getParent().getParent()).cell / 2f);   // sama dengan Tile.radius()
+        if (Gaya.cur == Gaya.PIXEL) {
+            split(cv, w, h, Math.min(rad, Cc.dp(getContext(), 22)));
+            drawIcon(cv, w, h);
+            return;
+        }
         r.set(0, 0, w, h);
         clip.reset();
         clip.addRoundRect(r, rad, rad, Path.Direction.CW);
@@ -76,6 +84,34 @@ final class CcSlider extends View {
         if (vertical()) cv.drawRect(0, h - h * value, w, h, fill);
         else cv.drawRect(0, 0, w * value, h, fill);
         cv.restore();
+        drawIcon(cv, w, h);
+    }
+
+    /** Material 3: bahagian terisi, pemegang nipis dan baki, dipisahkan celah. */
+    private void split(Canvas cv, int w, int h, float rad) {
+        float d = getResources().getDisplayMetrics().density, len = vertical() ? h : w, in = 5 * d;
+        float gap = 5 * d, bar = (pressed ? 2.5f : 4) * d, room = gap * 2 + bar, a = (len - room) * value;
+        cv.save();
+        if (vertical()) {   // lukis sebagai melintang yang diputar: bawah = mula
+            cv.translate(0, h);
+            cv.rotate(-90);
+        }
+        float th = vertical() ? w : h;
+        if (a > 1) part(cv, 0, a, th, Math.min(rad, a / 2), Math.min(in, a / 2), fill);
+        if (len - a - room > 1) part(cv, a + room, len, th, Math.min(in, (len - a - room) / 2), Math.min(rad, (len - a - room) / 2), track);
+        r.set(a + gap, 0, a + gap + bar, th);
+        cv.drawRoundRect(r, bar / 2, bar / 2, fill);
+        cv.restore();
+    }
+
+    private void part(Canvas cv, float l, float e, float th, float ra, float rb, Paint p) {
+        r.set(l, 0, e, th);
+        clip.reset();
+        clip.addRoundRect(r, new float[]{ra, ra, rb, rb, rb, rb, ra, ra}, Path.Direction.CW);
+        cv.drawPath(clip, p);
+    }
+
+    private void drawIcon(Canvas cv, int w, int h) {
         if (icon != null) {
             int s = Cc.dp(getContext(), 26);
             int x, y;
@@ -90,9 +126,26 @@ final class CcSlider extends View {
                 covered = w * value >= x + s / 2f;
             }
             icon.setBounds(x, y, x + s, y + s);
-            icon.setTint(covered ? Cc.ON_FG : Cc.FG);
+            icon.setTint(covered ? Gaya.fillFg() : Cc.FG);
+            cv.save();
+            float k = 0.86f + 0.26f * value;
+            cv.scale(k, k, x + s / 2f, y + s / 2f);
+            if (spin) cv.rotate(value * 120, x + s / 2f, y + s / 2f);
             icon.draw(cv);
+            cv.restore();
         }
+    }
+
+    /** Ditarik melepasi hujung: bar menegang seperti getah (iOS dan Kapsul). */
+    private void stretch(float o) {
+        if (Gaya.cur == Gaya.PIXEL || (o == 0 && over == 0)) return;
+        over = o;
+        float z = Math.min(0.09f, Math.abs(o) * 0.14f), a = 1.04f * (1 + z), b = 1.04f * (1 - z * 0.55f);
+        animate().cancel();
+        setScaleX(vertical() ? b : a);
+        setScaleY(vertical() ? a : b);
+        if (vertical()) setTranslationY(-Math.signum(o) * z * getHeight() / 2);
+        else setTranslationX(Math.signum(o) * z * getWidth() / 2);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -106,6 +159,8 @@ final class CcSlider extends View {
                 startValue = value;
                 dragging = false;
                 held = false;
+                pressed = true;
+                over = 0;
                 if (longPress != null) postDelayed(fireLong, ViewConfiguration.getLongPressTimeout());
                 animate().scaleX(1.04f).scaleY(1.04f).setDuration(120).start();
                 return true;
@@ -120,6 +175,7 @@ final class CcSlider extends View {
                 }
                 if (dragging) {
                     value = clamp(startValue + d);
+                    stretch(startValue + d - value);
                     invalidate();
                     long now = System.currentTimeMillis();
                     if (listener != null && now - lastSend > 40) {
@@ -132,7 +188,10 @@ final class CcSlider extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(fireLong);
-                animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+                pressed = false;
+                invalidate();
+                animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(over != 0 ? 420 : 200)
+                        .setInterpolator(over != 0 ? Tile.SPRING : Tile.EASE).start();
                 if (dragging && !held && listener != null) listener.onValue(value, true);
                 dragging = false;
                 held = false;

@@ -8,6 +8,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.cc.Cc;
+import my.cusrom.assistant.cc.Gaya;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
@@ -19,6 +20,7 @@ import my.cusrom.assistant.ui.Ui;
  */
 public class NotifStyleActivity extends Activity {
     private Ui.Row island, pill, android, ccCusrom, ccAndroid;
+    private final Ui.Row[] looks = new Ui.Row[3];
     private LinearLayout islandTypes;
 
     @Override protected void onCreate(Bundle b) {
@@ -29,6 +31,14 @@ public class NotifStyleActivity extends Activity {
         LinearLayout c = Ui.group(root);
         ccCusrom = Ui.choice(c, getString(R.string.cc_style_cusrom), getString(R.string.cc_style_cusrom_sub), () -> setCc(true));
         ccAndroid = Ui.choice(c, getString(R.string.cc_style_android), getString(R.string.cc_style_android_sub), () -> setCc(false));
+        Ui.section(root, getString(R.string.cc_look));
+        LinearLayout lk = Ui.group(root);
+        int[][] ls = {{R.string.cc_look_ios, R.string.cc_look_ios_sub}, {R.string.cc_look_pixel, R.string.cc_look_pixel_sub},
+                {R.string.cc_look_pill, R.string.cc_look_pill_sub}};
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            looks[i] = Ui.choice(lk, getString(ls[i][0]), getString(ls[i][1]), () -> { Gaya.set(this, k); refresh(); });
+        }
         LinearLayout c2 = Ui.group(root);
         Ui.nav(c2, R.drawable.ic_m_edit, getString(R.string.cc_open), getString(R.string.cc_open_sub), () -> {
             if (Cc.openEditor()) finish();
@@ -107,5 +117,6 @@ public class NotifStyleActivity extends Activity {
         boolean cc = Cc.enabled(this);
         ccCusrom.mark(cc);
         ccAndroid.mark(!cc);
+        for (int i = 0; i < 3; i++) { looks[i].mark(Gaya.get(this) == i); looks[i].view.setAlpha(cc ? 1f : 0.5f); }
     }
 }

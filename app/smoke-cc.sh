@@ -149,11 +149,40 @@ semua_susun() {
   susun susun_rendah$1 "$A,media:4:1,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1,lock:1:1"
   susun susun_tiga$1 "$A,media:3:2,rec:1:1,saver:1:1,game:2:1"
 }
+# tiga rupa Pusat Kawalan: buka, tekan jubin, tekan lama, halaman media, dan spring mesti berhenti sendiri
+rupa() {   # akhiran
+  local k
+  for k in 0 1 2; do
+    sh settings put global cusrom_cc_look $k; adb logcat -c
+    sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 4
+    gambar rupa$k$1
+    adb logcat -d -s CusRomCC | grep -q "dibuka" || { echo "GAGAL: rupa $k$1 tidak dibuka"; FAIL=1; }
+    adb logcat -d -s CusRomSusun | grep -q "tenang 1.0" || { echo "GAGAL: rupa $k$1: animasi tidak berhenti"; FAIL=1; }
+    adb logcat -d -s CusRomSusun | grep media | tail -1 | grep -q MUAT || { echo "GAGAL: rupa $k$1: butang media tidak penuh"; FAIL=1; }
+    if [ -z "$1" ]; then
+      adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/w/u.xml
+      titik() { python3 -c "
+import re,sys
+m=re.search(r'content-desc=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', open('/tmp/w/u.xml').read())
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None" "$1"; }
+      local a b; a=$(titik "Auto-rotate"); b=$(titik "Private DNS|DNS"); echo "rupa $k: putar=$a dns=$b"
+      [ "$a" != None ] && { sh input tap $a; gambar rupa${k}_tekan; sh input tap $a; sleep 1; }
+      [ "$b" != None ] && { sh input swipe $b $b 900; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; sh input keyevent BACK; sleep 1; }
+      [ $k = 0 ] && { sh input swipe 540 1500 540 700 250; sleep 2; gambar rupa0_media; adb logcat -d -s CusRomCC | grep -q "halaman 2" || { echo "GAGAL: halaman media"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
+    fi
+    sh input keyevent BACK; sleep 1
+    adb logcat -d -s CusRomSusun | grep -q "tenang -0" || { echo "GAGAL: rupa $k$1 tidak tertutup"; FAIL=1; }
+  done
+  sh settings put global cusrom_cc_look 0
+}
+rupa ""
+sh cmd uimode night yes; sleep 3; rupa _gelap; sh cmd uimode night no; sleep 3
 semua_susun ""
 sh settings put system font_scale 1.3; sleep 3; susun susun_fon "$A,media:4:2,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1,lock:1:1"; sh settings put system font_scale 1.0; sleep 2
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3
 semua _landskap
+rupa _landskap
 semua_susun _landskap
 adb uninstall ujian.muzik >/dev/null
 sh settings put system user_rotation 0
