@@ -205,7 +205,14 @@ final class Pegas implements Choreographer.FrameCallback {
 
     private void finish(boolean end) {
         running = false;
-        if (android.util.Log.isLoggable("CusRomSusun", android.util.Log.DEBUG)) android.util.Log.d("CusRomSusun", "tenang " + goal);
+        if (android.util.Log.isLoggable("CusRomSusun", android.util.Log.DEBUG)) {
+            int[] at = new int[2];
+            if (goal == 1f) for (B b : items) if (b.v instanceof Tile) {   // ujian: titik tengah jubin
+                b.v.getLocationOnScreen(at);
+                android.util.Log.d("CusRomSusun", "titik " + ((Tile) b.v).id + " " + (at[0] + b.v.getWidth() / 2) + " " + (at[1] + b.v.getHeight() / 2));
+            }
+            android.util.Log.d("CusRomSusun", "tenang " + goal);
+        }
         Runnable r = end ? closed : null;
         if (end) closed = null;
         if (r != null) r.run();

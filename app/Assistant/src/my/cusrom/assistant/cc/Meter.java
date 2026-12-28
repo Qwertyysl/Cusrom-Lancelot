@@ -128,7 +128,7 @@ final class Meter extends Tile {
                 for (int i = wave ? 1 : 0; i >= 0; i--) {
                     path.rewind();
                     path.moveTo(0, 0);
-                    float x = w * v + i * 7 * d, a = wave ? 4 * d : 0;
+                    float x = v > 0.985f ? w + 12 * d : w * v + i * 7 * d, a = wave ? 4 * d : 0;
                     path.lineTo(x, 0);
                     for (float y = 0; y <= h + 6 * d; y += 6 * d)
                         path.lineTo(x + (float) Math.sin(y / d * 0.08f + t * (2 + i) + i * 2) * a, y);

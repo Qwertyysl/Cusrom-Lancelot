@@ -160,14 +160,11 @@ rupa() {   # akhiran
     adb logcat -d -s CusRomSusun | grep -q "tenang 1.0" || { echo "GAGAL: rupa $k$1: animasi tidak berhenti"; FAIL=1; }
     adb logcat -d -s CusRomSusun | grep media | tail -1 | grep -q MUAT || { echo "GAGAL: rupa $k$1: butang media tidak penuh"; FAIL=1; }
     if [ -z "$1" ]; then
-      adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/w/u.xml
-      titik() { python3 -c "
-import re,sys
-m=re.search(r'content-desc=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', open('/tmp/w/u.xml').read())
-print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None" "$1"; }
-      local a b; a=$(titik "Auto-rotate"); b=$(titik "Private DNS|DNS"); echo "rupa $k: putar=$a dns=$b"
-      [ "$a" != None ] && { sh input tap $a; gambar rupa${k}_tekan; sh input tap $a; sleep 1; }
-      [ "$b" != None ] && { sh input swipe $b $b 900; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; sh input keyevent BACK; sleep 1; }
+      # bukan uiautomator: ia mematikan servis aksesibiliti, jadi panel tertutup
+      titik() { adb logcat -d -s CusRomSusun | tr -d '\r' | grep -oE "titik $1 [0-9]+ [0-9]+" | tail -1 | cut -d' ' -f3-; }
+      local a b; a=$(titik rot); b=$(titik dns); [ -n "$a" ] && [ -n "$b" ] || { echo "GAGAL: rupa $k: jubin tidak dijumpai"; FAIL=1; }; echo "rupa $k: putar=$a dns=$b"
+      [ -n "$a" ] && { sh input tap $a; gambar rupa${k}_tekan; sh input tap $a; sleep 1; }
+      [ -n "$b" ] && { sh input swipe $b $b 900; gambar rupa${k}_kad; sleep 1; gambar rupa${k}_kad2; sh input keyevent BACK; sleep 1; }
       [ $k = 0 ] && { sh input swipe 540 1500 540 700 250; sleep 2; gambar rupa0_media; adb logcat -d -s CusRomCC | grep -q "halaman 2" || { echo "GAGAL: halaman media"; FAIL=1; }; sh input keyevent BACK; sleep 1; }
     fi
     sh input keyevent BACK; sleep 1
