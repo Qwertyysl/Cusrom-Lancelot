@@ -4,6 +4,9 @@ use crate::par;
 use crate::stack::{argb, Plane, Rules, Stack};
 use std::fmt::Write;
 
+/// Piksel setiap langkah render().
+const SPAN: usize = 32;
+
 struct Tone {
     /// Jumlah Y -> tahap keluaran.
     level: Vec<u8>,
@@ -105,17 +108,26 @@ impl Night {
             let y = y0 + r;
             let ys = &st.y[y * w..][..w];
             let uv = &t.uv[(y / 2).min(st.ch - 1) * cw..][..cw];
-            for (x, o) in line.iter_mut().enumerate() {
-                let s = usize::from(ys[x]);
-                let lum = i32::from(t.level[s]);
-                // tepu ikut gandaan setempat, dikurangkan sedikit dalam bayang (hingar)
-                let k = t.ratio[s] * if lum < 40 { 0.75 } else { 0.95 };
-                let [u, v] = uv[(x / 2).min(cw - 1)]
-                    .map(|c| ((f32::from(c) / n - 128.0) * k) as i32 as f32);
-                let r = lum + (1.402 * v) as i32;
-                let g = lum - (0.344 * u + 0.714 * v) as i32;
-                let b = lum + (1.772 * u) as i32;
-                *o = argb(r.clamp(0, 255), g.clamp(0, 255), b.clamp(0, 255));
+            // jadual dahulu, kemudian aritmetik sahaja: gelung kedua divektorkan
+            for (i, o) in line.chunks_mut(SPAN).enumerate() {
+                let (mut lum, mut k, mut u, mut v) = ([0i32; SPAN], [0f32; SPAN], [0f32; SPAN], [0f32; SPAN]);
+                for x in 0..o.len() {
+                    let s = usize::from(ys[i * SPAN + x]);
+                    (lum[x], k[x]) = (i32::from(t.level[s]), t.ratio[s]);
+                    let c = uv[((i * SPAN + x) / 2).min(cw - 1)];
+                    (u[x], v[x]) = (f32::from(c[0]), f32::from(c[1]));
+                }
+                let mut p = [0i32; SPAN];
+                for x in 0..SPAN {
+                    // tepu ikut gandaan setempat, dikurangkan sedikit dalam bayang (hingar)
+                    let (lum, k) = (lum[x], k[x] * if lum[x] < 40 { 0.75 } else { 0.95 });
+                    let [u, v] = [u[x], v[x]].map(|c| ((c / n - 128.0) * k) as i32 as f32);
+                    let r = lum + (1.402 * v) as i32;
+                    let g = lum - (0.344 * u + 0.714 * v) as i32;
+                    let b = lum + (1.772 * u) as i32;
+                    p[x] = argb(r.clamp(0, 255), g.clamp(0, 255), b.clamp(0, 255));
+                }
+                o.copy_from_slice(&p[..o.len()]);
             }
         });
         true

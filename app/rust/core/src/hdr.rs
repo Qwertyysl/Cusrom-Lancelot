@@ -15,28 +15,24 @@ const SIGMA: f64 = 0.4f32 as f64; // stop
 const SELF_W: f32 = 0.04;
 
 struct Tables {
-    degamma: Vec<f32>,
-    engamma: Vec<u8>,
+    // saiz tetap: indeks yang dihadkan tidak memerlukan semakan sempadan
+    degamma: Box<[f32; 255 * GQ + 1]>,
+    engamma: Box<[u8; OUTQ + 1]>,
 }
 
 impl Tables {
     fn new() -> Tables {
-        let lut = |n: usize, f: &dyn Fn(f64) -> f64| -> Vec<f32> {
-            (0..=n).map(|i| f(i as f64) as f32).collect()
-        };
         Tables {
-            degamma: lut(255 * GQ, &|i| {
-                let v = i / (255 * GQ) as f64;
-                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-            }),
-            engamma: (0..=OUTQ)
-                .map(|i| {
-                    let l = i as f64 / OUTQ as f64;
-                    let g = if l <= 0.0031308 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
-                    let g = g + 0.08 * g * (1.0 - g) * (2.0 * g - 1.0); // kontras S ringan
-                    (g.clamp(0.0, 1.0) * 255.0 + 0.5).floor() as u8
-                })
-                .collect(),
+            degamma: Box::new(std::array::from_fn(|i| {
+                let v = i as f64 / (255 * GQ) as f64;
+                (if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }) as f32
+            })),
+            engamma: Box::new(std::array::from_fn(|i| {
+                let l = i as f64 / OUTQ as f64;
+                let g = if l <= 0.0031308 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+                let g = g + 0.08 * g * (1.0 - g) * (2.0 * g - 1.0); // kontras S ringan
+                (g.clamp(0.0, 1.0) * 255.0 + 0.5).floor() as u8
+            })),
         }
     }
 
@@ -46,9 +42,15 @@ impl Tables {
         self.degamma[((v * GQ as f32 + 0.5) as i32).clamp(0, 255 * GQ as i32) as usize]
     }
 
+    /// `linear` / `encode` bagi SPAN piksel: indeks dikira serentak, jadual dibaca kemudian.
     #[inline]
-    fn encode(&self, l: f32) -> i32 {
-        self.engamma[((l * OUTQ as f32 + 0.5) as i32).clamp(0, OUTQ as i32) as usize].into()
+    fn linear_span(&self, v: &[f32; SPAN]) -> [f32; SPAN] {
+        v.map(|v| ((v * GQ as f32 + 0.5) as i32).clamp(0, 255 * GQ as i32)).map(|i| self.degamma[(i as usize).min(255 * GQ)])
+    }
+
+    #[inline]
+    fn encode_span(&self, l: &[f32; SPAN]) -> [i32; SPAN] {
+        l.map(|l| ((l * OUTQ as f32 + 0.5) as i32).clamp(0, OUTQ as i32)).map(|i| self.engamma[(i as usize).min(OUTQ)].into())
     }
 }
 
@@ -187,18 +189,30 @@ impl Hdr {
         par::each(px.chunks(2 * stride).zip(ys).zip(us.zip(vs)), || (), |_, ((px, y), (u, v))| {
             let (pa, pb) = (&px[..w], &px[stride..][..w]);
             let (ya, yb) = y.split_at_mut(w);
-            for x in 0..cw {
-                let (mut su, mut sv) = (0i32, 0i32);
+            // blok SPAN x 2 piksel: kecerahan dan jumlah warna dikira serentak, kemudian dipasangkan
+            for x0 in (0..cw).step_by(SPAN / 2) {
+                let m = (cw - x0).min(SPAN / 2);
+                let (mut su, mut sv) = ([0i32; SPAN], [0i32; SPAN]);
                 for (row, out) in [(pa, &mut *ya), (pb, &mut *yb)] {
-                    for i in [2 * x, 2 * x + 1] {
-                        let [r, g, b] = rgb(row[i]);
-                        out[i] = (0.299 * r + 0.587 * g + 0.114 * b + 0.5) as u8; // `as` mengapit ke 255
-                        su += (-0.168736 * r - 0.331264 * g + 0.5 * b) as i32;
-                        sv += (0.5 * r - 0.418688 * g - 0.081312 * b) as i32;
+                    let mut p = [0i32; SPAN];
+                    p[..2 * m].copy_from_slice(&row[2 * x0..][..2 * m]);
+                    let mut l = [0u8; SPAN];
+                    for x in 0..SPAN {
+                        let [r, g, b] = rgb(p[x]);
+                        // 0.5..=255.5: penukaran terus sama dengan `as u8`
+                        l[x] = (0.299 * r + 0.587 * g + 0.114 * b + 0.5) as i32 as u8;
+                        su[x] += (-0.168736 * r - 0.331264 * g + 0.5 * b) as i32;
+                        sv[x] += (0.5 * r - 0.418688 * g - 0.081312 * b) as i32;
                     }
+                    out[2 * x0..][..2 * m].copy_from_slice(&l[..2 * m]);
                 }
-                u[x] = (128 + jround(su as f32 / 4.0)).clamp(0, 255) as u8;
-                v[x] = (128 + jround(sv as f32 / 4.0)).clamp(0, 255) as u8;
+                for (o, s) in [(&mut *u, &su), (&mut *v, &sv)] {
+                    let mut c = [0u8; SPAN / 2];
+                    for (c, s) in c.iter_mut().zip(s.as_chunks::<2>().0) {
+                        *c = (128 + jround((s[0] + s[1]) as f32 / 4.0)).clamp(0, 255) as u8;
+                    }
+                    o[x0..][..m].copy_from_slice(&c[..m]);
+                }
             }
         });
     }
@@ -295,13 +309,16 @@ impl Hdr {
                 let x0 = i * SPAN;
                 let n = o.len();
                 let mut lin = [[0f32; SPAN]; 3];
-                for x in 0..n {
-                    let [u, v] = uv[(x0 + x) / 2].map(|c| f32::from(c) * inv - 128.0);
-                    let c = rgb(f32::from(ys[x0 + x]) * inv, u, v);
-                    for (l, c) in lin.iter_mut().zip(c) {
-                        l[x] = t.linear(c);
-                    }
+                let (mut py, mut pu, mut pv) = ([0u16; SPAN], [0u16; SPAN], [0u16; SPAN]);
+                py[..n].copy_from_slice(&ys[x0..][..n]);
+                for (i, c) in uv[x0 / 2..][..n.div_ceil(2)].iter().enumerate() {
+                    (pu[2 * i], pu[2 * i + 1], pv[2 * i], pv[2 * i + 1]) = (c[0], c[0], c[1], c[1]);
                 }
+                for x in 0..SPAN {
+                    let [u, v] = [pu[x], pv[x]].map(|c| f32::from(c) * inv - 128.0);
+                    [lin[0][x], lin[1][x], lin[2][x]] = rgb(f32::from(py[x]) * inv, u, v);
+                }
+                lin.iter_mut().for_each(|l| *l = t.linear_span(l));
                 let mut pl = [0f32; SPAN];
                 for x in 0..SPAN {
                     pl[x] = log2(luma([lin[0][x], lin[1][x], lin[2][x]]).max(1e-6));
@@ -342,8 +359,9 @@ impl Hdr {
                         lin[i][x] = c[i] * k;
                     }
                 }
+                let e = [t.encode_span(&lin[0]), t.encode_span(&lin[1]), t.encode_span(&lin[2])];
                 for (x, o) in o.iter_mut().enumerate() {
-                    *o = pack([t.encode(lin[0][x]), t.encode(lin[1][x]), t.encode(lin[2][x])]);
+                    *o = pack([e[0][x], e[1][x], e[2][x]]);
                 }
             }
         });

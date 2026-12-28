@@ -20,6 +20,20 @@ impl Plane<'_> {
     fn at(&self, x: usize, y: usize) -> u8 {
         self.data[y * self.rs + x * self.ps]
     }
+
+    /// Piksel `x..x + out.len()` baris `y` tanpa jarak piksel. NV21/NV12 (ps = 2) disalin dengan arahan nyahselang.
+    fn baris(&self, x: usize, y: usize, out: &mut [u8]) {
+        let Some(akhir) = out.len().checked_sub(1) else { return };
+        let s = &self.data[y * self.rs + x * self.ps..][..akhir * self.ps + 1];
+        match self.ps {
+            1 => out.copy_from_slice(s),
+            2 => {
+                out.iter_mut().zip(s.as_chunks::<2>().0).for_each(|(o, p)| *o = p[0]);
+                out[akhir] = s[akhir * 2];
+            }
+            n => out.iter_mut().zip(s.iter().step_by(n)).for_each(|(o, p)| *o = *p),
+        }
+    }
 }
 
 /// Beza antara HDR+ dan malam.
@@ -64,6 +78,9 @@ pub fn zeroed<T: Clone + Default>(n: usize) -> Option<Vec<T>> {
     v.resize(n, T::default());
     Some(v)
 }
+
+/// Baris kroma setiap giliran.
+const JALUR: usize = 16;
 
 /// Anjakan (x, y) dalam piksel.
 type Shift = (i32, i32);
@@ -133,22 +150,23 @@ impl Stack {
         }
         if self.n == 0 {
             self.ref_small = self.small(y);
-            for (r, o) in self.ref_y.chunks_exact_mut(w).enumerate() {
-                for (x, o) in o.iter_mut().enumerate() {
-                    *o = y.at(x, r);
+            let Stack { ref_y, y: sy, ref_uv, u: su, v: sv, .. } = self;
+            par::each(ref_y.chunks_mut(w * JALUR).zip(sy.chunks_mut(w * JALUR)).enumerate(), || (), |_, (i, (rf, acc))| {
+                for (r, (rf, acc)) in rf.chunks_exact_mut(w).zip(acc.chunks_exact_mut(w)).enumerate() {
+                    y.baris(0, i * JALUR + r, rf);
+                    acc.iter_mut().zip(&*rf).for_each(|(o, &r)| *o = r.into());
                 }
-            }
-            for (r, o) in self.ref_uv.chunks_exact_mut(cw).enumerate() {
-                for (x, o) in o.iter_mut().enumerate() {
-                    *o = [u.at(x, r), v.at(x, r)];
+            });
+            let uv = su.chunks_mut(cw * JALUR).zip(sv.chunks_mut(cw * JALUR)).zip(ref_uv.chunks_mut(cw * JALUR));
+            par::each(uv.enumerate(), || [vec![0u8; cw], vec![0u8; cw]], |[lu, lv], (i, ((au, av), rf))| {
+                for (r, ((au, av), rf)) in au.chunks_exact_mut(cw).zip(av.chunks_exact_mut(cw)).zip(rf.chunks_exact_mut(cw)).enumerate() {
+                    u.baris(0, i * JALUR + r, lu);
+                    v.baris(0, i * JALUR + r, lv);
+                    for (((au, av), rf), (&u, &v)) in au.iter_mut().zip(av).zip(rf).zip(lu.iter().zip(&*lv)) {
+                        (*au, *av, *rf) = (u.into(), v.into(), [u, v]);
+                    }
                 }
-            }
-            for (o, &r) in self.y.iter_mut().zip(&self.ref_y) {
-                *o = r.into();
-            }
-            for ((ou, ov), r) in self.u.iter_mut().zip(&mut self.v).zip(&self.ref_uv) {
-                (*ou, *ov) = (r[0].into(), r[1].into());
-            }
+            });
             self.n = 1;
             return Some(Added { dx: 0, dy: 0, rejected: 0 });
         }
@@ -186,20 +204,25 @@ impl Stack {
         });
         let (cdx, cdy) = (dx / 2, dy / 2);
         let limit = self.rules.chroma;
-        let uv = self.u.chunks_mut(cw).zip(self.v.chunks_mut(cw)).zip(self.ref_uv.chunks(cw));
-        par::each(uv.enumerate(), || (), |_, (r, ((au, av), rf))| {
-            let sy = (r as i32 + cdy).clamp(0, ch as i32 - 1) as usize;
-            for (x, ((au, av), rf)) in au.iter_mut().zip(av).zip(rf).enumerate() {
-                let sx = x as i32 + cdx;
-                let mut p = *rf;
-                if sx >= 0 && sx < cw as i32 {
-                    let q = [u.at(sx as usize, sy), v.at(sx as usize, sy)];
-                    if q.iter().zip(rf).all(|(a, b)| (i32::from(*a) - i32::from(*b)).abs() <= limit) {
-                        p = q;
-                    }
+        // lajur yang mempunyai piksel sepadan; tepi yang terkeluar mengambil rujukan
+        let (a, b) = ((-cdx).clamp(0, cw as i32) as usize, (cw as i32 - cdx).clamp(0, cw as i32) as usize);
+        let uv = self.u.chunks_mut(cw * JALUR).zip(self.v.chunks_mut(cw * JALUR)).zip(self.ref_uv.chunks(cw * JALUR));
+        par::each(uv.enumerate(), || [vec![0u8; cw], vec![0u8; cw]], |[lu, lv], (i, ((au, av), rf))| {
+            for (r, ((au, av), rf)) in au.chunks_exact_mut(cw).zip(av.chunks_exact_mut(cw)).zip(rf.chunks_exact(cw)).enumerate() {
+                let sy = ((i * JALUR + r) as i32 + cdy).clamp(0, ch as i32 - 1) as usize;
+                if a < b {
+                    let x = (a as i32 + cdx) as usize;
+                    u.baris(x, sy, &mut lu[a..b]);
+                    v.baris(x, sy, &mut lv[a..b]);
                 }
-                *au += u16::from(p[0]);
-                *av += u16::from(p[1]);
+                for x in (0..a).chain(b.max(a)..cw) {
+                    [lu[x], lv[x]] = rf[x];
+                }
+                for (((au, av), rf), (&u, &v)) in au.iter_mut().zip(av).zip(rf).zip(lu.iter().zip(&*lv)) {
+                    let dekat = (i32::from(u.abs_diff(rf[0])) <= limit) & (i32::from(v.abs_diff(rf[1])) <= limit);
+                    *au += u16::from(if dekat { u } else { rf[0] });
+                    *av += u16::from(if dekat { v } else { rf[1] });
+                }
             }
         });
         self.n += 1;
@@ -240,20 +263,24 @@ impl Stack {
     pub fn smooth_uv(&self) -> Option<Vec<[u16; 2]>> {
         let (cw, ch) = (self.cw, self.ch);
         let mut out = zeroed::<[u16; 2]>(cw * ch)?;
-        par::rows(&mut out, cw, || (), |_, y, row| {
+        par::rows(&mut out, cw, || vec![[0u32; 2]; cw], |lajur, y, row| {
+            // jumlah menegak dahulu, kemudian tiga lajur; pembahagi tetap menjadi pendaraban
             let ys = y.saturating_sub(1)..=(y + 1).min(ch - 1);
-            for (x, o) in row.iter_mut().enumerate() {
-                let (x0, x1) = (x.saturating_sub(1), (x + 1).min(cw - 1));
-                let (mut s, mut c) = ([0u32; 2], 0);
-                for yy in ys.clone() {
-                    for i in yy * cw + x0..=yy * cw + x1 {
-                        s[0] += u32::from(self.u[i]);
-                        s[1] += u32::from(self.v[i]);
-                        c += 1;
-                    }
+            let nb = ys.end() - ys.start() + 1;
+            lajur.fill([0; 2]);
+            for yy in ys {
+                for ((l, &u), &v) in lajur.iter_mut().zip(&self.u[yy * cw..]).zip(&self.v[yy * cw..]) {
+                    *l = [l[0] + u32::from(u), l[1] + u32::from(v)];
                 }
-                *o = [(s[0] / c) as u16, (s[1] / c) as u16];
             }
+            let tepi = |a: [u32; 2], b: [u32; 2]| [0, 1].map(|i| ((a[i] + b[i]) / (2 * nb as u32)) as u16);
+            fn dalam<const C: u32>(row: &mut [[u16; 2]], l: &[[u32; 2]]) {
+                for (o, w) in row.iter_mut().zip(l.array_windows::<3>()) {
+                    *o = [((w[0][0] + w[1][0] + w[2][0]) / C) as u16, ((w[0][1] + w[1][1] + w[2][1]) / C) as u16];
+                }
+            }
+            if nb == 3 { dalam::<9>(&mut row[1..], lajur) } else { dalam::<6>(&mut row[1..], lajur) }
+            (row[0], row[cw - 1]) = (tepi(lajur[0], lajur[1]), tepi(lajur[cw - 2], lajur[cw - 1]));
         });
         Some(out)
     }

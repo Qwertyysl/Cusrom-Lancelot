@@ -4,7 +4,7 @@ use crate::par;
 
 /// Sisi masukan rangkaian.
 pub const SIDE: usize = 320;
-/// Lajur dan saluran keluar yang dikira serentak oleh `Nombor::darab`.
+/// Lajur dan saluran keluar yang dikira serentak oleh `darab`.
 const LANE: usize = 16;
 const KUMP: usize = 8;
 /// Tap setiap blok: panel dan pemberat blok itu kekal dalam cache L1 sepanjang semua saluran keluar.
@@ -43,12 +43,12 @@ pub struct Net {
 /// Penimbal yang diguna semula antara lapisan: setiap peruntukan besar (sehingga 26 MB) dikosongkan halaman demi halaman
 /// oleh kernel, dan itu memakan masa hampir sebanyak pengiraannya.
 #[derive(Default)]
-struct Gudang<T> {
+struct Gudang {
     bebas: Vec<Vec<f32>>,
-    kerja: Vec<Kerja<T>>,
+    kerja: Vec<Kerja>,
 }
 
-impl<T> Gudang<T> {
+impl Gudang {
     /// `n` nombor dengan isi lama; pemanggil menulis kesemuanya.
     fn ambil(&mut self, n: usize) -> Vec<f32> {
         let muat = (0..self.bebas.len()).filter(|&i| self.bebas[i].capacity() >= n).min_by_key(|&i| self.bebas[i].capacity());
@@ -65,11 +65,10 @@ impl<T> Gudang<T> {
 
 /// Ruang kerja satu thread, juga diguna semula.
 #[derive(Default)]
-struct Kerja<T> {
+struct Kerja {
     lin: Vec<f32>,
-    siap: Vec<T>,
     tmp: Vec<f32>,
-    panel: Vec<[T; LANE]>,
+    panel: Vec<[f32; LANE]>,
     keluar: Vec<f32>,
     acc: Vec<[[f32; LANE]; KUMP]>,
 }
@@ -81,90 +80,50 @@ fn half(h: u16) -> f32 {
     f32::from_bits(v.to_bits() | s)
 }
 
-/// a * b + c; arahan fmla pada ARM, biasa pada hos (libm fma perisian sangat perlahan).
-#[inline(always)]
-fn fma(a: f32, b: f32, c: f32) -> f32 {
-    if cfg!(any(target_arch = "aarch64", target_feature = "fma")) { a.mul_add(b, c) } else { a * b + c }
-}
-
-/// Jenis nombor dalam gelung konvolusi. Pemproses telefon (A75/A55) mendarab dua kali lebih banyak nombor 16-bit
-/// setiap arahan, dan pemberat model memang disimpan 16-bit; pemproses tanpa arahan itu menggunakan f32.
-trait Nombor: Copy + Default + Send + Sync {
-    fn pek(src: &[f32], dst: &mut [Self]);
-    /// acc[j][x] += jumlah p[t][x] * w[t][j]
-    /// # Safety
-    /// Pemproses mesti menyokong arahan jenis ini (`separuh()` untuk F16).
-    unsafe fn darab(p: &[[Self; LANE]], w: &[[Self; KUMP]], acc: &mut [[f32; LANE]; KUMP]);
-}
-
-impl Nombor for f32 {
-    fn pek(src: &[f32], dst: &mut [f32]) {
-        dst.copy_from_slice(src);
+/// acc[j][x] += jumlah p[t][x] * w[t][j]
+#[cfg(target_arch = "aarch64")]
+fn darab(p: &[[f32; LANE]], w: &[[f32; KUMP]], acc: &mut [[f32; LANE]; KUMP]) {
+    use std::arch::aarch64::*;
+    // 8 saluran x 8 lajur dalam 16 daftar: dua muatan data dan dua muatan pemberat bagi setiap 16 pendaraban
+    for l in 0..LANE / 8 {
+        // SAFETY: NEON sentiasa ada pada aarch64; setiap muatan kekal dalam tatasusunan bersaiz tetap.
+        unsafe {
+            let mut a: [[float32x4_t; 2]; KUMP] =
+                std::array::from_fn(|j| [vld1q_f32(acc[j].as_ptr().add(l * 8)), vld1q_f32(acc[j].as_ptr().add(l * 8 + 4))]);
+            for (v, m) in p.iter().zip(w) {
+                let (x, y) = (vld1q_f32(v.as_ptr().add(l * 8)), vld1q_f32(v.as_ptr().add(l * 8 + 4)));
+                let (m0, m1) = (vld1q_f32(m.as_ptr()), vld1q_f32(m.as_ptr().add(4)));
+                macro_rules! satu { ($m:ident $o:literal $($i:literal)*) => { $(
+                    a[$o + $i][0] = vfmaq_laneq_f32::<$i>(a[$o + $i][0], x, $m);
+                    a[$o + $i][1] = vfmaq_laneq_f32::<$i>(a[$o + $i][1], y, $m);
+                )* } }
+                satu!(m0 0 0 1 2 3);
+                satu!(m1 4 0 1 2 3);
+            }
+            for (o, a) in acc.iter_mut().zip(a) {
+                vst1q_f32(o.as_mut_ptr().add(l * 8), a[0]);
+                vst1q_f32(o.as_mut_ptr().add(l * 8 + 4), a[1]);
+            }
+        }
     }
-    unsafe fn darab(p: &[[f32; LANE]], w: &[[f32; KUMP]], acc: &mut [[f32; LANE]; KUMP]) {
-        // 4 saluran x 8 lajur serentak: muat dalam 16 daftar
-        for q in 0..KUMP / 4 {
-            for l in 0..LANE / 8 {
-                let mut a: [[f32; 8]; 4] = std::array::from_fn(|j| std::array::from_fn(|x| acc[q * 4 + j][l * 8 + x]));
-                for (v, m) in p.iter().zip(w) {
-                    for (r, &m) in a.iter_mut().zip(&m[q * 4..q * 4 + 4]) {
-                        for (x, &s) in r.iter_mut().zip(&v[l * 8..l * 8 + 8]) {
-                            *x = fma(m, s, *x);
-                        }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn darab(p: &[[f32; LANE]], w: &[[f32; KUMP]], acc: &mut [[f32; LANE]; KUMP]) {
+    // 4 saluran x 8 lajur serentak: muat dalam 16 daftar
+    for q in 0..KUMP / 4 {
+        for l in 0..LANE / 8 {
+            let mut a: [[f32; 8]; 4] = std::array::from_fn(|j| std::array::from_fn(|x| acc[q * 4 + j][l * 8 + x]));
+            for (v, m) in p.iter().zip(w) {
+                for (r, &m) in a.iter_mut().zip(&m[q * 4..q * 4 + 4]) {
+                    for (x, &s) in r.iter_mut().zip(&v[l * 8..l * 8 + 8]) {
+                        *x += m * s;
                     }
                 }
-                a.iter().enumerate().for_each(|(j, r)| acc[q * 4 + j][l * 8..l * 8 + 8].copy_from_slice(r));
             }
+            a.iter().enumerate().for_each(|(j, r)| acc[q * 4 + j][l * 8..l * 8 + 8].copy_from_slice(r));
         }
     }
-}
-
-#[cfg(target_arch = "aarch64")]
-#[derive(Clone, Copy, Default)]
-#[repr(transparent)]
-struct F16(u16);
-
-#[cfg(target_arch = "aarch64")]
-impl Nombor for F16 {
-    fn pek(src: &[f32], dst: &mut [F16]) {
-        use std::arch::aarch64::*;
-        let (s, d) = (src.chunks(4), dst.chunks_mut(4));
-        for (s, d) in s.zip(d) {
-            let mut t = [0f32; 4];
-            t[..s.len()].copy_from_slice(s);
-            let mut o = [F16(0); 4];
-            // SAFETY: NEON sentiasa ada pada aarch64; kedua-dua tatasusunan 4 unsur.
-            unsafe { vst1_u16(o.as_mut_ptr().cast(), vreinterpret_u16_f16(vcvt_f16_f32(vld1q_f32(t.as_ptr())))) };
-            d.copy_from_slice(&o[..d.len()]);
-        }
-    }
-    #[target_feature(enable = "neon,fp16")]
-    unsafe fn darab(p: &[[F16; LANE]], w: &[[F16; KUMP]], acc: &mut [[f32; LANE]; KUMP]) {
-        use std::arch::aarch64::*;
-        // jumlah satu blok sahaja dalam f16, kemudian ditambah kepada f32: ralat pembundaran tidak terkumpul
-        let z = vreinterpretq_f16_u16(vdupq_n_u16(0));
-        let mut a = [[z; 2]; KUMP];
-        for (v, m) in p.iter().zip(w) {
-            let (l, h) = (vreinterpretq_f16_u16(vld1q_u16(v.as_ptr().cast())), vreinterpretq_f16_u16(vld1q_u16(v.as_ptr().add(8).cast())));
-            let m = vreinterpretq_f16_u16(vld1q_u16(m.as_ptr().cast()));
-            macro_rules! satu { ($($j:literal)*) => { $( a[$j][0] = vfmaq_laneq_f16::<$j>(a[$j][0], l, m); a[$j][1] = vfmaq_laneq_f16::<$j>(a[$j][1], h, m); )* } }
-            satu!(0 1 2 3 4 5 6 7);
-        }
-        for (r, a) in acc.iter_mut().zip(a) {
-            for (i, v) in [vcvt_f32_f16(vget_low_f16(a[0])), vcvt_f32_f16(vget_high_f16(a[0])), vcvt_f32_f16(vget_low_f16(a[1])), vcvt_f32_f16(vget_high_f16(a[1]))].into_iter().enumerate() {
-                let q = r.as_mut_ptr().add(i * 4);
-                vst1q_f32(q, vaddq_f32(vld1q_f32(q), v));
-            }
-        }
-    }
-}
-
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-fn separuh() -> bool {
-    #[cfg(target_arch = "aarch64")]
-    return std::arch::is_aarch64_feature_detected!("fp16");
-    #[cfg(not(target_arch = "aarch64"))]
-    false
 }
 
 impl Net {
@@ -229,15 +188,7 @@ impl Net {
 
     /// `x`: 3 x SIDE x SIDE ternormal. Pulang peta sebelum sigmoid, SIDE x SIDE.
     pub fn run(&self, x: Vec<f32>) -> Option<Vec<f32>> {
-        #[cfg(target_arch = "aarch64")]
-        if separuh() && std::env::var_os("UKUR_F32").is_none() {
-            return self.jalan::<F16>(x);
-        }
-        self.jalan::<f32>(x)
-    }
-
-    fn jalan<T: Nombor>(&self, x: Vec<f32>) -> Option<Vec<f32>> {
-        let mut gd = Gudang::<T> { bebas: vec![], kerja: vec![] };
+        let mut gd = Gudang::default();
         let mut t: Vec<Tensor> = vec![Tensor::default(); self.last.len()];
         // tensor yang membentuk Concat rujukan
         let mut bahagian: Vec<Vec<usize>> = vec![vec![]; self.last.len()];
@@ -294,7 +245,7 @@ impl Net {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn conv<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+fn conv(gd: &mut Gudang, a: &[&[f32]], n: usize, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
     if k == 3 && dil == 1 && n >= 40 && n.is_multiple_of(JUBIN) && a.len() * cout >= 256 {
         wino(gd, a, n, cout, relu, w, b)
     } else {
@@ -330,13 +281,13 @@ fn berat_titik(g: [f32; 3]) -> [f32; TITIK] {
 
 /// Konvolusi 3x3 (pad 1) melalui Winograd. Setiap giliran ialah beberapa baris jubin; jubinnya disusun dalam panel LANE dan
 /// `darab` yang sama seperti konvolusi terus mendarab saluran bagi setiap satu daripada 36 titik.
-fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+fn wino(gd: &mut Gudang, a: &[&[f32]], n: usize, cout: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
     const F: usize = TITIK * TITIK;
     let cin = a.len();
     let nt = n / JUBIN;
     let ng = cout.div_ceil(KUMP);
     // pemberat[titik][kumpulan][masuk][KUMP]
-    let mut pw = vec![[T::default(); KUMP]; F * ng * cin];
+    let mut pw = vec![[0f32; KUMP]; F * ng * cin];
     for (o, wo) in w.chunks_exact(cin * 9).enumerate() {
         for (c, g) in wo.as_chunks::<9>().0.iter().enumerate() {
             let baris: [_; 3] = std::array::from_fn(|i| berat_titik([g[i * 3], g[i * 3 + 1], g[i * 3 + 2]]));
@@ -345,9 +296,7 @@ fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu
                 let k = berat_titik([baris[0][j], baris[1][j], baris[2][j]]);
                 (0..TITIK).for_each(|i| v[i * TITIK + j] = k[i]);
             }
-            let mut t = [T::default(); F];
-            T::pek(&v, &mut t);
-            t.iter().enumerate().for_each(|(f, t)| pw[(f * ng + o / KUMP) * cin + c][o % KUMP] = *t);
+            v.iter().enumerate().for_each(|(f, t)| pw[(f * ng + o / KUMP) * cin + c][o % KUMP] = *t);
         }
     }
     let mut out = gd.ambil(cout * n * n);
@@ -367,7 +316,7 @@ fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu
             let mut k = sedia.lock().ok().and_then(|mut s| s.pop()).unwrap_or_default();
             k.lin.resize(TITIK * (n + 2), 0.0);
             k.tmp.resize(F * tl, 0.0);
-            k.panel.resize(F * np * cin, [T::default(); LANE]);
+            k.panel.resize(F * np * cin, [0f32; LANE]);
             k.keluar.resize(F * cout * tl, 0.0);
             k.acc.resize(ng, [[0.0; LANE]; KUMP]);
             k
@@ -410,7 +359,7 @@ fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu
                 }
                 for (f, t) in tmp.chunks_exact(tl).enumerate() {
                     for (p, t) in t.as_chunks::<LANE>().0.iter().enumerate() {
-                        T::pek(t, &mut panel[(f * np + p) * cin + c]);
+                        panel[(f * np + p) * cin + c] = *t;
                     }
                 }
             }
@@ -419,8 +368,7 @@ fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu
                     acc.fill([[0.0; LANE]; KUMP]);
                     for (i, blok) in panel[(f * np + p) * cin..][..cin].chunks(BLOK).enumerate() {
                         for (g, acc) in acc.iter_mut().enumerate() {
-                            // SAFETY: F16 hanya dipilih selepas `separuh()` mengesahkan arahannya.
-                            unsafe { T::darab(blok, &pw[(f * ng + g) * cin + i * BLOK..][..blok.len()], acc) };
+                            darab(blok, &pw[(f * ng + g) * cin + i * BLOK..][..blok.len()], acc);
                         }
                     }
                     for (o, v) in acc.as_flattened().iter().enumerate().take(cout) {
@@ -456,7 +404,7 @@ fn wino<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, relu
 
 /// Konvolusi: bagi setiap baris keluaran, jiran disusun dalam panel LANE lajur, kemudian KUMP saluran keluar serentak.
 #[allow(clippy::too_many_arguments)]
-fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
+fn terus(gd: &mut Gudang, a: &[&[f32]], n: usize, cout: usize, k: usize, dil: usize, relu: bool, w: &[f32], b: &[f32]) -> Tensor {
     let taps = a.len() * k * k;
     let pad = dil * (k / 2);
     let mut out = gd.ambil(cout * n * n);
@@ -466,11 +414,9 @@ fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: 
         rows[i % n].push(r);
     }
     // pemberat: KUMP saluran keluar bersebelahan
-    let mut pw = vec![[T::default(); KUMP]; cout.div_ceil(KUMP) * taps];
-    let mut wt = vec![T::default(); taps];
+    let mut pw = vec![[0f32; KUMP]; cout.div_ceil(KUMP) * taps];
     for (o, wo) in w.chunks_exact(taps).enumerate() {
-        T::pek(wo, &mut wt);
-        for (t, v) in wt.iter().enumerate() {
+        for (t, v) in wo.iter().enumerate() {
             pw[o / KUMP * taps + t][o % KUMP] = *v;
         }
     }
@@ -483,12 +429,11 @@ fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: 
             let mut k = sedia.lock().ok().and_then(|mut s| s.pop()).unwrap_or_default();
             k.lin.resize(lebar, 0.0);
             k.lin.fill(0.0);
-            k.siap.resize(lebar, T::default());
-            k.panel.resize(taps * np, [T::default(); LANE]);
+            k.panel.resize(taps * np, [0f32; LANE]);
             k.acc.resize(ng, [[0.0; LANE]; KUMP]);
             k
         },
-        |Kerja { lin: line, siap, panel, acc, .. }, (y, mut dst)| {
+        |Kerja { lin: line, panel, acc, .. }, (y, mut dst)| {
             for t in 0..taps {
                 let (c, ky, kx) = (t / (k * k), t / k % k, t % k);
                 let sy = (y + ky * dil).wrapping_sub(pad);
@@ -498,10 +443,9 @@ fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: 
                     } else {
                         line.fill(0.0);
                     }
-                    T::pek(line, siap);
                 }
                 for p in 0..np {
-                    let s = &siap[kx * dil + p * LANE..];
+                    let s = &line[kx * dil + p * LANE..];
                     let m = s.len().min(LANE);
                     panel[p * taps + t][..m].copy_from_slice(&s[..m]);
                 }
@@ -510,8 +454,7 @@ fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: 
                 acc.fill([[0.0; LANE]; KUMP]);
                 for (i, blok) in pan.chunks(BLOK).enumerate() {
                     for (g, acc) in acc.iter_mut().enumerate() {
-                        // SAFETY: F16 hanya dipilih selepas `separuh()` mengesahkan arahannya.
-                        unsafe { T::darab(blok, &pw[g * taps + i * BLOK..][..blok.len()], acc) };
+                        darab(blok, &pw[g * taps + i * BLOK..][..blok.len()], acc);
                     }
                 }
                 let end = n.min((p + 1) * LANE);
@@ -528,7 +471,7 @@ fn terus<T: Nombor>(gd: &mut Gudang<T>, a: &[&[f32]], n: usize, cout: usize, k: 
     Tensor { ch: cout, side: n, d: out }
 }
 
-fn pool<T>(gd: &mut Gudang<T>, a: &Tensor) -> Tensor {
+fn pool(gd: &mut Gudang, a: &Tensor) -> Tensor {
     let (n, m) = (a.side, a.side.div_ceil(2));
     let mut d = gd.ambil(a.ch * m * m);
     par::rows_on(par::berbaloi(a.ch * m * m * 4), &mut d, m, || (), |_, i, row| {
@@ -555,7 +498,7 @@ fn taps(from: usize, to: usize) -> Vec<(usize, usize, f32)> {
         .collect()
 }
 
-fn resize<T>(gd: &mut Gudang<T>, a: &Tensor, m: usize) -> Tensor {
+fn resize(gd: &mut Gudang, a: &Tensor, m: usize) -> Tensor {
     let (n, t) = (a.side, taps(a.side, m));
     let mut d = gd.ambil(a.ch * m * m);
     if m == n {
@@ -635,7 +578,7 @@ pub fn detect(net: &Net, px: &[u8], w: usize, h: usize, stride: usize) -> Option
 }
 
 /// Purata kotak jejari `r` (tepi dipotong) bagi N saluran serentak: baris dahulu, kemudian lajur.
-fn kotak<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[f32; N]> {
+pub(crate) fn kotak<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[f32; N]> {
     let n = |i: usize, len: usize| ((i + r).min(len - 1) - i.saturating_sub(r) + 1) as f32;
     let tambah = |a: &mut [f32; N], b: &[f32; N]| a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
     let tolak = |a: &mut [f32; N], b: &[f32; N]| a.iter_mut().zip(b).for_each(|(a, b)| *a -= b);
@@ -782,8 +725,8 @@ mod tests {
             let (w, b) = (noise(cin * cout * k * k, 9), noise(cout, 11));
             let e = naive(&a, cout, k, dil, &w, &b);
             // penimbal kotor daripada lapisan lain tidak boleh mengubah hasil
-            fn kira<T: Nombor>(ch: &[&[f32]], side: usize, cout: usize, k: usize, dil: usize, w: &[f32], b: &[f32]) -> Vec<f32> {
-                let mut gd = Gudang::<T> { bebas: vec![vec![f32::NAN; cout * side * side]], kerja: vec![] };
+            fn kira(ch: &[&[f32]], side: usize, cout: usize, k: usize, dil: usize, w: &[f32], b: &[f32]) -> Vec<f32> {
+                let mut gd = Gudang { bebas: vec![vec![f32::NAN; cout * side * side]], kerja: vec![] };
                 let r = conv(&mut gd, ch, side, cout, k, dil, true, w, b);
                 gd.pulang(r.d);
                 conv(&mut gd, ch, side, cout, k, dil, true, w, b).d
@@ -794,13 +737,7 @@ mod tests {
                 println!("{side} {cin} {cout} {k} {dil}: ralat terbesar {m:.4}, rms {s:.4}");
                 assert!(r.len() == e.len() && m < had && s < rms, "{side} {cin} {cout} {k} {dil}: {m} {s}");
             };
-            semak(kira::<f32>(&ch, side, cout, k, dil, &w, &b), 1e-3, 1e-4);
-            // f16: jumlah separa di sini mencapai 8..16, jadi setiap langkah membundar sehingga 2^-8 dan 64 langkah satu blok
-            // memberi sisihan kira-kira 0.02. Lajur atau pemberat yang tersilap memberi ralat beberapa unit.
-            #[cfg(target_arch = "aarch64")]
-            if separuh() {
-                semak(kira::<F16>(&ch, side, cout, k, dil, &w, &b), 0.3, 0.05);
-            }
+            semak(kira(&ch, side, cout, k, dil, &w, &b), 1e-3, 1e-4);
         }
     }
 

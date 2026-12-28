@@ -105,30 +105,33 @@ pub fn tone(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize) -> Option
     if w < 8 || h < 8 || mask.len() != w * h || stride < w * 4 || px.len() < stride * (h - 1) + w * 4 {
         return None;
     }
-    let solid: Vec<f32> = mask.iter().map(|&a| ((a as f32 - 236.0) / 19.0).max(0.0)).collect();
+    // (r, g, b) x pejal dan pejal: empat saluran dipuratakan serentak
+    let mut isi = vec![[0f32; 4]; w * h];
+    par::rows(&mut isi, w, || (), |_, y, row| {
+        for ((o, p), &a) in row.iter_mut().zip(px[y * stride..].as_chunks::<4>().0).zip(&mask[y * w..]) {
+            let k = ((a as f32 - 236.0) / 19.0).max(0.0);
+            *o = [p[0] as f32 * k, p[1] as f32 * k, p[2] as f32 * k, k];
+        }
+    });
     // dua jejari: dekat untuk tepi biasa, jauh untuk rambut yang tiada piksel pejal berhampiran
     let near = (w.min(h) / 200).max(2);
-    let avg = |r: usize| {
-        let s = subject::boxed(&solid, w, h, r);
-        let c = [0, 1, 2].map(|c| {
-            let v: Vec<f32> = (0..w * h).map(|i| px[i / w * stride + i % w * 4 + c] as f32 * solid[i]).collect();
-            subject::boxed(&v, w, h, r)
-        });
-        (s, c)
-    };
-    let (a, b) = (avg(near), avg(near * 5));
-    let d = (0..w * h).map(|i| {
-        if b.0[i] <= 1e-4 {
-            return [0.0; 4];
+    let (a, b) = (subject::kotak(&isi, w, h, near), subject::kotak(&isi, w, h, near * 5));
+    let mut d = isi;
+    par::rows(&mut d, w, || (), |_, y, row| {
+        for ((o, a), b) in row.iter_mut().zip(&a[y * w..]).zip(&b[y * w..]) {
+            if b[3] <= 1e-4 {
+                *o = [0.0; 4];
+                continue;
+            }
+            let k = (a[3] * 12.0).min(1.0);
+            let c = [0, 1, 2].map(|c| {
+                let far = b[c] / b[3];
+                if a[3] > 1e-4 { a[c] / a[3] * k + far * (1.0 - k) } else { far }
+            });
+            *o = [c[0], c[1], c[2], 1.0];
         }
-        let k = (a.0[i] * 12.0).min(1.0);
-        let c = [0, 1, 2].map(|c| {
-            let far = b.1[c][i] / b.0[i];
-            if a.0[i] > 1e-4 { a.1[c][i] / a.0[i] * k + far * (1.0 - k) } else { far }
-        });
-        [c[0], c[1], c[2], 1.0]
     });
-    Some(Tone { w, h, d: d.collect() })
+    Some(Tone { w, h, d })
 }
 
 /// Potong `px` (saiz penuh) di tempatnya: alfa dari `mask` dan warna tepi dari `t`, kedua-duanya boleh lebih kecil
@@ -180,12 +183,8 @@ pub fn above(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mu
     for _ in 0..3 {
         let r = (w / 14).max(1) as isize;
         // purata bergerak mendatar kemudian menegak, tepi diulang
-        for y in 0..band {
-            blur(&soft[y * w * 4..], &mut tmp[y * w * 4..], w, 4, r);
-        }
-        for x in 0..w {
-            blur(&tmp[x * 4..], &mut soft[x * 4..], band, w * 4, r);
-        }
+        par::rows(&mut tmp, w * 4, || (), |_, y, row| blur(&soft[y * w * 4..][..w * 4], row, w, r));
+        lajur(&tmp, &mut soft, band, w * 4, r);
     }
     for y in 0..pad {
         let d = pad - 1 - y;
@@ -200,17 +199,39 @@ pub fn above(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mu
     true
 }
 
-/// Purata bergerak `n` piksel (4 saluran) pada langkah `step`.
-fn blur(src: &[f32], out: &mut [f32], n: usize, step: usize, r: isize) {
-    let at = |i: isize| i.clamp(0, n as isize - 1) as usize * step;
+/// Purata bergerak `n` piksel (4 saluran) sebaris.
+fn blur(src: &[f32], out: &mut [f32], n: usize, r: isize) {
+    let at = |i: isize| i.clamp(0, n as isize - 1) as usize;
     let k = 1.0 / (2 * r + 1) as f32;
-    for c in 0..4 {
-        let mut sum: f32 = (-r..=r).map(|i| src[at(i) + c]).sum();
-        for i in 0..n as isize {
-            out[at(i) + c] = sum * k;
-            sum += src[at(i + r + 1) + c] - src[at(i - r) + c];
-        }
+    let (src, out) = (src.as_chunks::<4>().0, out.as_chunks_mut::<4>().0);
+    let mut sum = src[0].map(|_| -0.0f32);
+    (-r..=r).for_each(|i| (0..4).for_each(|c| sum[c] += src[at(i)][c]));
+    for i in 0..n as isize {
+        out[i as usize] = sum.map(|v| v * k);
+        let (a, b) = (src[at(i + r + 1)], src[at(i - r)]);
+        (0..4).for_each(|c| sum[c] += a[c] - b[c]);
     }
+}
+
+/// Purata bergerak menegak bagi `h` baris selebar `n` nombor; jumlah semua lajur satu jalur bergerak serentak.
+fn lajur(src: &[f32], out: &mut [f32], h: usize, n: usize, r: isize) {
+    const JALUR: usize = 256;
+    let at = |i: isize| i.clamp(0, h as isize - 1) as usize;
+    let k = 1.0 / (2 * r + 1) as f32;
+    let mut jalur: Vec<Vec<&mut [f32]>> = (0..n.div_ceil(JALUR)).map(|_| Vec::with_capacity(h)).collect();
+    for row in out.chunks_exact_mut(n).take(h) {
+        row.chunks_mut(JALUR).enumerate().for_each(|(i, c)| jalur[i].push(c));
+    }
+    par::each(jalur.into_iter().enumerate(), || (), |_, (j, col)| {
+        let baris = |i: isize| &src[at(i) * n + j * JALUR..][..JALUR.min(n - j * JALUR)];
+        let mut sum = [-0.0f32; JALUR];
+        (-r..=r).for_each(|i| sum.iter_mut().zip(baris(i)).for_each(|(s, v)| *s += v));
+        for (i, o) in col.into_iter().enumerate() {
+            let i = i as isize;
+            o.iter_mut().zip(&sum).for_each(|(o, s)| *o = s * k);
+            sum.iter_mut().zip(baris(i + r + 1)).zip(baris(i - r)).for_each(|((s, a), b)| *s += a - b);
+        }
+    });
 }
 
 /// Latar tanpa subjek: kawasan subjek (dan pinggirnya) diisi daripada persekitaran, kasar ke halus.
@@ -226,33 +247,31 @@ pub fn fill(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut
         h: usize,
         d: Vec<[f32; 4]>,
     }
-    let mut lv = vec![Level {
-        w,
-        h,
-        d: (0..w * h)
-            .map(|i| {
-                let k = 1.0 - (wide[i] * 40.0 - 0.4).clamp(0.0, 1.0);
-                let p = &px[i / w * stride + i % w * 4..][..3];
-                [p[0] as f32 * k, p[1] as f32 * k, p[2] as f32 * k, k]
-            })
-            .collect(),
-    }];
+    let mut d = vec![[0f32; 4]; w * h];
+    par::rows(&mut d, w, || (), |_, y, row| {
+        for ((o, p), a) in row.iter_mut().zip(px[y * stride..].as_chunks::<4>().0).zip(&wide[y * w..]) {
+            let k = 1.0 - (a * 40.0 - 0.4).clamp(0.0, 1.0);
+            *o = [p[0] as f32 * k, p[1] as f32 * k, p[2] as f32 * k, k];
+        }
+    });
+    let mut lv = vec![Level { w, h, d }];
     while let Some(l) = lv.last().filter(|l| l.w > 2 || l.h > 2) {
         let (nw, nh) = (l.w.div_ceil(2), l.h.div_ceil(2));
         let mut d = vec![[0f32; 4]; nw * nh];
-        for y in 0..l.h {
-            for x in 0..l.w {
-                let o = &mut d[y / 2 * nw + x / 2];
-                (0..4).for_each(|c| o[c] += l.d[y * l.w + x][c]);
+        par::rows_on(par::berbaloi(l.w * l.h * 4), &mut d, nw, || (), |_, y, row| {
+            for s in l.d.chunks_exact(l.w).skip(2 * y).take(2) {
+                for (o, p) in row.iter_mut().zip(s.chunks(2)) {
+                    p.iter().for_each(|p| (0..4).for_each(|c| o[c] += p[c]));
+                }
             }
-        }
-        for o in &mut d {
-            // berat tepu pada 1: satu piksel latar yang sah sudah cukup untuk blok itu
-            if o[3] > 1.0 {
-                let k = 1.0 / o[3];
-                o.iter_mut().for_each(|v| *v *= k);
+            for o in row {
+                // berat tepu pada 1: satu piksel latar yang sah sudah cukup untuk blok itu
+                if o[3] > 1.0 {
+                    let k = 1.0 / o[3];
+                    o.iter_mut().for_each(|v| *v *= k);
+                }
             }
-        }
+        });
         lv.push(Level { w: nw, h: nh, d });
     }
     let mut up = lv.pop().unwrap_or(Level { w: 1, h: 1, d: vec![[0.0; 4]] });
@@ -260,7 +279,7 @@ pub fn fill(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut
     while let Some(mut l) = lv.pop() {
         let (uw, uh) = (up.w, up.h);
         let u = &up.d;
-        par::rows(&mut l.d, l.w, || (), |_, y, row| {
+        par::rows_on(par::berbaloi(l.w * l.h * 4), &mut l.d, l.w, || (), |_, y, row| {
             let fy = ((y as f32 + 0.5) / 2.0 - 0.5).clamp(0.0, uh as f32 - 1.0);
             let (y0, ty) = (fy as usize, fy.fract());
             let y1 = (y0 + 1).min(uh - 1);
@@ -281,13 +300,13 @@ pub fn fill(px: &[u8], stride: usize, mask: &[u8], w: usize, h: usize, out: &mut
         });
         up = l;
     }
-    for (y, row) in out.chunks_mut(os).take(h).enumerate() {
+    par::each(out.chunks_mut(os).take(h).enumerate(), || (), |_, (y, row)| {
         for (x, o) in row[..w * 4].chunks_exact_mut(4).enumerate() {
             let d = up.d[y * w + x];
             (0..3).for_each(|c| o[c] = (d[c] + 0.5).clamp(0.0, 255.0) as u8);
             o[3] = 255;
         }
-    }
+    });
     true
 }
 
