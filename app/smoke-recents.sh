@@ -69,12 +69,13 @@ gaya() {
 }
 gelap() { local g; sh cmd uimode night yes; sleep 3; for g in 1 3; do sh settings put global cusrom_recents $g; sleep 1; sh input keyevent KEYCODE_APP_SWITCH; sleep 3; gambar gelap$g; sh input keyevent 3; sleep 1; done; sh cmd uimode night no; sleep 3; }
 landskap() {
-  local g; sh settings put system user_rotation 1; sleep 2
+  local g
   for g in 1 2 3; do
-    sh settings put global cusrom_recents $g; sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 4; adb logcat -c
+    sh settings put global cusrom_recents $g; sh settings put system user_rotation 0; sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 2
+    sh settings put system user_rotation 1; sleep 4; adb logcat -c
     tarik $((T/2)) $((W-6)) $((T/2)) $((W*45/100)) 0.8; sleep 3; gambar "landskap$g"
     log | grep "masuk gaya" | tail -1; log | grep -q "putaran [1-9]" || gagal "gaya $g: Recents landskap tidak menghadap pengguna"
-    [ $g = 2 ] || { sh input swipe $((T/2)) $((W/2)) $((T/2)) $((W/2)) 900; sleep 1.5; gambar "landskap${g}_menu"; sh input keyevent 4; sleep 1; }
+    [ $g = 2 ] || { sh input swipe $((W/2)) $((T/2)) $((W/2)) $((T/2)) 900; sleep 1.5; gambar "landskap${g}_menu"; log | grep -q "menu " || gagal "menu landskap gaya $g tidak keluar"; sh input keyevent 4; sleep 1; }
     sh input keyevent 3; sleep 2
   done
   sh settings put system user_rotation 0; sleep 3
