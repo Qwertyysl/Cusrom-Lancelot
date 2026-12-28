@@ -43,13 +43,13 @@ public final class HistoryActivity extends Activity {
 
     private void build() {
         p = Pal.of(this);
-        getWindow().setStatusBarColor(p.wall != null ? 0 : p.bg);
-        getWindow().setNavigationBarColor(p.wall != null ? 0 : p.bg);
+        getWindow().setStatusBarColor(p.bg);
+        getWindow().setNavigationBarColor(p.bg);
         getWindow().getDecorView().setSystemUiVisibility(p.dark ? 0
                 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        p.fill(root);
+        root.setBackgroundColor(p.bg);
         root.setFitsSystemWindows(true);
         ImageView clear = p.iconBtn(this, R.drawable.ic_delete_sweep, getString(R.string.history_clear), 0, p.onv, 48);
         clear.setOnClickListener(v -> askClear());

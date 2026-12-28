@@ -15,8 +15,6 @@ sh appops set $G MANAGE_MEDIA allow
 sh settings put system accelerometer_rotation 0
 sh am start -W -n my.cusrom.assistant/.HubActivity >/dev/null 2>&1; sleep 3
 
-source "$(dirname "$0")/uji-kaca.sh"
-uji_kaca "$(dirname "$0")" "$D" || FAIL=1
 # enjin muat turun ROM pada Android sebenar (tindanan HTTP Android berbeza daripada JVM)
 uji_muat_turun() {
   local T=/tmp/ujidl JAR BT
@@ -150,24 +148,7 @@ buka "$G/.EditActivity $FOTO"; sleep 5; tekan Adjust 1; gambar edit_landskap
 buka "$G/.CutActivity $FOTO"; siap; gambar potong_landskap
 buka "$G/.VideoActivity $KLIP"; sleep 6; gambar video_landskap
 sh settings put system user_rotation 0; sleep 2
-echo "== kertas dinding 3D"
-adb logcat -c
-# melalui menu Galeri sendiri: kebenaran foto diberi seperti pada peranti (root tidak boleh memberi kebenaran URI)
-buka "$G/.ViewerActivity $FOTO"; sleep 3; tekan More 2; tekan "3D wallpaper" 4
-for i in $(seq 15); do adb logcat -d -s CusRom3D | grep -q lapisan && break; sleep 2; done; sleep 2; gambar dinding3d_editor
-adb logcat -d -s CusRom3D | tail -5
-adb logcat -d -s CusRom3D | grep -q lapisan || gagal "lapisan 3D tidak dibuat"
-sh settings put system user_rotation 1; sleep 4; gambar dinding3d_landskap; sh settings put system user_rotation 0; sleep 4
-# tanpa keistimewaan ROM, Apply membuka pratonton Android yang menjalankan servis sebenar
-tekan Apply 14; gambar dinding3d_kiri
-adb logcat -d -s CusRom3D | tail -8
-adb logcat -d -s CusRom3D | grep -q "enjin: gambar true + subjek" || gagal "enjin 3D tidak memuatkan pemandangan"
-adb emu sensor set acceleration 4:8:4 >/dev/null; sleep 1; gambar dinding3d_condong
-adb emu sensor set acceleration -4:8:4 >/dev/null; sleep 1; gambar dinding3d_kanan
-adb logcat -d -s CusRomGal CusRomLock | tail -30
-# dalam emulator app ini bukan app sistem: satu-satunya sebab yang boleh diterima untuk gagal memasang ialah kebenaran itu
-P=$(adb logcat -d -s CusRom3D | grep -A2 "W CusRom3D: pasang"); echo "$P" | cut -c1-240 | head -4
-adb logcat -d -s CusRom3D | grep -q "dipasang true" || echo "$P" | grep -q "SET_WALLPAPER_COMPONENT" || gagal "kertas dinding 3D gagal dipasang kerana sebab lain"
+adb logcat -d -s CusRomGal | tail -20
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo RANAP; adb logcat -d -b crash | tail -40; FAIL=1; fi
 kill $EMU 2>/dev/null
 exit $FAIL

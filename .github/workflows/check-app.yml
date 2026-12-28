@@ -22,7 +22,6 @@ jobs:
           cargo build --release --locked --manifest-path repack/romtool/Cargo.toml
           python3 repack/tests/test_romtool.py repack/romtool/target/release/romtool
           python3 repack/tests/test_profile.py
-          python3 repack/tests/test_apkglass.py
       - name: Objek Rust kernel selamat dipaut
         run: |
           git init -q ksrc && git -C ksrc apply --include='*.rs' "$PWD/kernel/patches/0003-cusrom-torch-pwm-rust.patch"

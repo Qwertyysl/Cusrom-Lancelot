@@ -34,7 +34,6 @@ dependencies = [
 name = "cusassistant"
 version = "0.1.0"
 dependencies = [
- "cusrom-bitmap",
  "cusrom-core",
  "jni",
 ]

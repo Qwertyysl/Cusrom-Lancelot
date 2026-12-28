@@ -2,7 +2,6 @@ package my.cusrom.gallery;
 
 import android.app.Activity;
 import android.app.WallpaperManager;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.graphics.drawable.ColorDrawable;
@@ -250,20 +249,9 @@ public class ViewerActivity extends Activity implements Pager.Listener {
         if (it.video) s.row(R.drawable.ic_frame, getString(R.string.save_frame), null, () -> frame(it));
         else {
             s.row(R.drawable.ic_wallpaper, getString(R.string.wallpaper), null, () -> wallpaper(it));
-            suite(s, it, "wall.Wall3dActivity", R.drawable.ic_wallpaper, R.string.wall3d, R.string.wall3d_sub);
-            // SystemUI menetapkan nilai ini bila lapisan jam kaca sudah dimuat
-            if (android.provider.Settings.Global.getInt(getContentResolver(), "cusrom_lock_capable", 0) == 1)
-                suite(s, it, "lock.LockScreenActivity", R.drawable.ic_lock, R.string.lockscreen, R.string.lockscreen_sub);
         }
         s.row(R.drawable.ic_open, getString(R.string.open_with), null, () -> Actions.send(this, it, Intent.ACTION_VIEW, R.string.open_with));
         s.show();
-    }
-
-    /** Halaman Assistant CusRom yang menerima foto; tiada baris jika app itu tiada. */
-    private void suite(U.Sheet s, Media.Item it, String page, int icon, int name, int sub) {
-        Intent k = new Intent().setComponent(new ComponentName("my.cusrom.assistant", "my.cusrom.assistant." + page))
-                .setData(it.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        if (getPackageManager().resolveActivity(k, 0) != null) s.row(icon, getString(name), getString(sub), () -> Actions.go(this, k));
     }
 
     private void wallpaper(Media.Item it) {

@@ -64,12 +64,6 @@
     <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
     <!-- Ikon bertema: provider grid_control Trebuchet (signature|privileged -> privapp whitelist) -->
     <uses-permission android:name="android.permission.BIND_WALLPAPER" />
-    <!-- latar kaca: kertas dinding dikecilkan dan dikaburkan (GlassProvider) -->
-    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
-    <!-- editor skrin kunci: pasang kertas dinding skrin kunci (normal) -->
-    <uses-permission android:name="android.permission.SET_WALLPAPER" />
-    <!-- kertas dinding 3D dipasang terus dari editornya (signature|privileged -> privapp whitelist) -->
-    <uses-permission android:name="android.permission.SET_WALLPAPER_COMPONENT" />
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
     <!-- CusRom Optimize: kosongkan cache semua app (signature|privileged) & tutup app latar (normal) -->
     <uses-permission android:name="android.permission.CLEAR_APP_CACHE" />
@@ -240,9 +234,6 @@
         <provider android:name=".about.LogShare$Provider" android:authorities="my.cusrom.assistant.logs"
             android:exported="false" android:grantUriPermissions="true" />
 
-        <!-- Latar kaca untuk Kamera, Browser dan laci app; pemanggil disemak dalam GlassProvider.enforce() -->
-        <provider android:name=".cc.GlassProvider" android:authorities="my.cusrom.assistant.glass" android:exported="true" />
-
         <!-- Carian Settings: indeks semua ciri CusRom (SettingsIntelligence) -->
         <provider android:name=".SearchProvider" android:authorities="my.cusrom.assistant.search"
             android:exported="true" android:grantUriPermissions="true" android:multiprocess="false"
@@ -404,19 +395,6 @@
             android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
-        </service>
-        <activity android:name=".lock.LockScreenActivity" android:label="@string/lockscr_title" android:exported="true"
-            android:permission="my.cusrom.permission.SUITE"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
-            android:theme="@style/Theme.Assistant" />
-        <!-- exported: dibuka oleh Galeri dan butang tetapan pemilih kertas dinding Android -->
-        <activity android:name=".wall.Wall3dActivity" android:label="@string/w3_title" android:exported="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
-            android:theme="@style/Theme.Assistant" />
-        <service android:name=".wall.Wall3dService" android:label="@string/w3_title" android:exported="true"
-            android:permission="android.permission.BIND_WALLPAPER">
-            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
-            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wall3d" />
         </service>
         <activity android:name=".notif.NotifStyleActivity" android:label="@string/uiux_title"
             android:exported="false" android:theme="@style/Theme.Assistant" />

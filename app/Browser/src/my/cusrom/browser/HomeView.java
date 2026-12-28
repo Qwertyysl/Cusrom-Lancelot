@@ -52,7 +52,7 @@ final class HomeView extends ScrollView {
         this.st = st;
         this.host = host;
         setFillViewport(true);
-        if (p.wall == null) setBackgroundColor(p.bg);   // kaca: latar akar kelihatan
+        setBackgroundColor(p.bg);
         build();
     }
 

@@ -236,7 +236,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         Pal.reflow(this);
         if (pseudoFull && !Pal.land(this)) exitPseudo();   // kembali potret: keluar skrin penuh landskap
         Pal np = Pal.of(this);
-        boolean themeChanged = np.dark != pal.dark || np.bg != pal.bg || (np.wall == null) != (pal.wall == null);
+        boolean themeChanged = np.dark != pal.dark || np.bg != pal.bg;
         pal = np;
         if (fullView != null && (themeChanged || Pal.land(this) != builtLand)) {
             // skrin penuh video: jangan bina semula (paparan video akan tertinggal dalam bekas lama
@@ -347,7 +347,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         boolean land = Pal.land(this);
         builtLand = land;
         root = new FrameLayout(this);
-        pal.fill(root);
+        root.setBackgroundColor(pal.bg);
         LinearLayout colm = new LinearLayout(this);
         colm.setOrientation(LinearLayout.VERTICAL);
         root.addView(colm, new FrameLayout.LayoutParams(-1, -1));
@@ -367,7 +367,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Pal.dp(this, land ? 6 : 12), Pal.dp(this, 6), Pal.dp(this, land ? 6 : 12), Pal.dp(this, 6));
-        if (pal.wall == null) bar.setBackgroundColor(pal.bg);
+        bar.setBackgroundColor(pal.bg);
         if (land) {
             navBack = navBtn(R.drawable.ic_back, R.string.back, this::back);
             navFwd = navBtn(R.drawable.ic_forward, R.string.forward, this::forward);
@@ -443,12 +443,12 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(pal.pri));
-        progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(pal.wall != null ? 0 : pal.bg));
+        progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(pal.bg));
         progress.setVisibility(View.INVISIBLE);
         colm.addView(progress, new LinearLayout.LayoutParams(-1, Pal.dp(this, 3)));
 
         content = new FrameLayout(this);
-        if (pal.wall == null) content.setBackgroundColor(pal.bg);
+        content.setBackgroundColor(pal.bg);
         colm.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         homeView = new HomeView(this, pal, store, this);
 
@@ -1200,7 +1200,7 @@ public final class BrowserActivity extends Activity implements HomeView.Host {
         tabsIncog = incog && Glue.incognitoSupported();
         if (tabsView == null) {
             tabsView = new FrameLayout(this);
-            pal.fill(tabsView);
+            tabsView.setBackgroundColor(pal.bg);
             tabsView.setClickable(true);
             root.addView(tabsView, root.indexOfChild(full), new FrameLayout.LayoutParams(-1, -1));
         }

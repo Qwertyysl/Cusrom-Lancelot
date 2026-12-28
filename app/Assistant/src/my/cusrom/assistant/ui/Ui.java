@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
 import my.cusrom.assistant.R;
-import my.cusrom.glass.GlassKit;
 
 /**
  * Kit UI "Material 3 Expressive" tanpa AndroidX: warna dinamik dari wallpaper (system_accent*),
@@ -44,8 +43,6 @@ public final class Ui {
         public int primary, onPrimary, primaryC, onPrimaryC, secondaryC, onSecondaryC, tertiaryC, onTertiaryC;
         public int error;
         public boolean dark;
-        /** Halaman ini memakai latar kaca: surface dan surfaceHi lut cahaya. */
-        public boolean glass;
 
         public int container(int tone) {
             switch (tone) {
@@ -107,27 +104,7 @@ public final class Ui {
             p.onTertiaryC = col(c, android.R.color.system_accent3_100);
             p.error = 0xFFFFB4AB;
         }
-        p.glass = c instanceof Activity && glass((Activity) c, p);
-        if (p.glass) {
-            p.surface = GlassKit.card(p.dark);
-            p.surfaceHi = GlassKit.cardHi(p.dark);
-        }
         return p;
-    }
-
-    /** Pasang latar kaca pada halaman penuh (sekali bagi setiap aktiviti); dialog dan tetingkap lut cahaya kekal. */
-    private static boolean glass(Activity a, Pal p) {
-        View decor = a.getWindow().getDecorView();
-        Object done = decor.getTag(R.id.glass_page);
-        if (done == null) {
-            android.content.res.TypedArray t = a.obtainStyledAttributes(new int[] {
-                    android.R.attr.windowIsTranslucent, android.R.attr.windowIsFloating});
-            boolean plain = !t.getBoolean(0, false) && !t.getBoolean(1, false);
-            t.recycle();
-            done = plain && GlassKit.page(a, p.bg, p.dark);
-            decor.setTag(R.id.glass_page, done);
-        }
-        return (Boolean) done;
     }
 
     private static int col(Context c, int id) { return c.getColor(id); }
@@ -143,21 +120,15 @@ public final class Ui {
 
     public static Typeface medium() { return Typeface.create(Typeface.DEFAULT, 500, false); }
 
-    /** Warna lut cahaya dalam halaman kaca mendapat tepi bercahaya. */
-    static GradientDrawable shape(Context c) {
-        return c instanceof Activity && Boolean.TRUE.equals(((Activity) c).getWindow().getDecorView().getTag(R.id.glass_page))
-                ? new GlassKit.Pane(isDark(c)) : new GradientDrawable();
-    }
-
     static GradientDrawable rounded(Context c, int color, float r) {
-        GradientDrawable g = shape(c);
+        GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(dp(c, r));
         return g;
     }
 
     static GradientDrawable corners(Context c, int color, float top, float bottom) {
-        GradientDrawable g = shape(c);
+        GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         float t = dp(c, top), b = dp(c, bottom);
         g.setCornerRadii(new float[]{t, t, t, t, b, b, b, b});
@@ -166,8 +137,7 @@ public final class Ui {
 
     /** Latar dengan riak sentuhan. */
     public static Drawable ripple(Context c, Drawable content, int onColor) {
-        Drawable mask = GlassKit.mask(content);
-        return new RippleDrawable(ColorStateList.valueOf(alpha(onColor, 0.12f)), content, mask != null ? mask : content);
+        return new RippleDrawable(ColorStateList.valueOf(alpha(onColor, 0.12f)), content, content);
     }
 
     public static TextView text(Context c, String s, float sp, int color, boolean bold) {
@@ -194,14 +164,14 @@ public final class Ui {
      */
     public static LinearLayout page(Activity a, String title, String subtitle) {
         Pal p = pal(a);
-        a.getWindow().setDecorFitsSystemWindows(false);
-        if (!p.glass) a.getWindow().getDecorView().setBackgroundColor(p.bg);
         a.setTitle(title);
+        a.getWindow().setDecorFitsSystemWindows(false);
+        a.getWindow().getDecorView().setBackgroundColor(p.bg);
 
         ScrollView sv = new ScrollView(a);
         sv.setFillViewport(true);
         sv.setClipToPadding(false);
-        if (!p.glass) sv.setBackgroundColor(p.bg);
+        sv.setBackgroundColor(p.bg);
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         int side = dp(a, 16);

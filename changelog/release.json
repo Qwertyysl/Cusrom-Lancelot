@@ -160,15 +160,14 @@
     "More of the Mali-G52 kernel driver is now in Rust (GPU page tables, MMU lock region, cycle estimator, performance counters), checked against the original code. No change in game speed is expected",
     "Smoother system after installing: a build mistake left many core system functions uncompiled, so they ran slower than they should. They are now compiled in full, together with the launcher and Control Centre",
     "The Mali GPU driver in the kernel is now the Rust version in every ROM",
-    "Control Centre: new glass look. The screen behind the panel is blurred and tiles are see-through with a light edge. Switch back to the solid look in UI/UX",
-    "Glass look everywhere: besides the Control Centre, CusRom Assistant, Browser, Camera menus, the app drawer and Recents now use a blurred version of your wallpaper. It is prepared once in Rust and then drawn as a plain picture, with no live blur. Turn it off in Assistant > UI/UX > Solid",
     "Camera: photos are ready much sooner. The camera was asking the MediaTek HAL for multi-exposure HDR on every photo, even in ordinary scenes; it no longer does. Our own HDR+ still runs when the scene needs it and now works on each frame while the next one is being captured, and multi-frame noise reduction is only requested in lower light",
-    "New CusRom Gallery in the glass theme: albums, photos grouped by day, trash and favourites, photo editor (crop, 12 adjustments, 11 filters, drawing), video trimming, compression of photos and videos, and background removal with finger touch-up. Edits are always saved as a copy",
-    "New 3D wallpaper: your photo is split into a background and a subject with depth, and the layers move as you tilt the phone. Adjustable depth and background blur; it draws only while the home screen is visible and the phone is moving",
+    "New CusRom Gallery: albums, photos grouped by day, trash and favourites, photo editor (crop, 12 adjustments, 11 filters, drawing), video trimming, compression of photos and videos, and background removal with finger touch-up. Edits are always saved as a copy",
     "Browser: the ad filter opens from a ready-made file instead of parsing every list again on each launch, and checks each request faster",
     "Less background work: while music plays, the Live Activity island draws 15 frames a second instead of 60 and stops completely when a full-screen app hides it; the modem service no longer writes hundreds of log lines a minute",
-    "Fixed: the home screen (Trebuchet) kept closing on the previous build. If the home screen ever closes repeatedly after glass is switched on, glass now turns itself off for a day",
-    "Updater: the ROM download engine was rewritten. Connections that crawl are now replaced within seconds, each connection reads long sections instead of reconnecting every 4 MB, and the log records the download speed"
+    "Updater: the ROM download engine was rewritten. Connections that crawl are now replaced within seconds, each connection reads long sections instead of reconnecting every 4 MB, and the log records the download speed",
+    "Removed: the glass look (Control Centre, Assistant, Browser, Camera, Gallery, app drawer, Recents) and the 3D wallpaper. Everything is back to solid colours that follow your system theme",
+    "CusRom Gallery is now the default gallery, and the LineageOS gallery (Glimpse) is removed. If Glimpse was on your home screen, add the new Gallery icon from the app drawer",
+    "Control Centre: tiles always fill the width of the panel. As you add more, rows get lower and then the panel scrolls, and the media player rearranges itself so its buttons are never cut off, in portrait and landscape"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -330,14 +329,13 @@
     "Lebih banyak bahagian pemandu kernel Mali-G52 kini dalam Rust (jadual halaman GPU, kunci kawasan MMU, pengira kitaran, pembilang prestasi), disemak dengan kod asal. Kelajuan game dijangka sama",
     "Sistem lebih lancar selepas pasang: kesilapan binaan menyebabkan banyak fungsi teras sistem tidak dikompil, jadi ia berjalan lebih perlahan. Kini semuanya dikompil penuh, termasuk launcher dan Pusat Kawalan",
     "Driver GPU Mali dalam kernel kini versi Rust dalam setiap ROM",
-    "Pusat Kawalan: rupa kaca baharu. Skrin di belakang panel dikaburkan dan jubin lut cahaya dengan tepi bercahaya. Tukar balik kepada rupa legap di UI/UX",
-    "Rupa kaca di semua tempat: selain Pusat Kawalan, CusRom Assistant, Browser, menu Kamera, laci app dan Recents kini memakai kertas dinding anda yang dikaburkan. Ia disediakan sekali dalam Rust dan dilukis sebagai gambar biasa, tiada kabur masa nyata. Matikan di Assistant > UI/UX > Legap",
     "Kamera: foto siap jauh lebih cepat. Sebelum ini kamera meminta HDR berbilang dedahan daripada HAL MediaTek pada setiap foto, walaupun adegan biasa; kini tidak lagi. HDR+ kita sendiri masih berjalan bila adegan memerlukannya dan memproses setiap bingkai sementara bingkai seterusnya ditangkap, dan pengurangan hingar berbilang bingkai hanya diminta dalam cahaya kurang",
-    "Galeri CusRom baharu bertema kaca: album, susunan ikut hari, tong sampah dan kegemaran, editor foto (potong, 12 pelarasan, 11 penapis, lukisan), potong video, mampatan foto dan video, serta buang latar yang boleh dibetulkan dengan jari. Suntingan sentiasa disimpan sebagai salinan",
-    "Kertas dinding 3D baharu: foto dipecahkan kepada latar dan subjek dengan kedalaman, dan lapisannya bergerak bila telefon dicondongkan. Kedalaman dan kabur latar boleh dilaras; ia hanya melukis bila skrin utama kelihatan dan telefon bergerak",
+    "Galeri CusRom baharu: album, susunan ikut hari, tong sampah dan kegemaran, editor foto (potong, 12 pelarasan, 11 penapis, lukisan), potong video, mampatan foto dan video, serta buang latar yang boleh dibetulkan dengan jari. Suntingan sentiasa disimpan sebagai salinan",
     "Browser: penapis iklan dibuka daripada fail siap guna, bukan menghurai semula setiap senarai pada setiap pembukaan, dan memeriksa setiap permintaan lebih laju",
     "Kurang kerja latar: semasa muzik dimainkan, pulau Live Activity melukis 15 bingkai sesaat dan bukan 60, serta berhenti sepenuhnya bila app skrin penuh menyoroknya; servis modem tidak lagi menulis ratusan baris log seminit",
-    "Dibaiki: skrin utama (Trebuchet) asyik tertutup pada binaan sebelum ini. Jika skrin utama tertutup berulang kali selepas kaca dihidupkan, kaca kini dimatikan sendiri selama sehari",
-    "Kemas kini: enjin muat turun ROM ditulis semula. Sambungan yang merangkak kini diganti dalam beberapa saat, setiap sambungan membaca bahagian panjang dan tidak lagi menyambung semula setiap 4 MB, dan log merekod kelajuan muat turun"
+    "Kemas kini: enjin muat turun ROM ditulis semula. Sambungan yang merangkak kini diganti dalam beberapa saat, setiap sambungan membaca bahagian panjang dan tidak lagi menyambung semula setiap 4 MB, dan log merekod kelajuan muat turun",
+    "Dibuang: rupa kaca (Pusat Kawalan, Assistant, Browser, Kamera, Galeri, laci app, Recents) dan kertas dinding 3D. Semuanya kembali kepada warna legap yang ikut tema sistem",
+    "Galeri CusRom kini galeri lalai, dan galeri LineageOS (Glimpse) dibuang. Jika Glimpse ada pada skrin utama anda, tambah ikon Galeri baharu dari laci app",
+    "Pusat Kawalan: jubin sentiasa memenuhi lebar panel. Bila jubin ditambah, baris jadi lebih rendah dan kemudian panel diskrol, dan pemain media menyusun semula dirinya supaya butang tidak terpotong, dalam potret dan landskap"
   ]
 }

@@ -45,8 +45,6 @@
     <string name="c_tiny">Kecil</string>
     <string name="save_frame">Simpan bingkai ini sebagai foto</string>
     <string name="wallpaper">Jadikan kertas dinding</string>
-    <string name="lockscreen">Skrin kunci dengan jam di belakang subjek</string>
-    <string name="lockscreen_sub">Buka editor skrin kunci CusRom</string>
     <string name="save">Simpan</string>
     <string name="saved">Disimpan sebagai salinan</string>
     <string name="saving">Menyimpan…</string>
@@ -105,6 +103,4 @@
     <string name="mute">Senyap</string>
     <string name="no_loss">kualiti asal</string>
     <string name="no_loss_cut">kualiti asal, bermula pada bingkai kunci terdekat</string>
-    <string name="wall3d">Kertas dinding 3D</string>
-    <string name="wall3d_sub">Lapisan yang bergerak bila telefon dicondongkan</string>
 </resources>

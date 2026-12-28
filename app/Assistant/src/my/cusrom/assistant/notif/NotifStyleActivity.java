@@ -8,7 +8,6 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.cc.Cc;
-import my.cusrom.assistant.cc.Glass;
 import my.cusrom.assistant.helper.Features;
 import my.cusrom.assistant.pc.shell.NotifListener;
 import my.cusrom.assistant.ui.Ui;
@@ -19,7 +18,7 @@ import my.cusrom.assistant.ui.Ui;
  * Bertukar serta-merta.
  */
 public class NotifStyleActivity extends Activity {
-    private Ui.Row island, pill, android, ccCusrom, ccAndroid, ccGlass, ccSolid;
+    private Ui.Row island, pill, android, ccCusrom, ccAndroid;
     private LinearLayout islandTypes;
 
     @Override protected void onCreate(Bundle b) {
@@ -30,9 +29,6 @@ public class NotifStyleActivity extends Activity {
         LinearLayout c = Ui.group(root);
         ccCusrom = Ui.choice(c, getString(R.string.cc_style_cusrom), getString(R.string.cc_style_cusrom_sub), () -> setCc(true));
         ccAndroid = Ui.choice(c, getString(R.string.cc_style_android), getString(R.string.cc_style_android_sub), () -> setCc(false));
-        LinearLayout look = Ui.group(root);
-        ccGlass = Ui.choice(look, getString(R.string.cc_look_glass), getString(R.string.cc_look_glass_sub), () -> setGlass(true));
-        ccSolid = Ui.choice(look, getString(R.string.cc_look_solid), getString(R.string.cc_look_solid_sub), () -> setGlass(false));
         LinearLayout c2 = Ui.group(root);
         Ui.nav(c2, R.drawable.ic_m_edit, getString(R.string.cc_open), getString(R.string.cc_open_sub), () -> {
             if (Cc.openEditor()) finish();
@@ -43,17 +39,6 @@ public class NotifStyleActivity extends Activity {
             Toast.makeText(this, R.string.cc_reset_done, Toast.LENGTH_SHORT).show();
         });
         Ui.note(root, getString(R.string.cc_note));
-
-        // SystemUI menetapkan nilai ini bila lapisan jam kaca sudah dimuat
-        if (Settings.Global.getInt(getContentResolver(), "cusrom_lock_capable", 0) == 1) {
-            Ui.section(root, getString(R.string.lockscr_title));
-            Ui.nav(Ui.group(root), R.drawable.ic_m_lock, getString(R.string.lockscr_title), getString(R.string.lockscr_sub),
-                    () -> startActivity(new android.content.Intent(this, my.cusrom.assistant.lock.LockScreenActivity.class)));
-        }
-
-        Ui.section(root, getString(R.string.w3_title));
-        Ui.nav(Ui.group(root), R.drawable.ic_m_palette, getString(R.string.w3_title), getString(R.string.w3_sub),
-                () -> startActivity(new android.content.Intent(this, my.cusrom.assistant.wall.Wall3dActivity.class)));
 
         Ui.section(root, getString(R.string.pill_title));
         LinearLayout g = Ui.group(root);
@@ -102,11 +87,6 @@ public class NotifStyleActivity extends Activity {
         refresh();
     }
 
-    private void setGlass(boolean on) {
-        Glass.setEnabled(this, on);
-        refresh();
-    }
-
     private void set(String v) {
         Features.prefs(this).edit().putString(HeadsUpGate.KEY_STYLE, v).commit();
         HeadsUpGate.syncBatteryPct(this);
@@ -127,8 +107,5 @@ public class NotifStyleActivity extends Activity {
         boolean cc = Cc.enabled(this);
         ccCusrom.mark(cc);
         ccAndroid.mark(!cc);
-        boolean glass = Glass.enabled(this);
-        ccGlass.mark(glass);
-        ccSolid.mark(!glass);
     }
 }

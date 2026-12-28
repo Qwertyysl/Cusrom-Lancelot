@@ -1,5 +1,0 @@
-<resources>
-    <attr name="overviewScrimColor" format="color" />
-    <color name="recents">#FF332244</color>
-    <style name="Laci" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="overviewScrimColor">@color/recents</item></style>
-</resources>

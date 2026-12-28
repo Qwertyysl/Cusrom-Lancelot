@@ -228,9 +228,6 @@ def main():
     ap.add_argument("--gallery", help="Gallery.apk (Galeri CusRom, /product/app/CusGallery)")
     ap.add_argument("--gpudriver", help="CusRomGpuDriver.apk (pemacu Vulkan PanVK pilihan, gpu/panvk/build.sh)")
     ap.add_argument("--sysdex", help="cusrom-services.dex (servis system_server: screenshot 3 jari)")
-    ap.add_argument("--l3dex", help="cusrom-launcher.dex (latar kaca laci app dan Recents)")
-    ap.add_argument("--uidex", help="cusrom-sysui.dex (jam kaca skrin kunci dalam SystemUI)")
-    ap.add_argument("--appdex", help="cusrom-appglass.dex (latar kaca galeri Glimpse)")
     ap.add_argument("--overlays", help="folder hasil overlays/build.sh (fon & bentuk ikon)")
     ap.add_argument("--base-zip", help="(ujian) guna zip asas tempatan, langkau muat turun")
     a = ap.parse_args()
@@ -711,9 +708,9 @@ def main():
                 print("   AMARAN: patch Settings tidak selamat -> langkau (auto-confirm 4 digit tak akan kekal)")
 
     rec_note = "tidak"
-    if hide_rec or a.uidex:
-        # SystemUI: jam kaca skrin kunci, dan cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
-        log("Patch SystemUI (sorok cip rakam skrin, jam kaca)")
+    if hide_rec:
+        # SystemUI: cip rakam skrin status bar disembunyikan (island CusRom paparkan rakaman)
+        log("Patch SystemUI (sorok cip rakam skrin)")
         se = imgs["system_ext"]
         udir = "/priv-app/SystemUI"
         if "SystemUI.apk" in subprocess.run(["debugfs", "-R", f"ls -p {udir}", se],
@@ -723,31 +720,23 @@ def main():
             uo = work / "SystemUI.orig.apk"
             run("debugfs", "-R", f"dump {udir}/SystemUI.apk {uo}", se)
             un = ut / "SystemUI.apk"
-            chip = hide_rec and patch("sysuipatch", uo, un) == 0
-            glass = False
-            if a.uidex:
-                src = work / "SystemUI.kaca.apk"
-                shutil.copy(un if chip else uo, src)
-                glass = subprocess.run([sys.executable, "-I", HERE / "apkglass.py", "sysui", src, a.uidex, un]).returncode == 0
-                src.unlink()
-                if not glass:
-                    print("::warning::jam kaca skrin kunci tidak dipasang")
+            chip = patch("sysuipatch", uo, un) == 0
             uo.unlink()
-            if hide_rec and not chip:
+            if not chip:
                 print("   AMARAN: patch SystemUI tidak selamat -> langkau (cip rakam skrin Android kekal)")
-            if chip or glass:
+            if chip:
                 # odex/vdex lama tak sepadan -> buang; BootDexopt (sysservice) kompil semula selepas boot
                 stale = [f"{udir}/oat/{a}/SystemUI.{e}" for a in ("arm64", "arm") for e in ("odex", "vdex", "art")]
                 run(*tool("ext4inject"), se, "--add", work / "suitree", "--remove", *stale)
-                rec_note = "ya" if chip else "tidak"
+                rec_note = "ya"
             else:
                 shutil.rmtree(work / "suitree")
         else:
             print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
 
-    if lbl_theme or a.l3dex:
-        # Launcher3: latar kaca, dan warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
-        log("Patch Launcher3 (label home ikut tema sistem, latar kaca)")
+    if lbl_theme:
+        # Launcher3: warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
+        log("Patch Launcher3 (label home ikut tema sistem)")
         found = None
         for part in ("system_ext", "product", "system"):
             for d in ("/priv-app/Launcher3QuickStep", "/system/priv-app/Launcher3QuickStep",
@@ -767,17 +756,9 @@ def main():
             lo = work / "Launcher3QuickStep.orig.apk"
             run("debugfs", "-R", f"dump {ldir}/Launcher3QuickStep.apk {lo}", imgs[part])
             l3 = lt / "Launcher3QuickStep.apk"
-            done = lbl_theme and patch("launcherpatch", lo, l3) == 0
-            if lbl_theme and not done:
+            done = patch("launcherpatch", lo, l3) == 0
+            if not done:
                 print("::warning::patch label Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
-            if a.l3dex:
-                src = work / "Launcher3QuickStep.kaca.apk"
-                shutil.copy(l3 if done else lo, src)
-                g = subprocess.run([sys.executable, "-I", HERE / "apkglass.py", "launcher", src, a.l3dex, l3]).returncode == 0
-                src.unlink()
-                if not g:
-                    print("::warning::latar kaca Launcher3 tidak dipasang")
-                done = done or g
             lo.unlink()
             if done:
                 stale = [f"{ldir}/oat/{a}/Launcher3QuickStep.{e}" for a in ("arm64", "arm")
@@ -788,26 +769,6 @@ def main():
                 shutil.rmtree(work / "l3tree")
         else:
             print("   AMARAN: Launcher3QuickStep.apk tak dijumpai -> langkau patch label")
-
-    if a.appdex:
-        log("Latar kaca galeri (Glimpse)")
-        gd = "/app/Glimpse"
-        if "Glimpse.apk" in subprocess.run(["debugfs", "-R", f"ls -p {gd}", imgs["product"]],
-                                           capture_output=True, text=True).stdout:
-            gt = work / "galtree" / gd.strip("/")
-            gt.mkdir(parents=True, exist_ok=True)
-            go = work / "Glimpse.orig.apk"
-            run("debugfs", "-R", f"dump {gd}/Glimpse.apk {go}", imgs["product"])
-            rc = subprocess.run([sys.executable, "-I", HERE / "apkglass.py", "galeri", go, a.appdex,
-                                 gt / "Glimpse.apk"]).returncode
-            go.unlink()
-            if rc == 0:
-                stale = [f"{gd}/oat/arm64/Glimpse.{e}" for e in ("odex", "vdex", "art")]
-                run(*tool("ext4inject"), imgs["product"], "--add", work / "galtree", "--remove", *stale)
-            else:
-                print("::warning::latar kaca galeri tidak dipasang")
-        else:
-            print("::warning::Glimpse.apk tak dijumpai, latar kaca galeri tidak dipasang")
 
     # ---------------------------------------------------------- 4. kernel + vbmeta
     for f in ("boot.img", "vbmeta.img", "recovery.img", "dtbo.img"):

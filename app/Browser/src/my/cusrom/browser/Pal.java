@@ -22,7 +22,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import my.cusrom.glass.GlassKit;
 
 /** Palet Material 3 dari warna dinamik sistem (ikut wallpaper + terang/gelap) dan pembantu UI. */
 final class Pal {
@@ -30,8 +29,6 @@ final class Pal {
     int bg, sc, sch, schh, on, onv, outline, pri, onPri, pc, onPc, orange;
     /** Hijau perisai (bekas + teks) dan tertiari (penjejak). */
     int green, greenC, onGreenC, ter;
-    /** Kertas dinding kabur (tema kaca); null = tema legap. sc, sch dan schh lut cahaya bila ada. */
-    android.graphics.Bitmap wall;
 
     static Pal of(Context c) {
         Pal p = new Pal();
@@ -72,12 +69,6 @@ final class Pal {
             p.onGreenC = 0xFFB7F0B1;
             p.ter = col(c, android.R.color.system_accent3_200);
         }
-        p.wall = GlassKit.wall(c, p.bg, p.dark);
-        if (p.wall != null) {
-            p.sc = GlassKit.card(p.dark);
-            p.sch = GlassKit.cardHi(p.dark);
-            p.schh = p.dark ? 0x38FFFFFF : 0xA6FFFFFF;
-        }
         return p;
     }
 
@@ -93,29 +84,9 @@ final class Pal {
 
     static Typeface medium() { return Typeface.create(Typeface.DEFAULT, 500, false); }
 
-    /** Latar halaman atau lapisan penuh. */
-    void fill(View v) { if (wall != null) v.setBackground(new GlassKit.Backdrop(wall)); else v.setBackgroundColor(bg); }
-
-    /** Latar popup dan helaian: kaca di atas lapisan malap, atau warna `solid`. */
-    private Drawable surface(int solid, float top, float bottom) {
-        if (wall != null) return GlassKit.sheet(wall, dark, top, bottom);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(solid);
-        g.setCornerRadii(new float[]{top, top, top, top, bottom, bottom, bottom, bottom});
-        return g;
-    }
-
-    /** Bentuk berwarna; warna lut cahaya mendapat tepi kaca. */
-    static GradientDrawable shape(Context c, int color) {
-        int a = color >>> 24;
-        GradientDrawable g = a > 0 && a < 0xF0 ? new GlassKit.Pane((c.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) : new GradientDrawable();
-        g.setColor(color);
-        return g;
-    }
-
     static GradientDrawable round(Context c, int color, float r) {
-        GradientDrawable g = shape(c, color);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
         g.setCornerRadius(dp(c, r));
         return g;
     }
@@ -235,7 +206,7 @@ final class Pal {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, 24), dp(c, 24), dp(c, 24), dp(c, 18));
-        box.setBackground(surface(sch, dp(c, 28), dp(c, 28)));
+        box.setBackground(round(c, sch, 28));
         if (icon != 0) {
             ImageView i = icon(c, icon, pri, 24);
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24));
@@ -326,7 +297,8 @@ final class Pal {
             View v = rows.get(i);
             float t = i == 0 ? big : small, b = i == rows.size() - 1 ? big : small;
             float[] radii = {t, t, t, t, b, b, b, b};
-            GradientDrawable g = shape(c, sc);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(sc);
             g.setCornerRadii(radii);
             GradientDrawable mask = new GradientDrawable();
             mask.setColor(Color.WHITE);
@@ -481,7 +453,11 @@ final class Pal {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(surface(sc, dp(c, 28), 0));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(sc);
+        float r = dp(c, 28);
+        g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        box.setBackground(g);
         box.setPadding(dp(c, 20), dp(c, 10), dp(c, 20), dp(c, 18));
         View grab = new View(c);
         grab.setBackground(round(c, outline, 2));
@@ -515,7 +491,7 @@ final class Pal {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(surface(sc, dp(c, 28), dp(c, 28)));
+        box.setBackground(round(c, sc, 28));
         box.setPadding(dp(c, 18), dp(c, 18), dp(c, 18), dp(c, 16));
         box.setElevation(dp(c, 6));
         ScrollView sv = new ScrollView(c);

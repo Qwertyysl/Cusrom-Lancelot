@@ -41,21 +41,20 @@ for abi in ${ABIS:-arm64-v8a}; do
   done
 done
 
-# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust] [folder res tambahan]
+# build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust]
 build_apk() {
-  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" MORE="${5:-}" B="$W/$2"
+  local APP="$1" NAME="$2" STUBS="${3:-}" JNI="${4:-}" B="$W/$2"
   mkdir -p "$B/classes" "$B/stubs"
   "$BT/aapt2" compile --dir "$APP/res" -o "$B/res.zip"
-  [ -z "$MORE" ] || "$BT/aapt2" compile --dir "$MORE" -o "$B/res2.zip"
   "$BT/aapt2" link -I "$JAR" --manifest "$APP/AndroidManifest.xml" -o "$B/base.apk" \
-    --java "$B/gen" --min-sdk-version 33 --target-sdk-version 36 "$B"/res*.zip
+    --java "$B/gen" --min-sdk-version 33 --target-sdk-version 36 "$B/res.zip"
   local CP="$JAR"
   if [ -n "$STUBS" ]; then
     # Stub @SystemApi — compile sahaja, TIDAK masuk APK
     javac --release 17 -cp "$JAR" -d "$B/stubs" $(find "$STUBS" -name '*.java')
     CP="$JAR:$B/stubs"
   fi
-  javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" "$HERE/shared/src" "$B/gen" -name '*.java')
+  javac --release 17 -Xlint:-options -cp "$CP" -d "$B/classes" $(find "$APP/src" "$B/gen" -name '*.java')
   "$BT/d8" --release --min-api 33 --lib "$JAR" --output "$B" $(find "$B/classes" -name '*.class')
   (cd "$B" && zip -q -j base.apk classes.dex)
   if [ -n "$JNI" ]; then
@@ -73,9 +72,7 @@ build_apk() {
 build_apk "$HERE/Assistant" Assistant "$HERE/stubs" cusassistant
 build_apk "$HERE/Camera" Camera "" cuscamera
 build_apk "$HERE/Browser" Browser "" cusbrowser
-# model pengesan objek dikongsi dengan Assistant (satu fail dalam repo)
-install -D "$HERE/Assistant/res/raw/subjek.bin" "$W/gres/raw/subjek.bin"
-build_apk "$HERE/Gallery" Gallery "" cusgallery "$W/gres"
+build_apk "$HERE/Gallery" Gallery "" cusgallery
 
 # Servis system_server (screenshot 3 jari): dex berasingan, disuntik ke services.jar oleh repack
 mkdir -p "$W/ss" "$W/ssstub" "$W/ssdex"
@@ -85,15 +82,4 @@ javac --release 17 -cp "$JAR:$W/ssstub" -d "$W/ss" $(find "$HERE/sysservice/src"
 cp "$W/ssdex/classes.dex" "$OUT/cusrom-services.dex"
 ls -l "$OUT/cusrom-services.dex"
 
-# Latar kaca app LineageOS: dex tambahan yang dipasang oleh repack/apkglass.py
-#   launcher -> laci app dan Recents; appglass -> galeri (Glimpse);
-#   sysui -> jam kaca skrin kunci dalam SystemUI
-for g in launcher appglass sysui; do
-  mkdir -p "$W/$g/stub" "$W/$g/cls" "$W/$g/dex"
-  javac --release 17 -cp "$JAR" -d "$W/$g/stub" $(find "$HERE/$g/stubs" -name '*.java')
-  javac --release 17 -cp "$JAR:$W/$g/stub" -d "$W/$g/cls" $(find "$HERE/$g/src" "$HERE/shared/src" -name '*.java')
-  "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/$g/stub" --output "$W/$g/dex" $(find "$W/$g/cls" -name '*.class')
-  cp "$W/$g/dex/classes.dex" "$OUT/cusrom-$g.dex"
-  ls -l "$OUT/cusrom-$g.dex"
-done
 rm -rf "$W"

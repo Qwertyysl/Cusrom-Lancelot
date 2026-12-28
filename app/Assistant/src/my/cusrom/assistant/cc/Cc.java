@@ -91,18 +91,15 @@ public final class Cc {
 
     /**
      * Warna panel, diambil dari palet Material You sistem setiap kali panel dibuka, jadi ia ikut warna
-     * kertas dinding dan mod terang/gelap. Tema kaca ({@link Glass}): jubin mati lut cahaya di atas latar kabur.
+     * kertas dinding dan mod terang/gelap.
      */
-    static int BG, SCRIM, OFF, OFF_SHEET, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET, ON_SHEET;
+    static int BG, SCRIM, OFF, ON, ON_FG, FG, DIM, ACCENT, ON_ACCENT, RIPPLE, SHEET, ON_SHEET;
 
     static void theme(Context c) {
         my.cusrom.assistant.ui.Ui.Pal p = my.cusrom.assistant.ui.Ui.pal(c);
         BG = p.bg;
         SCRIM = p.bg | 0xFF000000;   // legap penuh: tiada apa-apa kelihatan di belakang panel
-        Glass.active = Glass.enabled(c);
-        Glass.dark = p.dark;
-        OFF_SHEET = p.surfaceHi;
-        OFF = !Glass.active ? p.surfaceHi : my.cusrom.glass.GlassKit.cardHi(p.dark);
+        OFF = p.surfaceHi;
         ON = p.primary;
         ON_FG = p.onPrimary;
         FG = p.onSurface;
@@ -337,8 +334,24 @@ public final class Cc {
         e.apply();
     }
 
+    /** Baki tema kaca dan kertas dinding 3D daripada ROM lama (dibuang 28 Dis 2026). */
+    private static void dropOld(Context c) {
+        try {
+            for (String n : new String[] {"dinding3d", "dinding3d.baru", "subjek.webp"}) {
+                java.io.File f = new java.io.File(c.getFilesDir(), n);
+                java.io.File[] in = f.listFiles();
+                if (in != null) for (java.io.File k : in) k.delete();
+                f.delete();
+            }
+            for (String k : new String[] {"cusrom_glass", "cusrom_lock"})
+                if (Settings.Global.getString(c.getContentResolver(), k) != null) Settings.Global.putString(c.getContentResolver(), k, null);
+        } catch (Throwable t) {
+            Log.w(TAG, "bersih", t);
+        }
+    }
+
     private void start() {
-        GlassProvider.warm(ctx);
+        new Thread(() -> dropOld(ctx), "cusrom-bersih").start();
         styleObs = new ContentObserver(h) {
             @Override public void onChange(boolean self) { apply(); }
         };
@@ -635,47 +648,21 @@ public final class Cc {
 
     void show() { show(true, null); }
 
-    /** Nombor permintaan buka terkini; gambar kaca yang tiba selepas dibatalkan diabaikan. */
-    private int opening;
-    private boolean waiting;
-
     /**
-     * Buka panel: turun dari atas seperti tirai sementara lapisan belakang pudar masuk. Tema kaca menunggu
-     * gambar skrin (paling lama {@link Glass#WAIT_MS}) sebelum tetingkap ditambah; lewat atau gagal = legap.
+     * Buka panel. Latar legap (tiada kabur), panel turun dari atas seperti tirai sementara lapisan
+     * belakang pudar masuk.
      */
     void show(boolean animate, Runnable then) {
-        if (root != null || waiting) return;
-        theme(ctx);
-        if (!Glass.active) { build(animate, null, then); return; }
-        final int id = ++opening;
-        waiting = true;
-        java.util.function.Consumer<android.graphics.Bitmap> go = b -> {
-            if (id != opening || !waiting) {
-                // panel mungkin sudah kelihatan dalam gambar yang lewat
-                if (root != null) Glass.forget();
-                return;
-            }
-            waiting = false;
-            if (b == null) b = GlassProvider.ready(BG, Glass.dark);   // kertas dinding, supaya rupa panel tidak bertukar-tukar
-            if (b == null) {
-                Glass.active = false;
-                OFF = OFF_SHEET;
-            }
-            build(animate, b, then);
-        };
-        h.postDelayed(() -> { if (id == opening && waiting) { Log.w(TAG, "kaca: lewat"); go.accept(null); } }, Glass.WAIT_MS);
-        Glass.capture(svc, h, BG, !animate, go);
-    }
-
-    private void build(boolean animate, android.graphics.Bitmap glass, Runnable then) {
+        if (root != null) return;
         closing = false;
+        theme(ctx);
         root = new Root(ctx);
         Configuration conf = ctx.getResources().getConfiguration();
         orientation = conf.orientation;
         uiMode = conf.uiMode & Configuration.UI_MODE_NIGHT_MASK;
 
         scrim = new View(ctx);
-        if (glass != null) scrim.setBackground(new my.cusrom.glass.GlassKit.Backdrop(glass)); else scrim.setBackgroundColor(SCRIM);
+        scrim.setBackgroundColor(SCRIM);
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         int screenH = wm.getCurrentWindowMetrics().getBounds().height();
@@ -829,10 +816,6 @@ public final class Cc {
     }
 
     void hideNow() {
-        waiting = false;
-        opening++;
-        h.removeCallbacks(forgetGlass);
-        h.postDelayed(forgetGlass, Glass.REUSE_MS);
         h.removeCallbacks(ticker);
         if (head != null) head.stop();
         clearStatus();
@@ -851,8 +834,6 @@ public final class Cc {
         closing = false;
         my.cusrom.assistant.notif.MediaPill.refresh();
     }
-
-    private final Runnable forgetGlass = () -> { if (root == null && !waiting) Glass.forget(); };
 
     boolean panelEditing() { return grid != null && grid.editing(); }
 
@@ -921,11 +902,11 @@ public final class Cc {
         FrameLayout b = new FrameLayout(ctx);
         ImageView iv = Tile.icon(ctx, icon, FG, dp(20));
         b.addView(iv, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        GradientDrawable g = Glass.shape();
+        GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(OFF);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
         b.setClickable(true);
         b.setContentDescription(ctx.getString(desc));
         b.setOnClickListener(v -> r.run());
@@ -937,11 +918,11 @@ public final class Cc {
         TextView t = Tile.text(ctx, label, 14, primary ? ON_ACCENT : FG, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(16), 0, dp(16), 0);
-        GradientDrawable g = Glass.shape();
+        GradientDrawable g = new GradientDrawable();
         g.setColor(primary ? ACCENT : OFF);
         g.setCornerRadius(dp(20));
         t.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
         t.setClickable(true);
         t.setOnClickListener(v -> r.run());
         t.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(40)));
@@ -976,7 +957,7 @@ public final class Cc {
         ag.setColor(ON_SHEET);
         ag.setCornerRadius(dp(20));
         add.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), ag, my.cusrom.glass.GlassKit.mask(ag)));
+                android.content.res.ColorStateList.valueOf(RIPPLE), ag, null));
         LinearLayout.LayoutParams ad = new LinearLayout.LayoutParams(-1, dp(46));
         ad.topMargin = dp(10);
         bar.addView(add, ad);
@@ -1327,10 +1308,10 @@ public final class Cc {
         FrameLayout circ = new FrameLayout(ctx);
         ImageView iv = Tile.icon(ctx, icon, FG, dp(24));
         circ.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        GradientDrawable g = Glass.shape();
+        GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         circ.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)));
+                android.content.res.ColorStateList.valueOf(RIPPLE), g, null));
         col.addView(circ, new LinearLayout.LayoutParams(dp(56), dp(56)));
         TextView tl = Tile.text(ctx, ctx.getString(label), 12, FG, true);
         tl.setGravity(Gravity.CENTER);
@@ -1406,7 +1387,7 @@ public final class Cc {
             rb.setColor(ON_SHEET);
             rb.setCornerRadius(dp(16));
             row.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(RIPPLE), rb, my.cusrom.glass.GlassKit.mask(rb)));
+                    android.content.res.ColorStateList.valueOf(RIPPLE), rb, null));
             row.addView(Tile.icon(ctx, iconOf(id), FG, dp(22)));
             TextView tl = Tile.text(ctx, probe.label(), 15, FG, false);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1);

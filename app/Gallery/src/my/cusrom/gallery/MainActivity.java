@@ -25,7 +25,6 @@ import android.window.OnBackInvokedDispatcher;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
-import my.cusrom.glass.GlassKit;
 
 /** Foto mengikut hari dan album. */
 public class MainActivity extends Activity implements Grid.Listener {
@@ -56,7 +55,7 @@ public class MainActivity extends Activity implements Grid.Listener {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         u = new U(this, false);
-        if (!GlassKit.page(this, u.bg, u.dark)) getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(u.bg));
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(u.bg));
         U.edge(this, !u.dark);
         if (b != null) { tab = b.getInt("tab"); album = b.getLong("album", NONE); albumName = b.getString("name"); }
         root = new FrameLayout(this);

@@ -173,6 +173,16 @@ def main(out):
     <string name="config_defaultAssistant" translatable="false">com.google.android.apps.searchlite</string>
 </resources>
 """)
+    # Galeri lalai: peranan SYSTEM_GALLERY (ubah dan padam media tanpa dialog). Overlay Glimpse (prio 0)
+    # masih menamakan org.lineageos.glimpse, yang tiada lagi dalam ROM.
+    d = os.path.join(src, "CusRomGallery")
+    write(os.path.join(d, "AndroidManifest.xml"), STATIC_MANIFEST.format(
+        pkg="my.cusrom.overlay.gallery", target="android", prio=34, label="CusRom"))
+    write(os.path.join(d, "res/values/config.xml"), """<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="config_systemGallery" translatable="false">my.cusrom.gallery</string>
+</resources>
+""")
     # Mod PC: paparan wayarles (Miracast) untuk pancar ke TV; tetingkap desktop dihidupkan oleh
     # Assistant (override_desktop_mode_features) — tidak dipaksa di sini supaya phone kekal biasa
     d = os.path.join(src, "CusRomDesktop")

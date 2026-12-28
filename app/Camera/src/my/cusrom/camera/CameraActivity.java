@@ -1656,7 +1656,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         root.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(Ui.round(Ui.panel(0xE0242428), dp(30)));
+        panel.setBackground(Ui.round(0xE0242428, dp(30)));
         panel.setPadding(dp(10), dp(20), dp(10), dp(14));
         panel.setClickable(true);
         sheetGrid = new GridLayout(this);
@@ -1852,7 +1852,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setClickable(true);
-        p.setBackground(Ui.round(Ui.panel(0xF01C1C1E), dp(26)));
+        p.setBackground(Ui.round(0xF01C1C1E, dp(26)));
         p.setPadding(dp(20), dp(18), dp(20), dp(16));
         fpTitle = Ui.text(this, "", 17, 0xFFFFFFFF, true);
         fpTitle.setGravity(Gravity.START);

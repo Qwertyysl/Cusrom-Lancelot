@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -25,23 +24,21 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import my.cusrom.glass.GlassKit;
 
 /** Warna ikut tema sistem (gelap/cerah dan warna dinamik) serta bahagian UI kecil yang dikongsi. */
 final class U {
     final Context c;
-    final boolean dark, glass;
+    final boolean dark;
     final int bg, text, sub, card, accent, ink;
 
     /** forceDark: pemapar dan editor sentiasa gelap supaya warna foto tidak terganggu. */
     U(Context c, boolean forceDark) {
         this.c = c;
         dark = forceDark || (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        glass = GlassKit.on(c);
         bg = forceDark ? 0xFF000000 : c.getColor(dark ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_10);
         text = dark ? 0xFFFFFFFF : 0xFF1B1B1F;
         sub = dark ? 0xFFC4C4CC : 0xFF50505A;
-        card = glass ? GlassKit.card(dark) : dark ? 0xFF26262B : 0xFFECECF2;
+        card = dark ? 0xFF26262B : 0xFFECECF2;
         accent = c.getColor(dark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
         ink = c.getColor(dark ? android.R.color.system_accent1_800 : android.R.color.system_accent1_0);
     }
@@ -70,8 +67,7 @@ final class U {
     }
 
     GradientDrawable pane(int color, float radius) {
-        int a = color >>> 24;
-        GradientDrawable d = glass && a > 0 && a < 0xF0 ? new GlassKit.Pane(dark) : new GradientDrawable();
+        GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(radius);
         return d;
@@ -79,17 +75,13 @@ final class U {
 
     /** Bar terapung atas foto: cukup pekat untuk dibaca atas gambar terang. */
     GradientDrawable bar(float radius) {
-        return pane(dark ? glass ? 0xB01C1C22 : 0xFF222227 : glass ? 0xC8FFFFFF : 0xFFF6F6FA, radius);
+        return pane(dark ? 0xFF222227 : 0xFFF6F6FA, radius);
     }
 
     Drawable press(Drawable d, float radius) {
-        Drawable m = GlassKit.mask(d);
-        if (m == null) {
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(0xFFFFFFFF);
-            g.setCornerRadius(radius);
-            m = g;
-        }
+        GradientDrawable m = new GradientDrawable();
+        m.setColor(0xFFFFFFFF);
+        m.setCornerRadius(radius);
         return new RippleDrawable(ColorStateList.valueOf(dark ? 0x33FFFFFF : 0x22000000), d, m);
     }
 
@@ -209,9 +201,7 @@ final class U {
             ScrollView sv = new ScrollView(c);
             sv.setVerticalScrollBarEnabled(false);
             sv.addView(list);
-            Bitmap w = glass && c instanceof Activity ? GlassKit.wall(c, dark && bg == 0xFF000000 ? 0xFF121214 : bg, dark) : null;
-            float r = dp(28);
-            sv.setBackground(w != null ? GlassKit.sheet(w, dark, r, r) : pane(dark ? 0xFF1D1D22 : 0xFFF7F7FB, r));
+            sv.setBackground(pane(dark ? 0xFF1D1D22 : 0xFFF7F7FB, dp(28)));
             sv.setClipToOutline(true);
             FrameLayout f = new FrameLayout(c);
             int m = dp(10);

@@ -217,7 +217,7 @@ final class CcList {
     private void paintSwitch() {
         GradientDrawable tg = new GradientDrawable();
         tg.setCornerRadius(dp(15));
-        tg.setColor(on ? Cc.ON : Cc.OFF_SHEET);
+        tg.setColor(on ? Cc.ON : Cc.OFF);
         sw.setBackground(tg);
         View k = sw.getChildAt(0);
         GradientDrawable kg = new GradientDrawable();
@@ -331,7 +331,7 @@ final class CcList {
         field.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable fg = new GradientDrawable();
         fg.setCornerRadius(dp(16));
-        fg.setColor(Cc.OFF_SHEET);
+        fg.setColor(Cc.OFF);
         if (error != null) fg.setStroke(dp(1.5f), 0xFFE5484D);
         field.setBackground(fg);
         field.setPadding(dp(14), 0, dp(6), 0);
@@ -563,7 +563,7 @@ final class CcList {
         box.setPadding(dp(14), 0, dp(14), dp(10));
         GradientDrawable fg = new GradientDrawable();
         fg.setCornerRadius(dp(16));
-        fg.setColor(Cc.OFF_SHEET);
+        fg.setColor(Cc.OFF);
         if (error != null) fg.setStroke(dp(1.5f), 0xFFE5484D);
         EditText e = new EditText(ctx);
         e.setBackground(fg);

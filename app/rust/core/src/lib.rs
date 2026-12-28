@@ -3,7 +3,6 @@ pub mod cutout;
 pub mod edit;
 pub mod face;
 pub mod filters;
-pub mod glass;
 pub mod grade;
 pub mod hdr;
 pub mod night;

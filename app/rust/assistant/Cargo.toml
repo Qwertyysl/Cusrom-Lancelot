@@ -9,5 +9,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 cusrom-core = { path = "../core" }
-cusrom-bitmap = { path = "../bitmap" }
 jni = { version = "0.21", default-features = false }

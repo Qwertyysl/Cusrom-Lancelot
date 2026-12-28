@@ -20,7 +20,6 @@ final class CcSlider extends View {
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private final Path clip = new Path();
-    private final my.cusrom.glass.GlassKit.Rim rim = new my.cusrom.glass.GlassKit.Rim(Glass.dark);
     private final int touchSlop;
     private Drawable icon;
     private float value, startValue, downX, downY;
@@ -77,7 +76,6 @@ final class CcSlider extends View {
         if (vertical()) cv.drawRect(0, h - h * value, w, h, fill);
         else cv.drawRect(0, 0, w * value, h, fill);
         cv.restore();
-        if (Glass.active) rim.draw(cv, 0, 0, w, h, rad);
         if (icon != null) {
             int s = Cc.dp(getContext(), 26);
             int x, y;

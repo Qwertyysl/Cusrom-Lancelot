@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Pusat Kawalan tema kaca dalam emulator (CI sahaja): buka panel melalui kunci yang sama dengan servis sistem,
-# gelap/cerah dan landskap, serta halaman kaca Browser, Kamera dan Assistant. Gagal jika app ranap atau latar kaca tidak terhasil. Gambar dicetak sebagai
+# Pusat Kawalan dalam emulator (CI sahaja): buka panel melalui kunci yang sama dengan servis sistem, gelap/cerah
+# dan landskap, dengan pelbagai susunan jubin, serta halaman Browser, Kamera dan Assistant. Gagal jika app ranap
+# atau butang pemain media terkeluar daripada jubinnya. Gambar dicetak sebagai
 # base64 (blok GAMBAR) kerana artifact tidak dapat dibuka dari semua tempat.
 # Guna: app/smoke-cc.sh <Assistant.apk>
 set -uo pipefail
@@ -26,9 +27,7 @@ buka() {
   sh settings put global cusrom_cc_open "$(date +%s%N)"
   sleep 3
   local l; l=$(adb logcat -d -s CusRomCC)
-  echo "$l" | grep -E "kaca|dibuka" 
   echo "$l" | grep -q "dibuka" || { echo "GAGAL: $1 tidak dibuka"; FAIL=1; }
-  [ "$1" = cc_gelap ] || echo "$l" | grep -q "kaca true" || { echo "GAGAL: $1 tanpa latar kaca"; FAIL=1; }
   gambar "$1"
   sh input keyevent BACK; sleep 2
 }
@@ -112,38 +111,44 @@ sh am start -W -a android.intent.action.VIEW -d "http://127.0.0.1:8099/penuh.htm
 adb logcat -d -s CusRomMediaPill | tail -1 | grep -q "bar=tersorok\|tersorok alpha" || { echo "GAGAL: skrin penuh tidak dikesan"; adb logcat -d -s CusRomMediaPill | tail -4; FAIL=1; }
 gambar pulau_penuh
 bingkai tersorok 2
-sh input keyevent HOME; adb uninstall ujian.muzik >/dev/null; sleep 1
+sh input keyevent HOME; sleep 1
 
-# editor skrin kunci: subjek dikesan oleh Rust, kemudian dipasang dan dibaca semula
-timeout 60 curl -sfL -o /tmp/subjek.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png &&
-  adb push /tmp/subjek.png /data/local/tmp/subjek.png >/dev/null && sh chmod 644 /data/local/tmp/subjek.png
-sh setenforce 0
-adb logcat -c
-halaman kunci_cerah "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
-adb logcat -d -s CusRomLock | tail -5
-# semua bentuk angka jam kaca
-sh settings put global auto_time 0
-for t in 1234 0756 2309 1058; do sh date "0103${t}2027.10" >/dev/null; sh am broadcast -a android.intent.action.TIME_SET >/dev/null; sleep 2; gambar jam_$t; done
-sh settings put global auto_time 1; sh date "$(date -u +%m%d%H%M%Y.%S)" >/dev/null
-adb logcat -d -s CusRomLock | grep -q "subjek true" || { echo "GAGAL: subjek tidak dikesan"; FAIL=1; }
-# tekan Apply: kertas dinding dipasang, subjek disimpan, dan SystemUI boleh membacanya melalui GlassProvider
-adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
-XY=$(adb exec-out cat /sdcard/u.xml | python3 -c "
-import re,sys
-m=re.search(r'text=\"Apply\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read())
-print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None")
-[ "$XY" != None ] && sh input tap $XY; sleep 12
-adb logcat -d -s CusRomLock | tail -5
-V=$(sh settings get global cusrom_lock); echo "cusrom_lock=$V"; sh ls -l /data/data/$PKG/files/
-case "$V" in ''|0|null) echo "GAGAL: skrin kunci tidak dipasang"; FAIL=1;; esac
-sh ls /data/data/$PKG/files/subjek.webp >/dev/null 2>&1 || { echo "GAGAL: subjek tidak disimpan"; FAIL=1; }
-L=$(sh su 1000 content call --uri content://my.cusrom.assistant.glass --method lock 2>&1); echo "$L" | cut -c1-400   # uid sistem, seperti SystemUI
-sh su 2000 content call --uri content://my.cusrom.assistant.glass --method lock 2>&1 | grep -q "SecurityException: latar kaca" || { echo "GAGAL: GlassProvider membenarkan uid biasa"; FAIL=1; }
-for k in wall= subject= box= screen=; do echo "$L" | grep -q "$k" || { echo "GAGAL: GlassProvider lock tanpa $k"; FAIL=1; }; done
+# susunan jubin: pemain media pada setiap saiz, dan panel yang semakin penuh
+PREF=/data/data/$PKG/shared_prefs/features.xml
+A="wifi:1:1,air:1:1,bt:2:1,data:1:1,rot:1:1,focus:2:1,hot:1:1,cast:1:1,vol:1:2,bright:1:2,torch:2:1,dns:2:1,calc:2:1"
+susun() {   # nama, susunan
+  local p l; p=$(adb shell pidof $PKG | tr -d '\r')
+  adb exec-out cat $PREF > /tmp/w/p.xml; python3 - "$2" <<'PY'
+import re, sys
+s = open('/tmp/w/p.xml').read()
+if '<map' not in s: s = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n</map>\n"
+s = re.sub(r' *<string name="cc_layout4">[^<]*</string>\n?', '', s)
+if '<map />' in s: s = s.replace('<map />', '<map>\n</map>')
+open('/tmp/w/p.xml', 'w').write(s.replace('</map>', f'    <string name="cc_layout4">{sys.argv[1]}</string>\n</map>'))
+PY
+  sh kill -9 $p; adb push /tmp/w/p.xml /data/local/tmp/p.xml >/dev/null; sh "mkdir -p ${PREF%/*}; cat /data/local/tmp/p.xml > $PREF; chown -R \$(stat -c %u:%g /data/data/$PKG) ${PREF%/*}; restorecon -R ${PREF%/*}"
+  for i in $(seq 15); do sleep 2; l=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$l" ] && [ "$l" != "$p" ] && break; done; sleep 3
+  adb logcat -c; sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 4; gambar "$1"
+  l=$(adb logcat -d -s CusRomSusun | grep media | sort -u); echo "$l" | tail -2
+  echo "$l" | tail -1 | grep -q "MUAT" || { echo "GAGAL: $1: butang media tidak penuh"; FAIL=1; }
+  sh input keyevent BACK; sleep 1
+}
+sh setprop log.tag.CusRomSusun DEBUG
+sh am start -W -n ujian.muzik/.Muzik >/dev/null 2>&1; sleep 2; sh input keyevent HOME
+semua_susun() {
+  susun susun_asal$1 "$A,media:4:2,game:2:1,rec:1:1,saver:1:1"
+  susun susun_penuh$1 "$A,media:4:2,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1,lock:1:1,timer:1:1,settings:1:1,conn:2:2"
+  susun susun_kecil$1 "$A,media:2:2,conn:2:2,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1"
+  susun susun_rendah$1 "$A,media:4:1,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1,lock:1:1"
+  susun susun_tiga$1 "$A,media:3:2,rec:1:1,saver:1:1,game:2:1"
+}
+semua_susun ""
+sh settings put system font_scale 1.3; sleep 3; susun susun_fon "$A,media:4:2,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1,lock:1:1"; sh settings put system font_scale 1.0; sleep 2
 sh settings put system accelerometer_rotation 0
 sh settings put system user_rotation 1; sleep 3
 semua _landskap
-halaman kunci_landskap "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
+semua_susun _landskap
+adb uninstall ujian.muzik >/dev/null
 sh settings put system user_rotation 0
 kill -0 $EMU 2>/dev/null || ulang   # emulator mati di hujung ujian tidak boleh dikira lulus
 kill $SRV

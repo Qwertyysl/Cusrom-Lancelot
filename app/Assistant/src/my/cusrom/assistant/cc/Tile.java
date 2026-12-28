@@ -50,10 +50,10 @@ abstract class Tile extends FrameLayout {
     }
 
     GradientDrawable paint(View v, int color, float rad) {
-        GradientDrawable g = Glass.shape();
+        GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(rad);
-        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, my.cusrom.glass.GlassKit.mask(g)) : g);
+        v.setBackground(v.isClickable() ? new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), g, null) : g);
         return g;
     }
 
@@ -419,6 +419,7 @@ abstract class Tile extends FrameLayout {
         private final View[] btn = new View[4];
         private final ImageView[] ics = new ImageView[4];
         private View body;
+        private int shown;
 
         /** Susunan sama seperti Cc.connTile: kapal terbang, data, Wi-Fi, Bluetooth. */
         private static final String[] GROUP_IDS = {"air", "data", "wifi", "bt"};
@@ -440,7 +441,7 @@ abstract class Tile extends FrameLayout {
             boolean row = w >= 4 && h == 1;
             g.setColumnCount(row ? 4 : 2);
             g.setUseDefaultMargins(false);
-            int size = dp(56);
+            int size = shown > 0 ? shown : dp(56);
             for (int i = 0; i < 4; i++) {
                 FrameLayout b = new FrameLayout(c);
                 ImageView iv = new ImageView(c);
@@ -478,11 +479,27 @@ abstract class Tile extends FrameLayout {
             }
             FrameLayout box = new FrameLayout(c);
             box.addView(g, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-            int p = dp(8);
+            int p = dp(6);
             box.setPadding(p, p, p, p);
             body = box;
             addView(box, new FrameLayout.LayoutParams(-1, -1));
             refresh();
+        }
+
+        /** Butang bulat sebesar yang muat dalam jubin (sel lebih rendah bila jubin bertambah). */
+        @Override protected void onMeasure(int ws, int hs) {
+            boolean row = w >= 4 && h == 1;
+            int cw = (MeasureSpec.getSize(ws) - dp(12)) / (row ? 4 : 2), ch = (MeasureSpec.getSize(hs) - dp(12)) / (row ? 1 : 2);
+            int d = Math.max(dp(32), Math.min(dp(60), Math.min(cw, ch) - dp(row ? 0 : 4)));
+            if (d != shown) {
+                shown = d;
+                for (View b : btn) {
+                    if (b == null) continue;
+                    b.getLayoutParams().width = b.getLayoutParams().height = d;
+                    b.requestLayout();
+                }
+            }
+            super.onMeasure(ws, hs);
         }
 
         @Override void refresh() {
@@ -496,7 +513,7 @@ abstract class Tile extends FrameLayout {
                 GradientDrawable d = new GradientDrawable();
                 d.setShape(GradientDrawable.OVAL);
                 d.setColor(on ? Cc.ON : (Cc.FG & 0x00FFFFFF) | 0x1F000000);
-                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, my.cusrom.glass.GlassKit.mask(d)));
+                btn[i].setBackground(new RippleDrawable(ColorStateList.valueOf(Cc.RIPPLE), d, null));
                 ics[i].setImageTintList(ColorStateList.valueOf(on ? Cc.ON_FG : Cc.FG));
                 btn[i].setStateDescription(getContext().getString(!ok ? R.string.cc_unavailable : on ? R.string.state_on : R.string.state_off));
             }
@@ -580,8 +597,9 @@ abstract class Tile extends FrameLayout {
         private android.widget.SeekBar bar;
         private LinearLayout head, seekRow, box, ctl;
         private boolean dragging;
-        /** 0 = penuh; 1 = tanpa kepala; 2 = rapat; 3 = tajuk dan kawalan sahaja (jubin rendah, cth landskap). */
-        private int tight;
+        /** Baris yang ada isinya (nama app, bar kedudukan) dan susunan terakhir yang dipasang. */
+        private boolean hasInfo, hasSeek;
+        private long fitted;
         private Bitmap shown;
         private Boolean lastPlaying;
         private int fg = Cc.FG;
@@ -689,14 +707,8 @@ abstract class Tile extends FrameLayout {
             play = ctlBtn(R.drawable.ic_m_play, R.string.cc_play, m::toggle);
             next = ctlBtn(R.drawable.ic_m_next, R.string.cc_next, m::next);
             if (tall) {
-                boolean wide = w >= 3;
-                int bs = dp(wide ? 48 : 40), gm = dp(wide ? 16 : 4);
-                ctl.addView(prev, new LinearLayout.LayoutParams(bs, dp(44)));
-                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(bs, bs);
-                pl.leftMargin = gm;
-                pl.rightMargin = gm;
-                ctl.addView(play, pl);
-                ctl.addView(next, new LinearLayout.LayoutParams(bs, dp(44)));
+                int bs = dp(40);   // saiz sebenar ditetapkan oleh fit()
+                for (View v : new View[]{prev, play, next}) ctl.addView(v, new LinearLayout.LayoutParams(bs, bs));
                 box.addView(ctl, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 if (w >= 3) ctl.addView(prev, new LinearLayout.LayoutParams(dp(40), dp(40)));
@@ -708,53 +720,99 @@ abstract class Tile extends FrameLayout {
             card.setOnClickListener(v -> { if (!cc.panelEditing()) cc.safe(m::open); });
             body = card;
             addView(card, new FrameLayout.LayoutParams(-1, -1));
-            if (getHeight() > 0) tight = tightFor(getHeight());
-            applyTight();
+            fitted = 0;
             refresh();
         }
 
-        @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
-            super.onSizeChanged(nw, nh, ow, oh);
-            int t = tightFor(nh);
-            if (t != tight) {
-                tight = t;
-                post(() -> { applyTight(); refresh(); });
-            }
+        @Override protected void onMeasure(int ws, int hs) {
+            fit(MeasureSpec.getSize(ws), MeasureSpec.getSize(hs));
+            super.onMeasure(ws, hs);
         }
 
-        /** Tahap padat ikut tinggi sebenar jubin; susunan penuh perlu kira-kira 150dp. */
-        private int tightFor(int px) {
-            if (h < 2 || px <= 0) return 0;
-            float d = px / getResources().getDisplayMetrics().density;
-            return d >= 150 ? 0 : d >= 128 ? 1 : d >= 106 ? 2 : 3;
+        private static int tall(View v) {
+            v.measure(MeasureSpec.makeMeasureSpec(1 << 14, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            return v.getMeasuredHeight();
         }
 
-        private void applyTight() {
-            if (h < 2 || box == null || ctl == null) return;
-            int p = dp(14);
-            box.setPadding(p, dp(tight >= 2 ? 6 : 12), p, dp(tight >= 2 ? 4 : 8));
+        private static void size(View v, int w, int h, int side) {
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) v.getLayoutParams();
+            if (p.width == w && p.height == h && p.leftMargin == side) return;
+            p.width = w;
+            p.height = h;
+            p.leftMargin = p.rightMargin = side;
+            v.setLayoutParams(p);
+        }
+
+        /**
+         * Susun kandungan ikut saiz sebenar jubin. Butang kawalan sentiasa penuh; bila ruang kurang, yang
+         * digugurkan dahulu ialah nama app, kemudian bar kedudukan, akhirnya nama artis. Ruang lebih
+         * membesarkan butang. Tinggi teks diukur, jadi saiz fon sistem yang besar turut dikira.
+         */
+        private void fit(int pw, int ph) {
+            if (box == null || ctl == null || pw <= 0 || ph <= 0) return;
+            float fs = getResources().getConfiguration().fontScale;
+            long key = ((((long) pw << 14) | ph) << 14 | (hasInfo ? 1 : 0) | (hasSeek ? 2 : 0) | (long) (fs * 100) << 2) + 1;
+            if (key == fitted) return;
+            fitted = key;
             boolean wide = w >= 3;
-            int bs = dp(tight >= 2 ? 36 : wide ? 48 : 40), side = dp(tight >= 2 ? 36 : 44);
-            int gm = dp(wide ? 16 : 4);
-            prev.setLayoutParams(new LinearLayout.LayoutParams(bs, side));
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(bs, bs);
-            pl.leftMargin = gm;
-            pl.rightMargin = gm;
-            play.setLayoutParams(pl);
-            next.setLayoutParams(new LinearLayout.LayoutParams(bs, side));
-            if (bar != null) {
-                LinearLayout.LayoutParams bl = (LinearLayout.LayoutParams) bar.getLayoutParams();
-                bl.height = dp(tight >= 2 ? 20 : 28);
-                bar.setLayoutParams(bl);
+            if (h < 2) {
+                // satu baris: seni album dan butang mengikut tinggi jubin
+                int b = Math.max(dp(36), Math.min(dp(52), ph - dp(16)));
+                size(art, b, b, 0);
+                for (View v : new View[]{prev, play, next}) if (v.getParent() == ctl) size(v, b, b, 0);
+                t2.setVisibility(tall(t1) + tall(t2) <= ph - dp(8) ? View.VISIBLE : View.GONE);
+                return;
+            }
+            int side = dp(14), gm = dp(wide ? 16 : 4), names = tall(t1), sub = tall(t2), hd = Math.max(dp(16), tall(app));
+            int maxW = (pw - side * 2 - gm * 2) / 3;
+            for (int lv = 0; lv < 5; lv++) {
+                boolean head = hasInfo && lv < 1, seek = hasSeek && lv < 3, artist = lv < 4;
+                int top = dp(lv < 2 ? 12 : 6), bot = dp(lv < 2 ? 8 : 5), bh = seek ? dp(lv < 2 ? 28 : 20) : 0;
+                int min = dp(lv < 2 ? 44 : 36);
+                int left = ph - top - bot - (head ? hd : 0) - names - (artist ? sub : 0) - bh;
+                if (left < min && lv < 4) continue;
+                int b = Math.max(1, Math.min(Math.min(left, dp(wide ? 60 : 52)), maxW));
+                box.setPadding(side, top, side, bot);
+                this.head.setVisibility(head ? View.VISIBLE : View.GONE);
+                seekRow.setVisibility(seek ? View.VISIBLE : View.GONE);
+                t2.setVisibility(artist ? View.VISIBLE : View.GONE);
+                if (seek && bar.getLayoutParams().height != bh) {
+                    bar.getLayoutParams().height = bh;
+                    bar.requestLayout();
+                }
+                size(prev, b, b, 0);
+                size(play, b, b, gm);
+                size(next, b, b, 0);
+                return;
             }
         }
 
-        /** Keterlihatan kepala dan bar ikut tahap padat; yang disembunyi tidak ambil ruang. */
+        /** Baris yang ada isinya sekarang; susunan dikira semula hanya bila ia berubah. */
         private void showRows(boolean info, boolean seek) {
-            if (head == null) return;
-            head.setVisibility(tight >= 1 ? View.GONE : info ? View.VISIBLE : View.INVISIBLE);
-            seekRow.setVisibility(seek && tight < 3 ? View.VISIBLE : tight >= 2 ? View.GONE : View.INVISIBLE);
-            t2.setVisibility(tight >= 3 ? View.GONE : View.VISIBLE);
+            if (info == hasInfo && seek == hasSeek) return;
+            hasInfo = info;
+            hasSeek = seek;
+            requestLayout();
+        }
+
+        /** Ujian (setprop log.tag.CusRomSusun DEBUG): butang mesti berada penuh dalam jubin dan tidak bertindih. */
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (!android.util.Log.isLoggable("CusRomSusun", android.util.Log.DEBUG)) return;
+            StringBuilder o = new StringBuilder("media " + w + "x" + h + " " + getWidth() + "x" + getHeight());
+            boolean ok = true;
+            int edge = 0;
+            for (View v : new View[]{prev, play, next}) {
+                if (v.getParent() == null) continue;
+                android.graphics.Rect q = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+                offsetDescendantRectToMyCoords(v, q);
+                ok &= q.left >= edge && q.top >= 0 && q.right <= getWidth() && q.bottom <= getHeight()
+                        && q.width() >= dp(32) && q.height() >= dp(32);
+                edge = q.right;
+                o.append(' ').append(q.toShortString());
+            }
+            if (h >= 2) ok &= t1.getBottom() <= ctl.getTop() && ctl.getBottom() <= box.getHeight();
+            android.util.Log.d("CusRomSusun", o + (ok ? " MUAT" : " TERPOTONG"));
         }
 
         static String fmt(long ms) {

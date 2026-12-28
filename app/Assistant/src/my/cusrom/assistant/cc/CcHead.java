@@ -62,11 +62,11 @@ final class CcHead {
         pill = new LinearLayout(ctx);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(9), 0, dp(11), 0);
-        GradientDrawable pg = Glass.shape();
+        GradientDrawable pg = new GradientDrawable();
         pg.setColor(Cc.OFF);
         pg.setCornerRadius(dp(13));
         pill.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Cc.RIPPLE), pg, my.cusrom.glass.GlassKit.mask(pg)));
+                android.content.res.ColorStateList.valueOf(Cc.RIPPLE), pg, null));
         pillDots = new LinearLayout(ctx);
         pill.addView(pillDots);
         pillTxt = Tile.text(ctx, "", 12, Cc.FG, true);

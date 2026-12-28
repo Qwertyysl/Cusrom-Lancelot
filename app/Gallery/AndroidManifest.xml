@@ -14,8 +14,6 @@
     <uses-permission android:name="my.cusrom.permission.SUITE" />
 
     <queries>
-        <!-- latar kaca (GlassKit) dan editor skrin kunci -->
-        <provider android:authorities="my.cusrom.assistant.glass" />
         <package android:name="my.cusrom.assistant" />
         <intent>
             <action android:name="android.intent.action.VIEW" />

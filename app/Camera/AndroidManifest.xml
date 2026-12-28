@@ -12,8 +12,6 @@
 
     <!-- senarai app galeri (Tetapan > App galeri, butang foto terakhir) -->
     <queries>
-        <!-- latar kaca (GlassKit) -->
-        <provider android:authorities="my.cusrom.assistant.glass" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:mimeType="image/*" />

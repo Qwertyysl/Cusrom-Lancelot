@@ -16,7 +16,6 @@ import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.window.OnBackInvokedDispatcher;
-import my.cusrom.glass.GlassKit;
 
 /** Rangka editor: bar atas, kanvas dan panel alat; panel di bawah (potret) atau di kanan (landskap). */
 abstract class Tool extends Activity {
@@ -40,7 +39,7 @@ abstract class Tool extends Activity {
         super.onCreate(b);
         u = new U(this, true);
         U.edge(this, false);
-        if (!GlassKit.page(this, 0xFF121214, true)) getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0E0E10));
+        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0E0E10));
         root = new FrameLayout(this);
         top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);

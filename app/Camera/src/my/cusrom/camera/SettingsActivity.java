@@ -14,7 +14,6 @@ import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import my.cusrom.glass.GlassKit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,17 +24,12 @@ public class SettingsActivity extends Activity {
     private Cam.Info back, frontI;
     private final List<Cam.Info> infos = new ArrayList<>();
 
-    private boolean glass;
-    private int grey = Ui.GREY;
-
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.init(this);
         prefs = new Prefs(this);
-        glass = GlassKit.page(this, 0xFF121214, true);
-        if (glass) grey = 0xFFC7C7CC;   // kelabu biasa kurang kontras atas kaca
-        getWindow().setStatusBarColor(glass ? 0 : 0xFF000000);
-        getWindow().setNavigationBarColor(glass ? 0 : 0xFF000000);
+        getWindow().setStatusBarColor(0xFF000000);
+        getWindow().setNavigationBarColor(0xFF000000);
         infos.addAll(Cam.scanQuiet(getSystemService(CameraManager.class)));
         prefs.fixSizes(infos);
         for (Cam.Info i : infos) {
@@ -43,7 +37,7 @@ public class SettingsActivity extends Activity {
             if (i.facing == 0 && frontI == null) frontI = i;
         }
         ScrollView sv = new ScrollView(this);
-        if (!glass) sv.setBackgroundColor(0xFF000000);
+        sv.setBackgroundColor(0xFF000000);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
@@ -187,7 +181,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void group(int title) {
-        TextView t = Ui.text(this, getString(title).toUpperCase(java.util.Locale.getDefault()), 12, grey, true);
+        TextView t = Ui.text(this, getString(title).toUpperCase(java.util.Locale.getDefault()), 12, 0xFF8E8E93, true);
         t.setGravity(Gravity.START);
         t.setLetterSpacing(0.06f);
         t.setPadding(dp(20), dp(18), dp(20), dp(6));
@@ -197,7 +191,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Ui.round(glass ? GlassKit.card(true) : 0xFF1C1C1E, dp(14)));
+        c.setBackground(Ui.round(0xFF1C1C1E, dp(14)));
         c.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(dp(16), 0, dp(16), 0);
@@ -212,7 +206,7 @@ public class SettingsActivity extends Activity {
         r.setMinimumHeight(dp(56));
         if (card.getChildCount() > 0) {
             View line = new View(this);
-            line.setBackgroundColor(glass ? 0x24FFFFFF : 0xFF38383A);
+            line.setBackgroundColor(0xFF38383A);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.5f)));
             lp.setMarginStart(dp(14));
             card.addView(line, lp);
@@ -222,12 +216,12 @@ public class SettingsActivity extends Activity {
         TextView l = Ui.text(this, label, 15, 0xFFFFFFFF, false);
         l.setGravity(Gravity.START);
         text.addView(l);
-        TextView s = Ui.text(this, sub, 11, grey, false);
+        TextView s = Ui.text(this, sub, 11, 0xFF8E8E93, false);
         s.setGravity(Gravity.START);
         s.setPadding(0, dp(3), 0, 0);
         text.addView(s);
         r.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView v = Ui.text(this, value, 14, active ? Ui.YELLOW : grey, false);
+        TextView v = Ui.text(this, value, 14, active ? Ui.YELLOW : 0xFF8E8E93, false);
         v.setPadding(dp(10), 0, 0, 0);
         r.addView(v);
         if (tap != null) { r.setOnClickListener(tap); r.setBackgroundResource(android.R.drawable.list_selector_background); }

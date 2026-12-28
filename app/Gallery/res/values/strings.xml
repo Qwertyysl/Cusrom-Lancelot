@@ -45,8 +45,6 @@
     <string name="c_tiny">Small</string>
     <string name="save_frame">Save this frame as a photo</string>
     <string name="wallpaper">Set as wallpaper</string>
-    <string name="lockscreen">Lock screen with clock behind subject</string>
-    <string name="lockscreen_sub">Opens the CusRom lock screen editor</string>
     <string name="save">Save</string>
     <string name="saved">Saved as a copy</string>
     <string name="saving">Saving…</string>
@@ -105,6 +103,4 @@
     <string name="mute">Mute</string>
     <string name="no_loss">no quality loss</string>
     <string name="no_loss_cut">no quality loss, starts at the nearest key frame</string>
-    <string name="wall3d">3D wallpaper</string>
-    <string name="wall3d_sub">Layers that move as you tilt the phone</string>
 </resources>

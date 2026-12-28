@@ -37,8 +37,9 @@ final class CcGrid extends ViewGroup {
             ring = new Paint(Paint.ANTI_ALIAS_FLAG), handle = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Drawable resizeIcon;
     private final RectF tmp = new RectF();
-    int cell;
-    /** Tinggi yang ada untuk grid (0 = tiada had): sel dikecilkan supaya susunan lalai muat tanpa skrol. */
+    /** Lebar dan tinggi satu sel. Lebar sentiasa memenuhi panel; hanya tinggi mengecil bila jubin bertambah. */
+    int cellW, cell;
+    /** Tinggi yang ada untuk grid (0 = tiada had): baris dipendekkan sehingga had minimum, selepas itu panel diskrol. */
     int availH;
     private final int minCell;
     private int offX;
@@ -147,20 +148,21 @@ final class CcGrid extends ViewGroup {
         splitRow = split ? splitAt(rows) : rows;
         int shown = Math.max(splitRow, rows - splitRow);   // baris blok paling tinggi
         if (split && splitRow < rows) {
-            cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1) * 2 - blockGap) / (COLS * 2));
+            cellW = Math.max(1, (width - pad * 2 - gap * (COLS - 1) * 2 - blockGap) / (COLS * 2));
         } else {
             splitRow = rows;
             shown = rows;
-            cell = Math.max(1, (width - pad * 2 - gap * (COLS - 1)) / COLS);
+            cellW = Math.max(1, (width - pad * 2 - gap * (COLS - 1)) / COLS);
         }
+        cell = cellW;
         if (availH > 0 && shown > 0) {
             int byH = (availH - pad * 2 - gap * (shown - 1)) / shown;
             cell = Math.max(Math.min(cell, minCell), Math.min(cell, byH));
         }
         int blocks = splitRow < rows ? 2 : 1;
-        offX = (width - pad * 2 - span(COLS) * blocks - (blocks - 1) * blockGap) / 2;
+        offX = (width - pad * 2 - spanW(COLS) * blocks - (blocks - 1) * blockGap) / 2;
         for (Tile t : tiles) {
-            t.measure(MeasureSpec.makeMeasureSpec(span(t.w), MeasureSpec.EXACTLY),
+            t.measure(MeasureSpec.makeMeasureSpec(spanW(t.w), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(span(t.h), MeasureSpec.EXACTLY));
         }
         int height = pad * 2 + (shown == 0 ? 0 : shown * cell + (shown - 1) * gap);
@@ -179,6 +181,7 @@ final class CcGrid extends ViewGroup {
     }
 
     int span(int n) { return n * cell + (n - 1) * gap; }
+    int spanW(int n) { return n * cellW + (n - 1) * gap; }
 
     /** Baris jubin dalam bloknya (landskap: blok kanan bermula dari 0) dan bilangan baris blok itu. */
     int rowInBlock(Tile t) { return t.r >= splitRow ? t.r - splitRow : t.r; }
@@ -195,7 +198,7 @@ final class CcGrid extends ViewGroup {
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         for (Tile x : tiles) {
             boolean right = x.r >= splitRow;
-            int left = pad + offX + x.c * (cell + gap) + (right ? span(COLS) + blockGap : 0);
+            int left = pad + offX + x.c * (cellW + gap) + (right ? spanW(COLS) + blockGap : 0);
             int top = pad + (right ? x.r - splitRow : x.r) * (cell + gap);
             x.layout(left, top, left + x.getMeasuredWidth(), top + x.getMeasuredHeight());
             if (x == dragTile) {   // jubin seretan kekal di bawah jari walau slotnya berubah
@@ -287,9 +290,8 @@ final class CcGrid extends ViewGroup {
             }
             case MotionEvent.ACTION_MOVE:
                 if (resizing && resizeTile != null) {
-                    int step = cell + gap;
-                    int w = Math.max(1, Math.min(COLS, Math.round(sw + (x - sx) / step)));
-                    int h = Math.max(1, Math.min(MAX_H, Math.round(shh + (y - sy) / step)));
+                    int w = Math.max(1, Math.min(COLS, Math.round(sw + (x - sx) / (cellW + gap))));
+                    int h = Math.max(1, Math.min(MAX_H, Math.round(shh + (y - sy) / (cell + gap))));
                     if ((w != resizeTile.w || h != resizeTile.h) && listener != null) listener.onResize(resizeTile, w, h);
                     return true;
                 }
