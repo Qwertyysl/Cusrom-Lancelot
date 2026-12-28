@@ -38,7 +38,7 @@ ulang() {
 gambar() {
   kill -0 $EMU 2>/dev/null || ulang
   echo "[$SECONDS s] $1"
-  adb exec-out screencap -p > /tmp/s.png
+  adb exec-out screencap -p > /tmp/s.png || { sleep 3; kill -0 $EMU 2>/dev/null || ulang; adb exec-out screencap -p > /tmp/s.png; }
   python3 - "$1" <<'PY'
 import base64, io, sys
 from PIL import Image

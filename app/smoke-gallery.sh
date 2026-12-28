@@ -72,7 +72,8 @@ tarik() {
     [ -n "$p" ] && { adb pull "$p" "$3" >/dev/null && return 0; }
     sleep 3
   done
-  gagal "$2 tidak disimpan"; adb logcat -d -s CusRomGal AndroidRuntime | tail -20; return 1
+  gagal "$2 tidak disimpan"; adb logcat -d -s CusRomGal | tail -20
+  sh debuggerd -b "$(adb shell pidof $G | tr -d '\r')" 2>/dev/null | grep -A14 "gal-" | cut -c1-160 | head -50; return 1
 }
 
 O=$(id images orang.jpg); V=$(id video klip.mp4)

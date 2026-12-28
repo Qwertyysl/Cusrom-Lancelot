@@ -14,6 +14,7 @@ sh am start -W -n $PKG/.HubActivity >/dev/null 2>&1; sleep 3   # keluar daripada
 sh pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
 sh settings put global cusrom_cc 1
 sh settings put global cusrom_cc_capable 1
+sh cmd notification allow_listener $PKG/$PKG.pc.shell.NotifListener
 sh settings put secure enabled_accessibility_services $PKG/$PKG.helper.SystemHelperService
 sh settings put secure accessibility_enabled 1
 sleep 8
@@ -69,6 +70,49 @@ sh cmd uimode night yes; sleep 2
 semua _gelap
 sh cmd uimode night no; sleep 3
 semua _cerah
+# pulau Live Activity: berapa bingkai dilukis semasa muzik dimainkan (kelihatan, dan dalam app skrin penuh)
+cat > /tmp/w/Muzik.java <<'JAVA'
+import android.content.Context;
+import android.media.MediaMetadata;
+import android.media.session.*;
+import android.os.Looper;
+public class Muzik {
+  public static void main(String[] a) throws Exception {
+    Looper.prepareMainLooper();
+    Class<?> t = Class.forName("android.app.ActivityThread");
+    Object o = t.getMethod("systemMain").invoke(null);
+    MediaSession s = new MediaSession((Context) t.getMethod("getSystemContext").invoke(o), "muzik");
+    s.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Ujian").putString(MediaMetadata.METADATA_KEY_ARTIST, "Emulator").putLong(MediaMetadata.METADATA_KEY_DURATION, 300000).build());
+    s.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f).setActions(PlaybackState.ACTION_PAUSE).build());
+    s.setActive(true);
+    System.out.println("sesi hidup");
+    Looper.loop();
+  }
+}
+JAVA
+echo '<meta name=viewport content="width=device-width"><body onclick="document.documentElement.requestFullscreen()" style="margin:0;height:100vh;background:#234">' > /tmp/w/penuh.html
+JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar; D8=$(ls "$SDK"/build-tools/*/d8 | sort -V | tail -1)
+javac -nowarn -source 17 -target 17 -cp "$JAR" -d /tmp/w/m /tmp/w/Muzik.java 2>&1 | grep -v warning
+"$D8" --min-api 33 --lib "$JAR" --output /tmp/w/muzik.jar /tmp/w/m/*.class && adb push /tmp/w/muzik.jar /data/local/tmp/muzik.jar >/dev/null && sh chmod 644 /data/local/tmp/muzik.jar
+sh setenforce 0
+"$ADB" shell "su 1000 env CLASSPATH=/data/local/tmp/muzik.jar app_process / Muzik" >/tmp/w/muzik.log 2>&1 & MUZIK=$!
+bingkai() {   # nama, had bingkai sesaat
+  sh dumpsys gfxinfo $PKG reset >/dev/null; sleep 10
+  local n; n=$(sh dumpsys gfxinfo $PKG | sed -n 's/^Total frames rendered: \([0-9]*\).*/\1/p' | head -1)
+  echo "pulau $1: ${n:-?} bingkai dalam 10 s"
+  [ -n "$n" ] && [ "$n" -le $(($2 * 10)) ] || { echo "GAGAL: pulau $1 melukis terlalu kerap"; FAIL=1; }
+}
+sh input keyevent HOME; sleep 8
+adb logcat -d -s CusRomMediaPill | tail -4
+adb logcat -d -s CusRomMediaPill | grep -q "dipapar: media" || { echo "GAGAL: pulau tidak dipapar"; cat /tmp/w/muzik.log | tail; FAIL=1; }
+gambar pulau
+bingkai kelihatan 20
+sh am start -W -a android.intent.action.VIEW -d "http://127.0.0.1:8099/penuh.html" $PB >/dev/null 2>&1; sleep 5; sh input tap 500 1200; sleep 4
+adb logcat -d -s CusRomMediaPill | tail -1 | grep -q "bar=tersorok\|tersorok alpha" || { echo "GAGAL: skrin penuh tidak dikesan"; adb logcat -d -s CusRomMediaPill | tail -4; FAIL=1; }
+gambar pulau_penuh
+bingkai tersorok 2
+sh input keyevent HOME; kill $MUZIK 2>/dev/null; sh pkill -f Muzik; sleep 1
+
 # editor skrin kunci: subjek dikesan oleh Rust, kemudian dipasang dan dibaca semula
 timeout 60 curl -sfL -o /tmp/subjek.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png &&
   adb push /tmp/subjek.png /data/local/tmp/subjek.png >/dev/null && sh chmod 644 /data/local/tmp/subjek.png
@@ -79,6 +123,7 @@ adb logcat -d -s CusRomLock | tail -5
 # semua bentuk angka jam kaca
 sh settings put global auto_time 0
 for t in 1234 0756 2309 1058; do sh date "0103${t}2027.10" >/dev/null; sh am broadcast -a android.intent.action.TIME_SET >/dev/null; sleep 2; gambar jam_$t; done
+sh settings put global auto_time 1; sh date "$(date -u +%m%d%H%M%Y.%S)" >/dev/null
 adb logcat -d -s CusRomLock | grep -q "subjek true" || { echo "GAGAL: subjek tidak dikesan"; FAIL=1; }
 # tekan Apply: kertas dinding dipasang, subjek disimpan, dan SystemUI boleh membacanya melalui GlassProvider
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
@@ -99,6 +144,7 @@ sh settings put system user_rotation 1; sleep 3
 semua _landskap
 halaman kunci_landskap "$PKG/.lock.LockScreenActivity -d file:///data/local/tmp/subjek.png" 14
 sh settings put system user_rotation 0
+kill -0 $EMU 2>/dev/null || ulang   # emulator mati di hujung ujian tidak boleh dikira lulus
 kill $SRV
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo "RANAP"; adb logcat -d -b crash | tail -40; FAIL=1; fi
 [ $FAIL = 0 ] || adb logcat -d -s CusRomCC CusRomHelper AndroidRuntime | tail -60
