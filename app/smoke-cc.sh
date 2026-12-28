@@ -127,8 +127,14 @@ if '<map />' in s: s = s.replace('<map />', '<map>\n</map>')
 open('/tmp/w/p.xml', 'w').write(s.replace('</map>', f'    <string name="cc_layout4">{sys.argv[1]}</string>\n</map>'))
 PY
   sh kill -9 $p; adb push /tmp/w/p.xml /data/local/tmp/p.xml >/dev/null; sh "mkdir -p ${PREF%/*}; cat /data/local/tmp/p.xml > $PREF; chown -R \$(stat -c %u:%g /data/data/$PKG) ${PREF%/*}; restorecon -R ${PREF%/*}"
-  for i in $(seq 15); do sleep 2; l=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$l" ] && [ "$l" != "$p" ] && break; done; sleep 3
-  adb logcat -c; sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 4; gambar "$1"
+  for i in $(seq 25); do sleep 2; l=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$l" ] && [ "$l" != "$p" ] && break; done; sleep 2
+  # servis kebolehcapaian mengambil masa untuk disambung semula selepas proses dimatikan: buka sehingga panel disusun
+  adb logcat -c
+  for i in $(seq 10); do
+    sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 4
+    adb logcat -d -s CusRomSusun | grep -q media && break
+  done
+  sleep 1; gambar "$1"
   l=$(adb logcat -d -s CusRomSusun | grep media | sort -u); echo "$l" | tail -2
   echo "$l" | tail -1 | grep -q "MUAT" || { echo "GAGAL: $1: butang media tidak penuh"; FAIL=1; }
   sh input keyevent BACK; sleep 1
