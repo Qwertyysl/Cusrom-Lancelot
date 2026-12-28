@@ -139,6 +139,18 @@ salin_app() {   # <nama> [arahan selepas mula]
   [ -z "${2:-}" ] || sh "$2"; tunggu 0 >/dev/null
   echo "$1: $(adb logcat -d -v epoch -s CusRomFail | grep -E "mula 0|tamat op=0" | awk '{print $1}' | xargs | awk '{printf "%.2f s", $2-$1}')"
 }
-salin_app "app di skrin"; salin_app "app di belakang" "input keyevent 3"; salin_app "app di skrin + top" "top -H -b -n 2 -d 1 -m 14"
+cat > /tmp/intip.sh <<'X'
+# apa yang ditunggu oleh thread salin: tindanan kernel dan saiz fail sementara setiap 0.2 s
+p=$(pidof my.cusrom.files)
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+  for t in /proc/$p/task/*; do [ "$(cat $t/comm 2>/dev/null)" = cusfail ] && echo "INTIP $(cut -c1-14 /proc/uptime) $(stat -c %s /data/media/0/Ujian/tuju/.cusfail* 2>/dev/null) $(head -7 $t/stack | sed 's/.*\] //;s/+.*//' | tr '\n' ' ')"; done
+  sleep 0.2
+done
+cat /proc/$p/cgroup | head -3; grep -E "Dirty|Writeback:" /proc/meminfo
+X
+"$ADB" push /tmp/intip.sh /data/local/tmp/intip.sh >/dev/null
+salin_app "app di skrin"; salin_app "app di skrin + intip" "sh /data/local/tmp/intip.sh"
+CG=$(sh cat /proc/$(sh pidof $P | tr -d '\r')/cgroup | tr -d '\r' | grep '^0::' | cut -c4-); echo "cgroup app: $CG"; sh "rm -f $A/Ujian/tuju/filem*.bin"; senyap
+sh "echo \$\$ > /sys/fs/cgroup$CG/cgroup.procs && cat /proc/self/cgroup | tail -1; su $UA,$UA,9997,3003 /data/local/tmp/ukur-fail $A/Ujian/tuju $A/Ujian/filem.bin" 2>&1 | tail -7
 adb logcat -d -s AndroidRuntime:E | grep -A12 FATAL && FAIL=1
 exit $FAIL
