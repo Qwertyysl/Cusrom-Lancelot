@@ -196,13 +196,18 @@ final class Transcode {
                         if (end) { enc.signalEndOfInputStream(); eos = true; }
                     } else if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) moved = true;
                 }
-                int i = enc.dequeueOutputBuffer(bi, moved ? 0 : 5000);
-                if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    mv = m.addTrack(enc.getOutputFormat());
-                    if (af != null) ma = m.addTrack(af);
-                    m.start();
-                    moved = true;
-                } else if (i >= 0) {
+                // Kosongkan SEMUA hasil pengekod sebelum bingkai seterusnya: jika penimbal keluarannya penuh, eglSwapBuffers
+                // menunggu selama-lamanya kerana thread ini juga yang perlu mengosongkannya.
+                while (!done) {
+                    int i = enc.dequeueOutputBuffer(bi, moved ? 0 : 5000);
+                    if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        mv = m.addTrack(enc.getOutputFormat());
+                        if (af != null) ma = m.addTrack(af);
+                        m.start();
+                        moved = true;
+                        continue;
+                    }
+                    if (i < 0) break;
                     moved = true;
                     if (bi.size > 0 && (bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                         if (ma >= 0) audio(ax, ab, ai, m, ma, j, bi.presentationTimeUs);
@@ -302,7 +307,7 @@ final class Transcode {
         }
 
         void draw(long ns) throws Exception {
-            if (!ready.tryAcquire(3, TimeUnit.SECONDS)) throw new IOException("bingkai tidak tiba");
+            if (!ready.tryAcquire(10, TimeUnit.SECONDS)) throw new IOException("bingkai tidak tiba");
             st.updateTexImage();
             st.getTransformMatrix(mtx);
             GLES20.glUniformMatrix4fv(uM, 1, false, mtx, 0);

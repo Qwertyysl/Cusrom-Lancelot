@@ -86,10 +86,8 @@ system_ext = [
 # setiap mesej modem: 10 ribu daripada 41 ribu baris log peranti (26-27 Dis), ~800 seminit walaupun melahu.
 # Vendor sudah menyenyapkan 254 tag lain dengan cara ini (tiada satu pun muncul dalam log peranti), kecuali yang ini.
 "log.tag.RILMUXD" = "S"
-# Baris nyahpepijat semasa buka panel, Recents dan app; amaran dan ralat kekal.
-"log.tag.WindowManagerShell" = "I"
-"log.tag.WindowManager" = "I"
-"log.tag.RecentTasksController" = "I"
+# Baris nyahpepijat yang tidak pernah dipakai; log tetingkap (WindowManager, Shell) KEKAL kerana itulah yang dibaca
+# bila phone beku.
 "log.tag.LauncherStateManager" = "I"
 "log.tag.InetDiagMessage" = "I"
 "log.tag.WifiThroughputPredictor" = "I"

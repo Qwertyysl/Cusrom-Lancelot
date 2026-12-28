@@ -2,7 +2,6 @@ package my.cusrom.assistant.notif;
 
 import android.accessibilityservice.AccessibilityService;
 import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -43,7 +42,6 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
-import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
@@ -82,7 +80,7 @@ public final class MediaPill {
     private final WindowManager wm;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Map<MediaController, MediaController.Callback> cbs = new HashMap<>();
-    private final List<ValueAnimator> loops = new ArrayList<>();
+    private final Pace pace = new Pace(h);
     private MediaSessionManager msm;
     private final MediaSessionManager.OnActiveSessionsChangedListener sessions = l -> { track(l); render(); };
     private FrameLayout win;
@@ -662,6 +660,7 @@ public final class MediaPill {
         if (win == null || lp == null) return;
         boolean show = mode != M_PILL || barsVisible;
         if (win.getChildCount() > 0) win.getChildAt(0).setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+        pace.show(show);
         int fl = show ? lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 : lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (fl != lp.flags) {
@@ -768,8 +767,7 @@ public final class MediaPill {
     }
 
     private void stopLoops() {
-        for (ValueAnimator a : loops) a.cancel();
-        loops.clear();
+        pace.clear();
     }
 
     private static String key(MediaController c) {
@@ -1187,12 +1185,7 @@ public final class MediaPill {
             case T_MEDIA: {
                 View v = artView(cur, p, size, true);
                 if (cur != null && playing(cur)) {
-                    ObjectAnimator spin = ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f);
-                    spin.setDuration(6000);
-                    spin.setRepeatCount(ValueAnimator.INFINITE);
-                    spin.setInterpolator(new LinearInterpolator());
-                    spin.start();
-                    loops.add(spin);
+                    pace.add(t -> v.setRotation(t % 6000 * 0.06f));
                 }
                 return v;
             }
@@ -1246,14 +1239,8 @@ public final class MediaPill {
                 bars.addView(w, wl);
                 w.setScaleY(0.25f);
                 if (!play) continue;   // dijeda: palang rata
-                ObjectAnimator an = ObjectAnimator.ofFloat(w, View.SCALE_Y, 0.25f, 1f);
-                an.setDuration(new int[]{450, 380, 520, 420}[i]);
-                an.setRepeatCount(ValueAnimator.INFINITE);
-                an.setRepeatMode(ValueAnimator.REVERSE);
-                an.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-                an.setStartDelay(new int[]{0, 300, 150, 450}[i]);
-                an.start();
-                loops.add(an);
+                int half = new int[]{450, 380, 520, 420}[i], late = new int[]{0, 300, 150, 450}[i];
+                pace.add(t -> w.setScaleY(0.25f + 0.75f * Pace.swing(t - late, half)));
             }
             bars.setLayoutParams(new FrameLayout.LayoutParams(-2, dp(11)));
             return bars;
@@ -1271,12 +1258,7 @@ public final class MediaPill {
             // tiada teks/kemajuan: titik kecil warna app berdenyut (sedang berlaku)
             View dot = new View(svc);
             dot.setBackground(round(liveTint(a.sbn), dp(3)));
-            ObjectAnimator pu = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.3f);
-            pu.setDuration(900);
-            pu.setRepeatCount(ValueAnimator.INFINITE);
-            pu.setRepeatMode(ValueAnimator.REVERSE);
-            pu.start();
-            loops.add(pu);
+            pace.add(t -> dot.setAlpha(1f - 0.7f * Pace.swing(t, 900)));
             dot.setLayoutParams(new FrameLayout.LayoutParams(dp(6), dp(6)));
             return dot;
         }

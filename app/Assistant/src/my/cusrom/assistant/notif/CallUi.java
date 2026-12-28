@@ -1,7 +1,6 @@
 package my.cusrom.assistant.notif;
 
 import android.accessibilityservice.AccessibilityService;
-import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.app.Notification;
@@ -77,6 +76,7 @@ public final class CallUi {
     private final Map<Call, Drawable> photos = new HashMap<>();
     private final java.util.Set<Call> uriTried = new java.util.HashSet<>();
     private final List<ValueAnimator> loops = new ArrayList<>();
+    private final Pace pace = new Pace(h);
     private FrameLayout win;
     private WindowManager.LayoutParams lp;
     private int mode = M_NONE;
@@ -384,6 +384,7 @@ public final class CallUi {
     private void stopLoops() {
         for (ValueAnimator a : loops) a.cancel();
         loops.clear();
+        pace.clear();
     }
 
     private void apply(int want, Call target) {
@@ -675,15 +676,9 @@ public final class CallUi {
                 LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(dp(3), dp(16));
                 wl.leftMargin = dp(2);
                 waves.addView(w, wl);
-                ObjectAnimator a = ObjectAnimator.ofFloat(w, View.SCALE_Y, 5f / 16f, 1f);
-                a.setDuration(450);
-                a.setRepeatCount(ValueAnimator.INFINITE);
-                a.setRepeatMode(ValueAnimator.REVERSE);
-                a.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-                a.setStartDelay(i * 150L);
+                int late = i * 150;
                 w.setScaleY(5f / 16f);
-                a.start();
-                loops.add(a);
+                pace.add(t -> w.setScaleY((5 + 11 * Pace.swing(t - late, 450)) / 16f));
             }
             pill.addView(waves, new LinearLayout.LayoutParams(-2, dp(18)));
             pill.setContentDescription(svc.getString(R.string.call_controls));
