@@ -41,17 +41,25 @@ sh content call --uri content://media --method scan_volume --arg external_primar
 
 # id <images|video> <nama fail>
 id() { adb shell content query --uri content://media/external/$1/media --projection _id:_display_name | tr -d '\r' | grep -- "$2" | tail -1 | sed 's/.*_id=\([0-9]*\).*/\1/'; }
-# tekan <teks atau huraian tepat>
+# tekan <teks atau huraian tepat> [tunggu]: jalur mendatar ditatal jika butang itu masih di luar skrin
 tekan() {
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
-  local xy; xy=$(adb exec-out cat /sdcard/u.xml | python3 -c "
+  local i xy
+  for i in 1 2 3; do
+    adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    xy=$(adb exec-out cat /sdcard/u.xml | python3 -c "
 import re,sys,html
-for n in re.findall(r'<node [^>]*>', sys.stdin.read()):
-    a=dict(re.findall(r'([\w-]+)=\"([^\"]*)\"', n))
-    if sys.argv[1] in (html.unescape(a.get('text','')), html.unescape(a.get('content-desc',''))):
-        x=list(map(int,re.findall(r'\d+',a['bounds']))); print((x[0]+x[2])//2,(x[1]+x[3])//2); break" "$1")
-  [ -n "$xy" ] || { gagal "tiada '$1' pada skrin"; gambar "tiada_${1// /_}"; return 1; }
-  sh input tap $xy; sleep "${2:-1}"
+N=[dict(re.findall(r'([\w-]+)=\"([^\"]*)\"', n)) for n in re.findall(r'<node [^>]*>', sys.stdin.read())]
+B=lambda a: list(map(int,re.findall(r'-?\d+',a['bounds'])))
+for a in N:
+    x=B(a)
+    if sys.argv[1] in (html.unescape(a.get('text','')), html.unescape(a.get('content-desc',''))) and x[2]-x[0]>30:
+        print('tap',(x[0]+x[2])//2,(x[1]+x[3])//2); break
+else:
+    h=[B(a) for a in N if a.get('class','').endswith('HorizontalScrollView')]
+    if h: x=h[-1]; y=(x[1]+x[3])//2; print('swipe',x[2]-60,y,x[0]+160,y,400)" "$1")
+    case "$xy" in tap*) sh input $xy; sleep "${2:-1}"; return 0 ;; swipe*) sh input $xy; sleep 1 ;; *) sleep 1 ;; esac
+  done
+  gagal "tiada '$1' pada skrin"; gambar "tiada_${1// /_}"; return 1
 }
 buka() { sh am start -W --activity-clear-task -n "$@" >/dev/null 2>&1; }
 # tarik <images|video> <corak nama> <fail tempatan>: tunggu hasil simpanan sehingga siap
@@ -73,6 +81,7 @@ for m in no yes; do
   sh cmd uimode night $m; sleep 2
   sh am force-stop $G; buka $G/.MainActivity; sleep 5; gambar grid_$m
 done
+if adb logcat -d -b crash | grep -q "Process: $G"; then echo RANAP; adb logcat -d -b crash | grep -A12 FATAL | tail -40; exit 1; fi
 tekan Albums 2; gambar album
 buka "$G/.ViewerActivity $FOTO"; sleep 4; gambar papar
 buka "$G/.ViewerActivity $KLIP"; sleep 4; gambar papar_video
@@ -125,7 +134,7 @@ sh settings put system user_rotation 0; sleep 2
 echo "== kertas dinding 3D"
 adb logcat -c
 W3="my.cusrom.assistant/.wall.Wall3dActivity $FOTO"
-buka "$W3"; sleep 14; gambar dinding3d_editor
+buka "$W3 --grant-read-uri-permission"; sleep 14; gambar dinding3d_editor
 adb logcat -d -s CusRom3D | tail -5
 adb logcat -d -s CusRom3D | grep -q lapisan || gagal "lapisan 3D tidak dibuat"
 sh settings put system user_rotation 1; sleep 4; gambar dinding3d_landskap; sh settings put system user_rotation 0; sleep 4

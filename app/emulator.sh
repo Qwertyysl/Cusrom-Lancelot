@@ -27,8 +27,16 @@ echo "boot selepas ~$((i * 5)) s"
 adb() { timeout 40 "$ADB" "$@" || { [ $? = 124 ] && echo "LAMBAT: adb $*" | cut -c1-160 >&2; return 1; }; }
 sh() { adb shell "$@"; }
 pip install --quiet --break-system-packages pillow || true
+# Program emulator sendiri kadang-kadang segfault (pelukis perisian). Hanya dalam kes itu seluruh ujian diulang, sekali.
+HUJAH=("$@")
+ulang() {
+  echo "EMULATOR MATI selepas $SECONDS s"; tail -5 /tmp/emu.log
+  [ -z "${ULANG:-}" ] || exit 1
+  "$ADB" kill-server; ULANG=1 exec bash "$0" "${HUJAH[@]}"
+}
 # Tangkapan skrin sebagai base64 (blok GAMBAR) kerana artifact tidak dapat dibuka dari semua tempat.
 gambar() {
+  kill -0 $EMU 2>/dev/null || ulang
   echo "[$SECONDS s] $1"
   adb exec-out screencap -p > /tmp/s.png
   python3 - "$1" <<'PY'

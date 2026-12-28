@@ -55,6 +55,7 @@ final class U {
     /** Lukis hingga ke tepi skrin dengan ikon bar sistem yang boleh dibaca. */
     static void edge(Activity a, boolean lightBars) {
         Window w = a.getWindow();
+        w.getDecorView();   // dibina sekarang: getInsetsController() ranap jika kandungan belum dipasang
         w.setDecorFitsSystemWindows(false);
         w.setStatusBarColor(0);
         w.setNavigationBarColor(0);
