@@ -76,7 +76,8 @@ jobs:
           # TLS, lencongan dan pelayan sebenar: boot.img keluaran terakhir, disemak dengan SHA256SUMS keluaran itu
           curl -sfL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" > rel.json
           L=$(python3 -c "import json;print(*[(a['browser_download_url'],a['size']) for a in json.load(open('rel.json'))['assets'] if a['name']=='boot.img'][0])")
-          mkdir n && java $R -cp uji-dl com.android.server.cusrom.UjiMuatTurun n nyata $L | tee n.txt
+          mkdir n && java $R -cp uji-dl com.android.server.cusrom.UjiMuatTurun n nyata $L > n.txt || { cat n.txt; exit 1; }
+          cat n.txt; grep -q '^rust nyata' n.txt
           curl -sfL "$(cut -d' ' -f1 <<<"$L" | sed 's/boot.img$/SHA256SUMS/')" | grep -E ' [*]?boot.img$' | cut -d' ' -f1 > sha.txt
           test -s sha.txt && grep -q "$(cat sha.txt)" n.txt
       - name: Benarkan KVM
@@ -124,4 +125,5 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Lihat, sunting dan simpan
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: bash app/smoke-gallery.sh apk-out

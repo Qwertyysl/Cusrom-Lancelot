@@ -127,8 +127,9 @@ if '<map />' in s: s = s.replace('<map />', '<map>\n</map>')
 open('/tmp/w/p.xml', 'w').write(s.replace('</map>', f'    <string name="cc_layout4">{sys.argv[1]}</string>\n</map>'))
 PY
   sh kill -9 $p; adb push /tmp/w/p.xml /data/local/tmp/p.xml >/dev/null; sh "mkdir -p ${PREF%/*}; cat /data/local/tmp/p.xml > $PREF; chown -R \$(stat -c %u:%g /data/data/$PKG) ${PREF%/*}; restorecon -R ${PREF%/*}"
-  for i in $(seq 25); do sleep 2; l=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$l" ] && [ "$l" != "$p" ] && break; done; sleep 2
-  # servis kebolehcapaian mengambil masa untuk disambung semula selepas proses dimatikan: buka sehingga panel disusun
+  # Android melambatkan servis yang mati berulang kali (berganda setiap kali); proses yang dimulakan oleh
+  # aktiviti menyambung semula servis itu terus
+  sh am start -W -n $PKG/.HubActivity >/dev/null 2>&1; sleep 2; sh input keyevent HOME; sleep 1
   adb logcat -c
   for i in $(seq 10); do
     sh settings put global cusrom_cc_open "$(date +%s%N)"; sleep 4

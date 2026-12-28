@@ -269,12 +269,15 @@ final class ChunkDownloader {
                 lastShot = MuatRust.gambaran(h);
                 rust = 0;
                 MuatRust.batal(h);
-                // enjin mesti berhenti menulis sebelum fail disentuh oleh Java
-                for (int i = 0; i < 400; i++) {
+                // Enjin mesti berhenti menulis sebelum Java (atau larian seterusnya) menyentuh fail yang sama. Panggilan
+                // rangkaian terakhir berhad masa (paling lama kira-kira 80 s); normalnya di bawah 1 s.
+                boolean cut = false;
+                while (true) {
                     long[] s = MuatRust.keadaan(h);
                     if (s != null && s[0] != 0) break;
-                    Thread.sleep(50);
+                    try { Thread.sleep(50); } catch (InterruptedException e) { cut = true; }
                 }
+                if (cut) Thread.currentThread().interrupt();
                 MuatRust.lepas(h);
             }
         }

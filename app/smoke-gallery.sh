@@ -26,7 +26,14 @@ uji_muat_turun() {
   adb push "$2/muat/x86_64/libcusmuat.so" /data/local/tmp/libcusmuat.so >/dev/null || return 1
   sh mkdir -p /data/local/tmp/ujidl
   timeout 150 "$ADB" shell "CLASSPATH=/data/local/tmp/ujidl.dex app_process -Dmb=96 -Dcakap=1 -Denjin=rust -Dcusmuat=/data/local/tmp/libcusmuat.so /system/bin com.android.server.cusrom.UjiMuatTurun /data/local/tmp/ujidl biasa merangkak putus jeda 2>&1" | tee /tmp/ujidl.txt | tail -60
-  grep -q "UJI MUAT TURUN: LULUS" /tmp/ujidl.txt
+  grep -q "UJI MUAT TURUN: LULUS" /tmp/ujidl.txt || return 1
+  # TLS, DNS dan lencongan GitHub melalui bionic: boot.img keluaran terakhir, disemak dengan SHA256SUMS
+  local L
+  curl -sfL -H "Authorization: Bearer ${GH_TOKEN:-}" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" > /tmp/rel.json || return 1
+  L=$(python3 -c "import json;print(*[(a['browser_download_url'],a['size']) for a in json.load(open('/tmp/rel.json'))['assets'] if a['name']=='boot.img'][0])")
+  timeout 150 "$ADB" shell "CLASSPATH=/data/local/tmp/ujidl.dex app_process -Denjin=rust -Dcusmuat=/data/local/tmp/libcusmuat.so /system/bin com.android.server.cusrom.UjiMuatTurun /data/local/tmp/ujidl nyata $L 2>&1" | tee /tmp/nyata.txt
+  curl -sfL "$(cut -d' ' -f1 <<<"$L" | sed 's/boot.img$/SHA256SUMS/')" | grep -E ' [*]?boot.img$' | cut -d' ' -f1 > /tmp/sha.txt
+  test -s /tmp/sha.txt && grep '^rust nyata' /tmp/nyata.txt | grep -q "$(cat /tmp/sha.txt)"
 }
 uji_muat_turun "$(dirname "$0")" "$D" || gagal "enjin muat turun ROM"
 
