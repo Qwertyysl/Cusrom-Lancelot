@@ -956,8 +956,13 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="kunci_w_kad">Di bahagian bawah</string>
     <string name="kunci_w_petua">Ketik nama untuk tambah atau buang. Seret widget pada pratonton untuk menyusunnya, atau ketik untuk tukar saiz.</string>
     <string name="kunci_w_penuh">Tiada ruang lagi. Buang atau kecilkan satu dahulu.</string>
-    <string name="kunci_w_app">Widget daripada app lain</string>
-    <string name="kunci_w_app_tiada">Tiada app di sini yang mempunyai widget untuk skrin kunci</string>
+    <string name="kunci_w_tambah">Tambah widget</string>
+    <string name="kunci_w_cari">Cari app</string>
+    <string name="kunci_w_muat">Memuat widget…</string>
+    <string name="kunci_w_sudah">Ditambah</string>
+    <string name="kunci_w_tetap">Tetapkan dahulu</string>
+    <string name="kunci_w_tetap_gagal">Halaman tetapan widget ini tidak dapat dibuka</string>
+    <string name="kunci_w_app_tiada">Tiada widget dijumpai</string>
     <string name="kunci_w_lebar">Lebarkan</string>
     <string name="kunci_w_kecil">Kecilkan</string>
     <string name="kunci_w_buang">Buang</string>

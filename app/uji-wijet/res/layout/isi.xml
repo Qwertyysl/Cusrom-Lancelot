@@ -1,0 +1,2 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/teks" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#FF0B6E4F" android:textColor="#FFFFFFFF" android:textSize="18sp" android:gravity="center" android:text="Contoh" />

@@ -1,0 +1,16 @@
+<!-- Ujian emulator sahaja (app/smoke-kunci.sh): satu widget biasa dan satu yang mesti ditetapkan dahulu -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="my.cusrom.uji.wijet" android:versionCode="1">
+    <application android:label="Uji Wijet">
+        <receiver android:name=".Biasa" android:label="Uji Biasa" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/biasa" />
+        </receiver>
+        <receiver android:name=".Tetap" android:label="Uji Tetap" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tetap" />
+        </receiver>
+        <activity android:name=".Tetapkan" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+    </application>
+</manifest>

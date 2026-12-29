@@ -37,9 +37,46 @@ final class AppWijet extends FrameLayout {
     private int versi = -1;
     private boolean dengar;
 
+    private static final int TUAN = 0x4B554E43;
+    /** Nombor yang disediakan untuk halaman tetapan app, belum berada dalam susunan yang disimpan. */
+    private static final HashMap<String, Integer> tunggu = new HashMap<>();
+
+    /**
+     * Widget yang mesti ditetapkan dalam appnya: ikat satu nombor dan pulangkan halaman tetapannya dalam `buka`.
+     * "sedia" = nombor widget ini sudah ada dan pernah ditetapkan.
+     */
+    static Bundle minta(Context c, String k) throws ReflectiveOperationException {
+        Bundle b = new Bundle();
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        int id = c.getSharedPreferences("cusrom_widget", 0).getInt(k, 0);
+        if (id != 0 && m.getAppWidgetInfo(id) != null) { b.putBoolean("sedia", true); return b; }
+        lupa(c, k);
+        AppWidgetHost h = new AppWidgetHost(c, TUAN);
+        id = h.allocateAppWidgetId();
+        try {
+            Bundle o = new Bundle();
+            o.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD);
+            if (!m.bindAppWidgetIdIfAllowed(id, ComponentName.unflattenFromString(k.substring(Wijet.APP.length())), o)) throw new IllegalStateException("tidak dapat diikat");
+            // sama seperti AppWidgetHost.startAppWidgetConfigureActivityForResult, tetapi halaman itu dibuka oleh editor
+            Object l = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, Context.APPWIDGET_SERVICE);
+            Object s = Class.forName("com.android.internal.appwidget.IAppWidgetService$Stub").getMethod("asInterface", android.os.IBinder.class).invoke(null, l);
+            Object i = Class.forName("com.android.internal.appwidget.IAppWidgetService").getMethod("createAppWidgetConfigIntentSender", String.class, int.class, int.class)
+                    .invoke(s, c.getOpPackageName(), id, 0);
+            if (i == null) throw new IllegalStateException("tiada halaman tetapan");
+            b.putParcelable("buka", (android.content.IntentSender) i);
+            tunggu.put(k, id);
+            return b;
+        } catch (ReflectiveOperationException | RuntimeException e) { h.deleteAppWidgetId(id); throw e; }
+    }
+
+    static void lupa(Context c, String k) {
+        Integer id = tunggu.remove(k);
+        if (id != null) new AppWidgetHost(c, TUAN).deleteAppWidgetId(id);
+    }
+
     AppWijet(Context c) {
         super(c);
-        tuan = new AppWidgetHost(c, 0x4B554E43);
+        tuan = new AppWidgetHost(c, TUAN);
         urus = AppWidgetManager.getInstance(c);
         ingat = c.getSharedPreferences("cusrom_widget", 0);
         setVisibility(INVISIBLE);
@@ -59,12 +96,14 @@ final class AppWijet extends FrameLayout {
             View v = papar.remove(m.getKey());
             if (v != null) removeView(v);
         }
-        for (int id : tuan.getAppWidgetIds()) if (!guna.contains(id)) tuan.deleteAppWidgetId(id);
+        for (int id : tuan.getAppWidgetIds()) if (!guna.contains(id) && !tunggu.containsValue(id)) tuan.deleteAppWidgetId(id);
         for (String k : mahu) {
             if (papar.containsKey(k)) continue;
             try {
                 ComponentName n = ComponentName.unflattenFromString(k.substring(Wijet.APP.length()));
                 int id = ingat.getInt(k, 0);
+                Integer siap = tunggu.remove(k);
+                if (siap != null) { id = siap; e.putInt(k, id); }
                 AppWidgetProviderInfo info = id == 0 ? null : urus.getAppWidgetInfo(id);
                 if (info == null) {
                     if (id != 0) tuan.deleteAppWidgetId(id);
@@ -75,6 +114,13 @@ final class AppWijet extends FrameLayout {
                         tuan.deleteAppWidgetId(id);
                         e.remove(k);
                         Log.w(TAG, "app tidak dapat dipasang");
+                        continue;
+                    }
+                    if (info.configure != null && (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) == 0) {
+                        // belum pernah ditetapkan (nombor lama hilang): jangan tinggalkan kad kosong
+                        tuan.deleteAppWidgetId(id);
+                        e.remove(k);
+                        Log.w(TAG, "app perlu ditetapkan semula");
                         continue;
                     }
                     e.putInt(k, id);

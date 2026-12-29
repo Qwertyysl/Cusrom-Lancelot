@@ -104,6 +104,7 @@ mkdir -p "$W/ujir" "$W/ujirdex"
 javac --release 17 -cp "$JAR:$W/ssstub:$W/ss" -d "$W/ujir" "$HERE/sysservice/uji-android/com/android/server/cusrom/UjiRumah.java"
 "$BT/d8" --release --min-api 33 --lib "$JAR" --classpath "$W/ss" --output "$W/ujirdex" $(find "$W/ujir" -name '*.class')
 cp "$W/ujirdex/classes.dex" "$OUT/uji-rumah.dex"
+build_apk "$HERE/uji-wijet" uji-wijet
 for u in warna garis; do
   "$BT/aapt2" compile --dir "$HERE/uji-pek/$u/res" -o "$W/pek-$u.zip"
   "$BT/aapt2" link -I "$JAR" --manifest "$HERE/uji-pek/$u/AndroidManifest.xml" --min-sdk-version 33 --target-sdk-version 36 -o "$W/pek-$u.apk" "$W/pek-$u.zip"

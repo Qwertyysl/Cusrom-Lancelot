@@ -62,7 +62,7 @@ import my.cusrom.kunci.Wijet;
  * diletak di hadapan jam (depth); jam dilukis oleh kelas yang sama dengan SystemUI.
  */
 public final class GayaActivity extends Activity {
-    private static final int PILIH = 1, KALENDAR = 2, MAX = 2600, KECIL = 1000;
+    private static final int PILIH = 1, KALENDAR = 2, TETAP = 3, MAX = 2600, KECIL = 1000;
     private static final int GERAK = 0, TAMBAH = 1, PADAM = 2;
     private static final int TIADA = 0, S_GAMBAR = 1, S_JAM = 2, S_WARNA = 3, S_DEPTH = 4, S_WIJET = 5;
     private static final int[] NAMA = {R.string.kunci_klasik, R.string.kunci_besar, R.string.kunci_majalah, R.string.kunci_tinggi};
@@ -138,6 +138,7 @@ public final class GayaActivity extends Activity {
     @Override public Object onRetainNonConfigurationInstance() { return this; }
 
     private void sambung(GayaActivity l) {
+        if (aktif.get() == l) aktif = new java.lang.ref.WeakReference<>(this);
         System.arraycopy(l.siap, 0, siap, 0, siap.length);
         pilih = l.pilih;
         foto = l.foto;
@@ -190,9 +191,9 @@ public final class GayaActivity extends Activity {
     }
 
     @Override protected void onStop() { super.onStop(); unregisterReceiver(minit); }
-    @Override protected void onDestroy() { super.onDestroy(); Subjek.batal(muat); kerja.shutdown(); }
+    @Override protected void onDestroy() { if (pemilih != null) pemilih.dismiss(); utama.removeCallbacks(tiadaTetap); super.onDestroy(); Subjek.batal(muat); kerja.shutdown(); }
 
-    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bina(); }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bina(); if (pemilih != null) utama.post(() -> { if (pemilih != null) pemilih.segar(); }); }
 
     private int dp(float v) { return Ui.dp(this, v); }
     private Jam jam() { return siap[pilih]; }
@@ -395,6 +396,7 @@ public final class GayaActivity extends Activity {
             penapis = lamaPenapis;
             wijet = lamaWijet;
         } else if (!wijet.sama(KunciStore.wijet(this))) KunciStore.simpan(this, wijet);
+        kemasTetap();
         sunting = false;
         helaian = TIADA;
         mod = GERAK;
@@ -555,13 +557,11 @@ public final class GayaActivity extends Activity {
                     tab.addView(q, lp);
                 }
                 l.addView(tab, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout semua = lajur(true);
+                semua.setPadding(dp(20), 0, dp(20), dp(10));
+                Ui.button(semua, getString(R.string.kunci_w_tambah), Ui.BTN_FILLED, this::pilihApp);
+                l.addView(semua);
                 galeriWijet(l);
-                if (!wBulat) {
-                    LinearLayout b = lajur(true);
-                    b.setPadding(dp(20), 0, dp(20), dp(8));
-                    Ui.button(b, getString(R.string.kunci_w_app), Ui.BTN_TONAL, this::pilihApp);
-                    l.addView(b);
-                }
                 if (wijet.cari(wBulat, "acara") >= 0 && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     LinearLayout b = lajur(true);
                     b.setPadding(dp(20), 0, dp(20), dp(8));
@@ -666,48 +666,80 @@ public final class GayaActivity extends Activity {
 
     private static String kunciApp(android.appwidget.AppWidgetProviderInfo a) { return Wijet.APP + a.provider.flattenToString(); }
 
-    /** Widget Android yang boleh terus dipapar; yang wajib ditetapkan dahulu dalam appnya tidak disenaraikan. */
+    private PilihWijet pemilih;
+    /** Widget yang sedang ditetapkan dalam appnya, dan yang sudah siap tetapi susunannya belum disimpan. */
+    private static String menetap;
+    private static final java.util.HashSet<String> baharuTetap = new java.util.HashSet<>();
+    private static java.lang.ref.WeakReference<GayaActivity> aktif = new java.lang.ref.WeakReference<>(null);
+
     private void pilihApp() {
-        kerja.execute(() -> {
-            java.util.ArrayList<android.appwidget.AppWidgetProviderInfo> n = new java.util.ArrayList<>();
-            java.util.HashMap<Object, String> nama = new java.util.HashMap<>();
-            java.util.HashMap<Object, Drawable> ikon = new java.util.HashMap<>();
-            for (android.appwidget.AppWidgetProviderInfo a : android.appwidget.AppWidgetManager.getInstance(this).getInstalledProviders()) {
-                if (a.configure != null && (a.widgetFeatures & android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) == 0) continue;
-                if (wijet.cari(false, kunciApp(a)) >= 0) continue;
-                String app = "";
-                try {
-                    android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(a.provider.getPackageName(), 0);
-                    app = getPackageManager().getApplicationLabel(ai).toString();
-                    ikon.put(a, getPackageManager().getApplicationIcon(ai));
-                } catch (Exception e) { Log.i("CusRomKunci", "ikon app: " + e); }
-                String w = a.loadLabel(getPackageManager());
-                nama.put(a, app.equals(w) ? app : app + "\n" + w);
-                n.add(a);
+        boolean b = wBulat;
+        pemilih = new PilihWijet(this, b, new PilihWijet.Tuan() {
+            @Override public boolean ada(String k) { return wijet.cari(b && !k.startsWith(Wijet.APP), k) >= 0; }
+            @Override public void ketik(String k, android.appwidget.AppWidgetProviderInfo info, boolean tetap) {
+                boolean bul = b && info == null;
+                if (wijet.cari(bul, k) >= 0) { buangWijet(bul, k); return; }
+                if (tetap) { tetapkan(k); return; }
+                if (!tambahWijet(bul, k)) return;
+                if (info != null) contohApp();
+                if (k.equals("nota")) tulisNota();
             }
-            n.sort(java.util.Comparator.comparing(a -> nama.get(a).toLowerCase()));
-            utama.post(() -> {
-                if (isDestroyed()) return;
-                android.widget.ArrayAdapter<Object> isi = new android.widget.ArrayAdapter<Object>(this, 0, n.toArray()) {
-                    @Override public View getView(int i, View v, android.view.ViewGroup g) {
-                        TextView t = v != null ? (TextView) v : Ui.text(GayaActivity.this, "", 15, p.onSurface, false);
-                        t.setText(nama.get(getItem(i)));
-                        t.setPadding(dp(24), dp(10), dp(24), dp(10));
-                        t.setMinHeight(dp(60));
-                        t.setGravity(Gravity.CENTER_VERTICAL);
-                        t.setCompoundDrawablePadding(dp(16));
-                        Drawable d = ikon.get(getItem(i));
-                        if (d != null) d.setBounds(0, 0, dp(36), dp(36));
-                        t.setCompoundDrawablesRelative(d, null, null, null);
-                        return t;
-                    }
-                };
-                AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.kunci_w_app).setNegativeButton(android.R.string.cancel, null);
-                if (n.isEmpty()) b.setMessage(R.string.kunci_w_app_tiada);
-                else b.setAdapter(isi, (d, i) -> { if (tambahWijet(false, kunciApp(n.get(i)))) contohApp(); });
-                b.show();
-            });
         });
+        pemilih.setOnCancelListener(d -> pemilih = null);
+        pemilih.show();
+        pemilih.getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+            @Override public void onViewDetachedFromWindow(View v) { if (sunting && helaian == S_WIJET && !isFinishing() && !isDestroyed()) isiLembar(); }
+        });
+    }
+
+    /** Nombor widget milik SystemUI (tuan widget), jadi SystemUI yang menyediakan halaman tetapan app itu; kita membukanya. */
+    private void tetapkan(String k) {
+        menetap = k;
+        aktif = new java.lang.ref.WeakReference<>(this);
+        KunciStore.mintaTetap(this, "minta", k);
+        utama.removeCallbacks(tiadaTetap);
+        utama.postDelayed(tiadaTetap, 6000);
+    }
+
+    private final Runnable tiadaTetap = () -> {
+        menetap = null;
+        Toast.makeText(this, R.string.kunci_w_tetap_gagal, Toast.LENGTH_LONG).show();
+    };
+
+    /** Dipanggil oleh KunciProvider. `s` null = sudah ditetapkan sebelum ini, atau gagal. */
+    static void terimaTetap(String k, android.content.IntentSender s, boolean sedia) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            GayaActivity g = aktif.get();
+            if (g == null || g.isDestroyed() || !k.equals(menetap)) return;
+            g.utama.removeCallbacks(g.tiadaTetap);
+            if (s == null) {
+                menetap = null;
+                if (sedia) g.siapTetap(k, true); else g.tiadaTetap.run();
+                return;
+            }
+            try { g.startIntentSenderForResult(s, TETAP, null, 0, 0, 0); }
+            catch (android.content.IntentSender.SendIntentException | RuntimeException e) {
+                Log.w("CusRomKunci", "halaman tetapan", e);
+                g.siapTetap(k, false);
+                g.tiadaTetap.run();
+            }
+        });
+    }
+
+    private void siapTetap(String k, boolean ok) {
+        menetap = null;
+        if (ok && wijet.cari(false, k) < 0) ok = tambahWijet(false, k);
+        Log.i("CusRomKunci", "tetapan widget " + ok);
+        if (ok) { baharuTetap.add(k); contohApp(); }
+        else KunciStore.mintaTetap(this, "lupa", k);
+        if (pemilih != null) pemilih.segar();
+    }
+
+    /** Selepas Siap atau Batal: nombor yang tidak jadi dipakai dipulangkan. */
+    private void kemasTetap() {
+        for (String k : baharuTetap) if (wijet.cari(false, k) < 0) KunciStore.mintaTetap(this, "lupa", k);
+        baharuTetap.clear();
     }
 
     /** Gambar contoh bagi widget app dalam susunan. */
@@ -749,6 +781,7 @@ public final class GayaActivity extends Activity {
     @Override protected void onActivityResult(int q, int r, Intent d) {
         super.onActivityResult(q, r, d);
         if (q == PILIH && r == RESULT_OK && d != null && d.getData() != null) buka(d.getData());
+        if (q == TETAP && menetap != null) siapTetap(menetap, r == RESULT_OK);
     }
 
     private void buka(Uri u) {

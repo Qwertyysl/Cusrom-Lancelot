@@ -80,9 +80,17 @@ sh settings put system user_rotation 1; sleep 4; gambar pilih_landskap; sh setti
 for g in Big Magazine Tall; do tekan "$g" 2; gambar "gaya_$g"; done
 tekan Widgets 2; gambar widget
 tekan RAM 1; tekan "Battery temperature" 1; gambar widget_bulat   # buang satu, tambah satu
-tekan "At the bottom" 1; tekan "Widget from another app" 3; gambar widget_senarai_app
-JAMAPP=$(adb exec-out sh -c 'uiautomator dump /data/local/tmp/u.xml >/dev/null; cat /data/local/tmp/u.xml' | grep -oE 'text="Clock[^"]*"' | head -1); echo "app: $JAMAPP"
-if [ -n "$JAMAPP" ]; then JAMAPP=${JAMAPP#text=\"}; tekan "$(python3 -c "import html,sys;print(html.unescape(sys.argv[1]),end='')" "${JAMAPP%\"}")" 3; else gagal "tiada widget app Clock"; sh input keyevent 4; fi
+timeout 60 "$ADB" install -r "$D/uji-wijet.apk" >/dev/null || gagal "app ujian widget"
+tekan "At the bottom" 1; tekan "Add widget" 4; gambar pemilih; adb logcat -d -s CusRomKunci | grep "pemilih widget" | tail -1 | grep . || gagal "pemilih widget kosong"
+sh settings put system user_rotation 1; sleep 3; gambar pemilih_landskap; sh settings put system user_rotation 0; sleep 3
+tekan "Search apps" 1; sh input text wijet; sleep 1; sh input keyevent 111; sleep 1; gambar pemilih_cari
+tekan "Uji Biasa" 2; gambar pemilih_ditambah
+# widget yang mesti ditetapkan: batal tidak meninggalkan apa-apa, siap memasukkannya
+tekan "Uji Tetap" 3; gambar tetap_buka; sh input keyevent 4; sleep 2
+adb logcat -d -s CusRomKunci | grep -q "tetapan widget false" || gagal "batal menetapkan widget"
+tekan "Uji Tetap" 3; tekan "Simpan true" 2; gambar tetap_siap
+adb logcat -d -s CusRomKunci | grep -q "tetapan widget true" || { gagal "widget yang perlu ditetapkan"; adb logcat -d | grep -E "CusRomKunci|AppWidget" | tail -20; }
+sh input keyevent 4; sleep 2
 gambar widget_app
 adb logcat -c; seret_bulat() { sh "input motionevent DOWN $1 $2; for i in 1 2 3 4 5 6 7 8; do input motionevent MOVE \$(($1 + ($3 - $1) * i / 8)) $2; done; input motionevent UP $3 $2"; }
 for y in 700 760 640 820 580 880 520; do seret_bulat 430 $y 650 $y; sleep 0.5; adb logcat -d -s CusRomKunci | grep -q susunan && break; done

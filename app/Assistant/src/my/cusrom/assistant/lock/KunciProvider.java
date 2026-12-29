@@ -27,6 +27,10 @@ public final class KunciProvider extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle in) {
         semak();
+        if ("tetap".equals(method)) {
+            GayaActivity.terimaTetap(arg, in == null ? null : in.getParcelable("buka", android.content.IntentSender.class), in != null && in.getBoolean("sedia"));
+            return null;
+        }
         long id = Binder.clearCallingIdentity();
         try {
             return "lock".equals(method) ? KunciStore.data(getContext()) : "wijet".equals(method) ? KunciStore.dataWijet(getContext()) : null;

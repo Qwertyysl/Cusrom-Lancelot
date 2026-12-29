@@ -973,8 +973,13 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="kunci_w_kad">At the bottom</string>
     <string name="kunci_w_petua">Tap a name to add or remove it. Drag widgets on the preview to arrange them, or tap one to resize it.</string>
     <string name="kunci_w_penuh">No room left. Remove or shrink one first.</string>
-    <string name="kunci_w_app">Widget from another app</string>
-    <string name="kunci_w_app_tiada">No app here has a widget that can be shown on the lock screen</string>
+    <string name="kunci_w_tambah">Add widget</string>
+    <string name="kunci_w_cari">Search apps</string>
+    <string name="kunci_w_muat">Loading widgets…</string>
+    <string name="kunci_w_sudah">Added</string>
+    <string name="kunci_w_tetap">Set up first</string>
+    <string name="kunci_w_tetap_gagal">The setup page of this widget could not be opened</string>
+    <string name="kunci_w_app_tiada">No widgets found</string>
     <string name="kunci_w_lebar">Make it wide</string>
     <string name="kunci_w_kecil">Make it small</string>
     <string name="kunci_w_buang">Remove</string>

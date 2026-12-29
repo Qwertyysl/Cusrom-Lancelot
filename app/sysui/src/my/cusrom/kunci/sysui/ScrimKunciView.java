@@ -38,7 +38,7 @@ import my.cusrom.kunci.Wijet;
  * memilih semula dalam CusRom Assistant.
  */
 public final class ScrimKunciView extends ScrimView {
-    private static final String TAG = "CusRomKunci", KEY = "cusrom_lock", TRY = "cusrom_lock_try", CAPABLE = "cusrom_lock_capable";
+    private static final String TAG = "CusRomKunci", KEY = "cusrom_lock", TRY = "cusrom_lock_try", CAPABLE = "cusrom_lock_capable", CFG = "cusrom_lock_cfg";
     private static final String[] DATE = {"date_smartspace_view", "date_smartspace_view_large", "weather_smartspace_view",
             "weather_smartspace_view_large", "keyguard_slice_view"};
     private static final int MAX_TRY = 3;
@@ -94,6 +94,9 @@ public final class ScrimKunciView extends ScrimView {
 
             cr().registerContentObserver(Settings.Global.getUriFor(KEY), false, new ContentObserver(main) {
                 @Override public void onChange(boolean self) { reload(); }
+            });
+            cr().registerContentObserver(Settings.Global.getUriFor(CFG), false, new ContentObserver(main) {
+                @Override public void onChange(boolean self) { tetapan(); }
             });
             IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
             f.addAction(Intent.ACTION_TIME_CHANGED);
@@ -235,6 +238,22 @@ public final class ScrimKunciView extends ScrimView {
         Log.w(TAG, "widget", t);
         wijetGagal = true;
         buangWijet();
+    }
+
+    /** Editor meminta halaman tetapan bagi satu widget app ("minta"), atau memulangkannya ("lupa"). */
+    private void tetapan() {
+        String s = Settings.Global.getString(cr(), CFG);
+        String[] q = s == null ? new String[0] : s.split("\n");
+        if (q.length < 2 || !q[1].startsWith(Wijet.APP)) return;
+        Bundle b = new Bundle();
+        try {
+            if (q[0].equals("lupa")) { AppWijet.lupa(getContext(), q[1]); return; }
+            b = AppWijet.minta(getContext(), q[1]);
+        } catch (Throwable t) { Log.w(TAG, "tetapan widget", t); }
+        final Bundle hasil = b;
+        new Thread(() -> {
+            try { cr().call("my.cusrom.assistant.kunci", "tetap", q[1], hasil); } catch (RuntimeException e) { Log.w(TAG, "tetapan widget", e); }
+        }, "cusrom-tetap").start();
     }
 
     /** Widget app lain; kegagalannya tidak menyentuh widget kita. */

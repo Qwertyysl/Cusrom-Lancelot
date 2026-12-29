@@ -108,6 +108,11 @@ public final class KunciStore {
         return b;
     }
 
+    /** "minta": sediakan nombor widget dan halaman tetapannya; "lupa": pulangkan nombor itu. Dibaca oleh ScrimKunciView. */
+    static void mintaTetap(Context c, String apa, String k) {
+        Settings.Global.putString(c.getContentResolver(), "cusrom_lock_cfg", apa + "\n" + k + "\n" + android.os.SystemClock.elapsedRealtimeNanos());
+    }
+
     /** SystemUI ROM ini boleh melukis jam kita (ditulis oleh ScrimKunciView). */
     static boolean boleh(Context c) { return Settings.Global.getInt(c.getContentResolver(), "cusrom_lock_capable", 0) == 1; }
 
