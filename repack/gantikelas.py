@@ -42,7 +42,10 @@ PERLU = {
 # kaedah launcher yang diganti atau dipanggil: mesti ada dalam rantaian kelas; yang diganti mesti maya dan tidak final
 _R = "Lcom/android/quickstep/views/RecentsView;"
 KAEDAH = {
-    "sysui": (),
+    "sysui": (("Lcom/android/systemui/statusbar/notification/row/ExpandableView;", "getIntrinsicHeight", False),
+              ("Lcom/android/systemui/statusbar/notification/row/ExpandableNotificationRow;", "getShelfIcon", False),
+              ("Lcom/android/systemui/statusbar/notification/row/ExpandableNotificationRow;", "canViewBeDismissed", False),
+              ("Lcom/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout;", "clearNotifications", False)),
     "recents": tuple((_R, n, True) for n in ("setOverviewStateEnabled", "onGestureAnimationStart", "onGestureAnimationEnd", "reset",
                                              "loadVisibleTaskData", "isTaskViewVisible"))
                + tuple((_R, n, False) for n in ("isSplitSelectionActive", "getEnableDrawingLiveTile", "getRunningTaskView", "showAsGrid", "setDisallowScrollToClearAll",

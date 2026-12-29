@@ -20,7 +20,8 @@ import java.util.ArrayList;
 import java.util.WeakHashMap;
 
 /**
- * Notifikasi skrin kunci: ikon sahaja di bawah; seret ikon ke atas (atau ketik) dan kad naik dari bawah.
+ * Notifikasi skrin kunci: ikon sahaja di atas gembok; seret ikon ke atas (atau ketik) dan kad keluar satu demi satu
+ * daripada ikonnya, bersama tajuk dan butang Kosongkan.
  *
  * Kad ialah baris notifikasi SystemUI yang sebenar: hanya senarainya dialihkan dan dipudarkan, jadi kandungan sulit, balas,
  * buang dan buka kunci tetap diurus oleh Android. Senarai itu dikongsi dengan panel notifikasi, jadi lepas() memulihkannya
@@ -34,12 +35,17 @@ final class Naik extends View {
 
     private final ViewGroup senarai;
     private final View petunjuk;
-    private final Method tinggi, ikonRak;
+    private final Method tinggi, ikonRak, kosong, bolehBuang;
     private final Class<?> kelasBaris;
     private Method warnaIkon;
     private final Paint cat = new Paint(Paint.ANTI_ALIAS_FLAG), huruf = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final WeakHashMap<View, Ikon> ikon = new WeakHashMap<>();
-    private final ArrayList<View> baris = new ArrayList<>();
+    private final ArrayList<View> baris = new ArrayList<>(), kad = new ArrayList<>();
+    private final WeakHashMap<View, Boolean> diubah = new WeakHashMap<>();      // baris yang matriks atau alfanya kita tulis
+    private final android.graphics.Matrix gerakKad = new android.graphics.Matrix();
+    private final android.graphics.RectF butang = new android.graphics.RectF();
+    private float ada, adaButang, muatHalus = -1;      // 0..1: ruang ikon, butang Kosongkan; tinggi kad yang dilicinkan
+    private long kosongPada;
     private final int[] di = new int[2];
     private final Rect potong = new Rect();
     private final AccessibilityManager akses;
@@ -51,7 +57,7 @@ final class Naik extends View {
     private long kini;
     private VelocityTracker vt;
     private float downX, downY, lastY;
-    private int mod;                                  // 0 tiada, 1 pada ikon, 2 pada kad (diteruskan), 3 menyeret, 4 leret sisi
+    private int mod;                                  // 0 tiada, 1 pada ikon, 2 pada kad (diteruskan), 3 menyeret, 4 leret sisi, 5 Kosongkan
 
     Naik(Context c, ViewGroup senarai, View petunjuk) throws ReflectiveOperationException {
         super(c);
@@ -63,6 +69,8 @@ final class Naik extends View {
         Class<?> b = Class.forName("com.android.systemui.statusbar.notification.row.ExpandableNotificationRow", false, l);
         kelasBaris = b;
         ikonRak = b.getMethod("getShelfIcon");
+        bolehBuang = b.getMethod("canViewBeDismissed");
+        kosong = senarai.getClass().getMethod("clearNotifications", int.class, boolean.class, boolean.class);
         try { warnaIkon = b.getMethod("getOriginalIconColor"); } catch (NoSuchMethodException e) { Log.i(TAG, "warna ikon tiada"); }
         akses = c.getSystemService(AccessibilityManager.class);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
@@ -103,8 +111,9 @@ final class Naik extends View {
         return k;
     }
 
-    /** Untuk kad widget: tepi atas ikon notifikasi (juga semasa tiada notifikasi, supaya kad tidak melompat), dan ruang landskap. */
-    float atasIkon() { return dasar - dp(44); }
+    /** Untuk kad widget: naik ke atas ikon hanya semasa ada notifikasi, dan ruang landskap. */
+    float atasIkon() { return dasar - dp(44) * ada * ada * (3 - 2 * ada); }
+    boolean tenang() { return ada == 0 || ada == 1; }
     float tengah() { return tengahX; }
     float lebar() { return lebarX; }
 
@@ -120,12 +129,15 @@ final class Naik extends View {
         senarai.setTranslationX(0);
         senarai.setTransitionAlpha(1f);
         senarai.setClipBounds(null);
+        for (View x : diubah.keySet()) if (x != null) { x.setAnimationMatrix(null); x.setTransitionAlpha(1f); }
+        diubah.clear();
+        muatHalus = -1;
         lebar(-1);
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
-    /** `a`: kelegapan skrin kunci; `bawahJam`: piksel. Pulang p semasa. */
-    float ikut(float a, int bawahJam) throws ReflectiveOperationException {
+    /** `a`: kelegapan skrin kunci; `bawahJam`: piksel; `gembok`: kedudukan susun atur gembok (kosong jika tiada). Pulang p semasa. */
+    float ikut(float a, int bawahJam, Rect gembok) throws ReflectiveOperationException {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) { if (getVisibility() != VISIBLE) setVisibility(VISIBLE); return 0; }
         if (terpakai && Math.abs(senarai.getTranslationY() - akhirY) > 1 && !lama) { lama = true; Log.w(TAG, "SystemUI menulis translationY " + senarai.getTranslationY()); }
@@ -139,7 +151,10 @@ final class Naik extends View {
             petunjuk.getLocationInWindow(di);
             if (di[1] > h / 2) dasar = Math.min(dasar, di[1] - dp(4));
         }
+        boolean landskap = w > h;
+        if (!landskap && gembok.top > h / 2) dasar = Math.min(dasar, gembok.top - dp(6));
         baris.clear();
+        kad.clear();
         float atas = Float.MAX_VALUE, bawah = 0;
         for (int i = 0; i < senarai.getChildCount(); i++) {
             View x = senarai.getChildAt(i);
@@ -149,28 +164,33 @@ final class Naik extends View {
             if (x.getVisibility() != VISIBLE || !tinggi.getDeclaringClass().isInstance(x)) continue;
             int t = (Integer) tinggi.invoke(x);
             if (t <= 0) continue;
+            kad.add(x);
             atas = Math.min(atas, x.getY());
             bawah = Math.max(bawah, x.getY() + t);
         }
         if (bawah <= atas) { atas = bawah = 0; if (baris.isEmpty()) { ke = 0; if (mod == 3) mod = 0; } }
 
-        boolean landskap = w > h;
         float kad0 = w * 0.4f, kad1 = landskap ? kananBebas(w) : w;     // landskap: kad di kanan, jam di kiri
+        if (landskap && gembok.bottom > h / 2 && gembok.right > kad0 && gembok.right < w * 0.62f) kad0 = gembok.right;   // kad di sebelah gembok
         tengahX = landskap ? (kad0 + kad1) / 2 : w / 2f;
         lebarX = kad1 - kad0;
         lebar(landskap ? Math.round(Math.min(kad1 - kad0, dp(560))) : -1);
         senarai.getLocationInWindow(di);
         float asasY = di[1] - senarai.getTranslationY(), asasX = di[0] - senarai.getTranslationX();
-        float had0 = landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.66f), isi = bawah - atas, muat = Math.min(isi, dasar - had0);
+        float kepala = dp(48);
+        float had0 = (landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.6f)) + kepala, isi = bawah - atas, muat = Math.min(isi, dasar - had0);
+        // kad dibuang: yang tinggal menggelongsor ke tempatnya, bukan melompat
+        if (muatHalus < 0 || p < 0.98f || pegang) muatHalus = muat;
+        else if (Math.abs(muatHalus - muat) > 0.5f) { muatHalus += (muat - muatHalus) * 0.2f; postInvalidateOnAnimation(); } else muatHalus = muat;
         lebih = Math.max(0, isi - muat);
         skrol = Math.min(skrol, lebih + dp(80));
-        atasKad = dasar - muat;
+        atasKad = dasar - muatHalus;
         jarak = Math.max(dp(160), Math.min(muat, dp(280)));
-        float y = atasKad - (asasY + atas) - skrol + (1 - p) * dp(96);
+        float y = atasKad - (asasY + atas) - skrol + (1 - p) * dp(24);
         float x = landskap ? tengahX - senarai.getWidth() / 2f - asasX : 0;
         akhirY = y * a;
         akhirX = x * a;
-        float k = had((p - 0.1f) / 0.5f);
+        float k = had(p / 0.12f);
         if (senarai.getTranslationY() != akhirY) senarai.setTranslationY(akhirY);
         if (landskap || senarai.getTranslationX() != 0 && terpakai) if (senarai.getTranslationX() != akhirX) senarai.setTranslationX(akhirX);
         float al = campur(1, k * k * (3 - 2 * k), a);
@@ -180,10 +200,43 @@ final class Naik extends View {
             if (!potong.equals(senarai.getClipBounds())) senarai.setClipBounds(potong);
         } else if (senarai.getClipBounds() != null) senarai.setClipBounds(null);
         terpakai = true;
+        satuSatu(a);
+        boolean buang = false;
+        for (int i = 0; i < baris.size() && !buang; i++) buang = (Boolean) bolehBuang.invoke(baris.get(i));
+        ada = dekat(ada, baris.isEmpty() ? 0 : 1, 0.07f);
+        adaButang = dekat(adaButang, buang ? 1 : 0, 0.12f);
         if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
         if (getAlpha() != a) setAlpha(a);
         susunIkon(asasX + akhirX);
         return had(p);
+    }
+
+    private float dekat(float x, float ke, float langkah) {
+        if (x == ke) return x;
+        postInvalidateOnAnimation();
+        return x < ke ? Math.min(ke, x + langkah) : Math.max(ke, x - langkah);
+    }
+
+    /** Kad keluar satu demi satu. Hanya matriks animasi dan alfa peralihan: kedudukan dan alfa sebenar milik SystemUI. */
+    private void satuSatu(float a) {
+        kad.sort((x, y) -> Float.compare(x.getY(), y.getY()));
+        for (int i = 0; i < kad.size(); i++) {
+            View x = kad.get(i);
+            int n = Math.min(i, 5);
+            float q = had((p - 0.06f - n * 0.09f) / 0.46f);
+            q = 1 - (1 - q) * (1 - q) * (1 - q);
+            q = campur(1, q, a);
+            if (q >= 1) {
+                if (diubah.remove(x) != null) { x.setAnimationMatrix(null); x.setTransitionAlpha(1f); }
+                continue;
+            }
+            float z = 0.9f + 0.1f * q;
+            gerakKad.setScale(z, z, x.getWidth() / 2f, 0);
+            gerakKad.postTranslate(0, (1 - q) * dp(90));
+            x.setAnimationMatrix(gerakKad);
+            x.setTransitionAlpha(q);
+            diubah.put(x, true);
+        }
     }
 
     private void gerak() {
@@ -230,7 +283,7 @@ final class Naik extends View {
             }
             if (Math.abs(k.x - x) > 0.5f) { k.x += (x - k.x) * 0.22f; postInvalidateOnAnimation(); } else k.x = x;
             float y = dasar - dp(17), kadY = b.getVisibility() == VISIBLE ? senarai.getTop() + senarai.getTranslationY() + b.getY() + dp(36) : y;
-            k.y = campur(y, kadY, had(p));
+            k.y = campur(y, kadY, ikonKe(i));
             if (t - k.lahir < 420) postInvalidateOnAnimation();
         }
         kiri = kiriSenarai;
@@ -247,16 +300,69 @@ final class Naik extends View {
         return android.graphics.Color.HSVToColor(f);
     }
 
+    /** Ikon ke-i menuju kadnya, sedikit lewat daripada yang sebelumnya. */
+    private float ikonKe(int i) { float q = had((p - Math.min(i, 5) * 0.09f) / 0.5f); return q * q * (3 - 2 * q); }
+
+    private boolean gelap() { return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES; }
+
+    private float butangLog;
+
+    /** "Notifikasi" di kiri dan Kosongkan di kanan, betul-betul di atas kad pertama. */
+    private void lukisKepala(Canvas c) {
+        float q = had((p - 0.35f) / 0.5f) * ada;
+        if (q <= 0) { butang.setEmpty(); return; }
+        q = q * q * (3 - 2 * q);
+        boolean ms = "ms".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
+        float tepi = dp(20), kiriK = kiri + tepi, kananK = kiri + senarai.getWidth() - dp(16), tengah = atasKad - dp(26) + (1 - q) * dp(22);
+        huruf.setTextAlign(Paint.Align.LEFT);
+        huruf.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.create("sans-serif", 0), 600, false));
+        huruf.setTextSize(dp(18));
+        huruf.setColor(0xFFFFFFFF);
+        huruf.setAlpha(Math.round(255 * q));
+        huruf.setShadowLayer(dp(5), 0, dp(1), 0x80000000);
+        c.drawText(ms ? "Notifikasi" : "Notifications", kiriK, tengah + dp(6.5f), huruf);
+        huruf.clearShadowLayer();
+        float b = q * adaButang;
+        if (b <= 0) { butang.setEmpty(); return; }
+        String s = ms ? "Kosongkan" : "Clear";
+        huruf.setTextSize(dp(14));
+        float l = huruf.measureText(s) + dp(32);
+        butang.set(kananK - l, tengah - dp(18), kananK, tengah + dp(18));
+        float z = (mod == 5 ? 0.95f : 1f) * (0.85f + 0.15f * b);
+        c.save();
+        c.scale(z, z, butang.centerX(), butang.centerY());
+        boolean g = gelap();
+        cat.setColor(getContext().getColor(g ? android.R.color.system_neutral1_800 : android.R.color.system_neutral1_50));
+        cat.setAlpha(Math.round(255 * b));
+        c.drawRoundRect(butang, dp(18), dp(18), cat);
+        huruf.setColor(getContext().getColor(g ? android.R.color.system_neutral1_50 : android.R.color.system_neutral1_900));
+        huruf.setAlpha(Math.round(255 * b));
+        c.drawText(s, butang.left + dp(16), butang.centerY() + dp(5), huruf);
+        c.restore();
+        if (p == 1 && b == 1 && butangLog != butang.centerY()) { butangLog = butang.centerY(); Log.i(TAG, "kosongkan di " + Math.round(butang.centerX()) + " " + Math.round(butangLog)); }
+    }
+
+    /** Laluan "kosongkan semua" SystemUI sendiri: ia menganimasikan kad keluar dan mengekalkan notifikasi yang tidak boleh dibuang. */
+    private void kosongkan() {
+        long t = SystemClock.uptimeMillis();
+        if (t - kosongPada < 800) return;
+        kosongPada = t;
+        try {
+            kosong.invoke(senarai, 0, false, false);
+            Log.i(TAG, "kosongkan " + baris.size());
+        } catch (ReflectiveOperationException | RuntimeException e) { Log.w(TAG, "kosongkan", e); }
+    }
+
     @Override protected void onDraw(Canvas c) {
-        float pudar = 1 - had((p - 0.35f) / 0.35f);
-        if (pudar <= 0) return;
+        lukisKepala(c);
         long t = SystemClock.uptimeMillis();
         float r = dp(17), s = dp(10);
         for (int i = Math.min(MAKS, baris.size()) - 1; i >= 0; i--) {
             Ikon k = ikon.get(baris.get(i));
-            if (k == null) continue;
+            float q = ikonKe(i), pudar = 1 - had((q - 0.55f) / 0.45f);
+            if (k == null || pudar <= 0) continue;
             float u = had((t - k.lahir) / 420f) - 1, z = 1 + 2.2f * u * u * u + 1.2f * u * u;   // masuk dengan lantunan kecil
-            float x = campur(k.x, kiri + dp(36), had(p));
+            float x = campur(k.x, kiri + dp(36), q);
             cat.setColor(k.warna);
             cat.setAlpha(Math.round(255 * pudar));
             c.drawCircle(x, k.y, r * Math.max(0, z), cat);
@@ -269,7 +375,7 @@ final class Naik extends View {
         if (baris.size() > MAKS) {
             Ikon k = ikon.get(baris.get(MAKS));
             huruf.setColor(0xFFFFFFFF);
-            huruf.setAlpha(Math.round(255 * pudar));
+            huruf.setAlpha(Math.round(255 * (1 - had(p / 0.4f))));
             huruf.setTextSize(dp(14));
             huruf.setTextAlign(Paint.Align.CENTER);
             huruf.setShadowLayer(dp(4), 0, dp(1), 0x66000000);
@@ -282,7 +388,7 @@ final class Naik extends View {
         if (baris.isEmpty() || p > 0.5f) return false;
         int n = Math.min(MAKS + 1, baris.size());
         float c = tengahX, l = Math.max(dp(80), n * dp(22) + dp(24));
-        return Math.abs(x - c) < l && y > dasar - dp(56) && y < dasar + dp(12);
+        return Math.abs(x - c) < l && y > dasar - dp(56) && y < dasar + dp(4);
     }
 
     private void hantar(MotionEvent e, int aksi) {
@@ -314,6 +420,12 @@ final class Naik extends View {
             case MotionEvent.ACTION_DOWN:
                 mod = 0;
                 senarai.getLocationInWindow(di);
+                if (p > 0.7f && !butang.isEmpty() && Math.abs(x - butang.centerX()) < butang.width() / 2 + dp(8) && Math.abs(y - butang.centerY()) < dp(24)) {
+                    mod = 5;
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    invalidate();
+                    return true;
+                }
                 boolean ikonKena = padaIkon(x, y);
                 if (!ikonKena && !(p > 0.5f && y > atasKad && y < dasar && x > di[0] && x < di[0] + senarai.getWidth())) return false;
                 mod = ikonKena ? 1 : 2;
@@ -325,6 +437,7 @@ final class Naik extends View {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (mod == 0) return false;
+                if (mod == 5) return true;
                 vt.addMovement(e);
                 if (mod != 3) {
                     float dx = Math.abs(x - downX), dy = Math.abs(y - downY);
@@ -345,6 +458,15 @@ final class Naik extends View {
                 if (mod == 0) return false;
                 boolean angkat = e.getActionMasked() == MotionEvent.ACTION_UP;
                 if (!angkat && e.getActionMasked() != MotionEvent.ACTION_CANCEL) return true;     // jari kedua diabaikan
+                if (mod == 5) {
+                    if (angkat && Math.abs(x - butang.centerX()) < butang.width() / 2 + dp(20) && Math.abs(y - butang.centerY()) < dp(36)) {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+                        kosongkan();
+                    }
+                    mod = 0;
+                    invalidate();
+                    return true;
+                }
                 vt.addMovement(e);
                 vt.computeCurrentVelocity(1000);
                 float vy = -vt.getYVelocity();

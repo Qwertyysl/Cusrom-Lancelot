@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gantikelas as lg
 
+lg.KAEDAH["sysui"] = ()   # dex tiruan tiada kelas SystemUI; semakan kaedah diuji pada APK sebenar dalam CI
 LAYOUT, OLD, NEW = (x if i == 0 else x.encode() for i, x in enumerate(lg.TARGETS["sysui"]))
 CLS = "L" + OLD.decode().replace(".", "/") + ";"
 DEX = b"dex\n039\0" + b"L" + NEW.replace(b".", b"/") + b";" + b"x" * 101

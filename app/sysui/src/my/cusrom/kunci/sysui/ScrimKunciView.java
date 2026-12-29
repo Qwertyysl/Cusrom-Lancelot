@@ -297,6 +297,16 @@ public final class ScrimKunciView extends ScrimView {
         }, "cusrom-widget").start();
     }
 
+    private final Rect gembok = new Rect();
+
+    /** Hanya kedudukan susun atur: gembok beranimasi dan pudar semasa dibuka. */
+    private Rect gembok() {
+        View g = idGembok == 0 ? null : keyguard.findViewById(idGembok);
+        if (g == null || g.getVisibility() == GONE || g.getHeight() == 0) gembok.setEmpty();
+        else gembok.set(keyguard.getLeft() + g.getLeft(), keyguard.getTop() + g.getTop(), keyguard.getLeft() + g.getRight(), keyguard.getTop() + g.getBottom());
+        return gembok;
+    }
+
     /** Kedudukan ikut jam, ikon notifikasi dan gembok Android; p: kad notifikasi naik. */
     private void ikutWijet(int w, int h, float a, float p) {
         Wijet v = wijet;
@@ -304,16 +314,10 @@ public final class ScrimKunciView extends ScrimView {
         if (v.getVisibility() != VISIBLE) { v.setVisibility(VISIBLE); v.masuk(); }
         if (v.getAlpha() != a) v.setAlpha(a);
         float dasar = naik.atasIkon();
-        View g = idGembok == 0 ? null : keyguard.findViewById(idGembok);
-        if (w < h && g != null && g.getVisibility() == VISIBLE && g.getHeight() > 0) {
-            // hanya kedudukan susun atur: gembok beranimasi dan pudar semasa dibuka
-            float y = keyguard.getTop() + g.getTop();
-            if (y > h / 2f) dasar = Math.min(dasar, y);
-        }
         v.letak(kotakJam, dasar, naik.tengah(), naik.lebar());
         v.naik(p);
         if (appWijet != null) try { appWijet.ikut(v, a, p); } catch (Throwable t) { gagalApp(t); }
-        if (gembokW != w || dasarKad != dasar) { gembokW = w; dasarKad = dasar; Log.i(TAG, "widget " + w + "x" + h + ", dasar " + Math.round(dasar)); }
+        if (gembokW != w || dasarKad != dasar && naik.tenang()) { gembokW = w; dasarKad = dasar; Log.i(TAG, "widget " + w + "x" + h + ", dasar " + Math.round(dasar)); }
     }
 
     private void remove() {
@@ -381,7 +385,7 @@ public final class ScrimKunciView extends ScrimView {
                 if (bawahJamW != w) { bawahJamW = w; kotakJam.set(f.kotak()); bawahJam = Math.round(kotakJam.bottom); }
                 float p = -1;
                 int bawah = wijet == null ? bawahJam : Math.max(bawahJam, Math.round(wijet.bawahBulat()));
-                try { p = naik.ikut(a, bawah); } catch (Throwable t) { gagalNaik(t); }
+                try { p = naik.ikut(a, bawah, gembok()); } catch (Throwable t) { gagalNaik(t); }
                 if (p >= 0) f.kabur(p);
                 if (p >= 0 && wijet != null) try { ikutWijet(w, h, a, p); } catch (Throwable t) { gagalWijet(t); }
                 return;
