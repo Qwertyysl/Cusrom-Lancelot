@@ -93,7 +93,8 @@ public final class Utama extends Activity {
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { Rs.kembali(false); acara(); papan.invalidate(); });
         la.registerCallback(pakej, h);
         muat("");
-        if (selamat) tanyaPulih();
+        // ditanya semula setiap kali bermula sehingga pengguna memilih
+        if (selamat || new File(getFilesDir(), "susun.lama").exists()) tanyaPulih();
     }
 
     /**
@@ -122,7 +123,8 @@ public final class Utama extends Activity {
 
     private void tanyaPulih() {
         File lama = new File(getFilesDir(), "susun.lama");
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.selamat).setMessage(R.string.selamat_isi).setPositiveButton(R.string.selamat_kekal, null);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.selamat).setMessage(R.string.selamat_isi).setCancelable(false)
+                .setPositiveButton(R.string.selamat_kekal, (d, w) -> latar.execute(lama::delete));
         if (lama.exists()) b.setNegativeButton(R.string.selamat_pulih, (d, w) -> {
             // thread simpanan yang sama, supaya susunan lalai tidak ditulis selepas ini
             latar.execute(() -> {

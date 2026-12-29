@@ -72,7 +72,7 @@ tekan() { local xy i; for i in 1 2 3; do xy=$(di "$1" "${3:-0}"); [ -n "$xy" ] &
 laras() { rumah; sh input swipe $((W/2)) $((T*70/100)) $((W/2)) $((T*70/100)) 900; sleep 1.5; }
 susun() { sh cat /data/user/0/$P/files/susun.txt; }
 
-adb logcat -c; rumah 6; gambar rumah
+adb logcat -c; sh am force-stop $P; rumah 6; gambar rumah
 atas | grep -q $P || { gagal "launcher CusRom bukan skrin utama: $(atas)"; }
 adb logcat -d -s CusRomLauncher | tail -8
 sh uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; adb exec-out cat /data/local/tmp/u.xml | grep -oE 'content-desc="[^"]+"' | sort -u | tr '\n' ' '; echo
