@@ -210,15 +210,6 @@ sh cmd uimode night yes; sleep 3; rupa _gelap; sh cmd uimode night no; sleep 3
 semua_susun ""
 sh settings put system font_scale 1.3; sleep 3; susun susun_fon "$A,media:4:2,game:2:1,rec:1:1,saver:1:1,dark:1:1,camera:1:1,shot:1:1,lock:1:1"; sh settings put system font_scale 1.0; sleep 2
 sh settings put system accelerometer_rotation 0
-sh settings put system user_rotation 1; sleep 3
-semua _landskap
-rupa _landskap
-semua_susun _landskap
-adb uninstall ujian.muzik >/dev/null
-# tutup panel landskap dahulu, kemudian tunggu skrin benar-benar tegak
-sh input keyevent HOME; sh settings put system user_rotation 0; sh wm user-rotation lock 0 >/dev/null 2>&1
-for i in $(seq 10); do sleep 1; sh dumpsys window displays | grep -q 'mCurrentRotation=ROTATION_0' && break; done
-echo "putaran: $(sh dumpsys window displays | grep -o 'mCurrentRotation=[A-Z_0-9]*' | head -1)"
 # Mod Lancar: saiz DAN ketumpatan mesti bertukar bersama, dan kembali kepada asal
 skrin() { echo "$(sh wm size | tr -d '\r' | tail -1 | grep -o '[0-9]*x[0-9]*') $(sh wm density | tr -d '\r' | tail -1 | grep -o '[0-9]*$')"; }
 lancar() {   # tekan suis Mod Lancar
@@ -242,6 +233,15 @@ import sys
 a, b, c = [[int(v) for v in s.replace('x', ' ').split()] for s in sys.argv[1:4]]
 sys.exit(not (b[0] == 720 and abs(b[2] / a[2] - 720 / a[0]) < 0.01 and a == c))
 PY
+sh settings put system user_rotation 1; sleep 3
+semua _landskap
+rupa _landskap
+semua_susun _landskap
+adb uninstall ujian.muzik >/dev/null
+sh input keyevent HOME; sh settings put system user_rotation 0; sleep 3
+sh am start -W --activity-clear-task -n $PKG/.opt.OptimizeActivity >/dev/null 2>&1; sleep 3; gambar tegak_semula
+adb exec-out screencap -p > /tmp/w/t.png; python3 -c "
+import sys; from PIL import Image; w,h=Image.open('/tmp/w/t.png').size; sys.exit(w>h)" || { echo "GAGAL: skrin kekal melintang"; sh dumpsys window displays | grep -iE 'rotation|orientation|mDisplayId' | cut -c1-200 | head -40; sh settings list system | grep -i rot; FAIL=1; }
 kill -0 $EMU 2>/dev/null || ulang   # emulator mati di hujung ujian tidak boleh dikira lulus
 kill $SRV
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo "RANAP"; adb logcat -d -b crash | tail -40; FAIL=1; fi
