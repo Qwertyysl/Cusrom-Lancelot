@@ -215,7 +215,10 @@ semua _landskap
 rupa _landskap
 semua_susun _landskap
 adb uninstall ujian.muzik >/dev/null
-sh settings put system user_rotation 0; sleep 3
+# tutup panel landskap dahulu, kemudian tunggu skrin benar-benar tegak
+sh input keyevent HOME; sh settings put system user_rotation 0; sh wm user-rotation lock 0 >/dev/null 2>&1
+for i in $(seq 10); do sleep 1; sh dumpsys window displays | grep -q 'mCurrentRotation=ROTATION_0' && break; done
+echo "putaran: $(sh dumpsys window displays | grep -o 'mCurrentRotation=[A-Z_0-9]*' | head -1)"
 # Mod Lancar: saiz DAN ketumpatan mesti bertukar bersama, dan kembali kepada asal
 skrin() { echo "$(sh wm size | tr -d '\r' | tail -1 | grep -o '[0-9]*x[0-9]*') $(sh wm density | tr -d '\r' | tail -1 | grep -o '[0-9]*$')"; }
 lancar() {   # tekan suis Mod Lancar
@@ -227,7 +230,8 @@ import re,sys
 m=re.search(r'text=\"Smooth mode[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read())
 print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else ''")
     [ -n "$xy" ] && { sh input tap $xy; sleep 5; return; }
-    sh input swipe 400 1500 400 700 400; sleep 1
+    set -- $(sh wm size | tail -1 | grep -o '[0-9]*' | tr '\n' ' ')   # skrin 720p atau 1080p
+    sh input swipe $(($1 / 2)) $(($2 * 65 / 100)) $(($1 / 2)) $(($2 * 35 / 100)) 400; sleep 1
   done
   echo "GAGAL: suis Mod Lancar tidak dijumpai"; FAIL=1
 }
