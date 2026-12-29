@@ -150,6 +150,7 @@ uji_naik() {   # <nama>
   buang_kad 250; gambar "$1_buang"
   # seretan ujian sebelumnya boleh dianggap sentuhan tak sengaja oleh Android selama 10 saat
   for ms in 450 700; do [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] && break; echo "$1: cuba leret sekali lagi"; sleep 11; kunci; sh input tap $x $y; sleep 2; adb logcat -c; buang_kad $ms; gambar "$1_buang2"; adb logcat -d | grep -iE "falsing|false touch" | tail -5 | cut -c1-240; done
+  adb logcat -d -s CusRomKunci | grep "kad dibuang walaupun" | tail -1 | cut -c1-160
   echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || { gagal "$1: kad tidak menerima leretan"; sh dumpsys activity service com.android.systemui/.SystemUIService BrightLineFalsingManager | tail -40 | cut -c1-240; }
 }
 for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
@@ -177,9 +178,26 @@ if [ -n "${KY:-}" ]; then
 else gagal "tiada butang Clear"; fi
 [ "$TETAP" = 0 ] && gagal "tiada notifikasi berterusan untuk diuji"
 sh am broadcast -a uji.BUANG -n my.cusrom.uji.wijet/.Biasa >/dev/null; sleep 2; kunci; gambar kosong_tiada
+# seperti telefon sebenar: enam kad berasingan, lebih tinggi daripada ruang, potret dan landskap
+uji='-n my.cusrom.uji.wijet/.Biasa'
+for arah in potret landskap; do
+  [ $arah = landskap ] && L=1 || L=0
+  sh settings put system user_rotation $L; sleep 3; sh am broadcast -a uji.BANYAK $uji >/dev/null; sh am broadcast -a uji.BERTERUSAN $uji >/dev/null; hantar Enam; sleep 2; kunci; gambar banyak_${arah}_ikon
+  read -r IX IY < <(adb logcat -d -s CusRomKunci | grep -oE "ikon [1-9][0-9]* di [0-9]+ [0-9]+" | tail -1 | awk '{print $4, $5}')
+  adb logcat -c; sh input tap $IX $IY; sleep 2; gambar banyak_$arah
+  N=$(adb logcat -d -s CusRomKunci | grep "senarai .* kad" | tail -1); echo "$arah: ${N#*CusRomKunci: }"
+  [ "$(grep -oE 'senarai [0-9]+' <<<"$N" | grep -oE '[0-9]+')" -ge 6 ] 2>/dev/null || gagal "$arah: kurang daripada enam kad"
+  sh input swipe $IX $((IY - 60)) $IX $((IY - 360)) 300; sleep 1.5; gambar banyak_${arah}_skrol
+  sh input swipe $IX $((IY - 60)) $IX $((IY - 360)) 300; sleep 1.5; gambar banyak_${arah}_skrol2
+  read -r KX KY < <(adb logcat -d -s CusRomKunci | grep -oE "kosongkan di [0-9]+ [0-9]+" | tail -1 | awk '{print $3, $4}'); sh input tap ${KX:-0} ${KY:-0}; sleep 3; gambar banyak_${arah}_clear
+  sh cmd notification list | grep -qE "wijet\|[1-4]0[0-3]\||com.android.shell" && gagal "$arah: Clear meninggalkan notifikasi"
+done
+sh settings put system user_rotation 0; sleep 3
+# tirai biasa selepas dibuka kunci: senarai dan rak yang sama, mesti kembali kepada SystemUI
+sh am broadcast -a uji.BANYAK $uji >/dev/null; sleep 1; kunci
 adb logcat -d -s CusRomKunci:W | grep -v beginning | tail -5
 sh input swipe 540 1900 540 500 200; sleep 2; gambar utama
-sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh cmd statusbar expand-notifications; sleep 2; gambar panel; sh cmd statusbar collapse; sleep 1
+sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh cmd statusbar expand-notifications; sleep 2; gambar panel; sh input swipe 540 1600 540 900 300; sleep 1; gambar panel_skrol; sh cmd statusbar collapse; sleep 1; sh am broadcast -a uji.BUANG $uji >/dev/null
 sh settings put global cusrom_lock 0; sleep 2; kunci; gambar kunci_android
 sh settings put global cusrom_lock 5; sleep 3
 [ "$(pidof_ui)" = "$B" ] || gagal "SystemUI dimulakan semula"

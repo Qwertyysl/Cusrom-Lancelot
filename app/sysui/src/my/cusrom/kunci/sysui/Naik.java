@@ -218,6 +218,7 @@ final class Naik extends View {
         }
         boolean landskap = w > h;
         if (!landskap && gembok.top > h / 2) dasar = Math.min(dasar, gembok.top - dp(6));
+        terpakai = true;       // sebelum apa-apa disentuh, supaya lepas() memulangkannya walaupun bingkai ini gagal
         hadKad(true);
         baris.clear();
         kad.clear();
@@ -271,10 +272,9 @@ final class Naik extends View {
             potong.set(-w, Math.round(had0 - asasY - akhirY), 2 * w, 4 * h);
             if (!potong.equals(senarai.getClipBounds())) senarai.setClipBounds(potong);
         } else if (senarai.getClipBounds() != null) senarai.setClipBounds(null);
-        terpakai = true;
         rakPotong(false);
         int ukur = Math.round(isi) * 31 + kad.size();
-        if (p == 1 && ukurLog != -1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY) + ", rak " + (rak != null)); }
+        if (p == 1 && ukurLog != -1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY) + ", rak " + (rak != null) + ", klip " + (kad.isEmpty() ? null : kad.get(kad.size() - 1).getHeight() + " " + kad.get(kad.size() - 1).getClipBounds()) + " / " + senarai.getClipBounds()); }
         satuSatu(a);
         // rak SystemUI (tidak dipaparkan di sini) memotong kad pada kedudukan asalnya; tiada kerja jika nilainya sudah 0
         if (potongBawah != null && p > 0) for (int i = 0; i < kad.size(); i++) potongBawah.invoke(kad.get(i), 0);
