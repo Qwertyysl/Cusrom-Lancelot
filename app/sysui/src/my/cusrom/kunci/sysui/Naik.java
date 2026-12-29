@@ -106,6 +106,15 @@ final class Naik extends View {
     private float turun, bawahKad;                    // kad yang tidak muat turun menggantikan gembok, yang pudar
     View mangga;                                      // gembok Android
 
+    private ViewGroup induk;                          // memotong senarai pada tepi asalnya, yang ikut naik bersama kad
+    private int ukurLog;
+
+    private void bebasInduk(boolean ya) {
+        if (ya == (induk != null)) return;
+        if (!ya) { induk.setClipChildren(true); induk = null; }
+        else if (senarai.getParent() instanceof ViewGroup g && g.getClipChildren()) { induk = g; g.setClipChildren(false); }
+    }
+
     private void pudarGembok(float t) {
         for (View x : new View[]{mangga, petunjuk}) if (x != null && x.getTransitionAlpha() != t) x.setTransitionAlpha(t);
     }
@@ -173,6 +182,7 @@ final class Naik extends View {
         hadKad(false);
         turun = 0;
         pudarGembok(1);
+        bebasInduk(false);
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
@@ -248,6 +258,9 @@ final class Naik extends View {
             if (!potong.equals(senarai.getClipBounds())) senarai.setClipBounds(potong);
         } else if (senarai.getClipBounds() != null) senarai.setClipBounds(null);
         terpakai = true;
+        bebasInduk(p > 0);
+        int ukur = Math.round(isi) * 31 + kad.size();
+        if (p == 1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY) + ", induk " + (induk != null)); }
         satuSatu(a);
         // rak SystemUI (tidak dipaparkan di sini) memotong kad pada kedudukan asalnya; tiada kerja jika nilainya sudah 0
         if (potongBawah != null && p > 0) for (int i = 0; i < kad.size(); i++) potongBawah.invoke(kad.get(i), 0);

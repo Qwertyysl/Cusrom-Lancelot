@@ -170,6 +170,7 @@ if [ -n "${KY:-}" ]; then
   for i in 1 2 3 4 5; do hantar Tinggi$i; done; sh settings put system user_rotation 1; sleep 4; kunci
   read -r IX IY < <(adb logcat -d -s CusRomKunci | grep -oE "ikon [1-9][0-9]* di [0-9]+ [0-9]+" | tail -1 | awk '{print $4, $5}')
   sh input tap $IX $IY; sleep 2; gambar kosong_landskap
+  adb logcat -d -s CusRomKunci | grep "senarai .* kad" | tail -3
   read -r KX KY < <(adb logcat -d -s CusRomKunci | grep -oE "kosongkan di [0-9]+ [0-9]+" | tail -1 | awk '{print $3, $4}'); sh input tap $KX $KY; sleep 3; gambar kosong_landskap2
   sh cmd notification list | grep -q com.android.shell && gagal "Clear landskap tidak membuang notifikasi"
   sh settings put system user_rotation 0; sleep 3; kunci
