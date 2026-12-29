@@ -53,4 +53,8 @@
     <string name="simpan">Simpan</string>
     <string name="batal">Batal</string>
     <string name="tak_buka">App ini tidak dapat dibuka</string>
+    <string name="selamat">Skrin utama dimulakan semula</string>
+    <string name="selamat_isi">Ia tertutup tiga kali berturut-turut, jadi susunan asal dan ikon app digunakan. Susunan lama anda masih disimpan.</string>
+    <string name="selamat_pulih">Kembalikan susunan saya</string>
+    <string name="selamat_kekal">Kekalkan</string>
 </resources>

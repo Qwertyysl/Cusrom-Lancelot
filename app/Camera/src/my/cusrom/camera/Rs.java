@@ -6,7 +6,7 @@ import java.util.function.LongConsumer;
 
 /**
  * Matematik imej dalam Rust (app/rust/camera, libcuscamera.so): HDR+, mod malam dan gaya warna.
- * OK = false bila pustaka gagal dimuat: HdrPlus, Night dan Saver menggunakan kod Java.
+ * OK = false bila pustaka gagal dimuat: foto biasa disimpan tanpa HDR+, mod malam dan gaya warna.
  */
 final class Rs {
     static final boolean OK;

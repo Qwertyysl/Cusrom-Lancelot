@@ -959,7 +959,7 @@ public class CameraActivity extends Activity implements GlRender.Host, Cam.Liste
                 Bitmap out = Bitmap.createBitmap(hp.w, hp.h, Bitmap.Config.ARGB_8888);
                 final int ow = hp.w;
                 if (!hp.finish(Cam.HDR_EV, out)) hp.finish(Cam.HDR_EV, (y, rows, px) -> out.setPixels(px, 0, ow, 0, y, ow, rows));
-                Log.i(TAG, "HDR+ (" + (Rs.OK ? "rust" : "java") + "):" + hp.note);
+                Log.i(TAG, "HDR+ (rust):" + hp.note);
                 return out;
             } finally {
                 if (hp != null) hp.close();

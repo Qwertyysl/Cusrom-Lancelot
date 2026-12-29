@@ -9,17 +9,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.LinearLayout;
 import android.widget.Toast;
-import java.util.ArrayList;
-import java.util.List;
 import my.cusrom.assistant.R;
 import my.cusrom.assistant.ui.Ui;
 
-/** Paparan › Fon & ikon › Pek ikon: ikon bertema Trebuchet + pek ikon luar untuk Mod PC. */
+/** Paparan › Fon & ikon › Pek ikon: pemilih launcher CusRom + pek ikon luar untuk Mod PC. */
 public class IconPackActivity extends Activity {
     private static final int REQ_IMPORT = 7;
     private LinearLayout root;
     private int fixed;
-    private boolean busy;
     private final Handler h = new Handler(Looper.getMainLooper());
 
     @Override
@@ -38,38 +35,11 @@ public class IconPackActivity extends Activity {
     private void build() {
         while (root.getChildCount() > fixed) root.removeViewAt(fixed);
 
-        // 1. Ikon bertema skrin utama
-        Ui.section(root, getString(R.string.iconpack_sec_home));
+        // 1. Skrin utama: pemilihnya dalam launcher CusRom sendiri
         LinearLayout tg = Ui.group(root);
-        String cur = ThemedIcons.current(this);
-        List<Ui.Row> rows = new ArrayList<>();
-        Ui.Row none = Ui.choice(tg, getString(R.string.iconpack_home_none), getString(R.string.iconpack_home_none_sub),
-                () -> applyThemed(null));
-        none.mark(cur == null);
-        IconPreview.attach(none, IconPreview.original(this, 5), 2);
-        int shown = 0;
-        for (String[] p : ThemedIcons.PACKS) {
-            if (!ThemedIcons.installed(this, p[0])) continue;
-            shown++;
-            int sub = p[0].endsWith("lawnicons") ? R.string.iconpack_lawnicons_sub : R.string.iconpack_arcticons_sub;
-            Ui.Row r = Ui.choice(tg, p[1], getString(sub), () -> applyThemed(p[0]));
-            r.mark(p[0].equals(cur));
-            IconPreview.attach(r, IconPreview.themed(this, p[0], 5), 1);
-        }
-        if (shown == 0) Ui.note(root, getString(R.string.iconpack_home_missing));
-        LinearLayout rg = Ui.group(root);
-        Ui.nav(rg, R.drawable.ic_m_refresh, getString(R.string.iconpack_reload), getString(R.string.iconpack_reload_sub),
-                () -> run(() -> {
-                    Boolean on = ThemedIcons.themedOn(this);
-                    return ThemedIcons.refresh(this, on == null || on);
-                }));
-        // Launcher3 Lineage: ikon bertema dalam laci app ialah suis Tetapan Home sendiri (lalai mati,
-        // tiada API luar). Buka tetapan itu terus ke suis "Use themed icons in drawer".
-        Ui.nav(rg, R.drawable.ic_m_start, getString(R.string.iconpack_drawer), getString(R.string.iconpack_drawer_sub), () -> {
-            Intent i = new Intent("android.intent.action.APPLICATION_PREFERENCES")
-                    .setClassName(ThemedIcons.LAUNCHER, "com.android.launcher3.settings.SettingsActivity")
-                    .putExtra(":settings:fragment_args_key", "pref_allapps_themed_icons");
-            try { startActivity(i); } catch (Exception e) { toast(R.string.iconpack_drawer_fail); }
+        Ui.nav(tg, R.drawable.ic_m_palette, getString(R.string.iconpack_home), getString(R.string.iconpack_home_sub), () -> {
+            Intent i = new Intent().setClassName("my.cusrom.launcher", "my.cusrom.launcher.Utama").putExtra("pek", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(i); } catch (RuntimeException ignored) { }
         });
 
         // 2. Pek ikon luar (Mod PC)
@@ -104,28 +74,6 @@ public class IconPackActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(p.label).setMessage(R.string.iconpack_remove_msg)
                 .setPositiveButton(R.string.iconpack_remove, (d, w) -> { IconPacks.remove(this, p); build(); })
                 .setNegativeButton(R.string.theme_cancel, null).show();
-    }
-
-    private void applyThemed(String pkg) {
-        if (java.util.Objects.equals(pkg, ThemedIcons.current(this))) return;
-        run(() -> ThemedIcons.apply(this, pkg));
-    }
-
-    private interface Job { boolean go(); }
-
-    private void run(Job j) {
-        if (busy) return;
-        busy = true;
-        toast(R.string.iconpack_working);
-        new Thread(() -> {
-            boolean ok = j.go();
-            h.post(() -> {
-                busy = false;
-                if (isFinishing() || isDestroyed()) return;
-                toast(ok ? R.string.iconpack_done : R.string.iconpack_partial);
-                build();
-            });
-        }, "themed-icons").start();
     }
 
     @Override

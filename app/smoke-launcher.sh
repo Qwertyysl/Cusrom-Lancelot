@@ -23,6 +23,7 @@ for t in recents_w:w recents_a:a; do
   python3 "$G" ${t%:*} /tmp/l32.apk "$D/cusrom-recents-${t#*:}.dex" /tmp/l33.apk && mv /tmp/l33.apk /tmp/l32.apk || { SANDARAN=0; kelas_ada /tmp/l3.apk "Fallback\w*RecentsView"; unzip -v /tmp/l3.apk | grep dex; }
 done
 [ $SANDARAN = 1 ] || gagal "Recents sandaran tidak sepadan"
+python3 "$H/../repack/bukanrumah.py" /tmp/l32.apk /tmp/l33.apk && mv /tmp/l33.apk /tmp/l32.apk || gagal "Launcher3 tidak dikenali oleh bukanrumah.py"
 uji_grafik
 timeout 90 "$ADB" push /tmp/l32.apk "$U" >/dev/null; sh "rm -rf $(dirname "$U")/oat; chmod 644 $U; restorecon $U"
 # sama seperti dalam ROM: priv-app dengan senarai kebenarannya
@@ -41,8 +42,14 @@ sh settings delete global cusrom_home_set >/dev/null; echo "lalai asal: $(siapa)
 rumah_uji() { sh "su 1000 env CLASSPATH=/data/local/tmp/cusrom-services.dex:/data/local/tmp/uji-rumah.dex app_process /system/bin com.android.server.cusrom.UjiRumah" 2>&1 | tail -15; }
 rumah_uji; adb logcat -d -s CusRomRumah | tail -5; echo "lalai selepas: $(siapa)"
 { siapa | grep -q $P && [ "$(sh settings get global cusrom_home_set | tr -d '\r')" = 1 ]; } || { gagal "RumahLalai tidak menukar skrin utama lalai"; adb logcat -d | grep -E "AndroidRuntime|RoleController|RoleService" | tail -20; }
-sh cmd role add-role-holder android.app.role.HOME "$L" 0; sleep 2; rumah_uji
+# Launcher3 kekal untuk Recents, tetapi tidak boleh lagi menjadi skrin utama
+sh cmd role add-role-holder android.app.role.HOME "$L" 0; sleep 2; siapa | grep -q $P || gagal "Trebuchet masih boleh dipilih sebagai skrin utama: $(siapa)"
+R=$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME -c android.intent.category.DEFAULT"); echo "$R"; grep -q "launcher3" <<<"$R" && gagal "Trebuchet masih dalam senarai skrin utama"
+# pilihan pengguna: launcher lain yang dipasang sendiri
+timeout 60 "$ADB" install -r "$D/uji-wijet.apk" >/dev/null; sleep 2
+sh cmd role add-role-holder android.app.role.HOME my.cusrom.uji.wijet 0; sleep 2; siapa | grep -q uji.wijet || gagal "launcher lain tidak boleh dipilih"; rumah_uji
 siapa | grep -q $P && gagal "pilihan pengguna ditukar semula oleh RumahLalai"
+"$ADB" uninstall my.cusrom.uji.wijet >/dev/null; sleep 3; echo "selepas launcher lain dibuang: $(siapa)"
 sh cmd role add-role-holder android.app.role.HOME $P 0; sleep 3
 read -r W T < <(sh wm size | tail -1 | grep -oE "[0-9]+x[0-9]+" | tr x ' ')
 atas() { sh dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }
@@ -141,8 +148,19 @@ for n in 1 2 3 4 5; do
 done
 echo "isyarat Home: $BALIK/5"; [ $BALIK -ge 4 ] || gagal "isyarat Home hanya $BALIK/5"
 
+echo "== but semula: skrin utama dan Recents tanpa Trebuchet sebagai pilihan"
+hidup; sleep 6; atas | grep -q $P || gagal "selepas but semula: $(atas)"; siapa | grep -q $P || gagal "peranan selepas but semula: $(siapa)"
+sh am start -W -a android.settings.SETTINGS >/dev/null; sleep 1; adb logcat -c; sh input keyevent KEYCODE_APP_SWITCH; sleep 4; gambar but_recents
+adb logcat -d -s CusRomRecents | grep -q "masuk gaya" || gagal "Recents selepas but semula"; rumah; atas | grep -q $P || gagal "Home selepas Recents: $(atas)"
+
+echo "== ranap tiga kali: susunan lalai, dan susunan lama boleh dikembalikan"
+lapor_ranap; "$ADB" logcat -d -b crash -s AndroidRuntime:E | grep -A14 "FATAL" | grep -v "^--" > /tmp/ranap.txt
+sh input keyevent 3; sleep 2; A=$(susun)
+for n in 1 2 3; do sh am crash $P; sleep 4; sh input keyevent 4; sh input keyevent 3; sleep 3; done; sleep 3; gambar selamat
+adb logcat -d -s CusRomLauncher CusRomLancar | grep -q "ranap tiga kali" || { gagal "mod selamat tidak bermula"; sh dumpsys activity exit-info $P | grep -E "reason|timestamp" | head -8; }
+tekan "Bring back my layout" 5; rumah 3; gambar selamat_pulih; [ "$(susun)" = "$A" ] || gagal "susunan lama tidak dikembalikan"
+"$ADB" logcat -b crash -c
+
 adb logcat -d -s CusRomLauncher:W CusRomRecents:W | grep -E " [WE] CusRom" | tail -20 && FAIL=1
-lapor_ranap
-"$ADB" logcat -d -b crash -s AndroidRuntime:E | grep -A14 "FATAL" | grep -v "^--" > /tmp/ranap.txt
 grep -qE "cusrom|launcher3" /tmp/ranap.txt && { head -60 /tmp/ranap.txt; FAIL=1; }
 exit $FAIL

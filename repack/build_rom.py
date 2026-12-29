@@ -217,7 +217,7 @@ def ota_keys(work):
 
 
 def kuasa_rust(binari, vendor: Path, work: Path):
-    """Pasang power HAL Rust dengan HAL C++ sebagai sandaran. Apa-apa yang tidak dikenali -> HAL C++ kekal seorang."""
+    """Ganti power HAL C++ dengan HAL Rust. Apa-apa yang tidak dikenali -> HAL C++ kekal; sentiasa tepat satu HAL."""
     from kuasa import tukar
     asal = "android.hardware.power-service.lineage-libperfmgr"
     rc = subprocess.run(["debugfs", "-R", f"cat /etc/init/{asal}.rc", vendor], capture_output=True, text=True).stdout
@@ -245,7 +245,12 @@ def kuasa_rust(binari, vendor: Path, work: Path):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(isi)
         run(*tool("ext4inject"), vendor, "--add", akar, "--label", lb)
-    print("   Power HAL: Rust, dengan HAL C++ sebagai sandaran")
+    run(*tool("ext4inject"), vendor, "--remove", f"bin/hw/{asal}")
+    isi = subprocess.run(["debugfs", "-R", "ls -p /bin/hw", vendor], capture_output=True, text=True).stdout
+    rc = subprocess.run(["debugfs", "-R", f"cat /etc/init/{asal}.rc", vendor], capture_output=True, text=True).stdout
+    if "/cusrom-power-service/" not in isi or f"/{asal}/" in isi or rc != baharu:
+        sys.exit("vendor tidak mengandungi tepat satu power HAL")
+    print("   Power HAL: Rust (C++ dibuang)")
     return True
 
 
@@ -814,10 +819,10 @@ def main():
             print("   AMARAN: SystemUI.apk tak dijumpai -> langkau patch cip rakam skrin")
 
     recents = cfg.get("framework", {}).get("recents_styles", False) or bool(os.environ.get("CUSROM_RECENTS"))
-    recents_note = "tidak"
+    recents_note, rumah_note = "tidak", "kekal"
     if recents and not a.l3dex:
         sys.exit("framework.recents_styles=true tapi --l3dex tiada")
-    if lbl_theme or recents:
+    if lbl_theme or recents or cfg.get("apps", {}).get("cusrom_launcher", False):
         # Launcher3: gaya Recents CusRom, dan warna label home ikut tema sistem (cerah = hitam, gelap = putih), bukan wallpaper
         log("Patch Launcher3 (label home ikut tema sistem, gaya Recents)")
         found = None
@@ -860,6 +865,21 @@ def main():
                     if x:
                         shutil.copy(src, l3)
                         print(f"::warning::{t}: Recents dengan launcher lain memakai rupa Android")
+                src.unlink()
+            if cfg.get("apps", {}).get("cusrom_launcher", False):
+                # Launcher3 kekal untuk Recents dan gerak isyarat sahaja: bukan lagi pilihan skrin utama
+                src = work / "Launcher3.asal.apk"
+                shutil.copy(l3 if done else lo, src)
+                rc = subprocess.run([sys.executable, "-I", HERE / "bukanrumah.py", src, l3]).returncode
+                if rc not in (0, 3):
+                    sys.exit(f"bukanrumah.py gagal ({rc})")
+                rumah_note = "dibuang" if rc == 0 else "kekal: manifest tidak dikenali"
+                if rc == 0:
+                    done = True
+                else:
+                    if done:
+                        shutil.copy(src, l3)
+                    print("::warning::skrin utama Trebuchet kekal sebagai pilihan")
                 src.unlink()
             if lbl_theme and not label:
                 print("::warning::patch label Launcher3 tidak selamat -> langkau (label ikut wallpaper)")
@@ -967,6 +987,7 @@ def main():
         "lock_clock": jam_note,
         "powerhal_rust": hal_note,
         "recents_styles": recents_note,
+        "trebuchet_home": rumah_note,
         "three_finger_screenshot": gesture_note,
         "kernel_patches": KPATCHES.split() if KPATCHES else [],
         "bootanimation": bootanim_note,

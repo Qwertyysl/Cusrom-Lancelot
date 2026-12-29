@@ -52,37 +52,8 @@ final class IconPreview {
         return out;
     }
 
-    /** Ikon bertema (grayscale_icon_map overlay) untuk app yang terpasang. */
     /** Hasil dicache per pek: appfilter/peta ikon beribu entri, jangan hurai setiap onResume. */
     private static final Map<String, List<Drawable>> CACHE = new HashMap<>();
-
-    static List<Drawable> themed(Context c, String overlayPkg, int max) {
-        List<Drawable> hit = CACHE.get("t:" + overlayPkg);
-        if (hit != null) return hit;
-        List<Drawable> out = new ArrayList<>();
-        CACHE.put("t:" + overlayPkg, out);
-        try {
-            Resources r = c.getPackageManager().getResourcesForApplication(overlayPkg);
-            int xid = r.getIdentifier("grayscale_icon_map", "xml", overlayPkg);
-            if (xid == 0) return out;
-            Map<String, Integer> map = new HashMap<>();
-            try (XmlResourceParser x = r.getXml(xid)) {
-                for (int t = x.getEventType(); t != XmlResourceParser.END_DOCUMENT; t = x.next()) {
-                    if (t != XmlResourceParser.START_TAG || !"icon".equals(x.getName())) continue;
-                    String p = x.getAttributeValue(null, "package");
-                    int d = x.getAttributeResourceValue(null, "drawable", 0);
-                    if (p != null && d != 0) map.put(p, d);
-                }
-            }
-            for (ComponentName cn : launchables(c)) {
-                Integer d = map.get(cn.getPackageName());
-                if (d == null) continue;
-                try { out.add(r.getDrawable(d, null)); } catch (Exception ignored) { }
-                if (out.size() >= max) break;
-            }
-        } catch (Exception e) { Log.w(TAG, "themed " + overlayPkg, e); }
-        return out;
-    }
 
     /** Pek ikon luar (terpasang/import): ikon untuk app pengguna. */
     static List<Drawable> pack(Context c, IconPacks.Pack p, int max) {

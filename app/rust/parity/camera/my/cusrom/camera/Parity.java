@@ -91,8 +91,8 @@ public final class Parity {
             java.lang.reflect.Method m = Saver.class.getDeclaredMethod("grade", Bitmap.class, Saver.Job.class);
             m.setAccessible(true);
             Saver sv = (Saver) un.allocateInstance(Saver.class);
-            java.lang.reflect.Field pf = Saver.class.getDeclaredField("pool");
-            un.putObject(sv, un.objectFieldOffset(pf), java.util.concurrent.Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
+            // hanya rujukan Java yang berbilang thread
+            if (!Rs.OK) un.putObject(sv, un.objectFieldOffset(Saver.class.getDeclaredField("pool")), java.util.concurrent.Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
             for (Looks.Look k : Looks.ALL_LOOKS) for (float hal : new float[]{0, 0.6f}) {
                 Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
                 Random r = new Random(7);

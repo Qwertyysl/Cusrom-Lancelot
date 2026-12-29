@@ -1,9 +1,11 @@
 package my.cusrom.launcher;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.ApplicationExitInfo;
 import android.app.SearchManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -63,15 +65,17 @@ public final class Utama extends Activity {
     private float paras;
     private MediaController mc;
     private File fail;
+    private boolean mahuPek;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        jaga();
         Window w = getWindow();
         w.setDecorFitsSystemWindows(false);
         w.setStatusBarContrastEnforced(false);
         w.setNavigationBarContrastEnforced(false);
         fail = new File(getFilesDir(), "susun.txt");
+        boolean selamat = jaga();
+        mahuPek = getIntent().getBooleanExtra("pek", false);
         la = getSystemService(LauncherApps.class);
         papan = new Papan(this);
         setContentView(papan);
@@ -89,28 +93,47 @@ public final class Utama extends Activity {
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { Rs.kembali(false); acara(); papan.invalidate(); });
         la.registerCallback(pakej, h);
         muat("");
+        if (selamat) tanyaPulih();
     }
 
-    /** Skrin utama yang ranap berulang kali menjadikan telefon tidak boleh digunakan: buka launcher sistem selepas kali ketiga. */
-    private void jaga() {
+    /**
+     * Skrin utama yang ranap berulang kali menjadikan telefon tidak boleh digunakan. Tiga kali dalam dua minit (Java, Rust atau
+     * tidak bertindak balas, mengikut rekod Android): bermula semula dengan susunan lalai dan ikon app. Susunan lama disimpan.
+     */
+    private boolean jaga() {
         SharedPreferences p = getSharedPreferences("jaga", 0);
-        Thread.UncaughtExceptionHandler asal = Thread.getDefaultUncaughtExceptionHandler();
-        if (!(asal instanceof Ranap)) Thread.setDefaultUncaughtExceptionHandler(new Ranap(p, asal));
-        if (p.getInt("n", 0) >= 3) {
-            p.edit().clear().apply();
-            Log.e(TAG, "ranap tiga kali: launcher sistem dibuka");
-            try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage("com.android.launcher3").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { Log.w(TAG, "launcher sistem", e); }
+        long dahulu = p.getLong("hingga", 0), baharu = 0, ketiga = 0;
+        int n = 0;
+        for (ApplicationExitInfo x : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 8)) {
+            int r = x.getReason();
+            if (x.getTimestamp() <= dahulu || r != ApplicationExitInfo.REASON_CRASH && r != ApplicationExitInfo.REASON_CRASH_NATIVE && r != ApplicationExitInfo.REASON_ANR) continue;
+            if (n++ == 0) baharu = x.getTimestamp();
+            if (n == 3) { ketiga = x.getTimestamp(); break; }
         }
+        if (n < 3 || baharu - ketiga > 120_000 || System.currentTimeMillis() - baharu > 120_000) return false;
+        Log.i(TAG, "ranap tiga kali: susunan lalai");
+        SharedPreferences pek = getSharedPreferences("pek", 0);
+        p.edit().putLong("hingga", baharu).putString("pek", pek.getString("id", null)).commit();
+        pek.edit().putString("id", "").commit();
+        File lama = new File(getFilesDir(), "susun.lama");
+        if (fail.exists() && !fail.renameTo(lama) && !fail.delete()) Log.w(TAG, "susunan lama tidak dapat dialih");
+        return true;
     }
-    private static final class Ranap implements Thread.UncaughtExceptionHandler {
-        private final SharedPreferences p; private final Thread.UncaughtExceptionHandler asal;
-        Ranap(SharedPreferences p, Thread.UncaughtExceptionHandler asal) { this.p = p; this.asal = asal; }
-        @Override public void uncaughtException(Thread t, Throwable e) {
-            long k = System.currentTimeMillis();
-            int n = k - p.getLong("t", 0) < 60_000 ? p.getInt("n", 0) + 1 : 1;
-            p.edit().putLong("t", k).putInt("n", n).commit();
-            if (asal != null) asal.uncaughtException(t, e);
-        }
+
+    private void tanyaPulih() {
+        File lama = new File(getFilesDir(), "susun.lama");
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(R.string.selamat).setMessage(R.string.selamat_isi).setPositiveButton(R.string.selamat_kekal, null);
+        if (lama.exists()) b.setNegativeButton(R.string.selamat_pulih, (d, w) -> {
+            // thread simpanan yang sama, supaya susunan lalai tidak ditulis selepas ini
+            latar.execute(() -> {
+                String id = getSharedPreferences("jaga", 0).getString("pek", null);
+                SharedPreferences.Editor e = getSharedPreferences("pek", 0).edit();
+                (id == null ? e.remove("id") : e.putString("id", id)).commit();
+                if (!lama.renameTo(fail)) Log.w(TAG, "susunan lama tidak dapat dipulihkan");
+                android.os.Process.killProcess(android.os.Process.myPid());
+            });
+        });
+        b.show();
     }
 
     @Override protected void onDestroy() {
@@ -151,6 +174,7 @@ public final class Utama extends Activity {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (i.getBooleanExtra("pek", false)) { if (senarai == null) mahuPek = true; else pilihPek(); return; }
         if (Intent.ACTION_MAIN.equals(i.getAction()) && tampak) { Rs.kembali(true); acara(); papan.invalidate(); }
     }
 
@@ -185,6 +209,7 @@ public final class Utama extends Activity {
                 namaPek = "";
                 pekLama = true;      // pek itu sendiri mungkin baru dipasang, dikemas kini atau dibuang
                 ikonSemula();
+                if (mahuPek) { mahuPek = false; pilihPek(); }
                 Log.i(TAG, "senarai " + s.apps.size() + " app dalam " + (android.os.SystemClock.uptimeMillis() - t) + " ms");
             });
         });

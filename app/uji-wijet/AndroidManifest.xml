@@ -12,5 +12,13 @@
         <activity android:name=".Tetapkan" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
+        <!-- skrin utama kedua: pilihan pengguna mesti dihormati (app/smoke-launcher.sh) -->
+        <activity android:name="android.app.Activity" android:label="Uji Rumah" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

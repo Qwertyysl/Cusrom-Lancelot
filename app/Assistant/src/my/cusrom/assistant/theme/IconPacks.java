@@ -27,7 +27,7 @@ import org.xmlpull.v1.XmlPullParserFactory;
  * Pek ikon luar (format ADW/Nova: appfilter.xml) untuk permukaan yang dilukis CusRom sendiri
  * (menu Mula & bar tugas Mod PC). Sumber: app pek ikon yang dipasang, atau fail APK yang
  * diimport (disalin ke files/iconpacks, dibaca terus tanpa dipasang).
- * Pelancar Trebuchet tidak menyokong pek ikon — ia hanya guna ikon bertema (ThemedIcons).
+ * Pek ikon skrin utama dipilih dalam launcher CusRom sendiri.
  */
 public final class IconPacks {
     private static final String TAG = "CusRomIconPack";

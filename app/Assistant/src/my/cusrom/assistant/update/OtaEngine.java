@@ -15,19 +15,13 @@ public final class OtaEngine {
     static final String KEY_READY = "cusrom_ota_service";
     /** Butiran sambungan semasa memuat turun (ChunkDownloader.snapshot dalam enjin). */
     static final String KEY_CONNS = "cusrom_ota_conns";
-    static final String KEY_HIDE = "cusrom_updater_hidden";
     static final String DIR = "/data/ota_package";
-    static final String PREF_PENDING = "ota_pending_from";
 
     private OtaEngine() { }
 
     /** Enjin dimuatkan dalam system_server pada boot ini (cusrom-services.dex disuntik). */
     public static boolean available(Context c) {
         return Settings.Global.getInt(c.getContentResolver(), KEY_READY, 0) == 1;
-    }
-
-    public static boolean updaterHidden(Context c) {
-        return Settings.Global.getInt(c.getContentResolver(), KEY_HIDE, 0) == 1;
     }
 
     static void send(Context c, String cmd) {
@@ -74,28 +68,6 @@ public final class OtaEngine {
             s.msg = "";
         }
         return s;
-    }
-
-    /** Dipanggil sebelum reboot ke recovery (from = tarikh build semasa); 0 = batal. */
-    static void markPending(Context c, long from) {
-        c.getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong(PREF_PENDING, from).commit();
-    }
-
-    /**
-     * Semasa boot: jika OTA dari enjin ini dipasang (build kini lebih baharu daripada build ketika
-     * Pasang ditekan), jalan Assistant terbukti berfungsi -> sorok Updater LineageOS.
-     */
-    public static void onBoot(Context c) {
-        try {
-            long from = c.getSharedPreferences("update", Context.MODE_PRIVATE).getLong(PREF_PENDING, 0);
-            if (from == 0) return;
-            if (UpdateCheckService.localDate() > from) {
-                ContentResolver cr = c.getContentResolver();
-                Settings.Global.putInt(cr, KEY_HIDE, 1);
-            }
-            // Dinilai sekali sahaja: dibatalkan dalam recovery lalu dikemas kini cara lain bukan bukti
-            markPending(c, 0);
-        } catch (Exception ignored) { }
     }
 
     private static long parse(String s) {

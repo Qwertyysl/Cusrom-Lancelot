@@ -56,4 +56,8 @@
     <string name="n4" translatable="false">4</string>
     <string name="n5" translatable="false">5</string>
     <string name="n6" translatable="false">6</string>
+    <string name="selamat">Home screen was reset</string>
+    <string name="selamat_isi">It closed three times in a row, so it now uses the default layout and app icons. Your old layout is kept.</string>
+    <string name="selamat_pulih">Bring back my layout</string>
+    <string name="selamat_kekal">Keep this</string>
 </resources>

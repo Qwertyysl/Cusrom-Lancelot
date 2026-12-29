@@ -109,13 +109,6 @@ public class UpdateActivity extends Activity {
         if (kern.isEmpty()) kern = System.getProperty("os.version", "");
         Ui.value(g, getString(R.string.kernel), kern.isEmpty() ? "–" : kern);
 
-        // Updater LineageOS hanya sebagai sandaran (disorok automatik selepas OTA pertama berjaya)
-        if (!OtaEngine.available(this) || !OtaEngine.updaterHidden(this)) {
-            Ui.section(root, getString(R.string.section_other));
-            LinearLayout o = Ui.group(root);
-            Ui.nav(o, R.drawable.ic_m_update, getString(R.string.update_backup_updater),
-                    getString(R.string.update_backup_updater_sub), this::openUpdater);
-        }
         Ui.note(root, getString(R.string.update_note));
         android.net.Uri u = getIntent().getData();
         wantLog = u != null && "/changelog".equals(u.getPath());
@@ -194,15 +187,8 @@ public class UpdateActivity extends Activity {
             render();
             return;
         }
+        // enjin dalam system_server belum sedia: hanya boleh berlaku sejurus selepas boot
         detail.setText(line + "\n" + getString(R.string.update_install_hint));
-        // Langkah 1: muat turun & sahkan dalam Updater LineageOS; langkah 2: pasang dari sini
-        action.normal(getString(R.string.update_download));
-        action.setOnClickListener(v -> openUpdater());
-        if (!fname.isEmpty()) {
-            install.setVisibility(android.view.View.VISIBLE);
-            install.setText(R.string.update_install);
-            install.setOnClickListener(v -> confirmInstall(fname));
-        }
     }
 
     // ------------------------------------------------------------------ enjin OTA
@@ -379,9 +365,7 @@ public class UpdateActivity extends Activity {
 
     private void doInstall(String filename, boolean engine) {
         if (installing) return;
-        // Bukti OTA melalui enjin: selepas boot ke build ini, Updater LineageOS disorok
         if (engine) {
-            OtaEngine.markPending(this, UpdateCheckService.localDate());
             OtaEngine.send(this, "consume");
         }
         installing = true;
@@ -401,13 +385,13 @@ public class UpdateActivity extends Activity {
             } catch (Exception e) {
                 android.util.Log.w("CusRomUpdate", "pasang", e);
                 final String msg = "";
-                if (engine) { OtaEngine.markPending(this, 0); OtaEngine.send(this, "discard"); }
+                if (engine) { OtaEngine.send(this, "discard"); }
                 h.post(() -> {
                     installing = false;
                     if (isFinishing() || isDestroyed()) return;
                     action.setEnabled(true);
                     install.setEnabled(true);
-                    action.normal(getString(engine ? R.string.update_get : R.string.update_download));
+                    action.normal(getString(R.string.update_get));
                     status.setText(R.string.update_install_failed);
                     detail.setText(getString(engine ? R.string.update_install_failed_detail2
                             : R.string.update_install_failed_detail, msg));
@@ -519,10 +503,6 @@ public class UpdateActivity extends Activity {
                 .setMessage(sb.toString().trim())
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
-    }
-
-    private void openUpdater() {
-        open(new Intent().setClassName("org.lineageos.updater", "org.lineageos.updater.UpdatesActivity"));
     }
 
     private void open(Intent i) {

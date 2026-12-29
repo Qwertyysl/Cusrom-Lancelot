@@ -286,12 +286,12 @@
             android:theme="@style/Theme.Assistant" />
         <activity android:name=".update.UpdateActivity" android:label="@string/update_title" android:exported="true"
             android:theme="@style/Theme.Assistant">
-            <!-- Tetapan > Sistem > Kemas kini sistem dibuka di sini (keutamaan > Updater LineageOS = 2) -->
+            <!-- Tetapan > Sistem > Kemas kini sistem dibuka di sini (keutamaan 3) -->
             <intent-filter android:priority="3">
                 <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- Menu "Changelog" dalam Updater LineageOS (menu_changelog_url = cusrom://update/changelog) -->
+            <!-- cusrom://update/changelog -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

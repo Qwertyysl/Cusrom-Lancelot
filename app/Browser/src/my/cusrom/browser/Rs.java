@@ -4,7 +4,7 @@ import java.lang.ref.Cleaner;
 
 /**
  * Enjin penapis dalam Rust (app/rust/browser, libcusbrowser.so). OK = false bila pustaka gagal
- * dimuat: Filters menggunakan enjin Java sebagai sandaran. Hanya Filters yang memanggil kelas ini.
+ * dimuat: Filters tidak menyekat apa-apa. Hanya Filters yang memanggil kelas ini.
  */
 final class Rs {
     static final boolean OK;

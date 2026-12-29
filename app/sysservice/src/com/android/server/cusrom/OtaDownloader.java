@@ -44,12 +44,6 @@ final class OtaDownloader {
     static final String KEY_STATE = "cusrom_ota_state";
     static final String KEY_READY = "cusrom_ota_service";
     static final String KEY_CONNS = "cusrom_ota_conns";
-    /**
-     * 1 = sorok Updater LineageOS (Assistant menulis ini hanya selepas satu OTA yang dimuat turun
-     * enjin ini berjaya dipasang); 0 = pulihkan. Boleh diterbalikkan bila-bila masa.
-     */
-    static final String KEY_HIDE = "cusrom_updater_hidden";
-    static final String UPDATER = "org.lineageos.updater";
     static final File DIR = new File("/data/ota_package");
     /** Ruang bebas tambahan selepas zip (uncrypt + sistem). */
     static final long SPARE = 300L << 20;
@@ -79,11 +73,6 @@ final class OtaDownloader {
                     new ContentObserver(handler) {
                         @Override public void onChange(boolean self) { command(); }
                     });
-            cr.registerContentObserver(Settings.Global.getUriFor(KEY_HIDE), false,
-                    new ContentObserver(handler) {
-                        @Override public void onChange(boolean self) { syncUpdater(); }
-                    });
-            syncUpdater();
             Settings.Global.putInt(cr, KEY_READY, 1);
         } catch (Throwable t) {
             Slog.e(TAG, "mula", t);
@@ -122,22 +111,6 @@ final class OtaDownloader {
         restart = false;
         worker = new Thread(this::run, "cusrom-ota");
         worker.start();
-    }
-
-    private void syncUpdater() {
-        try {
-            boolean hide = Settings.Global.getInt(ctx.getContentResolver(), KEY_HIDE, 0) == 1;
-            android.content.pm.PackageManager pm = ctx.getPackageManager();
-            pm.getPackageInfo(UPDATER, android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS);
-            int want = hide ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
-            if (pm.getApplicationEnabledSetting(UPDATER) != want) {
-                pm.setApplicationEnabledSetting(UPDATER, want, 0);
-                Slog.i(TAG, "Updater LineageOS " + (hide ? "disorok" : "dipulihkan"));
-            }
-        } catch (Throwable t) {
-            Slog.w(TAG, "updater", t);
-        }
     }
 
     // ---------------------------------------------------------------------- muat turun

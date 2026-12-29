@@ -54,7 +54,7 @@ final class BootDexopt {
     BootDexopt(Context c) { ctx = c; }
 
     /** App yang melukis UI sistem: dikompil penuh (seperti SystemUI), bukan hanya kaedah dalam profil. */
-    static final Set<String> FULL = Set.of("com.android.launcher3", ASSIST);
+    static final Set<String> FULL = Set.of("com.android.launcher3", "my.cusrom.launcher", ASSIST);
 
     void start() {
         try { compileUiFully(); } catch (Throwable t) { Slog.w(TAG, "tapis kompil UI", t); }
