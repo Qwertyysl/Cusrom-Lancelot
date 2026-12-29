@@ -37,7 +37,7 @@ final class Naik extends View {
     private final View petunjuk;
     private final Method tinggi, ikonRak, kosong, bolehBuang;
     private final Class<?> kelasBaris;
-    private Method warnaIkon, kiraTinggi, bolehKosong;
+    private Method warnaIkon, kiraTinggi, bolehKosong, buangKad;
     private java.lang.reflect.Field hadBil;             // bilangan kad yang SystemUI benarkan di skrin kunci
     private static final int SEMUA = 99;
     private int hadAsal = -1;
@@ -74,6 +74,7 @@ final class Naik extends View {
         ikonRak = b.getMethod("getShelfIcon");
         bolehBuang = b.getMethod("canViewBeDismissed");
         kosong = senarai.getClass().getMethod("clearNotifications", int.class, boolean.class, boolean.class);
+        try { buangKad = b.getMethod("performDismiss", boolean.class); } catch (NoSuchMethodException e) { Log.w(TAG, "performDismiss tiada"); }
         try { warnaIkon = b.getMethod("getOriginalIconColor"); } catch (NoSuchMethodException e) { Log.i(TAG, "warna ikon tiada"); }
         // SystemUI menyembunyikan kad yang tidak muat dalam susun aturnya sendiri; ruang kita lain dan senarai kita boleh ditatal
         try {
@@ -518,13 +519,19 @@ final class Naik extends View {
                 }
                 vt.addMovement(e);
                 vt.computeCurrentVelocity(1000);
-                float vy = -vt.getYVelocity();
+                float vy = -vt.getYVelocity(), vx = vt.getXVelocity();
                 vt.recycle();
                 vt = null;
                 pegang = false;
                 kini = SystemClock.uptimeMillis();
                 if (mod == 1 && angkat) buka(true);
-                else if (mod == 2 || mod == 4) hantar(e, e.getActionMasked());
+                else if (mod == 2 || mod == 4) {
+                    float dx = x - downX;
+                    boolean lempar = Math.abs(dx) > senarai.getWidth() * 0.45f || Math.abs(vx) > dp(700) && vx * dx > 0 && Math.abs(dx) > dp(72);
+                    View b = mod == 4 && angkat && lempar ? barisDi(downY) : null;
+                    hantar(e, e.getActionMasked());
+                    if (b != null) postDelayed(() -> pastiBuang(b), 450);
+                }
                 else if (mod == 3) {
                     if (p >= 1 && (vy >= 0 || skrol > 0)) { ke = 1; laju = lebih > 0 ? vy : 0; }
                     else { v = Math.max(-9, Math.min(9, vy / jarak)); buka(Math.abs(vy) > dp(300) ? vy > 0 : p > (ke > 0.5f ? 0.75f : 0.3f)); }
@@ -533,6 +540,28 @@ final class Naik extends View {
                 invalidate();
                 return true;
         }
+    }
+
+    private View barisDi(float y) {
+        senarai.getLocationInWindow(di);
+        float asas = di[1];
+        getLocationInWindow(di);
+        y += di[1] - asas;
+        for (View b : baris) if (b.getVisibility() == VISIBLE && y >= b.getY() && y < b.getY() + b.getHeight()) return b;
+        return null;
+    }
+
+    /**
+     * Penapis "sentuhan dalam poket" Android kadangkala menolak leretan yang jelas pada kad. Kad kita hanya keluar selepas
+     * ikon ditarik atau diketik, jadi kad yang sudah dilempar tetapi masih ada dibuang melalui laluan SystemUI sendiri.
+     */
+    private void pastiBuang(View b) {
+        if (buangKad == null || !terpakai || p < 0.5f || senarai.indexOfChild(b) < 0 || !baris.contains(b)) return;
+        try {
+            if (!(Boolean) bolehBuang.invoke(b)) return;
+            buangKad.invoke(b, false);
+            Log.i(TAG, "kad dibuang walaupun leretan ditolak penapis");
+        } catch (ReflectiveOperationException | RuntimeException e) { Log.w(TAG, "buang kad", e); }
     }
 
     private void buka(boolean ya) {
