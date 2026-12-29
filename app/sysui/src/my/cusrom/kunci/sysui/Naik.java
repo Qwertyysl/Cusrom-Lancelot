@@ -106,13 +106,27 @@ final class Naik extends View {
     private float turun, bawahKad;                    // kad yang tidak muat turun menggantikan gembok, yang pudar
     View mangga;                                      // gembok Android
 
-    private ViewGroup induk;                          // memotong senarai pada tepi asalnya, yang ikut naik bersama kad
+    private View rak;                                 // rak SystemUI, yang tidak kelihatan dalam susunan kita
+    private java.lang.reflect.Field potongRak;
+    private boolean rakAsal;
     private int ukurLog;
 
-    private void bebasInduk(boolean ya) {
-        if (ya == (induk != null)) return;
-        if (!ya) { induk.setClipChildren(true); induk = null; }
-        else if (senarai.getParent() instanceof ViewGroup g && g.getClipChildren()) { induk = g; g.setClipChildren(false); }
+    /** Rak memotong hujung kad pada kedudukan asalnya, selepas kita dalam setiap bingkai: matikan suisnya semasa kad milik kita. */
+    private void rakPotong(boolean pulang) {
+        try {
+            if (pulang) { if (rak != null) potongRak.setBoolean(rak, rakAsal); rak = null; return; }
+            if (rak != null && rak.getParent() == senarai) { if (potongRak.getBoolean(rak)) potongRak.setBoolean(rak, false); return; }
+            for (int i = senarai.getChildCount() - 1; i >= 0; i--) {
+                View x = senarai.getChildAt(i);
+                if (!x.getClass().getSimpleName().equals("NotificationShelf")) continue;
+                potongRak = x.getClass().getDeclaredField("mEnableNotificationClipping");
+                potongRak.setAccessible(true);
+                rakAsal = potongRak.getBoolean(x);
+                rak = x;
+                potongRak.setBoolean(x, false);
+                return;
+            }
+        } catch (ReflectiveOperationException e) { if (ukurLog != -1) Log.w(TAG, "potongan rak", e); ukurLog = -1; rak = null; }
     }
 
     private void pudarGembok(float t) {
@@ -182,7 +196,7 @@ final class Naik extends View {
         hadKad(false);
         turun = 0;
         pudarGembok(1);
-        bebasInduk(false);
+        rakPotong(true);
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
@@ -258,9 +272,9 @@ final class Naik extends View {
             if (!potong.equals(senarai.getClipBounds())) senarai.setClipBounds(potong);
         } else if (senarai.getClipBounds() != null) senarai.setClipBounds(null);
         terpakai = true;
-        bebasInduk(p > 0);
+        rakPotong(false);
         int ukur = Math.round(isi) * 31 + kad.size();
-        if (p == 1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY) + ", induk " + (induk != null)); }
+        if (p == 1 && ukurLog != -1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY) + ", rak " + (rak != null)); }
         satuSatu(a);
         // rak SystemUI (tidak dipaparkan di sini) memotong kad pada kedudukan asalnya; tiada kerja jika nilainya sudah 0
         if (potongBawah != null && p > 0) for (int i = 0; i < kad.size(); i++) potongBawah.invoke(kad.get(i), 0);
