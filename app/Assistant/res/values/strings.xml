@@ -575,12 +575,18 @@ Preparing changes the downloaded file: if you cancel or the install fails, delet
     <string name="log_limited_title">System log not included</string>
     <string name="log_limited_msg">Android only gave the Assistant its own log. When it asks "Allow access to all device logs?", tap Allow. If you tapped Don\'t allow, wait one minute, then tap Try again.</string>
     <string name="log_retry">Try again</string>
-    <string name="log_share_anyway">Share anyway</string>
-    <string name="log_share">Share CusRom log</string>
+    <string name="log_save_anyway">Save anyway</string>
+    <string name="log_share">Save CusRom log</string>
     <string name="blackbox_title">Freeze recorder</string>
     <string name="blackbox_sub">Keeps the last few minutes of the system log on the phone. If it freezes and you have to force a restart, share the log afterwards and the cause can be found.</string>
-    <string name="log_share_sub">For reporting a problem. Full system log as a zip file; it can include names of other apps and networks.</string>
+    <string name="log_share_sub">Full system log as a zip in Download/CusRom, ready to share. It can include names of other apps and networks.</string>
     <string name="log_collecting">Collecting log…</string>
+    <string name="log_saved">Log saved</string>
+    <string name="log_not_saved">Log not saved</string>
+    <string name="log_open_folder">Open folder</string>
+    <string name="log_send">Share</string>
+    <string name="log_close">Close</string>
+    <string name="log_no_space">Not enough storage space. Free some space and try again.</string>
     <string name="log_failed">Could not read the log</string>
     <!-- Game Space: nilai jubin, jalur perubahan, perakam skrin -->
     <string name="game_cap_mode">Mode</string>

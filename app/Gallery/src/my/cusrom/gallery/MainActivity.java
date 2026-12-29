@@ -35,7 +35,8 @@ public class MainActivity extends Activity implements Grid.Listener {
     private FrameLayout root;
     private Grid grid;
     private ScrollView albumView;
-    private LinearLayout top, tabs, actions;
+    private LinearLayout top, actions;
+    private Pil tabs;
     private TextView empty;
     private int tab = PHOTOS;
     /** Album terbuka (NONE = tiada). */
@@ -58,7 +59,7 @@ public class MainActivity extends Activity implements Grid.Listener {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(u.bg));
         U.edge(this, !u.dark);
         if (b != null) { tab = b.getInt("tab"); album = b.getLong("album", NONE); albumName = b.getString("name"); }
-        root = new FrameLayout(this);
+        root = new Leret(this);
         grid = new Grid(u, this);
         grid.single(pick());
         albumView = new ScrollView(this);
@@ -73,8 +74,10 @@ public class MainActivity extends Activity implements Grid.Listener {
         top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        tabs = floating();
-        actions = floating();
+        tabs = new Pil(this);
+        floating(tabs);
+        actions = new LinearLayout(this);
+        floating(actions);
         root.setOnApplyWindowInsetsListener((v, i) -> { bars = U.bars(i); place(); return i; });
         setContentView(root);
         render();
@@ -90,6 +93,7 @@ public class MainActivity extends Activity implements Grid.Listener {
     }
 
     @Override protected void onDestroy() {
+        if (run != null) { run.removeAllListeners(); run.cancel(); }
         getContentResolver().unregisterContentObserver(watch);
         ui.removeCallbacksAndMessages(null);
         super.onDestroy();
@@ -107,15 +111,13 @@ public class MainActivity extends Activity implements Grid.Listener {
         if (level >= TRIM_MEMORY_BACKGROUND) Thumbs.trim();
     }
 
-    private LinearLayout floating() {
-        LinearLayout l = new LinearLayout(this);
+    private void floating(LinearLayout l) {
         l.setGravity(Gravity.CENTER);
         l.setPadding(u.dp(6), u.dp(4), u.dp(6), u.dp(4));
         l.setBackground(u.bar(u.dp(28)));
         l.setElevation(u.dp(6));
         l.setClickable(true);
         root.addView(l, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-        return l;
     }
 
     /** Ruang untuk bar sistem, tajuk dan bar bawah; potret dan landskap. */
@@ -183,6 +185,7 @@ public class MainActivity extends Activity implements Grid.Listener {
 
     // ------------------------------------------------------------------ paparan
     private void render() {
+        if (sliding()) { pending = true; return; }      // dibina semula sebaik sahaja leretan tamat
         boolean list = tab == PHOTOS || album != NONE;
         grid.setVisibility(list ? View.VISIBLE : View.GONE);
         albumView.setVisibility(list ? View.GONE : View.VISIBLE);
@@ -193,6 +196,7 @@ public class MainActivity extends Activity implements Grid.Listener {
         header();
         footer();
         backKey();
+        shift(tab);
     }
 
     private void backKey() {
@@ -208,8 +212,9 @@ public class MainActivity extends Activity implements Grid.Listener {
 
     private void goBack() {
         if (grid.selecting()) { grid.end(); return; }
-        if (album != NONE) { album = NONE; albumName = null; }
-        else tab = PHOTOS;
+        if (album == NONE) { go(PHOTOS, 0); return; }
+        album = NONE;
+        albumName = null;
         render();
     }
 
@@ -261,20 +266,131 @@ public class MainActivity extends Activity implements Grid.Listener {
             actions.addView(u.tool(R.drawable.ic_trash, R.string.delete, v -> Actions.trash(this, grid.picked(), true)));
             return;
         }
-        tabs.removeAllViews();
-        tabs.addView(tabButton(R.drawable.ic_photo, R.string.photos, PHOTOS));
-        tabs.addView(tabButton(R.drawable.ic_album, R.string.albums, ALBUMS));
+        if (tabs.getChildCount() == 0) {
+            tabs.addView(tabButton(R.drawable.ic_photo, R.string.photos, PHOTOS));
+            tabs.addView(tabButton(R.drawable.ic_album, R.string.albums, ALBUMS));
+        }
+        for (int i = 0; i < 2; i++) tabs.getChildAt(i).setSelected(i == tab);
     }
 
     private View tabButton(int icon, int name, int which) {
         LinearLayout b = u.tool(icon, name, v -> {
             if (tab == which) { if (which == PHOTOS) grid.setSelection(0); else albumView.smoothScrollTo(0, 0); return; }
-            tab = which;
-            render();
+            go(which, 0);
         });
-        b.setMinimumWidth(u.dp(88));
-        if (tab == which) { u.tint(b, u.accent); b.setSelected(true); }
+        b.setMinimumWidth(u.dp(104));
+        b.setBackground(u.press(null, u.dp(26)));
         return b;
+    }
+
+    // ------------------------------------------------------------------ Foto <-> Album: dua halaman bersebelahan, kotak pil ikut kedudukannya
+    private float at;                                    // 0 Foto, 1 Album
+    private boolean drag, pending;
+    private android.animation.ValueAnimator run;
+
+    private boolean sliding() { return drag || run != null; }
+
+    private void shift(float f) {
+        at = f;
+        int w = root.getWidth();
+        boolean two = sliding();
+        grid.setTranslationX(two ? -f * w : 0);
+        albumView.setTranslationX(two ? (1 - f) * w : 0);
+        for (int i = 0; i < tabs.getChildCount(); i++) u.tint((LinearLayout) tabs.getChildAt(i), U.mix(u.text, u.ink, 1 - Math.abs(f - i)));
+        tabs.invalidate();
+    }
+
+    /** Kedua-dua halaman sedia untuk dilihat serentak. */
+    private void both() {
+        if (tab == PHOTOS) buildAlbums();
+        else if (grid.items() != all) grid.set(all, true);
+        grid.setVisibility(View.VISIBLE);
+        albumView.setVisibility(View.VISIBLE);
+        empty.setVisibility(View.GONE);
+    }
+
+    /** `v`: halaman sesaat semasa jari diangkat. */
+    private void go(int which, float v) {
+        if (!sliding()) both();
+        if (run != null) { run.removeAllListeners(); run.cancel(); }
+        drag = false;
+        tab = which;
+        run = android.animation.ValueAnimator.ofFloat(at, which);
+        float left = Math.abs(which - at);
+        run.setDuration(Math.round(Math.max(120, Math.min(320 * Math.max(0.4f, left), Math.abs(v) > 1 ? 2200 * left / Math.abs(v) : 320))));
+        run.setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0.9f, 0.25f, 1f));
+        run.addUpdateListener(a -> shift((float) a.getAnimatedValue()));
+        run.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                run = null;
+                pending = false;
+                render();
+            }
+        });
+        header();
+        for (int i = 0; i < 2; i++) tabs.getChildAt(i).setSelected(i == tab);
+        run.start();
+    }
+
+    /** Pil Foto/Album dengan kotak penuh di belakang bahagian yang dipilih. */
+    private final class Pil extends LinearLayout {
+        private final android.graphics.Paint box = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        Pil(android.content.Context c) { super(c); setWillNotDraw(false); box.setColor(u.accent); }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            if (getChildCount() < 2) return;
+            View a = getChildAt(0), b = getChildAt(1);
+            float l = a.getLeft() + (b.getLeft() - a.getLeft()) * at, r = a.getRight() + (b.getRight() - a.getRight()) * at, k = (a.getBottom() - a.getTop()) / 2f;
+            c.drawRoundRect(l, a.getTop(), r, a.getBottom(), k, k, box);
+        }
+    }
+
+    /** Leret mendatar antara Foto dan Album. Tatal menegak, cubit dan pilih banyak kekal milik grid. */
+    private final class Leret extends FrameLayout {
+        private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        private float x0, y0, from;
+        private boolean no;
+        private android.view.VelocityTracker vt;
+
+        Leret(android.content.Context c) { super(c); }
+
+        @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    x0 = e.getX();
+                    y0 = e.getY();
+                    no = !loaded || album != NONE || grid.selecting() || run != null || y0 > tabs.getTop() && tabs.getVisibility() == VISIBLE;
+                    return false;
+                case android.view.MotionEvent.ACTION_POINTER_DOWN: no = true; return false;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (no || grid.selecting()) return false;
+                    float dx = e.getX() - x0, dy = Math.abs(e.getY() - y0);
+                    if (dy > slop && dy > Math.abs(dx)) { no = true; return false; }
+                    if (Math.abs(dx) < slop * 1.5f || Math.abs(dx) < dy * 1.6f || (tab == PHOTOS ? dx > 0 : dx < 0)) return false;
+                    both();
+                    drag = true;
+                    from = tab;
+                    x0 = e.getX();
+                    vt = android.view.VelocityTracker.obtain();
+                    return true;
+                default: return false;
+            }
+        }
+
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (!drag) return super.onTouchEvent(e);
+            vt.addMovement(e);
+            float f = Math.max(0, Math.min(1, from + (x0 - e.getX()) / getWidth()));
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_MOVE) shift(f);
+            else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                vt.computeCurrentVelocity(1000);
+                float v = -vt.getXVelocity() / getWidth();
+                vt.recycle();
+                vt = null;
+                go(a == android.view.MotionEvent.ACTION_CANCEL ? tab : Math.abs(v) > 0.6f ? (v > 0 ? ALBUMS : PHOTOS) : Math.round(f), v);
+            }
+            return true;
+        }
     }
 
     private void buildAlbums() {

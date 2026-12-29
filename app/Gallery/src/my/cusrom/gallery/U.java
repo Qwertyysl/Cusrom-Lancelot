@@ -45,6 +45,13 @@ final class U {
 
     int dp(float v) { return dp(c, v); }
 
+    static int mix(int a, int b, float t) {
+        int o = 0;
+        t = Math.max(0, Math.min(1, t));
+        for (int k = 0; k < 32; k += 8) o |= Math.round((a >>> k & 255) + ((b >>> k & 255) - (a >>> k & 255)) * t) << k;
+        return o;
+    }
+
     static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
     }

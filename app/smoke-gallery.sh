@@ -10,8 +10,8 @@ FF=$(python3 -c "import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())")
 gagal() { echo "GAGAL: $*"; FAIL=1; }
 
 adb root >/dev/null; sleep 3; adb wait-for-device
-for a in Assistant Gallery; do timeout 120 "$ADB" install -r -g "$D/$a.apk" || exit 1; done
-sh appops set $G MANAGE_MEDIA allow
+for a in Assistant Gallery Files; do timeout 120 "$ADB" install -r -g "$D/$a.apk" || exit 1; done
+sh appops set $G MANAGE_MEDIA allow; sh appops set my.cusrom.files MANAGE_EXTERNAL_STORAGE allow
 sh settings put system accelerometer_rotation 0
 sh am start -W -n my.cusrom.assistant/.HubActivity >/dev/null 2>&1; sleep 3
 
@@ -102,12 +102,34 @@ O=$(id images orang.jpg); V=$(id video klip.mp4)
 [ -n "$O" ] && [ -n "$V" ] || { gagal "media tidak diimbas"; exit 1; }
 FOTO="-d content://media/external/images/media/$O -t image/jpeg"; KLIP="-d content://media/external/video/media/$V -t video/mp4"
 
+echo "== simpan log"
+buka my.cusrom.assistant/.about.ContributorsActivity; sleep 3
+for i in 1 2 3; do sh input swipe 500 1500 500 400 200; done; sleep 1
+tekan "Save CusRom log" 6
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q "Allow one-time access\|device logs" && tekan "Allow one-time access" 6
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -qi "Save anyway" && tekan "SAVE ANYWAY" 4
+gambar log_disimpan
+Z=$(adb shell ls /sdcard/Download/CusRom/ | tr -d '\r' | grep -E '^cusrom-log-[0-9-]+[.]zip$' | tail -1)
+[ -n "$Z" ] && adb pull "/sdcard/Download/CusRom/$Z" /tmp/g/log.zip >/dev/null && python3 -c "
+import zipfile; z=zipfile.ZipFile('/tmp/g/log.zip'); assert z.testzip() is None; print('log', len(z.namelist()), 'fail'); assert 'info.txt' in z.namelist()" || gagal "log tidak disimpan ke Download/CusRom"
+tekan "OPEN FOLDER" 3; gambar log_folder
+adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q my.cusrom.files || gagal "folder log tidak dibuka"
+
 for m in no yes; do
   sh cmd uimode night $m; sleep 2
   sh am force-stop $G; buka $G/.MainActivity; sleep 5; gambar grid_$m
 done
 if adb logcat -d -b crash | grep -q "Process: $G"; then echo RANAP; adb logcat -d -b crash | grep -A12 FATAL | tail -40; exit 1; fi
-tekan Albums 2; gambar album
+# leret Foto -> Album -> Foto, dan kotak pil ikut
+terpilih() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -oE '<node [^>]*content-desc="(Photos|Albums)"[^>]*selected="true"' | grep -oE 'content-desc="[A-Za-z]+"' | cut -d'"' -f2 | head -1; }
+read -r W T < <(sh wm size | tail -1 | grep -oE "[0-9]+x[0-9]+" | tr x ' ')
+[ "$(terpilih)" = Photos ] || gagal "pil: Photos tidak ditanda"
+sh "input motionevent DOWN $((W*8/10)) $((T/2)); for i in 7 6 5 4; do input motionevent MOVE \$(($W * i / 10)) $((T/2)); done"; gambar leret_separuh
+sh "input motionevent MOVE $((W*2/10)) $((T/2)); input motionevent UP $((W*2/10)) $((T/2))"; sleep 2
+[ "$(terpilih)" = Albums ] || gagal "leret ke Album tidak menukar"; gambar leret_album
+sh input swipe $((W*2/10)) $((T/2)) $((W*8/10)) $((T/2)) 250; sleep 2; [ "$(terpilih)" = Photos ] || gagal "leret kembali ke Foto"
+sh input swipe $((W/2)) $((T*7/10)) $((W/2)) $((T*3/10)) 300; sleep 1; [ "$(terpilih)" = Photos ] || gagal "tatal menegak menukar halaman"
+tekan Albums 2; gambar album; [ "$(terpilih)" = Albums ] || gagal "pil: Albums tidak ditanda"
 buka "$G/.ViewerActivity $FOTO"; sleep 4; gambar papar
 buka "$G/.ViewerActivity $KLIP"; sleep 4; gambar papar_video
 

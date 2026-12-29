@@ -559,12 +559,18 @@ Penyediaan mengubah fail muat turun: jika anda batal atau pemasangan gagal, pada
     <string name="log_limited_title">Log sistem tidak termasuk</string>
     <string name="log_limited_msg">Android hanya memberi log Assistant sendiri. Bila Android bertanya "Benarkan akses kepada semua log peranti?", tekan Benarkan. Jika tadi tertekan Jangan benarkan, tunggu satu minit, kemudian tekan Cuba lagi.</string>
     <string name="log_retry">Cuba lagi</string>
-    <string name="log_share_anyway">Kongsi juga</string>
-    <string name="log_share">Kongsi log CusRom</string>
+    <string name="log_save_anyway">Simpan juga</string>
+    <string name="log_share">Simpan log CusRom</string>
     <string name="blackbox_title">Rakaman hang</string>
     <string name="blackbox_sub">Menyimpan beberapa minit terakhir log sistem dalam telefon. Jika telefon hang dan terpaksa dimulakan semula, kongsi log selepas itu supaya puncanya boleh dicari.</string>
-    <string name="log_share_sub">Untuk melaporkan masalah. Log sistem penuh dalam fail zip; boleh mengandungi nama app dan rangkaian lain.</string>
+    <string name="log_share_sub">Log sistem penuh dalam zip di Download/CusRom, sedia untuk dikongsi. Boleh mengandungi nama app dan rangkaian lain.</string>
     <string name="log_collecting">Mengumpul log…</string>
+    <string name="log_saved">Log disimpan</string>
+    <string name="log_not_saved">Log tidak disimpan</string>
+    <string name="log_open_folder">Buka folder</string>
+    <string name="log_send">Kongsi</string>
+    <string name="log_close">Tutup</string>
+    <string name="log_no_space">Ruang storan tidak cukup. Kosongkan sedikit ruang dan cuba lagi.</string>
     <string name="log_failed">Log tidak dapat dibaca</string>
     <!-- Game Space: nilai jubin, jalur perubahan, perakam skrin -->
     <string name="game_cap_mode">Mod</string>

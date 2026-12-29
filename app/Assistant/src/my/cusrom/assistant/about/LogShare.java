@@ -26,7 +26,7 @@ import java.util.zip.ZipOutputStream;
 import my.cusrom.assistant.R;
 
 /**
- * Kongsi log penuh tanpa komputer: semua penimbal logcat (main, system, crash, events, radio,
+ * Log penuh tanpa komputer, disimpan ke Download/CusRom dan boleh dikongsi: semua penimbal logcat (main, system, crash, events, radio,
  * kernel jika dibenarkan), sifat sistem dan maklumat peranti, dalam satu fail zip. Dihantar
  * sebagai lampiran (log penuh terlalu besar untuk teks Intent). Perlu READ_LOGS (priv-app).
  */
@@ -37,30 +37,97 @@ public final class LogShare {
     private static volatile int otherLines;
 
     public static void share(Activity a) {
-        Toast.makeText(a, R.string.log_collecting, Toast.LENGTH_SHORT).show();
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(a);
+        int m = Math.round(24 * a.getResources().getDisplayMetrics().density);
+        box.setPadding(m, m / 2, m, m);
+        box.addView(bar);
+        android.app.AlertDialog wait = new android.app.AlertDialog.Builder(a).setTitle(R.string.log_collecting).setView(box).setCancelable(false).show();
+        Context c = a.getApplicationContext();
         new Thread(() -> {
-            File f = collect(a.getApplicationContext());
+            File f = collect(c);
             boolean limited = otherLines == 0;
             a.runOnUiThread(() -> {
-                if (a.isFinishing()) return;
-                if (f == null) {
-                    Toast.makeText(a, R.string.log_failed, Toast.LENGTH_LONG).show();
-                    return;
-                }
-                if (limited) {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                wait.dismiss();
+                if (f == null) failed(a, a.getString(R.string.log_failed), null);
+                else if (limited) {
                     // Android 13+: READ_LOGS perlu persetujuan pengguna setiap kali ("Benarkan akses
                     // semua log peranti?"); tanpanya log sistem tiada dan log tidak berguna untuk diagnosis.
                     new android.app.AlertDialog.Builder(a)
                             .setTitle(R.string.log_limited_title)
                             .setMessage(R.string.log_limited_msg)
                             .setPositiveButton(R.string.log_retry, (d, w) -> share(a))
-                            .setNegativeButton(R.string.log_share_anyway, (d, w) -> send(a, f))
+                            .setNegativeButton(R.string.log_save_anyway, (d, w) -> save(a, f))
                             .show();
-                    return;
-                }
-                send(a, f);
+                } else save(a, f);
             });
         }, "CusRomLogShare").start();
+    }
+
+    private static final String FOLDER = android.os.Environment.DIRECTORY_DOWNLOADS + "/CusRom";
+
+    /** Salin zip ke Download/CusRom melalui MediaStore, kemudian tunjuk di mana ia berada. */
+    private static void save(Activity a, File f) {
+        android.content.ContentResolver cr = a.getApplicationContext().getContentResolver();
+        new Thread(() -> {
+            Uri u = null;
+            String err = null;
+            try {
+                ContentValues v = new ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, FOLDER);
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                u = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) throw new java.io.IOException("MediaStore");
+                try (InputStream in = new java.io.FileInputStream(f); java.io.OutputStream o = cr.openOutputStream(u, "w")) {
+                    byte[] b = new byte[1 << 16];
+                    for (int r; (r = in.read(b)) > 0; ) o.write(b, 0, r);
+                }
+                v.clear();
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                cr.update(u, v, null, null);
+                android.util.Log.i("CusRomLog", "disimpan: " + FOLDER + "/" + f.getName());
+            } catch (Exception e) {
+                android.util.Log.w("CusRomLog", "simpan log", e);
+                err = String.valueOf(e.getMessage());
+                if (err.contains("ENOSPC")) err = a.getString(R.string.log_no_space);
+                if (u != null) try { cr.delete(u, null, null); } catch (RuntimeException ignored) { }
+            }
+            final String why = err;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (why != null) { failed(a, why, f); return; }
+                new android.app.AlertDialog.Builder(a)
+                        .setTitle(R.string.log_saved)
+                        .setMessage(FOLDER + "/" + f.getName() + "\n" + android.text.format.Formatter.formatFileSize(a, f.length()))
+                        .setPositiveButton(R.string.log_open_folder, (d, w) -> folder(a))
+                        .setNeutralButton(R.string.log_send, (d, w) -> send(a, f))
+                        .setNegativeButton(R.string.log_close, null)
+                        .show();
+            });
+        }, "CusRomLogSave").start();
+    }
+
+    /** `f` != null: zip masih ada dalam app, jadi ia masih boleh dikongsi. */
+    private static void failed(Activity a, String why, File f) {
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a).setTitle(R.string.log_not_saved).setMessage(why)
+                .setPositiveButton(R.string.log_retry, (d, w) -> { if (f == null) share(a); else save(a, f); })
+                .setNegativeButton(R.string.log_close, null);
+        if (f != null) b.setNeutralButton(R.string.log_send, (d, w) -> send(a, f));
+        b.show();
+    }
+
+    private static void folder(Activity a) {
+        String path = android.os.Environment.getExternalStorageDirectory() + "/" + FOLDER;
+        try {
+            a.startActivity(new Intent(Intent.ACTION_MAIN).setClassName("my.cusrom.files", "my.cusrom.files.MainActivity").putExtra("folder", path));
+        } catch (RuntimeException e) {
+            try { a.startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)); }
+            catch (RuntimeException x) { Toast.makeText(a, path, Toast.LENGTH_LONG).show(); }
+        }
     }
 
     private static void send(Activity a, File f) {
@@ -71,7 +138,7 @@ public final class LogShare {
                 .putExtra(Intent.EXTRA_STREAM, u)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         i.setClipData(ClipData.newRawUri(f.getName(), u));
-        a.startActivity(Intent.createChooser(i, a.getString(R.string.log_share))
+        a.startActivity(Intent.createChooser(i, a.getString(R.string.log_send))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
     }
 
