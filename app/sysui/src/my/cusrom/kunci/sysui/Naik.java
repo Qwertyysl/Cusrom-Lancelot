@@ -37,7 +37,7 @@ final class Naik extends View {
     private final View petunjuk;
     private final Method tinggi, ikonRak, kosong, bolehBuang;
     private final Class<?> kelasBaris;
-    private Method warnaIkon, kiraTinggi, bolehKosong, buangKad, potongBawah;
+    private Method warnaIkon, kiraTinggi, bolehKosong, buangKad;
     private java.lang.reflect.Field hadBil;             // bilangan kad yang SystemUI benarkan di skrin kunci
     private static final int SEMUA = 99;
     private int hadAsal = -1;
@@ -74,7 +74,6 @@ final class Naik extends View {
         ikonRak = b.getMethod("getShelfIcon");
         bolehBuang = b.getMethod("canViewBeDismissed");
         kosong = senarai.getClass().getMethod("clearNotifications", int.class, boolean.class, boolean.class);
-        try { potongBawah = tinggi.getDeclaringClass().getMethod("setClipBottomAmount", int.class); } catch (NoSuchMethodException e) { Log.w(TAG, "setClipBottomAmount tiada"); }
         try { buangKad = b.getMethod("performDismiss", boolean.class); } catch (NoSuchMethodException e) { Log.w(TAG, "performDismiss tiada"); }
         try { warnaIkon = b.getMethod("getOriginalIconColor"); } catch (NoSuchMethodException e) { Log.i(TAG, "warna ikon tiada"); }
         // SystemUI menyembunyikan kad yang tidak muat dalam susun aturnya sendiri; ruang kita lain dan senarai kita boleh ditatal
@@ -92,6 +91,7 @@ final class Naik extends View {
             }
         }
         if (bolehKosong == null) Log.i(TAG, "includeChildInClearAll tiada");
+        sediaRuang();
         akses = c.getSystemService(AccessibilityManager.class);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -106,27 +106,57 @@ final class Naik extends View {
     private float turun, bawahKad;                    // kad yang tidak muat turun menggantikan gembok, yang pudar
     View mangga;                                      // gembok Android
 
-    private View rak;                                 // rak SystemUI, yang tidak kelihatan dalam susunan kita
-    private java.lang.reflect.Field potongRak;
-    private boolean rakAsal;
     private int ukurLog;
+    private java.lang.reflect.Field klipBulat, tinggiSusun, tinggiIsi;
+    private Method pulangKlip, pulangTinggi, susunSemula;
+    private Object keadaan;                           // AmbientState senarai
 
-    /** Rak memotong hujung kad pada kedudukan asalnya, selepas kita dalam setiap bingkai: matikan suisnya semasa kad milik kita. */
-    private void rakPotong(boolean pulang) {
+    /**
+     * SystemUI menganggap senarai berada di tempat asalnya: ia memotong lukisan pada tepi panelnya dan menyembunyikan kad
+     * selepas tinggi senarai. Kita menganjak dan menatal senarai itu sendiri, jadi kedua-duanya dilepaskan semasa ia milik kita.
+     */
+    private void sediaRuang() {
+        Class<?> k = senarai.getClass();
         try {
-            if (pulang) { if (rak != null) potongRak.setBoolean(rak, rakAsal); rak = null; return; }
-            if (rak != null && rak.getParent() == senarai) { if (potongRak.getBoolean(rak)) potongRak.setBoolean(rak, false); return; }
-            for (int i = senarai.getChildCount() - 1; i >= 0; i--) {
-                View x = senarai.getChildAt(i);
-                if (!x.getClass().getSimpleName().equals("NotificationShelf")) continue;
-                potongRak = x.getClass().getDeclaredField("mEnableNotificationClipping");
-                potongRak.setAccessible(true);
-                rakAsal = potongRak.getBoolean(x);
-                rak = x;
-                potongRak.setBoolean(x, false);
-                return;
-            }
-        } catch (ReflectiveOperationException e) { if (ukurLog != -1) Log.w(TAG, "potongan rak", e); ukurLog = -1; rak = null; }
+            klipBulat = medan(k, "mShouldUseRoundedRectClipping");
+            pulangKlip = kaedah(k, "updateUseRoundedRectClipping");
+        } catch (ReflectiveOperationException e) { klipBulat = null; Log.w(TAG, "klip senarai tiada", e); }
+        try {
+            keadaan = medan(k, "mAmbientState").get(senarai);
+            tinggiSusun = medan(keadaan.getClass(), "mLayoutHeight");
+            tinggiIsi = medan(keadaan.getClass(), "mContentHeight");
+            pulangTinggi = kaedah(k, "updateAlgorithmHeightAndPadding");
+            susunSemula = kaedah(k, "requestChildrenUpdate");
+        } catch (ReflectiveOperationException e) { tinggiSusun = null; Log.w(TAG, "tinggi senarai tiada", e); }
+    }
+
+    private static java.lang.reflect.Field medan(Class<?> k, String n) throws NoSuchFieldException {
+        java.lang.reflect.Field f = k.getDeclaredField(n);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private static Method kaedah(Class<?> k, String n) throws NoSuchMethodException {
+        Method m = k.getDeclaredMethod(n);
+        m.setAccessible(true);
+        return m;
+    }
+
+    /** Dua bacaan medan setiap bingkai; hanya menulis apabila SystemUI baru sahaja mengubahnya. */
+    private void ruang() throws ReflectiveOperationException {
+        if (klipBulat != null && klipBulat.getBoolean(senarai)) { klipBulat.setBoolean(senarai, false); senarai.invalidate(); }
+        if (tinggiSusun == null) return;
+        int isi = (int) Math.ceil(tinggiIsi.getFloat(keadaan));
+        if (tinggiSusun.getFloat(keadaan) >= isi) return;
+        if (tinggiSusun.getType() == int.class) tinggiSusun.setInt(keadaan, isi); else tinggiSusun.setFloat(keadaan, isi);
+        susunSemula.invoke(senarai);
+    }
+
+    private void pulangRuang() {
+        try {
+            if (klipBulat != null) pulangKlip.invoke(senarai);
+            if (tinggiSusun != null) { pulangTinggi.invoke(senarai); susunSemula.invoke(senarai); }
+        } catch (ReflectiveOperationException e) { Log.w(TAG, "pulang ruang", e); }
     }
 
     private void pudarGembok(float t) {
@@ -196,7 +226,7 @@ final class Naik extends View {
         hadKad(false);
         turun = 0;
         pudarGembok(1);
-        rakPotong(true);
+        pulangRuang();
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
@@ -220,6 +250,7 @@ final class Naik extends View {
         if (!landskap && gembok.top > h / 2) dasar = Math.min(dasar, gembok.top - dp(6));
         terpakai = true;       // sebelum apa-apa disentuh, supaya lepas() memulangkannya walaupun bingkai ini gagal
         hadKad(true);
+        ruang();
         baris.clear();
         kad.clear();
         float atas = Float.MAX_VALUE, bawah = 0;
@@ -272,12 +303,9 @@ final class Naik extends View {
             potong.set(-w, Math.round(had0 - asasY - akhirY), 2 * w, 4 * h);
             if (!potong.equals(senarai.getClipBounds())) senarai.setClipBounds(potong);
         } else if (senarai.getClipBounds() != null) senarai.setClipBounds(null);
-        rakPotong(false);
         int ukur = Math.round(isi) * 31 + kad.size();
-        if (p == 1 && ukurLog != -1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY) + ", rak " + (rak != null) + ", klip " + (kad.isEmpty() ? null : kad.get(kad.size() - 1).getHeight() + " " + kad.get(kad.size() - 1).getClipBounds()) + " / " + senarai.getClipBounds()); }
+        if (p == 1 && ukur != ukurLog) { ukurLog = ukur; Log.i(TAG, "senarai " + kad.size() + " kad, isi " + Math.round(isi) + ", bawah " + Math.round(bawah) + " daripada " + senarai.getHeight() + ", anjak " + Math.round(akhirY)); }
         satuSatu(a);
-        // rak SystemUI (tidak dipaparkan di sini) memotong kad pada kedudukan asalnya; tiada kerja jika nilainya sudah 0
-        if (potongBawah != null && p > 0) for (int i = 0; i < kad.size(); i++) potongBawah.invoke(kad.get(i), 0);
         boolean buang = false;
         for (int i = 0; i < baris.size() && !buang; i++) buang = (Boolean) (bolehKosong != null ? bolehKosong.invoke(null, baris.get(i), 0) : bolehBuang.invoke(baris.get(i)));
         ada = dekat(ada, baris.isEmpty() ? 0 : 1, 0.07f);
@@ -452,7 +480,7 @@ final class Naik extends View {
             k.d.setAlpha(Math.round(255 * pudar));
             k.d.draw(c);
         }
-        if (baris.size() > MAKS) {
+        if (baris.size() > MAKS && p < 0.4f) {           // bayang teks dilukis walaupun teksnya lut sinar
             Ikon k = ikon.get(baris.get(MAKS));
             huruf.setColor(0xFFFFFFFF);
             huruf.setAlpha(Math.round(255 * (1 - had(p / 0.4f))));
@@ -596,6 +624,7 @@ final class Naik extends View {
 
     private void buka(boolean ya) {
         ke = ya ? 1 : 0;
+        ukurLog = 0;
         if (!ya) skrol = 0;
         Log.i(TAG, ya ? "kad naik, " + baris.size() + " notifikasi" : "kad turun");
         postInvalidateOnAnimation();

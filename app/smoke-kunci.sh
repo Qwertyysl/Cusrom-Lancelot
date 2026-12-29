@@ -196,7 +196,7 @@ sh settings put system user_rotation 0; sleep 3
 # tirai biasa selepas dibuka kunci: senarai dan rak yang sama, mesti kembali kepada SystemUI
 sh am broadcast -a uji.BANYAK $uji >/dev/null; sleep 1; kunci
 adb logcat -d -s CusRomKunci:W | grep -v beginning | tail -5
-sh input swipe 540 1900 540 500 200; sleep 2; gambar utama
+sh input swipe 1000 1200 1000 200 200; sleep 1; sh wm dismiss-keyguard; sleep 2; gambar utama
 sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh cmd statusbar expand-notifications; sleep 2; gambar panel; sh input swipe 540 1600 540 900 300; sleep 1; gambar panel_skrol; sh cmd statusbar collapse; sleep 1; sh am broadcast -a uji.BUANG $uji >/dev/null
 sh settings put global cusrom_lock 0; sleep 2; kunci; gambar kunci_android
 sh settings put global cusrom_lock 5; sleep 3
