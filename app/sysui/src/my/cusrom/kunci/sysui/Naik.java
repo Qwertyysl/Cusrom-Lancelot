@@ -37,7 +37,7 @@ final class Naik extends View {
     private final View petunjuk;
     private final Method tinggi, ikonRak, kosong, bolehBuang;
     private final Class<?> kelasBaris;
-    private Method warnaIkon, kiraTinggi, bolehKosong, buangKad;
+    private Method warnaIkon, kiraTinggi, bolehKosong, buangKad, potongBawah;
     private java.lang.reflect.Field hadBil;             // bilangan kad yang SystemUI benarkan di skrin kunci
     private static final int SEMUA = 99;
     private int hadAsal = -1;
@@ -74,6 +74,7 @@ final class Naik extends View {
         ikonRak = b.getMethod("getShelfIcon");
         bolehBuang = b.getMethod("canViewBeDismissed");
         kosong = senarai.getClass().getMethod("clearNotifications", int.class, boolean.class, boolean.class);
+        try { potongBawah = tinggi.getDeclaringClass().getMethod("setClipBottomAmount", int.class); } catch (NoSuchMethodException e) { Log.w(TAG, "setClipBottomAmount tiada"); }
         try { buangKad = b.getMethod("performDismiss", boolean.class); } catch (NoSuchMethodException e) { Log.w(TAG, "performDismiss tiada"); }
         try { warnaIkon = b.getMethod("getOriginalIconColor"); } catch (NoSuchMethodException e) { Log.i(TAG, "warna ikon tiada"); }
         // SystemUI menyembunyikan kad yang tidak muat dalam susun aturnya sendiri; ruang kita lain dan senarai kita boleh ditatal
@@ -248,6 +249,8 @@ final class Naik extends View {
         } else if (senarai.getClipBounds() != null) senarai.setClipBounds(null);
         terpakai = true;
         satuSatu(a);
+        // rak SystemUI (tidak dipaparkan di sini) memotong kad pada kedudukan asalnya; tiada kerja jika nilainya sudah 0
+        if (potongBawah != null && p > 0) for (int i = 0; i < kad.size(); i++) potongBawah.invoke(kad.get(i), 0);
         boolean buang = false;
         for (int i = 0; i < baris.size() && !buang; i++) buang = (Boolean) (bolehKosong != null ? bolehKosong.invoke(null, baris.get(i), 0) : bolehBuang.invoke(baris.get(i)));
         ada = dekat(ada, baris.isEmpty() ? 0 : 1, 0.07f);
