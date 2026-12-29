@@ -387,7 +387,7 @@ public class MainActivity extends Activity implements Grid.Listener {
                 float v = -vt.getXVelocity() / getWidth();
                 vt.recycle();
                 vt = null;
-                go(a == android.view.MotionEvent.ACTION_CANCEL ? tab : Math.abs(v) > 0.6f ? (v > 0 ? ALBUMS : PHOTOS) : Math.round(f), v);
+                go(a == android.view.MotionEvent.ACTION_CANCEL ? tab : Math.abs(v) > 0.6f ? (v > 0 ? ALBUMS : PHOTOS) : Math.abs(f - from) > 0.3f ? (f > from ? ALBUMS : PHOTOS) : (int) from, v);
             }
             return true;
         }

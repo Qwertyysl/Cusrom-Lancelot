@@ -107,12 +107,12 @@ buka my.cusrom.assistant/.about.ContributorsActivity; sleep 3
 for i in 1 2 3; do sh input swipe 500 1500 500 400 200; done; sleep 1
 tekan "Save CusRom log" 6
 adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q "Allow one-time access\|device logs" && tekan "Allow one-time access" 6
-adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -qi "Save anyway" && tekan "SAVE ANYWAY" 4
+adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -qi "Save anyway" && tekan "Save anyway" 4
 gambar log_disimpan
 Z=$(adb shell ls /sdcard/Download/CusRom/ | tr -d '\r' | grep -E '^cusrom-log-[0-9-]+[.]zip$' | tail -1)
 [ -n "$Z" ] && adb pull "/sdcard/Download/CusRom/$Z" /tmp/g/log.zip >/dev/null && python3 -c "
 import zipfile; z=zipfile.ZipFile('/tmp/g/log.zip'); assert z.testzip() is None; print('log', len(z.namelist()), 'fail'); assert 'info.txt' in z.namelist()" || gagal "log tidak disimpan ke Download/CusRom"
-tekan "OPEN FOLDER" 3; gambar log_folder
+tekan "Open folder" 3; gambar log_folder
 adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q my.cusrom.files || gagal "folder log tidak dibuka"
 
 for m in no yes; do

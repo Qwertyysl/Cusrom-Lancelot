@@ -36,6 +36,9 @@ public final class LogShare {
     /** Baris logcat dari proses lain; 0 = Android hanya memberi log Assistant sendiri (akses log ditolak). */
     private static volatile int otherLines;
 
+    /** Sebab zip tidak dapat dibuat, untuk dipapar. */
+    private static volatile String gagal = "";
+
     public static void share(Activity a) {
         android.widget.ProgressBar bar = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);
@@ -51,7 +54,7 @@ public final class LogShare {
             a.runOnUiThread(() -> {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 wait.dismiss();
-                if (f == null) failed(a, a.getString(R.string.log_failed), null);
+                if (f == null) failed(a, gagal.contains("ENOSPC") ? a.getString(R.string.log_no_space) : a.getString(R.string.log_failed) + "\n" + gagal, null);
                 else if (limited) {
                     // Android 13+: READ_LOGS perlu persetujuan pengguna setiap kali ("Benarkan akses
                     // semua log peranti?"); tanpanya log sistem tiada dan log tidak berguna untuk diagnosis.
@@ -174,8 +177,11 @@ public final class LogShare {
             }
             cmd(z, "getprop.txt", "getprop");
             dropbox(c, z);
-            if (!got) { f.delete(); return null; }
+            // log ditolak: maklumat peranti dan rekod ranap masih berguna, dan pengguna diberitahu (otherLines == 0)
+            if (!got) otherLines = 0;
         } catch (Exception e) {
+            android.util.Log.w("CusRomLog", "kumpul log", e);
+            gagal = String.valueOf(e.getMessage());
             f.delete();
             return null;
         }
