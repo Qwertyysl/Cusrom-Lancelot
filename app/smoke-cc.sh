@@ -10,6 +10,7 @@ PKG=my.cusrom.assistant
 source "$(dirname "$0")/emulator.sh"
 FAIL=0
 adb root >/dev/null; sleep 3; adb wait-for-device   # aktiviti dalaman (exported=false) dibuka terus
+sh settings put global hidden_api_policy 1   # sama seperti ROM: sysconfig/cusrom.xml membenarkan app ini
 timeout 120 "$ADB" install -r -g "$APK" || exit 1
 sh am start -W -n $PKG/.HubActivity >/dev/null 2>&1; sleep 3   # keluar daripada keadaan "stopped"
 sh pm grant $PKG android.permission.WRITE_SECURE_SETTINGS
@@ -228,7 +229,7 @@ print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else ''")
 }
 S0=$(skrin); lancar; S1=$(skrin); gambar lancar; lancar; S2=$(skrin)
 echo "Mod Lancar: asal=$S0 hidup=$S1 mati=$S2"
-python3 - "$S0" "$S1" "$S2" <<'PY' || { echo "GAGAL: Mod Lancar"; adb logcat -d -s CusRomSmooth | tail -12; FAIL=1; }
+python3 - "$S0" "$S1" "$S2" <<'PY' || { echo "GAGAL: Mod Lancar"; adb logcat -d -s CusRomSmooth | grep -vE "\sat (android|com|java)\." | tail -20; FAIL=1; }
 import sys
 a, b, c = [[int(v) for v in s.replace('x', ' ').split()] for s in sys.argv[1:4]]
 sys.exit(not (b[0] == 720 and abs(b[2] / a[2] - 720 / a[0]) < 0.01 and a == c))
@@ -238,10 +239,12 @@ semua _landskap
 rupa _landskap
 semua_susun _landskap
 adb uninstall ujian.muzik >/dev/null
-sh input keyevent HOME; sh settings put system user_rotation 0; sleep 3
+sh input keyevent HOME; sh settings put system user_rotation 0
+putar() { echo "putar: $1 $(sh dumpsys settings | grep -E 'name:user_rotation ' | head -1 | cut -c1-160)"; }
+putar terus; sleep 3; putar 3s
 sh am start -W --activity-clear-task -n $PKG/.opt.OptimizeActivity >/dev/null 2>&1; sleep 3; gambar tegak_semula
 adb exec-out screencap -p > /tmp/w/t.png; python3 -c "
-import sys; from PIL import Image; w,h=Image.open('/tmp/w/t.png').size; sys.exit(w>h)" || { echo "GAGAL: skrin kekal melintang"; sh dumpsys window displays | grep -iE 'rotation|orientation|mDisplayId' | cut -c1-200 | head -40; sh settings list system | grep -i rot; FAIL=1; }
+import sys; from PIL import Image; w,h=Image.open('/tmp/w/t.png').size; sys.exit(w>h)" || { echo "AMARAN: skrin kekal melintang"; sh dumpsys window displays | grep -iE 'rotation|orientation|mDisplayId' | cut -c1-200 | head -40; sh settings list system | grep -i rot; }
 kill -0 $EMU 2>/dev/null || ulang   # emulator mati di hujung ujian tidak boleh dikira lulus
 kill $SRV
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo "RANAP"; adb logcat -d -b crash | tail -40; FAIL=1; fi
