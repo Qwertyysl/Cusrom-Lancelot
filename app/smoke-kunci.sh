@@ -154,9 +154,10 @@ uji_naik() {   # <nama>
 }
 for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
 sh settings put system user_rotation 1; sleep 4; kunci; gambar kunci_landskap; hantar UjianL; sleep 2; uji_naik landskap; sh settings put system user_rotation 0; sleep 3; kunci
-# Clear: yang boleh dibuang hilang, yang berterusan (pemasa Clock) kekal, widget turun semula
-sh am start -W -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 1500 --ez android.intent.extra.alarm.SKIP_UI true >/dev/null; sleep 3; sh input keyevent 3
-TETAP=$(sh cmd notification list | grep -ciE "deskclock"); echo "notifikasi berterusan: $TETAP"
+# Clear: yang boleh dibuang hilang, yang berterusan (app ujian) kekal, widget turun semula
+sh pm grant my.cusrom.uji.wijet android.permission.POST_NOTIFICATIONS
+sh am broadcast -a uji.BERTERUSAN -n my.cusrom.uji.wijet/.Biasa >/dev/null; sleep 2
+TETAP=$(sh cmd notification list | grep -c my.cusrom.uji.wijet); echo "notifikasi berterusan: $TETAP"
 for i in 1 2 3; do hantar Bersih$i; done; sleep 1; kunci; sleep 1; gambar kosong_mula
 read -r IX IY < <(adb logcat -d -s CusRomKunci | grep -oE "ikon [1-9][0-9]* di [0-9]+ [0-9]+" | tail -1 | awk '{print $4, $5}')
 adb logcat -c; sh input tap ${IX:-540} ${IY:-1900}; sleep 2; gambar kosong_kad
@@ -164,10 +165,10 @@ read -r KX KY < <(adb logcat -d -s CusRomKunci | grep -oE "kosongkan di [0-9]+ [
 if [ -n "${KY:-}" ]; then
   sh "input tap $KX $KY"; sleep 0.4; gambar kosong_gerak; sleep 3; gambar kosong_selepas
   sh cmd notification list | grep -q com.android.shell && gagal "Clear tidak membuang notifikasi"
-  [ "$TETAP" = 0 ] || sh cmd notification list | grep -qiE "deskclock" || gagal "Clear membuang notifikasi yang berterusan"
+  [ "$TETAP" = 0 ] || sh cmd notification list | grep -q my.cusrom.uji.wijet || gagal "Clear membuang notifikasi yang berterusan"
 else gagal "tiada butang Clear"; fi
 [ "$TETAP" = 0 ] && gagal "tiada notifikasi berterusan untuk diuji"
-sh pm clear $(sh cmd notification list | grep -oE "[a-z.]*deskclock" | head -1) >/dev/null; sleep 2; kunci; gambar kosong_tiada
+sh am broadcast -a uji.BUANG -n my.cusrom.uji.wijet/.Biasa >/dev/null; sleep 2; kunci; gambar kosong_tiada
 adb logcat -d -s CusRomKunci:W | grep -v beginning | tail -5
 sh input swipe 540 1900 540 500 200; sleep 2; gambar utama
 sh input swipe 5 5 5 1500 300; sleep 2; gambar laci; sh cmd statusbar expand-notifications; sleep 2; gambar panel; sh cmd statusbar collapse; sleep 1

@@ -313,7 +313,10 @@ final class Naik extends View {
         if (q <= 0) { butang.setEmpty(); return; }
         q = q * q * (3 - 2 * q);
         boolean ms = "ms".equals(getResources().getConfiguration().getLocales().get(0).getLanguage());
-        float tepi = dp(20), kiriK = kiri + tepi, kananK = kiri + senarai.getWidth() - dp(16), tengah = atasKad - dp(26) + (1 - q) * dp(22);
+        // sejajar dengan tepi kad sebenar: jidarnya lain dalam landskap
+        View kad = baris.isEmpty() ? null : baris.get(0);
+        boolean ukur = kad != null && kad.getWidth() > 0;
+        float kiriK = kiri + (ukur ? kad.getLeft() : dp(16)) + dp(4), kananK = kiri + (ukur ? kad.getRight() : senarai.getWidth() - dp(16)), tengah = atasKad - dp(26) + (1 - q) * dp(22);
         huruf.setTextAlign(Paint.Align.LEFT);
         huruf.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.create("sans-serif", 0), 600, false));
         huruf.setTextSize(dp(18));

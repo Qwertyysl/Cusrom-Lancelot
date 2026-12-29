@@ -49,7 +49,7 @@ final class PilihWijet extends Dialog {
     }
 
     private static final class Benda { String kunci, nama, saiz; int ikon; AppWidgetProviderInfo info; boolean tetap; }
-    private static final class App { String nama; Drawable ikon; final List<Benda> isi = new ArrayList<>(); }
+    private static final class App { boolean kita; String nama; Drawable ikon; final List<Benda> isi = new ArrayList<>(); }
 
     /** Widget app ini mesti ditetapkan dahulu sebelum ia boleh dipapar. */
     static boolean perluTetap(AppWidgetProviderInfo a) {
@@ -172,6 +172,7 @@ final class PilihWijet extends Dialog {
         PackageManager pm = a.getPackageManager();
         float d = a.getResources().getDisplayMetrics().density;
         App kita = new App();
+        kita.kita = true;
         kita.nama = "CusRom";
         try { kita.ikon = pm.getApplicationIcon(a.getPackageName()); } catch (PackageManager.NameNotFoundException ignored) { }
         for (Wijet.Jenis j : Wijet.KATALOG) {
@@ -255,6 +256,14 @@ final class PilihWijet extends Dialog {
         l.setPadding(dp(20), dp(8), dp(24), dp(8));
         ImageView i = new ImageView(a);
         i.setImageDrawable(g.ikon);
+        if (g.kita) {                                   // glif putih: perlukan latar sendiri
+            android.graphics.drawable.GradientDrawable o = new android.graphics.drawable.GradientDrawable();
+            o.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            o.setColor(p.primary);
+            i.setBackground(o);
+            i.setPadding(dp(9), dp(9), dp(9), dp(9));
+            i.setColorFilter(p.onPrimary);
+        }
         l.addView(i, new LinearLayout.LayoutParams(dp(40), dp(40)));
         TextView t = Ui.text(a, g.nama, 17, p.onSurface, true);
         t.setMaxLines(1);
