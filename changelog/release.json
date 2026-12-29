@@ -189,7 +189,9 @@
     "Gallery: swipe between Photos and Albums; the filled box in the floating bar follows your finger",
     "Logs: Save CusRom log in About now saves the zip to Download/CusRom, then lets you open the folder or share it. If it cannot be saved, the reason is shown",
     "Trebuchet's home screen is removed; the part that runs Recents and gestures stays. If the CusRom launcher crashes three times in a row it starts with the default layout, and you can bring your own layout back",
-    "The Rust power HAL replaces the original C++ one, and the older Java engines in the Camera and Browser are removed. The LineageOS Updater app is removed; updates come only from CusRom Updates"
+    "The Rust power HAL replaces the original C++ one, and the older Java engines in the Camera and Browser are removed. The LineageOS Updater app is removed; updates come only from CusRom Updates",
+    "Smooth mode (720p): fixed the switch. It lowered the screen size but not the density, so everything on screen became too large; now both change together, and a failed change is undone",
+    "Logs: app crash records are no longer left out when the freeze recordings are large, and records that do not fit are listed"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -380,6 +382,8 @@
     "Galeri: leret antara Foto dan Album; kotak berisi pada bar terapung mengikut jari anda",
     "Log: Simpan log CusRom dalam Perihal kini menyimpan zip ke Download/CusRom, kemudian anda boleh membuka foldernya atau berkongsi. Jika gagal disimpan, sebabnya ditunjukkan",
     "Skrin utama Trebuchet dibuang; bahagian yang menjalankan Recents dan gerak isyarat kekal. Jika launcher CusRom ranap tiga kali berturut-turut, ia bermula dengan susunan lalai, dan susunan anda boleh dikembalikan",
-    "Power HAL Rust menggantikan yang asal dalam C++, dan enjin Java lama dalam Kamera dan Browser dibuang. App Updater LineageOS dibuang; kemas kini hanya melalui Kemas kini CusRom"
+    "Power HAL Rust menggantikan yang asal dalam C++, dan enjin Java lama dalam Kamera dan Browser dibuang. App Updater LineageOS dibuang; kemas kini hanya melalui Kemas kini CusRom",
+    "Mod Lancar (720p): suis dibaiki. Sebelum ini saiz skrin turun tetapi ketumpatan tidak, jadi semua paparan membesar; kini kedua-duanya bertukar bersama, dan perubahan yang gagal dipulihkan",
+    "Log: rekod ranap app tidak lagi tertinggal apabila rakaman beku besar, dan rekod yang tidak muat disenaraikan"
   ]
 }

@@ -111,7 +111,7 @@ public final class PcMode {
         if (dpi < 0) dpi = -dpi;
         try {
             Object wm = wm();
-            int user = -2; // USER_CURRENT
+            int user = my.cusrom.assistant.opt.Smooth.userId();
             if (dpi <= 0) {
                 wm.getClass().getMethod("clearForcedDisplayDensityForUser", int.class, int.class).invoke(wm, 0, user);
             } else {

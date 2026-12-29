@@ -59,14 +59,17 @@ public final class Smooth {
 
     /** Hidup/mati. Pulang false jika WindowManager menolak. */
     public static boolean set(Context c, boolean on) {
+        Object w = null;
+        Point init = null, base = null;
         try {
-            Object w = wm();
-            Point init = size(w, "getInitialDisplaySize"), base = size(w, "getBaseDisplaySize");
+            w = wm();
+            init = size(w, "getInitialDisplaySize");
+            base = size(w, "getBaseDisplaySize");
             int iw = Math.min(init.x, init.y), ih = Math.max(init.x, init.y);
             int bw = Math.min(base.x, base.y);
             int initDpi = density(w, "getInitialDisplayDensity");
             int baseDpi = density(w, "getBaseDisplayDensity");
-            int user = -2;   // USER_CURRENT
+            int user = userId();
             // ketumpatan dinormalkan ke panel penuh: kekalkan pilihan "Saiz paparan" pengguna.
             // base == initial = tiada ketumpatan dipaksa (contoh 'wm size' tanpa 'wm density'):
             // jangan skala, kalau tidak 'mati' akan memaksa ketumpatan besar (440 -> 660).
@@ -94,7 +97,18 @@ public final class Smooth {
             return true;
         } catch (Throwable t) {
             Log.e(TAG, "tukar mod lancar", t);
+            if (base != null) try {   // jangan tinggalkan saiz tanpa ketumpatan yang sepadan: semua paparan jadi besar
+                if (base.equals(init)) w.getClass().getMethod("clearForcedDisplaySize", int.class).invoke(w, 0);
+                else w.getClass().getMethod("setForcedDisplaySize", int.class, int.class, int.class).invoke(w, 0, base.x, base.y);
+            } catch (Throwable x) {
+                Log.e(TAG, "pulihkan saiz", x);
+            }
             return false;
         }
+    }
+
+    /** Pengguna app ini. WindowManager menolak USER_CURRENT (-2) daripada app tanpa INTERACT_ACROSS_USERS_FULL. */
+    public static int userId() {
+        return android.os.Process.myUid() / 100000;
     }
 }

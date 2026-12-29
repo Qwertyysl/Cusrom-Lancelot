@@ -294,7 +294,9 @@ public final class CusRomGestureService extends SystemService {
         try {
             String v = Settings.Global.getString(getContext().getContentResolver(), KEY_NLS);
             if (v == null || !v.startsWith("1")) return;
-            getContext().getPackageManager().getServiceInfo(NLS, 0); // komponen mesti wujud
+            // komponen mesti wujud; semasa boot telefon masih berkunci dan servis ini bukan direct-boot
+            getContext().getPackageManager().getServiceInfo(NLS, android.content.pm.PackageManager.MATCH_DIRECT_BOOT_AWARE
+                    | android.content.pm.PackageManager.MATCH_DIRECT_BOOT_UNAWARE);
             android.app.NotificationManager nm = getContext().getSystemService(android.app.NotificationManager.class);
             if (nm.isNotificationListenerAccessGranted(NLS)) return;
             nm.getClass().getMethod("setNotificationListenerAccessGranted", android.content.ComponentName.class, boolean.class)

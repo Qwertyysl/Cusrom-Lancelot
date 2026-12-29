@@ -215,7 +215,29 @@ semua _landskap
 rupa _landskap
 semua_susun _landskap
 adb uninstall ujian.muzik >/dev/null
-sh settings put system user_rotation 0
+sh settings put system user_rotation 0; sleep 3
+# Mod Lancar: saiz DAN ketumpatan mesti bertukar bersama, dan kembali kepada asal
+skrin() { echo "$(sh wm size | tr -d '\r' | tail -1 | grep -o '[0-9]*x[0-9]*') $(sh wm density | tr -d '\r' | tail -1 | grep -o '[0-9]*$')"; }
+lancar() {   # tekan suis Mod Lancar
+  local xy; sh am start -W --activity-clear-task -n $PKG/.opt.OptimizeActivity >/dev/null 2>&1; sleep 3
+  for i in 1 2 3 4 5; do
+    sh uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    xy=$(adb exec-out cat /sdcard/u.xml | python3 -c "
+import re,sys
+m=re.search(r'text=\"Smooth mode[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read())
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else ''")
+    [ -n "$xy" ] && { sh input tap $xy; sleep 5; return; }
+    sh input swipe 400 1500 400 700 400; sleep 1
+  done
+  echo "GAGAL: suis Mod Lancar tidak dijumpai"; FAIL=1
+}
+S0=$(skrin); lancar; S1=$(skrin); gambar lancar; lancar; S2=$(skrin)
+echo "Mod Lancar: asal=$S0 hidup=$S1 mati=$S2"
+python3 - "$S0" "$S1" "$S2" <<'PY' || { echo "GAGAL: Mod Lancar"; adb logcat -d -s CusRomSmooth | tail -12; FAIL=1; }
+import sys
+a, b, c = [[int(v) for v in s.replace('x', ' ').split()] for s in sys.argv[1:4]]
+sys.exit(not (b[0] == 720 and abs(b[2] / a[2] - 720 / a[0]) < 0.01 and a == c))
+PY
 kill -0 $EMU 2>/dev/null || ulang   # emulator mati di hujung ujian tidak boleh dikira lulus
 kill $SRV
 if adb logcat -d -b crash | grep -q "Process: my.cusrom"; then echo "RANAP"; adb logcat -d -b crash | tail -40; FAIL=1; fi

@@ -216,14 +216,24 @@ public final class LogShare {
                 if ((kx < 0) != (ky < 0)) return kx < 0 ? 1 : -1;
                 return Long.compare((Long) y[1], (Long) x[1]);
             });
+            // Rakaman hang besar (~5 MB setiap satu): dua terbaharu dahulu, yang lama selepas semua rekod lain,
+            // supaya rekod ranap app tidak tertinggal di luar had saiz
+            java.util.List<Object[]> lama = new java.util.ArrayList<>();
+            int bb = 0;
+            for (Object[] x : all) if ("cusrom_blackbox".equals(x[0]) && ++bb > 2) lama.add(x);
+            all.removeAll(lama);
+            all.addAll(lama);
             SimpleDateFormat fmt = new SimpleDateFormat("MMdd-HHmmss", Locale.US);
             byte[] b = new byte[65536];
             long total = 0;
             int i = 0, written = 0;
             for (Object[] x : all) {
-                if (total >= 16L * 1024 * 1024) break;
                 String tag = (String) x[0];
                 long tm = (Long) x[1];
+                if (total >= 32L * 1024 * 1024) {
+                    sum.append("tidak dimuat ").append(fmt.format(new Date(tm))).append(' ').append(tag).append('\n');
+                    continue;
+                }
                 e = db.getNextEntry(tag, tm - 1);
                 if (e == null) continue;
                 try (InputStream in = e.getInputStream()) {

@@ -84,6 +84,7 @@ public class OptimizeActivity extends Activity {
         }
         if (!Smooth.set(this, on)) {
             android.widget.Toast.makeText(this, R.string.mem_compact_fail, android.widget.Toast.LENGTH_SHORT).show();
+            recreate();   // suis kembali kepada keadaan sebenar
         }
     }
 
