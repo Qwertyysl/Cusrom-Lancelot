@@ -89,7 +89,9 @@ echo "== jeda dan batal salinan 2 GB"
 sh "cd $A/Ujian; head -c 250000000 /dev/urandom > filem.bin; for i in 1 2 3 4 5 6 7 8; do cat filem.bin; done > besar2.bin"
 adb logcat -c; folder $A/Ujian; tekan besar2.bin 1 0 800; tekan Copy 1; tekan tuju 2; 
 # uiautomator menunggu skrin diam, jadi ia hanya nampak kad kemajuan selepas salinan tamat: jeda disentuh ikut kedudukan
-sh settings put system user_rotation 1; sleep 3; tekan "Copy here" 0
+sh settings put system user_rotation 1
+for i in $(seq 20); do sh dumpsys window displays | grep -q "mCurrentRotation=ROTATION_90" && break; sleep 0.5; done   # runner sibuk: putaran boleh lambat
+sleep 1; tekan "Copy here" 0
 read -r H W < <(sh wm size | tail -1 | grep -oE "[0-9]+x[0-9]+" | tr x ' ')
 for i in 1 2 3; do sh dumpsys notification --noredact | grep -q "pkg=my.cusrom.files" && break; sleep 0.3; done
 sh input tap $((W * 714 / 1000)) $((H * 727 / 1000)); sleep 1; gambar jeda_landskap
