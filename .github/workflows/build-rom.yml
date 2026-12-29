@@ -220,6 +220,11 @@ jobs:
           path: ~/.ccache
           key: ccache-kernel-${{ github.run_id }}
 
+      - name: Pastikan perlindungan tidur benar-benar masuk
+        run: |
+          grep -qx 'CONFIG_DPM_WATCHDOG=y' kout/.config && grep -qx '0007-suspend-sync-timeout.patch' kout/cusrom-patches.txt ||
+            { echo "::error::kernel tanpa perlindungan tidur"; grep DPM_WATCHDOG kout/.config; cat kout/cusrom-patches.txt; exit 1; }
+
       - name: Pastikan driver r49p1 benar-benar masuk
         if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
         run: |
