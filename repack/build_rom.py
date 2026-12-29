@@ -644,7 +644,7 @@ def main():
         if cfg["tuning"].get("powerhal_rust", False) or os.environ.get("CUSROM_POWERHAL_RUST"):
             hal_note = "ya" if kuasa_rust(a.powerhal, imgs["vendor"], work) else "dilangkau"
 
-    # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (Updater verifyPackage)
+    # ---------------------------------------------------------- 3c2. sijil OTA dalam /system (RecoverySystem.verifyPackage dalam OtaDownloader)
     ota_key, ota_cert = ota_keys(work)
     if ota_cert is None:
         print("   AMARAN: rahsia CUSROM_OTA_KEY/CERT tiada -> kemas kini dari phone dimatikan untuk build ini")
