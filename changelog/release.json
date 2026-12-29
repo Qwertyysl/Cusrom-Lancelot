@@ -191,7 +191,8 @@
     "Trebuchet's home screen is removed; the part that runs Recents and gestures stays. If the CusRom launcher crashes three times in a row it starts with the default layout, and you can bring your own layout back",
     "The Rust power HAL replaces the original C++ one, and the older Java engines in the Camera and Browser are removed. The LineageOS Updater app is removed; updates come only from CusRom Updates",
     "Smooth mode (720p): fixed the switch. It lowered the screen size but not the density, so everything on screen became too large; now both change together, and a failed change is undone",
-    "Logs: app crash records are no longer left out when the freeze recordings are large, and records that do not fit are listed"
+    "Logs: app crash records are no longer left out when the freeze recordings are large, and records that do not fit are listed",
+    "Sleep safeguards after one freeze seen in a log: if saving data before sleep gets stuck for 20 seconds, the phone stays awake and records what is blocked; if a driver gets stuck while sleeping or waking for 60 seconds, the phone restarts by itself. The cause of the freeze is still being traced"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -384,6 +385,7 @@
     "Skrin utama Trebuchet dibuang; bahagian yang menjalankan Recents dan gerak isyarat kekal. Jika launcher CusRom ranap tiga kali berturut-turut, ia bermula dengan susunan lalai, dan susunan anda boleh dikembalikan",
     "Power HAL Rust menggantikan yang asal dalam C++, dan enjin Java lama dalam Kamera dan Browser dibuang. App Updater LineageOS dibuang; kemas kini hanya melalui Kemas kini CusRom",
     "Mod Lancar (720p): suis dibaiki. Sebelum ini saiz skrin turun tetapi ketumpatan tidak, jadi semua paparan membesar; kini kedua-duanya bertukar bersama, dan perubahan yang gagal dipulihkan",
-    "Log: rekod ranap app tidak lagi tertinggal apabila rakaman beku besar, dan rekod yang tidak muat disenaraikan"
+    "Log: rekod ranap app tidak lagi tertinggal apabila rakaman beku besar, dan rekod yang tidak muat disenaraikan",
+    "Perlindungan semasa tidur selepas satu kejadian beku dalam log: jika simpanan data sebelum tidur tersekat 20 saat, telefon kekal hidup dan merekod apa yang tersekat; jika pemandu tersekat 60 saat semasa tidur atau bangun, telefon mula semula sendiri. Punca beku itu masih dikesan"
   ]
 }

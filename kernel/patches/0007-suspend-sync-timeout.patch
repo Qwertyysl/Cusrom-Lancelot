@@ -1,0 +1,66 @@
+--- a/kernel/power/suspend.c	2026-12-29 22:49:49.949949036 +0000
++++ b/kernel/power/suspend.c	2026-12-29 22:49:49.972448687 +0000
+@@ -32,6 +32,8 @@
+ #include <linux/compiler.h>
+ #include <linux/moduleparam.h>
+ #include <linux/wakeup_reason.h>
++#include <linux/sched/debug.h>
++#include <linux/workqueue.h>
+ 
+ #include "power.h"
+ 
+@@ -555,6 +557,43 @@
+ 	pm_restore_console();
+ }
+ 
++#ifndef CONFIG_SUSPEND_SKIP_SYNC
++/*
++ * CusRom: storage that stops answering must not leave the phone dead. The
++ * sync runs in a worker; if it takes too long the suspend attempt is given
++ * up, the blocked tasks are logged and the phone stays awake.
++ */
++#define CUSROM_SYNC_TIMEOUT	(20 * HZ)
++
++static DECLARE_COMPLETION(cusrom_sync_done);
++static bool cusrom_sync_stuck;	/* under system_transition_mutex */
++
++static void cusrom_sync_fn(struct work_struct *work)
++{
++	ksys_sync();
++	complete(&cusrom_sync_done);
++}
++static DECLARE_WORK(cusrom_sync_work, cusrom_sync_fn);
++
++static int cusrom_suspend_sync(void)
++{
++	if (cusrom_sync_stuck) {
++		if (!try_wait_for_completion(&cusrom_sync_done))
++			return -EBUSY;
++		cusrom_sync_stuck = false;
++		pr_warn("CusRom: earlier filesystem sync has finished\n");
++	}
++	reinit_completion(&cusrom_sync_done);
++	queue_work(system_unbound_wq, &cusrom_sync_work);
++	if (wait_for_completion_timeout(&cusrom_sync_done, CUSROM_SYNC_TIMEOUT))
++		return 0;
++	cusrom_sync_stuck = true;
++	pr_err("CusRom: filesystem sync stuck, suspend aborted\n");
++	show_state_filter(TASK_UNINTERRUPTIBLE);
++	return -EBUSY;
++}
++#endif
++
+ /**
+  * enter_state - Do common work needed to enter system sleep state.
+  * @state: System sleep state to enter.
+@@ -587,7 +626,9 @@
+ #ifndef CONFIG_SUSPEND_SKIP_SYNC
+ 	trace_suspend_resume(TPS("sync_filesystems"), 0, true);
+ 	pr_info("Syncing filesystems ... ");
+-	ksys_sync();
++	error = cusrom_suspend_sync();
++	if (error)
++		goto Unlock;
+ 	pr_cont("done.\n");
+ 	trace_suspend_resume(TPS("sync_filesystems"), 0, false);
+ #endif
