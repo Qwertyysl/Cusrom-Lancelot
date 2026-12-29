@@ -149,7 +149,7 @@ uji_naik() {   # <nama>
   buang_kad() { sh input swipe $((x - 400)) $((y - 20)) $((x + 400)) $((y - 20)) 250; sleep 2; }
   buang_kad; gambar "$1_buang"
   # seretan ujian sebelumnya boleh dianggap sentuhan tak sengaja oleh Android selama 10 saat
-  [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || { echo "$1: cuba leret sekali lagi"; kunci; sh input tap $x $y; sleep 2; buang_kad; gambar "$1_buang2"; }
+  for _ in 1 2; do [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] && break; echo "$1: cuba leret sekali lagi"; sleep 11; kunci; sh input tap $x $y; sleep 2; buang_kad; gambar "$1_buang2"; done
   echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || gagal "$1: kad tidak menerima leretan"
 }
 for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
@@ -166,6 +166,13 @@ if [ -n "${KY:-}" ]; then
   sh "input tap $KX $KY"; sleep 0.4; gambar kosong_gerak; sleep 3; gambar kosong_selepas
   sh cmd notification list | grep -q com.android.shell && gagal "Clear tidak membuang notifikasi"
   [ "$TETAP" = 0 ] || sh cmd notification list | grep -q my.cusrom.uji.wijet || gagal "Clear membuang notifikasi yang berterusan"
+  # kumpulan tinggi (banyak notifikasi) dalam landskap mesti kelihatan sebagai kad, bukan tajuk sahaja
+  for i in 1 2 3 4 5; do hantar Tinggi$i; done; sh settings put system user_rotation 1; sleep 4; kunci
+  read -r IX IY < <(adb logcat -d -s CusRomKunci | grep -oE "ikon [1-9][0-9]* di [0-9]+ [0-9]+" | tail -1 | awk '{print $4, $5}')
+  sh input tap $IX $IY; sleep 2; gambar kosong_landskap
+  read -r KX KY < <(adb logcat -d -s CusRomKunci | grep -oE "kosongkan di [0-9]+ [0-9]+" | tail -1 | awk '{print $3, $4}'); sh input tap $KX $KY; sleep 3; gambar kosong_landskap2
+  sh cmd notification list | grep -q com.android.shell && gagal "Clear landskap tidak membuang notifikasi"
+  sh settings put system user_rotation 0; sleep 3; kunci
 else gagal "tiada butang Clear"; fi
 [ "$TETAP" = 0 ] && gagal "tiada notifikasi berterusan untuk diuji"
 sh am broadcast -a uji.BUANG -n my.cusrom.uji.wijet/.Biasa >/dev/null; sleep 2; kunci; gambar kosong_tiada

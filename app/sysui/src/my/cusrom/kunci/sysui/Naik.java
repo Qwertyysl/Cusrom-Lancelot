@@ -37,7 +37,10 @@ final class Naik extends View {
     private final View petunjuk;
     private final Method tinggi, ikonRak, kosong, bolehBuang;
     private final Class<?> kelasBaris;
-    private Method warnaIkon;
+    private Method warnaIkon, kiraTinggi, bolehKosong;
+    private java.lang.reflect.Field hadBil;             // bilangan kad yang SystemUI benarkan di skrin kunci
+    private static final int SEMUA = 99;
+    private int hadAsal = -1;
     private final Paint cat = new Paint(Paint.ANTI_ALIAS_FLAG), huruf = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final WeakHashMap<View, Ikon> ikon = new WeakHashMap<>();
     private final ArrayList<View> baris = new ArrayList<>(), kad = new ArrayList<>();
@@ -72,6 +75,21 @@ final class Naik extends View {
         bolehBuang = b.getMethod("canViewBeDismissed");
         kosong = senarai.getClass().getMethod("clearNotifications", int.class, boolean.class, boolean.class);
         try { warnaIkon = b.getMethod("getOriginalIconColor"); } catch (NoSuchMethodException e) { Log.i(TAG, "warna ikon tiada"); }
+        // SystemUI menyembunyikan kad yang tidak muat dalam susun aturnya sendiri; ruang kita lain dan senarai kita boleh ditatal
+        try {
+            hadBil = senarai.getClass().getDeclaredField("mMaxDisplayedNotifications");
+            kiraTinggi = senarai.getClass().getDeclaredMethod("updateContentHeight");
+            hadBil.setAccessible(true);
+            kiraTinggi.setAccessible(true);
+        } catch (NoSuchFieldException | NoSuchMethodException e) { hadBil = null; Log.w(TAG, "had bilangan kad tiada", e); }
+        for (Method m : senarai.getClass().getDeclaredMethods()) {
+            Class<?>[] q = m.getParameterTypes();
+            if (m.getName().equals("includeChildInClearAll") && java.lang.reflect.Modifier.isStatic(m.getModifiers()) && q.length == 2 && q[0].isAssignableFrom(b) && q[1] == int.class) {
+                m.setAccessible(true);
+                bolehKosong = m;
+            }
+        }
+        if (bolehKosong == null) Log.i(TAG, "includeChildInClearAll tiada");
         akses = c.getSystemService(AccessibilityManager.class);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -117,6 +135,17 @@ final class Naik extends View {
     float tengah() { return tengahX; }
     float lebar() { return lebarX; }
 
+    private void hadKad(boolean semua) {
+        if (hadBil == null) return;
+        try {
+            int n = hadBil.getInt(senarai);
+            if (semua ? n < 0 || n == SEMUA : n != SEMUA) return;           // -1: SystemUI sendiri tidak mengehadkan
+            if (semua) hadAsal = n;
+            hadBil.setInt(senarai, semua ? SEMUA : hadAsal);
+            kiraTinggi.invoke(senarai);
+        } catch (ReflectiveOperationException e) { hadBil = null; Log.w(TAG, "had bilangan kad", e); }
+    }
+
     void tutup() { p = v = ke = skrol = laju = 0; mod = 0; }
 
     /** Pulangkan senarai kepada SystemUI. */
@@ -133,6 +162,7 @@ final class Naik extends View {
         diubah.clear();
         muatHalus = -1;
         lebar(-1);
+        hadKad(false);
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
@@ -153,6 +183,7 @@ final class Naik extends View {
         }
         boolean landskap = w > h;
         if (!landskap && gembok.top > h / 2) dasar = Math.min(dasar, gembok.top - dp(6));
+        hadKad(true);
         baris.clear();
         kad.clear();
         float atas = Float.MAX_VALUE, bawah = 0;
@@ -202,7 +233,7 @@ final class Naik extends View {
         terpakai = true;
         satuSatu(a);
         boolean buang = false;
-        for (int i = 0; i < baris.size() && !buang; i++) buang = (Boolean) bolehBuang.invoke(baris.get(i));
+        for (int i = 0; i < baris.size() && !buang; i++) buang = (Boolean) (bolehKosong != null ? bolehKosong.invoke(null, baris.get(i), 0) : bolehBuang.invoke(baris.get(i)));
         ada = dekat(ada, baris.isEmpty() ? 0 : 1, 0.07f);
         adaButang = dekat(adaButang, buang ? 1 : 0, 0.12f);
         if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
