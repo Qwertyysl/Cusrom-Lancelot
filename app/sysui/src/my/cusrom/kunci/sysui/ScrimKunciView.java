@@ -321,6 +321,7 @@ public final class ScrimKunciView extends ScrimView {
     /** Hanya kedudukan susun atur: gembok beranimasi dan pudar semasa dibuka. */
     private Rect gembok() {
         View g = idGembok == 0 ? null : keyguard.findViewById(idGembok);
+        if (naik != null) naik.mangga = g;
         if (g == null || g.getVisibility() == GONE || g.getHeight() == 0) gembok.setEmpty();
         else gembok.set(keyguard.getLeft() + g.getLeft(), keyguard.getTop() + g.getTop(), keyguard.getLeft() + g.getRight(), keyguard.getTop() + g.getBottom());
         return gembok;

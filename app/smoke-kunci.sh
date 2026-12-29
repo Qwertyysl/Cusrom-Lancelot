@@ -146,11 +146,11 @@ uji_naik() {   # <nama>
   adb logcat -d -s CusRomKunci | grep -q "kad turun" || gagal "$1: kad tidak turun"
   sh input tap $x $y; sleep 2      # ketik ikon juga membuka kad
   # kad sebenar menerima sentuhan di tempat baharunya: leret ke sisi membuangnya
-  buang_kad() { sh input swipe $((x - 400)) $((y - 20)) $((x + 400)) $((y - 20)) 250; sleep 2; }
-  buang_kad; gambar "$1_buang"
+  buang_kad() { sh input swipe $((x - 400)) $((y - 20)) $((x + 400)) $((y - 20)) $1; sleep 2; }
+  buang_kad 250; gambar "$1_buang"
   # seretan ujian sebelumnya boleh dianggap sentuhan tak sengaja oleh Android selama 10 saat
-  for _ in 1 2; do [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] && break; echo "$1: cuba leret sekali lagi"; sleep 11; kunci; sh input tap $x $y; sleep 2; buang_kad; gambar "$1_buang2"; done
-  echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || gagal "$1: kad tidak menerima leretan"
+  for ms in 450 700; do [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] && break; echo "$1: cuba leret sekali lagi"; sleep 11; kunci; sh input tap $x $y; sleep 2; adb logcat -c; buang_kad $ms; gambar "$1_buang2"; adb logcat -d | grep -iE "falsing|false touch" | tail -5 | cut -c1-240; done
+  echo "$1: notifikasi $b -> $(sh cmd notification list | grep -c .)"; [ "$(sh cmd notification list | grep -c .)" -lt "$b" ] || { gagal "$1: kad tidak menerima leretan"; sh dumpsys activity service com.android.systemui/.SystemUIService BrightLineFalsingManager | tail -40 | cut -c1-240; }
 }
 for i in 1 2 3; do hantar Ujian$i; done; sleep 1; kunci; gambar kunci_ikon; uji_naik naik
 sh settings put system user_rotation 1; sleep 4; kunci; gambar kunci_landskap; hantar UjianL; sleep 2; uji_naik landskap; sh settings put system user_rotation 0; sleep 3; kunci

@@ -101,6 +101,12 @@ final class Naik extends View {
     private static float campur(float a, float b, float t) { return a + (b - a) * t; }
 
     private float tengahX, lebarX, dasarLog;
+    private float turun, bawahKad;                    // kad yang tidak muat turun menggantikan gembok, yang pudar
+    View mangga;                                      // gembok Android
+
+    private void pudarGembok(float t) {
+        for (View x : new View[]{mangga, petunjuk}) if (x != null && x.getTransitionAlpha() != t) x.setTransitionAlpha(t);
+    }
     private int lebarAsal, lebarKita = -1;            // landskap: lebar susun atur senarai dipinjam supaya muat di sebelah jam
 
     private void lebar(int px) {
@@ -163,6 +169,8 @@ final class Naik extends View {
         muatHalus = -1;
         lebar(-1);
         hadKad(false);
+        turun = 0;
+        pudarGembok(1);
     }
 
     // ---------------------------------------------------------------- setiap bingkai (sebelum lukisan tetingkap)
@@ -177,6 +185,7 @@ final class Naik extends View {
         WindowInsets in = getRootWindowInsets();
         int nav = in == null ? 0 : in.getInsets(WindowInsets.Type.systemBars()).bottom;
         dasar = h - Math.max(nav, dp(16)) - dp(8);
+        float penuh = dasar;
         if (petunjuk != null && petunjuk.isShown() && petunjuk.getHeight() > 0) {
             petunjuk.getLocationInWindow(di);
             if (di[1] > h / 2) dasar = Math.min(dasar, di[1] - dp(4));
@@ -209,13 +218,19 @@ final class Naik extends View {
         senarai.getLocationInWindow(di);
         float asasY = di[1] - senarai.getTranslationY(), asasX = di[0] - senarai.getTranslationX();
         float kepala = dp(48);
-        float had0 = (landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.6f)) + kepala, isi = bawah - atas, muat = Math.min(isi, dasar - had0);
+        float had0 = (landskap ? dp(28) : Math.min(bawahJam + dp(16), h * 0.6f)) + kepala, isi = bawah - atas;
+        float turunKe = landskap ? 0 : Math.max(0, Math.min(penuh - dasar, isi - (dasar - had0)));
+        if (p < 0.98f || pegang) turun = turunKe;
+        else if (Math.abs(turun - turunKe) > 0.5f) { turun += (turunKe - turun) * 0.2f; postInvalidateOnAnimation(); } else turun = turunKe;
+        bawahKad = dasar + turun * had(p);
+        pudarGembok(1 - had(turun / dp(12)) * had(p / 0.6f) * a);
+        float muat = Math.min(isi, bawahKad - had0);
         // kad dibuang: yang tinggal menggelongsor ke tempatnya, bukan melompat
         if (muatHalus < 0 || p < 0.98f || pegang) muatHalus = muat;
         else if (Math.abs(muatHalus - muat) > 0.5f) { muatHalus += (muat - muatHalus) * 0.2f; postInvalidateOnAnimation(); } else muatHalus = muat;
         lebih = Math.max(0, isi - muat);
         skrol = Math.min(skrol, lebih + dp(80));
-        atasKad = dasar - muatHalus;
+        atasKad = bawahKad - muatHalus;
         jarak = Math.max(dp(160), Math.min(muat, dp(280)));
         float y = atasKad - (asasY + atas) - skrol + (1 - p) * dp(24);
         float x = landskap ? tengahX - senarai.getWidth() / 2f - asasX : 0;
@@ -461,7 +476,7 @@ final class Naik extends View {
                     return true;
                 }
                 boolean ikonKena = padaIkon(x, y);
-                if (!ikonKena && !(p > 0.5f && y > atasKad && y < dasar && x > di[0] && x < di[0] + senarai.getWidth())) return false;
+                if (!ikonKena && !(p > 0.5f && y > atasKad && y < bawahKad && x > di[0] && x < di[0] + senarai.getWidth())) return false;
                 mod = ikonKena ? 1 : 2;
                 downX = x; downY = lastY = y;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
