@@ -135,7 +135,8 @@ public final class Utama extends Activity {
                 android.os.Process.killProcess(android.os.Process.myPid());
             });
         });
-        b.show();
+        AlertDialog g = b.show();
+        for (int k : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE}) if (g.getButton(k) != null) g.getButton(k).setAllCaps(false);
     }
 
     @Override protected void onDestroy() {
