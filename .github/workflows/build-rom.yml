@@ -10,6 +10,10 @@ on:
         description: 'Build asas: "latest" atau tarikh (contoh 20261205)'
         default: latest
         required: true
+      ujian:
+        description: 'ROM UJIAN: keluaran ujian-* sahaja, tidak ditawarkan oleh Updater atau lancelot-tool'
+        type: boolean
+        default: false
       kernel_compaction:
         description: 'Kernel: MADV_COLD/MADV_PAGEOUT + process_madvise (kernel/optional, ujian)'
         type: boolean
@@ -481,7 +485,7 @@ jobs:
       - name: Nota release
         env:
           # ROM ujian: tag ujian-* dan prerelease, jadi Updater telefon dan lancelot-tool tidak menawarkannya kepada sesiapa
-          UJIAN: ${{ (github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true') && '1' || '' }}
+          UJIAN: ${{ (github.event.inputs.ujian == 'true' || github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true') && '1' || '' }}
         run: |
           python3 - <<'EOF'
           import json, os
@@ -503,6 +507,7 @@ jobs:
           if ujian:
               hal = m.get('powerhal_rust', 'tidak')
               notes[1:1] = ["", "**ROM UJIAN.** Bahagian di bawah belum pernah berjalan pada telefon. Simpan ROM biasa dalam SD card sebelum pasang.", "",
+                            "- Kadar skrin 75/90 Hz (Assistant > Skrin). Telefon bermula pada 60 Hz; tiada apa berubah sehingga ditukar",
                             f"- Power HAL Rust: **{hal}**", f"- Jam skrin kunci CusRom: **{m['lock_clock']}**", f"- Gaya Recents CusRom: **{m['recents_styles']}**", ""]
               i = notes.index("### Cara pasang")
               notes[i + 1:i + 3] = ["Muat turun fail zip dan pasang dari recovery. lancelot-tool dan Updater tidak menawarkan ROM ujian."]
@@ -527,7 +532,7 @@ jobs:
           gh release edit "$TAG" --draft=false
 
       - name: Terbitkan maklumat OTA (Settings > Kemas kini CusRom)
-        if: "!(github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true')"
+        if: "!(github.event.inputs.ujian == 'true' || github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true')"
         env:
           GH_TOKEN: "${{ github.token }}"
           # Kemas kini dari phone: Updater muat turun & sahkan (sijil CusRom dalam otacerts sistem),
