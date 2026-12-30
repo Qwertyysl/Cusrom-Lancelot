@@ -19,6 +19,7 @@ sh settings put global cusrom_cc_capable 1
 sh cmd notification allow_listener $PKG/$PKG.pc.shell.NotifListener
 sh settings put secure enabled_accessibility_services $PKG/$PKG.helper.SystemHelperService
 sh settings put secure accessibility_enabled 1
+sh "settings put global cusrom_hz_state 'support=1 busy=0 max=60 link=60 hz=60 test=0 fallback=0 ret=0 measured=60.04 fasa=sedia nota=-'"
 sleep 8
 adb logcat -d -s CusRomCC CusRomHelper AndroidRuntime | tail -30
 sh dumpsys accessibility | grep -iE "Bound services|Enabled services|Crashed|Binding" | cut -c1-300
@@ -50,6 +51,7 @@ print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None")
   [ "$xy" != None ] && [ -n "$xy" ] && { sh input tap $xy; sleep 2; gambar menu$1; sh input keyevent BACK; sleep 1; }
   halaman tetapan$1 $PB/.SettingsActivity
   halaman hub$1 $PKG/.HubActivity
+  halaman skrin$1 $PKG/.screen.ScreenActivity
   halaman uiux$1 $PKG/.notif.NotifStyleActivity
   halaman kamera$1 my.cusrom.camera/.SettingsActivity
 }
@@ -234,6 +236,24 @@ import sys
 a, b, c = [[int(v) for v in s.replace('x', ' ').split()] for s in sys.argv[1:4]]
 sys.exit(not (b[0] == 720 and abs(b[2] / a[2] - 720 / a[0]) < 0.01 and a == c))
 PY
+# Kadar segar semula: pilih 75 -> amaran -> ujian 15 s -> simpan hanya selepas disahkan (servis sistem tiada di sini)
+ketik() {   # teks tepat
+  sh uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+  local xy; xy=$(adb exec-out cat /sdcard/u.xml | python3 -c "
+import re,sys
+m=re.search(r'text=\"'+re.escape(sys.argv[1])+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]', sys.stdin.read(), re.I)
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else ''" "$1")
+  [ -n "$xy" ] && sh input tap $xy || { echo "GAGAL: '$1' tidak dijumpai"; FAIL=1; }
+}
+sh am start -W --activity-clear-task -n $PKG/.screen.ScreenActivity >/dev/null 2>&1; sleep 3
+ketik "75 Hz"; sleep 1; gambar skrin_amaran
+ketik "Start test"; sleep 1; gambar skrin_uji
+case "$(sh settings get global cusrom_hz_test)" in 75:*) ;; *) echo "GAGAL: ujian 75 Hz tidak diminta"; FAIL=1;; esac
+[ "$(sh settings get global cusrom_hz | tr -d '\r')" = null ] || { echo "GAGAL: 75 Hz disimpan sebelum disahkan"; FAIL=1; }
+sleep 14; ketik "Looked clean"; sleep 2; gambar skrin_75
+[ "$(sh settings get global cusrom_hz | tr -d '\r')" = 75 ] || { echo "GAGAL: 75 Hz tidak disimpan"; FAIL=1; }
+ketik "60 Hz"; sleep 1
+[ "$(sh settings get global cusrom_hz | tr -d '\r')" = 0 ] || { echo "GAGAL: tidak kembali ke 60 Hz"; FAIL=1; }
 sh settings put system user_rotation 1; sleep 3
 semua _landskap
 rupa _landskap

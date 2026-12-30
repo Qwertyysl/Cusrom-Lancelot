@@ -417,6 +417,7 @@ public final class LogShare {
         b.append(" · pwm: ").append(my.cusrom.assistant.about.ContributorsActivity.prop("ro.cusrom.torch_pwm"));
         String ks = android.provider.Settings.Global.getString(c.getContentResolver(), "cusrom_torch_kstate");
         b.append(" · kernel: ").append(ks == null ? "-" : ks);
+        b.append("\nskrin: ").append(android.provider.Settings.Global.getString(c.getContentResolver(), "cusrom_hz_state"));
         return b.toString();
     }
 }

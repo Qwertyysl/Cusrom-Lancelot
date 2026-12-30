@@ -24,6 +24,8 @@ jobs:
           python3 repack/tests/test_profile.py
           python3 repack/tests/test_gantikelas.py
           python3 repack/tests/test_kuasa.py
+      - name: Modul HWC 75/90 Hz (peranti dan kernel palsu, dimuat seperti libhardware)
+        run: cd hwc && cargo build --locked && cargo test --locked
       - name: Enjin pengurus fail (salin, pindah, batal, zip, storan penuh)
         run: |
           cargo test --locked --no-run --manifest-path app/rust/Cargo.toml -p cusfail

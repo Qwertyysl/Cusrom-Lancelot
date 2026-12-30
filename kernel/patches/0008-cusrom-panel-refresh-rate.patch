@@ -1,0 +1,870 @@
+diff --git a/drivers/gpu/mediatek/ged/src/ged_kpi.c b/drivers/gpu/mediatek/ged/src/ged_kpi.c
+index 624cbcaa0..35a243313 100644
+--- a/drivers/gpu/mediatek/ged/src/ged_kpi.c
++++ b/drivers/gpu/mediatek/ged/src/ged_kpi.c
+@@ -55,7 +55,9 @@ EXPORT_SYMBOL(ged_kpi_PushAppSelfFcFp_fbt);
+ 
+ #define GED_KPI_MSEC_DIVIDER 1000000
+ #define GED_KPI_SEC_DIVIDER 1000000000
+-#define GED_KPI_MAX_FPS 60
++/* CusRom: follows the panel refresh rate, 60 unless raised */
++extern int cusrom_hz_now;
++#define GED_KPI_MAX_FPS cusrom_hz_now
+ /* set default margin to be distinct from FPSGO(0 or 3) */
+ #define GED_KPI_DEFAULT_FPS_MARGIN 4
+ #define GED_KPI_CPU_MAX_OPP 0
+@@ -241,7 +243,7 @@ static struct GED_KPI_MEOW_DVFS_FREQ_PRED *g_psMEOW;
+ /* static int display_fps = GED_KPI_MAX_FPS; */
+ static int is_game_control_frame_rate;
+ static int target_fps_4_main_head = 60;
+-static long long vsync_period = GED_KPI_SEC_DIVIDER / GED_KPI_MAX_FPS;
++static long long vsync_period = GED_KPI_SEC_DIVIDER / 60;
+ static GED_LOG_BUF_HANDLE ghLogBuf_KPI;
+ static struct workqueue_struct *g_psWorkQueue;
+ static struct workqueue_struct *g_FenceWorkQueue;
+@@ -482,12 +484,12 @@ static void ged_kpi_PushCurFps_and_DetectAppSelfFrc(int fps)
+ 	int fps_grp[G_K_G_S_FRC_D_M_W_S];
+ 	int i;
+ 
+-	if (enable_game_self_frc_detect && fps > 18 && fps <= 61) {
++	if (enable_game_self_frc_detect && fps > 18 && fps <= GED_KPI_MAX_FPS + 1) {
+ 		fps_records[cur_fps_idx] = fps;
+ 		if (reset == 0) {
+ 			if (fps > target_fps_4_main_head + 1
+ 				|| afrc_rst_cnt_down == 120) {
+-				ged_kpi_frc_detection_main_head_reset(60);
++				ged_kpi_frc_detection_main_head_reset(GED_KPI_MAX_FPS);
+ #ifdef GED_KPI_DEBUG
+ 				GED_LOGE("[AFRC] reset:",
+ 					"%d, %d, afrc_rst: %d, %d\n",
+@@ -512,7 +514,7 @@ static void ged_kpi_PushCurFps_and_DetectAppSelfFrc(int fps)
+ 					else if (fps_records[i] <= 51)
+ 						fps_grp[i] = 50;
+ 					else
+-						fps_grp[i] = 60;
++						fps_grp[i] = GED_KPI_MAX_FPS;
+ 				}
+ 
+ 				for (i = 0; i < G_K_G_S_FRC_D_M_W_S - 1; i++) {
+@@ -548,7 +550,7 @@ static void ged_kpi_PushCurFps_and_DetectAppSelfFrc(int fps)
+ 				else if (fps <= 51)
+ 					fps = 50;
+ 				else
+-					fps = 60;
++					fps = GED_KPI_MAX_FPS;
+ 
+ 				if (fps < target_fps_4_main_head)
+ 					afrc_rst_over_target_cnt++;
+@@ -572,7 +574,7 @@ static void ged_kpi_PushCurFps_and_DetectAppSelfFrc(int fps)
+ 					else if (fps_records[i] <= 51)
+ 						fps_grp[i] = 50;
+ 					else
+-						fps_grp[i] = 60;
++						fps_grp[i] = GED_KPI_MAX_FPS;
+ 				}
+ 
+ 				reset = 0;
+@@ -587,7 +589,7 @@ static void ged_kpi_PushCurFps_and_DetectAppSelfFrc(int fps)
+ 				GED_LOGE("[AFRC] fps_grp: %d, %d, %d\n",
+ 					fps_grp[0], fps_grp[1], fps_grp[2]);
+ #endif /* GED_KPI_DEBUG */
+-				if (reset == 0 && fps_grp[0] < 60) {
++				if (reset == 0 && fps_grp[0] < GED_KPI_MAX_FPS) {
+ 					target_fps_4_main_head = fps_grp[0];
+ 					is_game_control_frame_rate = 1;
+ 				} else {
+@@ -600,7 +602,7 @@ static void ged_kpi_PushCurFps_and_DetectAppSelfFrc(int fps)
+ 		cur_fps_idx++;
+ 		cur_fps_idx %= G_K_G_S_FRC_D_M_W_S;
+ 	} else {
+-		if (target_fps_4_main_head == 60 ||
++		if (target_fps_4_main_head == GED_KPI_MAX_FPS ||
+ 			enable_game_self_frc_detect == 0)
+ 			is_game_control_frame_rate = 0;
+ 	}
+@@ -631,7 +633,7 @@ static inline void ged_kpi_clean_kpi_info(void)
+ void ged_kpi_main_head_reset(void)
+ {
+ #ifdef GED_KPI_CPU_BOOST
+-	ged_kpi_frc_detection_main_head_reset(60);
++	ged_kpi_frc_detection_main_head_reset(GED_KPI_MAX_FPS);
+ 	ged_kpi_check_fallback_main_head_reset();
+ #endif /* GED_KPI_CPU_BOOST */
+ }
+diff --git a/drivers/input/touchscreen/mediatek/FT8719P/focaltech_core.c b/drivers/input/touchscreen/mediatek/FT8719P/focaltech_core.c
+index 6aa8125fb..364fe3980 100644
+--- a/drivers/input/touchscreen/mediatek/FT8719P/focaltech_core.c
++++ b/drivers/input/touchscreen/mediatek/FT8719P/focaltech_core.c
+@@ -1479,6 +1479,12 @@ static int tpd_local_init(void)
+     return 0;
+ }
+ 
++/* CusRom: panel power must stay up while firmware is written */
++bool cusrom_fts_busy(void)
++{
++	return fts_data && fts_data->fw_loading;
++}
++
+ static void tpd_suspend(struct device *dev)
+ {
+     int ret = 0;
+diff --git a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
+index 82fcd01fa..c970f5052 100644
+--- a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
++++ b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
+@@ -6351,6 +6351,20 @@ unsigned int _is_power_on_status(enum DISP_MODULE_ENUM module)
+  *
+  * important: mipi init -> dsi init
+  */
++/*
++ * CusRom: the DSI driver's own copy of the panel timing. The clock is only
++ * changed while DSI is powered off; the next power on starts at it.
++ */
++void cusrom_dsi_set_timing(unsigned int pll, unsigned int vfp)
++{
++	int i;
++
++	for (i = 0; i < DSI_INTERFACE_NUM; i++) {
++		_dsi_context[i].dsi_params.PLL_CLOCK = pll;
++		_dsi_context[i].dsi_params.vertical_frontporch = vfp;
++	}
++}
++
+ int ddp_dsi_power_on(enum DISP_MODULE_ENUM module, void *cmdq_handle)
+ {
+ 	DISPFUNC();
+diff --git a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c
+index 57c5e2d50..344020ab3 100644
+--- a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c
++++ b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c
+@@ -23,6 +23,7 @@
+ #define MMSYS_CLK_LOW (0)
+ #define MMSYS_CLK_HIGH (1)
+ 
++extern int cusrom_hz_link;
+ static unsigned int rdma_fps[RDMA_INSTANCES] = { 60, 60 };
+ static struct golden_setting_context *rdma_golden_setting;
+ 
+@@ -615,7 +616,8 @@ void rdma_set_ultra_l(unsigned int idx, unsigned int bpp, void *handle,
+ #ifdef CONFIG_MTK_HIGH_FRAME_RATE
+ 		mmsysclk = 312;
+ #else
+-		mmsysclk = 230;
++		/* CusRom: matches the clock requested above 60 Hz */
++		mmsysclk = cusrom_hz_link > 60 ? 312 : 230;
+ #endif
+ 		break;
+ 	case MMSYS_CLK_HIGH:
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/Makefile b/drivers/misc/mediatek/video/mt6768/videox/Makefile
+index f2014d2f3..54b7740f6 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/Makefile
++++ b/drivers/misc/mediatek/video/mt6768/videox/Makefile
+@@ -43,7 +43,8 @@ obj-$(CONFIG_MTK_FB) += mtkfb_console.o		\
+ 			disp_partial.o		\
+ 			mtk_ovl.o		\
+ 			layering_rule.o \
+-			frame_queue.o
++			frame_queue.o \
++			cusrom_hz.o
+ 
+ #ifneq ($(CONFIG_MTK_FB), y) # already in video/common/
+ #obj-y += mtkfb_dummy.o
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c
+new file mode 100644
+index 000000000..b87d1028e
+--- /dev/null
++++ b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c
+@@ -0,0 +1,377 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * CusRom: panel refresh rate, 60 (stock), 60 <-> 75 or 60 <-> 90 Hz.
++ *
++ * Two separate things:
++ *  - the link: the DSI clock, fast enough for 60, 75 or 90 Hz. It is only
++ *    changed between a normal screen off and screen on, so the PLL, D-PHY
++ *    timing, FIFO thresholds, panel and touch controller are all brought up by
++ *    the code that already runs on every power key press.
++ *  - the rate: on a faster link, 60 Hz is made by stretching the vertical
++ *    front porch. That is one register write, live, without a blank.
++ *
++ * /sys/power/state_cusrom_hz (sysfs_power label, writable by init):
++ *   write "75" / "90"   set up that link; the composer is then offered 60 + it
++ *   write "60"          stock link and stock timing; also ends a test
++ *   write "test 75"     15 s trial, including the live switch to 60 and back,
++ *                       then the previous link returns on its own
++ *   read                state and the vsync rate measured on the hardware
++ *
++ * The boot always starts on stock timing. A failed panel status check (every
++ * 2 s) drops to the stock link. Only the FT8719 panel is supported.
++ */
++#include <linux/delay.h>
++#include <linux/kobject.h>
++#include <linux/ktime.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++#include <linux/wait.h>
++#include <linux/workqueue.h>
++#include "disp_drv_log.h"
++#include "disp_lcm.h"
++#include "ddp_manager.h"
++#include "ddp_dsi.h"
++#include "primary_display.h"
++#include "disp_lowpower.h"
++#include "cusrom_hz.h"
++
++#define HZ_PANEL	"ft8719_fhdp_dsi_vdo_huaxing_j19_lcm_drv"
++
++/*
++ * Each line costs 1149 * 3 / 4 payload byte clocks plus the per-line D-PHY
++ * entry computed by DSI_PHY_TIMCONFIG (61 / 79 / 92 clocks); 2370 lines plus
++ * the front porch.
++ *   1100 Mbps, 112 -> 60.0 Hz
++ *   1400 Mbps, 112 -> 75.0 Hz, 728 -> 60.0 Hz
++ *   1704 Mbps, 112 -> 90.0 Hz, 1350 -> 60.0 Hz	(register holds 4095)
++ */
++#define HZ_VFP		112
++static const struct {
++	int hz;
++	unsigned int pll;
++	unsigned int vfp60;
++} hz_tbl[] = {
++	{ 60, 550, HZ_VFP }, { 75, 700, 728 }, { 90, 852, 1350 },
++};
++
++int cusrom_hz_now = 60;
++int cusrom_hz_link = 60;
++
++static DEFINE_MUTEX(hz_lock);
++static DECLARE_WAIT_QUEUE_HEAD(hz_wq);
++static unsigned int hz_boot_fps;	/* lcm_fps handed over by the bootloader */
++static int hz_idx;			/* hz_tbl entry of the link */
++static int hz_max = 60;			/* rate offered to the composer */
++static int hz_want = 60;		/* rate selected by the composer */
++static u32 hz_seq = 1;
++static bool hz_testing;
++static int hz_phase;
++static int hz_fallback;			/* rate that failed the status check */
++static int hz_last_ret;
++static DEFINE_SPINLOCK(hz_req_lock);
++static int hz_req;
++static bool hz_req_test;
++static bool hz_busy;
++
++static void hz_test_step(struct work_struct *w);
++static DECLARE_DELAYED_WORK(hz_test_work, hz_test_step);
++static void hz_esd_drop(struct work_struct *w);
++static DECLARE_WORK(hz_esd_work, hz_esd_drop);
++static void hz_request(struct work_struct *w);
++static DECLARE_WORK(hz_req_work, hz_request);
++
++bool __weak cusrom_fts_busy(void)
++{
++	return false;
++}
++
++unsigned int cusrom_hz_base_fps(unsigned int lcm_fps)
++{
++	return hz_boot_fps ? hz_boot_fps : lcm_fps;
++}
++
++static bool hz_supported(void)
++{
++	struct disp_lcm_handle *lcm = primary_get_lcm();
++
++	return lcm && lcm->drv && lcm->params && lcm->drv->name &&
++		!strcmp(lcm->drv->name, HZ_PANEL) &&
++		lcm->params->dsi.PLL_CLOCK == hz_tbl[hz_idx].pll &&
++		(cusrom_hz_high() ||
++		 lcm->params->dsi.vertical_frontporch == HZ_VFP);
++}
++
++/* caller holds the display lock */
++static void hz_timing(int i, int hz)
++{
++	unsigned int vfp = hz == 60 ? hz_tbl[i].vfp60 : HZ_VFP;
++
++	/* resume copies these into the path configuration ... */
++	primary_get_lcm()->params->dsi.PLL_CLOCK = hz_tbl[i].pll;
++	primary_get_lcm()->params->dsi.vertical_frontporch = vfp;
++	/* ... but starts the PLL from the DSI driver's own copy before that */
++	cusrom_dsi_set_timing(hz_tbl[i].pll, vfp);
++	WRITE_ONCE(cusrom_hz_now, hz);
++}
++
++/* screen is off here: nothing on the display path is clocked */
++static void hz_program(void *data)
++{
++	int i = *(int *)data;
++
++	primary_display_manual_lock();
++	if (!hz_boot_fps)
++		hz_boot_fps = pgc->lcm_fps;
++	pgc->lcm_fps = hz_tbl[i].hz == 60 ? hz_boot_fps : hz_tbl[i].hz * 100;
++	cusrom_golden_fps(hz_tbl[i].hz);
++	hz_idx = i;
++	WRITE_ONCE(cusrom_hz_link, hz_tbl[i].hz);
++	hz_timing(i, 60);
++	primary_display_manual_unlock();
++}
++
++/* change the link; the panel comes back at 60. caller holds hz_lock */
++static int hz_relink(int hz)
++{
++	int i, tries, ret;
++
++	for (i = 0; i < ARRAY_SIZE(hz_tbl); i++)
++		if (hz_tbl[i].hz == hz)
++			break;
++	if (i == ARRAY_SIZE(hz_tbl))
++		return -EINVAL;
++	if (hz == cusrom_hz_link)
++		return 0;
++	if (!hz_supported())
++		return -ENODEV;
++
++	/* never cut panel power while its touch firmware is being written */
++	for (tries = 0; cusrom_fts_busy(); tries++) {
++		if (tries >= 30)
++			return -EBUSY;
++		msleep(100);
++	}
++	/* -EAGAIN: fingerprint wake has the panel half way up */
++	for (tries = 0; (ret = cusrom_mtkfb_cycle(hz_program, &i)) == -EAGAIN;
++	     tries++) {
++		if (tries >= 20)
++			break;
++		msleep(100);
++	}
++	pr_info("[CusRomHz] link %d Hz, PLL %u, ret %d\n", hz, hz_tbl[i].pll,
++		ret);
++	return ret;
++}
++
++/* live rate change on the current link. caller holds hz_lock */
++static int hz_rate(int hz)
++{
++	if (hz != 60 && hz != cusrom_hz_link)
++		return -EINVAL;
++	if (hz == cusrom_hz_now)
++		return 0;
++	primary_display_manual_lock();
++	hz_timing(hz_idx, hz);
++	if (primary_get_state() == DISP_ALIVE) {
++		primary_display_idlemgr_kick(__func__, 0);
++		primary_display_dsi_vfp_change(0);
++	}
++	primary_display_manual_unlock();
++	return 0;
++}
++
++/* tell the composer what it may choose from. caller holds hz_lock */
++static void hz_offer(int max)
++{
++	if (max == hz_max)
++		return;
++	hz_max = max;
++	hz_want = 60;
++	hz_seq++;
++	wake_up_interruptible(&hz_wq);
++}
++
++/* trial: 6 s raised, 4 s at 60 through the porch, 5 s raised, then back */
++static void hz_test_step(struct work_struct *w)
++{
++	unsigned int next = 0;
++
++	mutex_lock(&hz_lock);
++	if (!hz_testing)
++		goto out;
++	if (hz_phase < 2 && cusrom_hz_high()) {
++		hz_phase++;
++		hz_rate(hz_phase == 1 ? 60 : cusrom_hz_link);
++		next = hz_phase == 1 ? 4000 : 5000;
++	} else if (hz_relink(hz_max)) {
++		next = 1000;	/* never leave a trial running: keep trying */
++	} else {
++		hz_testing = false;
++		hz_rate(hz_want);
++	}
++	if (next)
++		mod_delayed_work(system_wq, &hz_test_work,
++			msecs_to_jiffies(next));
++out:
++	mutex_unlock(&hz_lock);
++}
++
++static void hz_esd_drop(struct work_struct *w)
++{
++	mutex_lock(&hz_lock);
++	if (cusrom_hz_high()) {
++		hz_fallback = cusrom_hz_link;
++		if (!hz_relink(60))
++			hz_testing = false;
++		hz_offer(60);
++		pr_info("[CusRomHz] panel check failed at %d Hz\n", hz_fallback);
++	}
++	mutex_unlock(&hz_lock);
++}
++
++bool cusrom_hz_esd_failed(void)
++{
++	if (!cusrom_hz_high())
++		return false;
++	schedule_work(&hz_esd_work);
++	return true;
++}
++
++long cusrom_hz_ioctl(unsigned long arg)
++{
++	struct cusrom_hz_req r;
++	long ret = 0;
++
++	if (copy_from_user(&r, (void __user *)arg, sizeof(r)))
++		return -EFAULT;
++	if (!hz_supported())
++		return -ENODEV;
++	switch (r.cmd) {
++	case CUSROM_HZ_GET:
++		mutex_lock(&hz_lock);
++		break;
++	case CUSROM_HZ_WAIT:
++		ret = wait_event_interruptible(hz_wq,
++				READ_ONCE(hz_seq) != r.val);
++		if (ret)
++			return ret;
++		mutex_lock(&hz_lock);
++		break;
++	case CUSROM_HZ_SET:
++		mutex_lock(&hz_lock);
++		if (r.val != 60 && r.val != hz_max) {
++			ret = -EINVAL;
++			break;
++		}
++		hz_want = r.val;
++		/* a trial owns the panel; it applies this when it ends */
++		if (!hz_testing)
++			ret = hz_rate(hz_want);
++		break;
++	default:
++		return -EINVAL;
++	}
++	r.max = hz_max;
++	r.hz = hz_want;
++	r.seq = hz_seq;
++	mutex_unlock(&hz_lock);
++	if (!ret && copy_to_user((void __user *)arg, &r, sizeof(r)))
++		ret = -EFAULT;
++	return ret;
++}
++
++/* vsync rate in 0.01 Hz from hardware interrupts, 0 when the screen is off */
++static int hz_measure(void)
++{
++	u64 t0, dt;
++	int i;
++
++	if (primary_get_state() != DISP_ALIVE)
++		return 0;
++	for (i = 0, t0 = 0; i <= 30; i++) {
++		primary_display_idlemgr_kick(__func__, 1);
++		if (dpmgr_wait_event_timeout(primary_get_dpmgr_handle(),
++				DISP_PATH_EVENT_IF_VSYNC, HZ / 10) <= 0)
++			return 0;
++		if (!i)
++			t0 = ktime_get_ns();
++	}
++	dt = ktime_get_ns() - t0;
++	return dt ? (int)div64_u64(30ULL * 100 * NSEC_PER_SEC, dt) : 0;
++}
++
++static ssize_t state_cusrom_hz_show(struct kobject *kobj,
++		struct kobj_attribute *attr, char *buf)
++{
++	int m = hz_measure();
++
++	return scnprintf(buf, PAGE_SIZE,
++		"support=%d busy=%d max=%d link=%d hz=%d test=%d fallback=%d ret=%d measured=%d.%02d\n",
++		hz_supported(), READ_ONCE(hz_busy), hz_max, cusrom_hz_link,
++		cusrom_hz_now, hz_testing, hz_fallback, hz_last_ret,
++		m / 100, m % 100);
++}
++
++/* the writer is init: it must not wait for the panel */
++static void hz_request(struct work_struct *w)
++{
++	int hz, ret;
++	bool test;
++
++	mutex_lock(&hz_lock);
++	spin_lock(&hz_req_lock);
++	hz = hz_req;
++	test = hz_req_test;
++	spin_unlock(&hz_req_lock);
++	hz_fallback = 0;
++	hz_testing = test;
++	hz_phase = 0;
++	/* armed first, so a trial ends even if the switch goes wrong */
++	if (test)
++		mod_delayed_work(system_wq, &hz_test_work,
++			msecs_to_jiffies(6000));
++	ret = hz_relink(hz);
++	hz_last_ret = ret;
++	if (test) {
++		if (ret)
++			hz_testing = false;
++		else
++			hz_rate(hz);
++	} else if (!ret) {
++		hz_offer(hz);
++		hz_rate(hz_want);
++	}
++	WRITE_ONCE(hz_busy, false);
++	mutex_unlock(&hz_lock);
++}
++
++static ssize_t state_cusrom_hz_store(struct kobject *kobj,
++		struct kobj_attribute *attr, const char *buf, size_t count)
++{
++	bool test = !strncmp(buf, "test ", 5);
++	int hz, ret;
++
++	ret = kstrtoint(test ? buf + 5 : buf, 10, &hz);
++	if (ret)
++		return ret;
++	if (hz != 60 && hz != 75 && hz != 90)
++		return -EINVAL;
++	spin_lock(&hz_req_lock);
++	hz_req = hz;
++	hz_req_test = test && hz != 60;
++	spin_unlock(&hz_req_lock);
++	WRITE_ONCE(hz_busy, true);
++	queue_work(system_unbound_wq, &hz_req_work);
++	return count;
++}
++
++static struct kobj_attribute state_cusrom_hz_attr =
++	__ATTR(state_cusrom_hz, 0644, state_cusrom_hz_show, state_cusrom_hz_store);
++
++static int __init cusrom_hz_init(void)
++{
++	return sysfs_create_file(power_kobj, &state_cusrom_hz_attr.attr);
++}
++late_initcall(cusrom_hz_init);
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.h b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.h
+new file mode 100644
+index 000000000..6fbc05c85
+--- /dev/null
++++ b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef __CUSROM_HZ_H__
++#define __CUSROM_HZ_H__
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++/* CusRom: refresh rate on the panel right now: 60, 75 or 90 */
++extern int cusrom_hz_now;
++/*
++ * Rate the link clock is set up for. Lines are sent at this speed even while
++ * the panel runs at 60, so clocks and FIFO thresholds follow this one.
++ */
++extern int cusrom_hz_link;
++
++static inline bool cusrom_hz_high(void)
++{
++	return READ_ONCE(cusrom_hz_link) > 60;
++}
++
++/* spoken by the composer wrapper (hwc/ in the CusRom tree) */
++struct cusrom_hz_req {
++	__u32 cmd;
++	__u32 val;
++	__u32 max;	/* out: highest rate on offer, 60 = stock only */
++	__u32 hz;	/* out: rate last selected by the composer */
++	__u32 seq;	/* out: changes whenever max does */
++};
++#define CUSROM_HZ_GET	0
++#define CUSROM_HZ_SET	1	/* val: 60 or max */
++#define CUSROM_HZ_WAIT	2	/* val: last seq seen; sleeps until it changes */
++#define CUSROM_HZ_IOCTL	_IOWR('O', 250, struct cusrom_hz_req)
++
++long cusrom_hz_ioctl(unsigned long arg);
++
++/* fps reported to the composer at start: always the stock rate */
++unsigned int cusrom_hz_base_fps(unsigned int lcm_fps);
++
++/* ESD worker: true when a raised rate is being dropped back to 60 instead */
++bool cusrom_hz_esd_failed(void);
++
++/* mtkfb.c: run mid() between a normal screen off and screen on */
++int cusrom_mtkfb_cycle(void (*mid)(void *data), void *data);
++
++/* disp_lowpower.c */
++int primary_display_dsi_vfp_change(int state);
++void cusrom_golden_fps(unsigned int fps);
++/* ddp_dsi.c */
++void cusrom_dsi_set_timing(unsigned int pll, unsigned int vfp);
++/* touch driver: firmware is being written to the controller */
++bool cusrom_fts_busy(void);
++
++#endif
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/disp_lowpower.c b/drivers/misc/mediatek/video/mt6768/videox/disp_lowpower.c
+index 5358c544c..b20fe3123 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/disp_lowpower.c
++++ b/drivers/misc/mediatek/video/mt6768/videox/disp_lowpower.c
+@@ -70,6 +70,7 @@
+ #include <linux/of_address.h>
+ #include <linux/io.h>
+ #include "ddp_disp_bdg.h"
++#include "cusrom_hz.h"
+ 
+ #define MMSYS_CLK_LOW (0)
+ #define MMSYS_CLK_HIGH (1)
+@@ -211,6 +212,12 @@ static struct golden_setting_context *_get_golden_setting_context(void)
+ 	return &g_golden_setting_context;
+ }
+ 
++/* CusRom: frame rate for the RDMA/OVL FIFO thresholds; screen is off */
++void cusrom_golden_fps(unsigned int fps)
++{
++	_get_golden_setting_context()->fps = fps;
++}
++
+ static void set_is_display_idle(unsigned int is_displayidle)
+ {
+ 	if (golden_setting_pgc->is_display_idle != is_displayidle) {
+@@ -807,7 +814,7 @@ void _vdo_mode_enter_idle(void)
+ 	struct LCM_PARAMS *params;
+ #ifdef MTK_FB_MMDVFS_SUPPORT
+ 	unsigned long long bandwidth;
+-	unsigned int out_fps = 60;
++	unsigned int out_fps = cusrom_hz_link;
+ #endif
+ #ifdef CONFIG_MTK_HIGH_FRAME_RATE
+ 	unsigned int cur_cfg_id = 0;
+@@ -912,8 +919,8 @@ void _vdo_mode_leave_idle(void)
+ {
+ #ifdef MTK_FB_MMDVFS_SUPPORT
+ 	unsigned long long bandwidth;
+-	unsigned int in_fps = 60;
+-	unsigned int out_fps = 60;
++	unsigned int in_fps = cusrom_hz_link;
++	unsigned int out_fps = cusrom_hz_link;
+ #endif
+ #ifdef CONFIG_MTK_HIGH_FRAME_RATE
+ 	unsigned int cur_cfg_id = 0;
+@@ -1025,8 +1032,8 @@ void _cmd_mode_leave_idle(void)
+ #endif
+ #ifdef MTK_FB_MMDVFS_SUPPORT
+ 	unsigned long long bandwidth;
+-	unsigned int in_fps = 60;
+-	unsigned int out_fps = 60;
++	unsigned int in_fps = cusrom_hz_link;
++	unsigned int out_fps = cusrom_hz_link;
+ 	int stable = 0;
+ 
+ #ifdef CONFIG_MTK_HIGH_FRAME_RATE
+@@ -1132,6 +1139,9 @@ int primary_display_request_dvfs_perf(
+ 			break;
+ 		}
+ #endif
++		/* CusRom: 228 MHz is too slow for the pixel rate above 60 Hz */
++		if (cusrom_hz_high() && opp_level == HRT_OPP_LEVEL_LEVEL2)
++			opp_level = HRT_OPP_LEVEL_LEVEL1;
+ 		emi_opp =
+ 			(opp_level >= HRT_OPP_LEVEL_DEFAULT) ?
+ 				MTK_PM_QOS_DDR_OPP_DEFAULT_VALUE : opp_level;
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/disp_recovery.c b/drivers/misc/mediatek/video/mt6768/videox/disp_recovery.c
+index be78f1634..1eac5f498 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/disp_recovery.c
++++ b/drivers/misc/mediatek/video/mt6768/videox/disp_recovery.c
+@@ -58,6 +58,7 @@
+ #endif
+ 
+ #include "disp_recovery.h"
++#include "cusrom_hz.h"
+ #include "disp_partial.h"
+ #include "ddp_dsi.h"
+ #include "ddp_disp_bdg.h"
+@@ -675,6 +676,12 @@ static int primary_display_check_recovery_worker_kthread(void *data)
+ 			if (!ret) /* success */
+ 				break;
+ 
++			/* CusRom: a raised refresh rate goes back to 60 first */
++			if (cusrom_hz_esd_failed()) {
++				ret = 0;
++				break;
++			}
++
+ 			DISPERR(
+ 				"[ESD]esd check fail, will do esd recovery. try=%d\n",
+ 				i);
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/layering_rule.c b/drivers/misc/mediatek/video/mt6768/videox/layering_rule.c
+index f8d2fd4e1..1975609d7 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/layering_rule.c
++++ b/drivers/misc/mediatek/video/mt6768/videox/layering_rule.c
+@@ -24,6 +24,7 @@
+ #include "disp_drv_log.h"
+ #include "ddp_rsz.h"
+ #include "primary_display.h"
++#include "cusrom_hz.h"
+ #include "disp_lowpower.h"
+ #include "mtk_disp_mgr.h"
+ #include "disp_rect.h"
+@@ -722,14 +723,24 @@ static int get_hrt_bound(int is_larb, int hrt_level)
+ 	if (is_larb)
+ 		return larb_bound_table[l_rule_info.bound_tb_idx][hrt_level];
+ 	else
+-		return emi_bound_table[l_rule_info.bound_tb_idx][hrt_level];
++		return emi_bound_table[l_rule_info.bound_tb_idx][hrt_level] *
++			60 / cusrom_hz_link;
+ }
+ 
+ static int *get_bound_table(enum DISP_HW_MAPPING_TB_TYPE tb_type)
+ {
++	static int emi_hz[HRT_LEVEL_NUM];
++	int i;
++
+ 	switch (tb_type) {
+ 	case DISP_HW_EMI_BOUND_TB:
+-		return emi_bound_table[l_rule_info.bound_tb_idx];
++		if (!cusrom_hz_high())
++			return emi_bound_table[l_rule_info.bound_tb_idx];
++		/* CusRom: the bounds are bytes per frame at 60 Hz */
++		for (i = 0; i < HRT_LEVEL_NUM; i++)
++			emi_hz[i] = emi_bound_table[l_rule_info.bound_tb_idx][i]
++				* 60 / cusrom_hz_link;
++		return emi_hz;
+ 	case DISP_HW_LARB_BOUND_TB:
+ 		return larb_bound_table[l_rule_info.bound_tb_idx];
+ 	default:
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c b/drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c
+index 7676a104d..f0e089d36 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c
++++ b/drivers/misc/mediatek/video/mt6768/videox/mtk_disp_mgr.c
+@@ -53,6 +53,7 @@
+ #include "ddp_drv.h"
+ #include "ddp_info.h"
+ #include "primary_display.h"
++#include "cusrom_hz.h"
+ #include "cmdq_def.h"
+ #include "cmdq_record.h"
+ #include "cmdq_reg.h"
+@@ -1609,6 +1610,8 @@ long mtk_disp_mgr_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+ 	case DISP_IOCTL_GET_MULTI_CONFIGS:
+ 		return _ioctl_get_multi_configs(arg);
+ #endif
++	case CUSROM_HZ_IOCTL:
++		return cusrom_hz_ioctl(arg);
+ 	case DISP_IOCTL_AAL_EVENTCTL:
+ 	case DISP_IOCTL_AAL_GET_HIST:
+ 	case DISP_IOCTL_AAL_INIT_REG:
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/mtkfb.c b/drivers/misc/mediatek/video/mt6768/videox/mtkfb.c
+index 6f10a7c11..13e6af487 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/mtkfb.c
++++ b/drivers/misc/mediatek/video/mt6768/videox/mtkfb.c
+@@ -49,6 +49,8 @@
+ #include "ddp_ovl.h"
+ #include "disp_drv_platform.h"
+ #include "primary_display.h"
++#include <linux/console.h>
++#include "cusrom_hz.h"
+ #include "ddp_dump.h"
+ #include "display_recorder.h"
+ #include "fbconfig_kdebug.h"
+@@ -628,6 +630,39 @@ static int mtkfb_blank(int blank_mode, struct fb_info *info)
+ }
+ 
+ 
++/* CusRom: same steps as the FBIOBLANK ioctl, both under one lock */
++int cusrom_mtkfb_cycle(void (*mid)(void *data), void *data)
++{
++	int ret = 0;
++	bool on;
++
++	if (!prim_fbi)
++		return -ENODEV;
++	console_lock();
++	if (!lock_fb_info(prim_fbi)) {
++		console_unlock();
++		return -ENODEV;
++	}
++	/* mtkfb_blank() swallows the next unblank while this is set */
++	if (atomic_read(&prim_panel_is_on)) {
++		ret = -EAGAIN;
++		goto out;
++	}
++	on = !primary_display_is_sleepd();
++	if (on)
++		fb_blank(prim_fbi, FB_BLANK_POWERDOWN);
++	if (primary_display_is_sleepd())
++		mid(data);
++	else
++		ret = -EIO;
++	if (on)
++		fb_blank(prim_fbi, FB_BLANK_UNBLANK);
++out:
++	unlock_fb_info(prim_fbi);
++	console_unlock();
++	return ret;
++}
++
+ int mtkfb_set_backlight_level(int level, int div)
+ {
+ 	bool aal_is_support = disp_aal_is_support();
+diff --git a/drivers/misc/mediatek/video/mt6768/videox/primary_display.c b/drivers/misc/mediatek/video/mt6768/videox/primary_display.c
+index f04db37d4..494efe237 100644
+--- a/drivers/misc/mediatek/video/mt6768/videox/primary_display.c
++++ b/drivers/misc/mediatek/video/mt6768/videox/primary_display.c
+@@ -41,6 +41,7 @@
+ #include "ddp_reg.h"
+ #include "disp_session.h"
+ #include "primary_display.h"
++#include "cusrom_hz.h"
+ #include "cmdq_def.h"
+ #include "cmdq_record.h"
+ #include "cmdq_reg.h"
+@@ -3350,8 +3351,8 @@ static int _ovl_fence_release_callback(unsigned long userdata)
+ 	int real_hrt_level = 0;
+ #ifdef MTK_FB_MMDVFS_SUPPORT
+ 	unsigned long long bandwidth;
+-	unsigned int in_fps = 60;
+-	unsigned int out_fps = 60;
++	unsigned int in_fps = cusrom_hz_link;
++	unsigned int out_fps = cusrom_hz_link;
+ 	int stable = 0;
+ #endif
+ #ifdef CONFIG_MTK_HIGH_FRAME_RATE
+@@ -4997,8 +4998,8 @@ int primary_display_resume(void)
+ 	struct disp_ddp_path_config *data_config;
+ #ifdef MTK_FB_MMDVFS_SUPPORT
+ 	unsigned long long bandwidth;
+-	unsigned int in_fps = 60;
+-	unsigned int out_fps = 60;
++	unsigned int in_fps = cusrom_hz_link;
++	unsigned int out_fps = cusrom_hz_link;
+ #endif
+ 	DISPCHECK("%s begin\n", __func__);
+ 	mmprofile_log_ex(ddp_mmp_get_events()->primary_resume,
+@@ -5020,6 +5021,9 @@ int primary_display_resume(void)
+ 	primary_display_request_dvfs_perf(
+ 					0, HRT_LEVEL_LEVEL0);
+ #endif
++	/* CusRom: clocks up before the first line is fetched */
++	if (cusrom_hz_high())
++		primary_display_request_dvfs_perf(0, HRT_LEVEL_LEVEL0);
+ #endif
+ 
+ 	if (is_ipoh_bootup) {
+@@ -7920,7 +7924,7 @@ int primary_display_get_info(struct disp_session_info *info)
+ 	dispif_info->physicalHeightUm = DISP_GetActiveHeightUm();
+ 	dispif_info->density = DISP_GetDensity();
+ 
+-	dispif_info->vsyncFPS = pgc->lcm_fps;
++	dispif_info->vsyncFPS = cusrom_hz_base_fps(pgc->lcm_fps);
+ 
+ 	dispif_info->isConnected = 1;
+ 

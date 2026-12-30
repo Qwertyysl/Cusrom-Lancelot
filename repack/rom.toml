@@ -57,6 +57,12 @@ system_ext = [
 # NOTA: JANGAN guna debug.sf.use_phase_offsets_as_durations — SF FATAL jika vendor set
 # ro.surface_flinger.vsync_*_phase_offset_ns / debug.sf.high_fps_* (VsyncConfiguration.cpp).
 "ro.surface_flinger.vsync_event_phase_offset_ns" = "1000000"
+# Kadar segar semula 75/90 Hz (Assistant > Skrin): naik bila disentuh atau kandungan bergerak, turun ke 60 selepas
+# 2 s diam. Dengan satu mod sahaja (lalai 60 Hz) SurfaceFlinger tiada pilihan, jadi nilai ini tidak mengubah apa-apa.
+"ro.surface_flinger.use_content_detection_for_refresh_rate" = "true"
+"ro.surface_flinger.set_idle_timer_ms" = "2000"
+"ro.surface_flinger.set_touch_timer_ms" = "300"
+"ro.surface_flinger.set_display_power_timer_ms" = "1000"
 # Wallpaper lalai CusRom (Ombak malam); dipasang oleh repack dari overlays/build.sh
 "ro.config.wallpaper" = "/product/media/wallpaper/cusrom_default.png"
 "ro.config.lock_wallpaper" = "/product/media/wallpaper/cusrom_default.png"

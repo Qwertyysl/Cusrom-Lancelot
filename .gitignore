@@ -7,3 +7,4 @@ keys/
 app/rust/target/
 repack/romtool/target/
 powerhal/target/
+hwc/target/
