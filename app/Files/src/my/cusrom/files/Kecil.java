@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.media.ThumbnailUtils;
@@ -44,6 +45,31 @@ final class Kecil {
 
     static Bitmap ada(F f) { return MEM.get(kunci(f)); }
 
+    private static String kunci64(String k) {
+        long h = 0xcbf29ce484222325L;   // FNV-1a
+        for (int i = 0; i < k.length(); i++) h = (h ^ k.charAt(i)) * 0x100000001b3L;
+        return Long.toHexString(h);
+    }
+
+    private static int tulisan;
+
+    /** Kekal antara bukaan: fail asal (foto 13 MP, video) tidak dinyahkod semula. Paling banyak ~3000 imej. */
+    private static void tulis(File f, Bitmap b) throws java.io.IOException {
+        File d = f.getParentFile();
+        d.mkdirs();
+        File t = new File(d, f.getName() + "." + Thread.currentThread().getId());
+        Bitmap s = b.getConfig() == Bitmap.Config.HARDWARE ? b.copy(Bitmap.Config.ARGB_8888, false) : b;
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(t)) { s.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, o); }
+        if (!t.renameTo(f)) t.delete();
+        synchronized (Kecil.class) { if (tulisan++ % 200 != 0) return; }
+        File[] l = d.listFiles();
+        if (l == null || l.length <= 3000) return;
+        java.util.Map<File, Long> m = new java.util.HashMap<>();
+        for (File x : l) m.put(x, x.lastModified());
+        java.util.Arrays.sort(l, (x, y) -> Long.compare(m.get(x), m.get(y)));
+        for (int i = 0; i < l.length - 2500; i++) l[i].delete();
+    }
+
     /** jadi dipanggil di thread utama hanya jika v masih memaparkan f. */
     static void minta(ImageView v, F f, Runnable jadi) {
         String k = kunci(f);
@@ -52,8 +78,10 @@ final class Kecil {
         v.setTag(k);
         POOL.execute(() -> {
             if (!k.equals(v.getTag())) return;
-            Bitmap b = null;
-            try {
+            File simpan = new File(new File(c.getCacheDir(), "kecil"), kunci64(k));
+            Bitmap b = BitmapFactory.decodeFile(simpan.getPath());
+            if (b != null) simpan.setLastModified(System.currentTimeMillis());
+            else try {
                 Size z = new Size(144, 144);
                 if (f.type == F.IMG) b = ThumbnailUtils.createImageThumbnail(new File(f.path), z, stop);
                 else if (f.type == F.VID) b = ThumbnailUtils.createVideoThumbnail(new File(f.path), z, stop);
@@ -68,6 +96,7 @@ final class Kecil {
                         d.draw(new Canvas(b));
                     }
                 }
+                if (b != null) tulis(simpan, b);
             } catch (Throwable ignored) { }
             if (b == null) return;
             MEM.put(k, b);

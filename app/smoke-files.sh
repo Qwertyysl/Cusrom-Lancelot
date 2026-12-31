@@ -57,6 +57,22 @@ tekan Images 3 1; gambar kategori; sh input keyevent 4; sleep 1
 folder $A/Ujian; sleep 2; gambar senarai
 sh settings put system user_rotation 1; sleep 4; gambar senarai_landskap; sh settings put system user_rotation 0; sleep 3
 
+echo "== masa buka dengan 6000 fail tambahan"
+sh "mkdir -p $A/Pictures/Banyak; cd $A/Pictures/Banyak; for i in \$(seq 6000); do echo \$i > g\$i.jpg; done"
+sh content call --method scan_volume --uri content://media --arg external_primary >/dev/null; sleep 5
+buka_masa() {   # nama: masa sebenar dari log app
+  sh am force-stop $P; adb logcat -c; sh am start -W -n $P/.MainActivity | grep TotalTime; sleep 7
+  adb logcat -d -s CusRomFail | grep "rumah" | sed "s/^.*CusRomFail: /  $1: /"
+}
+buka_masa pertama; buka_masa kedua; buka_masa ketiga
+adb logcat -d -s CusRomFail | grep -q "rumah jumlah" || gagal "jumlah kategori tidak selesai"
+# laman utama mesti lengkap dari bukaan lepas, sebelum imbasan baharu siap
+sh "cat /data/data/$P/shared_prefs/fail.xml" | grep -q rumah || gagal "laman utama tidak disimpan"
+sh "ls /data/data/$P/cache/kecil | wc -l"
+gambar utama_banyak
+sh "rm -rf $A/Pictures/Banyak"; sh content call --method scan_volume --uri content://media --arg external_primary >/dev/null; sleep 3
+folder $A/Ujian; sleep 1
+
 echo "== salin dalam storan"
 adb logcat -c; tekan "Foto Kerja" 1 0 800; gambar dipilih; tekan Copy 1; tekan tuju 2; gambar tujuan; tekan "Copy here" 0; tunggu 0
 [ "$(jum "$A/Ujian/tuju/Foto Kerja")" = "$B" ] || gagal "salinan tidak sama"

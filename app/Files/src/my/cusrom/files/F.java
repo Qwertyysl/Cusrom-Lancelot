@@ -52,7 +52,13 @@ final class F {
             case "txt": case "md": case "csv": case "rtf": case "epub": case "json": case "xml": case "html": case "log": return DOC;
             default: break;
         }
-        String m = mime(n);
+        return LAIN.computeIfAbsent(ext(n), e -> jenis(mime(n)));
+    }
+
+    /** Sambungan -> jenis: jadual MIME sistem hanya ditanya sekali bagi setiap sambungan. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> LAIN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static int jenis(String m) {
         return m.startsWith("image/") ? IMG : m.startsWith("video/") ? VID : m.startsWith("audio/") ? AUD : m.startsWith("text/") ? DOC : OTHER;
     }
 

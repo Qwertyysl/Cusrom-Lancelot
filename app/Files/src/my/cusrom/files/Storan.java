@@ -1,9 +1,11 @@
 package my.cusrom.files;
 
 import android.app.usage.StorageStatsManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
@@ -14,6 +16,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Storan, ringkasan kategori (MediaStore) dan tong "Baru dipadam". */
 final class Storan {
@@ -28,6 +35,8 @@ final class Storan {
 
     /** saiz ikut F.type; muat = folder muat turun. */
     static final class Ringkas {
+        /** saiz dan muat sudah dikira. */
+        boolean siap;
         final long[] saiz = new long[8];
         long muat;
         final List<F> terkini = new ArrayList<>();
@@ -55,23 +64,91 @@ final class Storan {
 
     static String muatTurun() { return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getPath(); }
 
-    /** type < 0 = semua (ringkasan); selainnya senarai kategori itu dimasukkan ke dalam `out`, terbaharu dahulu. */
-    static Ringkas media(Context c, int type, List<F> out) {
-        Ringkas r = new Ringkas();
-        Uri u = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL);
+    private static final Uri SEMUA = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL);
+    private static final String NYATA = "mime_type IS NOT NULL AND _data NOT LIKE '%/.%' AND _data NOT LIKE '%/Android/%'";
+
+    /** Fail terkini sahaja: had diberi kepada pangkalan data, jadi tidak bergantung pada bilangan fail. */
+    static List<F> terkini(Context c) {
+        List<F> o = new ArrayList<>();
+        Bundle a = new Bundle();
+        a.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, NYATA);
+        a.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "date_modified DESC");
+        a.putInt(ContentResolver.QUERY_ARG_LIMIT, 12);
+        try (Cursor q = c.getContentResolver().query(SEMUA, new String[]{"_data", "_size", "date_modified"}, a, null)) {
+            while (q != null && q.moveToNext() && o.size() < 12) o.add(new F(q.getString(0), false, q.getLong(1), q.getLong(2) * 1000));
+        } catch (RuntimeException e) { Log.w(Tugas.TAG, "terkini", e); }
+        return o;
+    }
+
+    /** Jumlah saiz setiap kategori dan folder muat turun; false = dihentikan atau gagal. */
+    static boolean jumlah(Context c, Ringkas r, BooleanSupplier henti) {
         String muat = muatTurun() + "/";
-        try (Cursor q = c.getContentResolver().query(u, new String[]{"_data", "_size", "date_modified"}, "mime_type IS NOT NULL", null, "date_modified DESC")) {
-            while (q != null && q.moveToNext()) {
+        try (Cursor q = c.getContentResolver().query(SEMUA, new String[]{"_data", "_size"}, NYATA, null, null)) {
+            if (q == null) return false;
+            while (q.moveToNext()) {
+                if ((q.getPosition() & 255) == 0 && henti.getAsBoolean()) return false;
                 String p = q.getString(0);
-                if (p == null || p.contains("/.") || p.contains("/Android/")) continue;
-                F f = new F(p, false, q.getLong(1), q.getLong(2) * 1000);
-                r.saiz[f.type] += f.size;
-                if (p.startsWith(muat)) r.muat += f.size;
-                if (r.terkini.size() < 12) r.terkini.add(f);
-                if (f.type == type) out.add(f);
+                long s = q.getLong(1);
+                r.saiz[F.type(p.substring(p.lastIndexOf('/') + 1))] += s;
+                if (p.startsWith(muat)) r.muat += s;
             }
-        } catch (RuntimeException e) { Log.w(Tugas.TAG, "media", e); }
-        return r;
+            return true;
+        } catch (RuntimeException e) { Log.w(Tugas.TAG, "jumlah", e); return false; }
+    }
+
+    /** Satu kategori, terbaharu dahulu. `awal` menerima skrin pertama sebelum selebihnya dibaca. */
+    static List<F> kategori(Context c, int type, BooleanSupplier henti, Consumer<List<F>> awal) {
+        List<F> o = new ArrayList<>();
+        String t = type == F.IMG ? "1" : type == F.AUD ? "2" : type == F.VID ? "3" : null;
+        String jenis = t == null ? " AND media_type NOT IN (1,2,3)"
+                : " AND (media_type=" + t + " OR mime_type LIKE '" + (type == F.IMG ? "image" : type == F.AUD ? "audio" : "video") + "/%')";
+        try (Cursor q = c.getContentResolver().query(SEMUA, new String[]{"_data", "_size", "date_modified"}, NYATA + jenis, null, "date_modified DESC")) {
+            while (q != null && q.moveToNext()) {
+                if ((q.getPosition() & 255) == 0 && henti.getAsBoolean()) break;
+                F f = new F(q.getString(0), false, q.getLong(1), q.getLong(2) * 1000);
+                if (f.type != type) continue;
+                o.add(f);
+                if (o.size() == 40) awal.accept(new ArrayList<>(o));
+            }
+        } catch (RuntimeException e) { Log.w(Tugas.TAG, "kategori", e); }
+        return o;
+    }
+
+    // ------------------------------------------------------------------ laman utama dari bukaan lepas
+    static String simpan(List<Vol> vol, Ringkas r) {
+        try {
+            JSONArray vs = new JSONArray(), fs = new JSONArray(), z = new JSONArray();
+            for (Vol v : vol) vs.put(new JSONArray().put(v.root).put(v.name).put(v.dalaman).put(v.total).put(v.free));
+            for (F f : r.terkini) fs.put(new JSONArray().put(f.path).put(f.size).put(f.time));
+            for (long s : r.saiz) z.put(s);
+            return new JSONObject().put("v", vs).put("f", fs).put("s", z).put("m", r.muat).toString();
+        } catch (JSONException e) { return ""; }
+    }
+
+    static Ringkas buka(String j, List<Vol> vol) {
+        if (j.isEmpty()) return null;
+        try {
+            JSONObject o = new JSONObject(j);
+            JSONArray vs = o.getJSONArray("v"), fs = o.getJSONArray("f"), z = o.getJSONArray("s");
+            Ringkas r = new Ringkas();
+            List<Vol> l = new ArrayList<>();
+            for (int i = 0; i < vs.length(); i++) {
+                JSONArray a = vs.getJSONArray(i);
+                Vol v = new Vol();
+                v.root = a.getString(0);
+                v.name = a.getString(1);
+                v.dalaman = a.getBoolean(2);
+                v.total = a.getLong(3);
+                v.free = a.getLong(4);
+                l.add(v);
+            }
+            for (int i = 0; i < fs.length(); i++) { JSONArray a = fs.getJSONArray(i); r.terkini.add(new F(a.getString(0), false, a.getLong(1), a.getLong(2))); }
+            for (int i = 0; i < r.saiz.length; i++) r.saiz[i] = z.getLong(i);
+            r.muat = o.getLong("m");
+            r.siap = true;
+            vol.addAll(l);
+            return r;
+        } catch (JSONException e) { return null; }
     }
 
     // ------------------------------------------------------------------ baru dipadam

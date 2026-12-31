@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.Editable;
@@ -70,16 +71,18 @@ public final class MainActivity extends Activity {
     private Insets bars = Insets.NONE;
     private SharedPreferences sp;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService kerja = Executors.newSingleThreadExecutor(), kira = Executors.newFixedThreadPool(2);
+    private final ExecutorService kerja = Executors.newSingleThreadExecutor(), kira = Executors.newFixedThreadPool(2),
+            jumlah = Executors.newSingleThreadExecutor();   // kerja panjang: tidak pernah di hadapan membuka folder
     private final List<Tempat> laluan = new ArrayList<>();
     private final LinkedHashMap<String, F> pilih = new LinkedHashMap<>();
     private List<Storan.Buang> tong = new ArrayList<>();
-    private List<Storan.Vol> vol = new ArrayList<>();
+    private volatile List<Storan.Vol> vol = new ArrayList<>();
     private Storan.Ringkas ringkas;
     /** Menunggu folder tujuan. */
     private List<F> bawa;
     private boolean bawaPindah;
-    private int muat;
+    private volatile int muat;
+    private long mula;
     private long cari;
     private String soalan = "";
     private boolean back;
@@ -89,6 +92,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        mula = SystemClock.elapsedRealtime();
         u = new U(this, false);
         sp = getSharedPreferences("fail", 0);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(u.bg));
@@ -126,8 +130,9 @@ public final class MainActivity extends Activity {
         setContentView(root);
         laluan.add(new Tempat(HOME, null, 0));
         if (b != null && b.getString("path") != null) laluan.add(new Tempat(DIR, b.getString("path"), 0));
+        if (boleh()) ringkas = Storan.buka(sp.getString("rumah", ""), vol);   // terus lengkap; disegarkan di latar
         lukis();
-        kerja.execute(this::bersihTong);
+        ui.postDelayed(() -> { if (!jumlah.isShutdown()) jumlah.execute(this::bersihTong); }, 8000);
         if (b == null) terus(getIntent());
     }
 
@@ -158,6 +163,7 @@ public final class MainActivity extends Activity {
         hentiCari();
         kerja.shutdown();
         kira.shutdownNow();
+        jumlah.shutdown();
     }
 
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); lukis(); }
@@ -212,26 +218,24 @@ public final class MainActivity extends Activity {
         Tempat t = kini();
         int n = ++muat;
         if (t.k == CARI) return;
+        if (t.k == HOME) { isiRumah(n); return; }
         boolean sorok = sp.getBoolean("sorok", false);
         int susun = sp.getInt("susun", 0);
         kerja.execute(() -> {
             List<F> l = new ArrayList<>();
             List<Storan.Buang> b = null;
-            List<Storan.Vol> v = Storan.semua(this);
-            Storan.Ringkas r = null;
             byte[] raw = null;
-            if (t.k == HOME) r = Storan.media(this, -1, l);
-            else if (t.k == CAT) Storan.media(this, t.cat, l);
+            if (n != muat) return;
+            List<Storan.Vol> v = vol.isEmpty() ? Storan.semua(this) : null;   // dibuka terus ke folder, belum pernah ke laman utama
+            if (t.k == CAT) l = Storan.kategori(this, t.cat, () -> n != muat, x -> ui.post(() -> { if (n == muat && !isDestroyed() && senarai.f.isEmpty()) senarai.set(x); }));
             else if (t.k == TONG) { b = Storan.tong(this); for (Storan.Buang x : b) l.add(x.f); }
             else { raw = Rs.isi(Rs.b(t.path), sorok, susun); if (raw != null) l = F.baca(raw, t.path); }
-            final Storan.Ringkas fr = r;
             final List<Storan.Buang> fb = b;
             final List<F> fl = l;
             final boolean gagal = t.k == DIR && raw == null;
             ui.post(() -> {
                 if (n != muat || isDestroyed()) return;
-                vol = v;
-                if (fr != null) { ringkas = fr; lukis(); return; }
+                if (v != null) { vol = v; lukis(); }
                 if (fb != null) tong = fb;
                 boolean baru = senarai.f.isEmpty();
                 senarai.set(fl);
@@ -241,6 +245,38 @@ public final class MainActivity extends Activity {
                 Log.i(Tugas.TAG, "senarai " + (t.path == null ? t.k : t.path) + " " + fl.size());
             });
         });
+    }
+
+    /** Storan dan fail terkini dahulu, jumlah kategori kemudian. Dilukis semula hanya jika ada yang berubah. */
+    private void isiRumah(int n) {
+        kerja.execute(() -> {
+            if (n != muat) return;
+            List<Storan.Vol> v = Storan.semua(this);
+            Storan.Ringkas r = new Storan.Ringkas();
+            r.terkini.addAll(Storan.terkini(this));
+            ui.post(() -> {
+                if (n != muat || isDestroyed()) return;
+                Storan.Ringkas x = new Storan.Ringkas();
+                x.terkini.addAll(r.terkini);
+                if (ringkas != null) { System.arraycopy(ringkas.saiz, 0, x.saiz, 0, x.saiz.length); x.muat = ringkas.muat; x.siap = ringkas.siap; }
+                tunjuk(v, x, "terkini");
+                jumlah.execute(() -> {
+                    if (!Storan.jumlah(this, r, () -> n != muat)) return;
+                    r.siap = true;
+                    String j = Storan.simpan(v, r);
+                    if (!j.equals(sp.getString("rumah", ""))) sp.edit().putString("rumah", j).apply();
+                    ui.post(() -> { if (n == muat && !isDestroyed()) tunjuk(v, r, "jumlah"); });
+                });
+            });
+        });
+    }
+
+    private void tunjuk(List<Storan.Vol> v, Storan.Ringkas r, String apa) {
+        boolean sama = ringkas != null && ringkas.siap == r.siap && Storan.simpan(vol, ringkas).equals(Storan.simpan(v, r));
+        vol = v;
+        ringkas = r;
+        if (!sama) lukis();
+        Log.i(Tugas.TAG, "rumah " + apa + (sama ? " sama " : " baru ") + (SystemClock.elapsedRealtime() - mula) + " ms");
     }
 
     // ------------------------------------------------------------------ susun atur
@@ -394,7 +430,7 @@ public final class MainActivity extends Activity {
             t.setMaxLines(1);
             t.setPadding(0, u.dp(9), 0, 0);
             c.addView(t);
-            TextView s = u.label(ringkas == null ? " " : saiz(k < 0 ? ringkas.muat : ringkas.saiz[k]), 13, u.sub, false);
+            TextView s = u.label(ringkas == null || !ringkas.siap ? " " : saiz(k < 0 ? ringkas.muat : ringkas.saiz[k]), 13, u.sub, false);
             c.addView(s);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % 3 > 0) p.setMarginStart(u.dp(10));
@@ -577,10 +613,18 @@ public final class MainActivity extends Activity {
             String k = Kecil.kunci(x);
             sub.setText(ukuran.getOrDefault(k, " "));
             if (!ukuran.containsKey(k) && !kira.isShutdown()) kira.execute(() -> {
+                // bilangan item dahulu (satu senarai folder), saiz seluruh isi kemudian
                 long[] o = new long[3];
-                if (f != x || !Rs.ukur(Rs.b(x.path), 20000, o)) return;
-                String t = (o[0] == 1 ? getString(R.string.item1) : getString(R.string.items, o[0])) + (o[2] > 0 ? "  ·  " + saiz(o[2]) : "");
-                ui.post(() -> { ukuran.put(k, t); if (f == x) sub.setText(t); });
+                if (f != x || !Rs.ukur(Rs.b(x.path), 0, o)) return;
+                String t = o[0] == 1 ? getString(R.string.item1) : getString(R.string.items, o[0]);
+                ui.post(() -> {
+                    if (f == x) sub.setText(t);
+                    if (!jumlah.isShutdown()) jumlah.execute(() -> {
+                        if (f != x || !Rs.ukur(Rs.b(x.path), 20000, o)) return;
+                        String z = t + (o[2] > 0 ? "  ·  " + saiz(o[2]) : "");
+                        ui.post(() -> { ukuran.put(k, z); if (f == x) sub.setText(z); });
+                    });
+                });
             });
         }
     }

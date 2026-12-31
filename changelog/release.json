@@ -194,7 +194,8 @@
     "Logs: app crash records are no longer left out when the freeze recordings are large, and records that do not fit are listed",
     "Sleep safeguards after one freeze seen in a log: if saving data before sleep gets stuck for 20 seconds, the phone stays awake and records what is blocked; if a driver gets stuck while sleeping or waking for 60 seconds, the phone restarts by itself. The cause of the freeze is still being traced",
     "Assistant > Screen: refresh rate choice of 60, 75 or 90 Hz, changed without a restart. Stays at 60 Hz unless you choose otherwise. Auto raises the rate on touch and motion and drops to 60 when still; Always on never drops. Experimental: above 60 Hz the panel runs outside its specification, and it has not been confirmed on a phone",
-    "Refresh rate protection: a 15 second test that ends by itself before anything is saved, a panel check every 2 seconds that returns to 60 Hz, every start begins at 60 Hz, and a start that never reached unlock cancels the choice"
+    "Refresh rate protection: a 15 second test that ends by itself before anything is saved, a panel check every 2 seconds that returns to 60 Hz, every start begins at 60 Hz, and a start that never reached unlock cancels the choice",
+    "Files opens much sooner: the home page shows straight away from the last visit and refreshes behind it, opening a folder no longer waits for the storage scan, thumbnails are kept between visits, and folder item counts appear before their sizes"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -390,6 +391,7 @@
     "Log: rekod ranap app tidak lagi tertinggal apabila rakaman beku besar, dan rekod yang tidak muat disenaraikan",
     "Perlindungan semasa tidur selepas satu kejadian beku dalam log: jika simpanan data sebelum tidur tersekat 20 saat, telefon kekal hidup dan merekod apa yang tersekat; jika pemandu tersekat 60 saat semasa tidur atau bangun, telefon mula semula sendiri. Punca beku itu masih dikesan",
     "Assistant > Skrin: pilihan kadar segar semula 60, 75 atau 90 Hz, ditukar tanpa mula semula telefon. Kekal 60 Hz selagi tidak ditukar. Auto menaikkan kadar bila disentuh atau bergerak dan turun ke 60 bila diam; Sentiasa tidak pernah turun. Percubaan: melebihi 60 Hz panel berjalan di luar spesifikasinya, dan ia belum disahkan pada telefon",
-    "Perlindungan kadar segar semula: ujian 15 saat yang tamat sendiri sebelum apa-apa disimpan, semakan panel setiap 2 saat yang kembali ke 60 Hz, telefon sentiasa bermula pada 60 Hz, dan permulaan yang tidak sampai ke buka kunci membatalkan pilihan itu"
+    "Perlindungan kadar segar semula: ujian 15 saat yang tamat sendiri sebelum apa-apa disimpan, semakan panel setiap 2 saat yang kembali ke 60 Hz, telefon sentiasa bermula pada 60 Hz, dan permulaan yang tidak sampai ke buka kunci membatalkan pilihan itu",
+    "Pengurus fail lebih cepat dibuka: laman utama terus keluar dari bukaan lepas dan disegarkan di latar, membuka folder tidak lagi menunggu imbasan storan, gambar kecil disimpan antara bukaan, dan bilangan item folder keluar sebelum saiznya"
   ]
 }
