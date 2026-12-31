@@ -1,5 +1,7 @@
---- a/kernel/power/suspend.c	2026-12-29 22:49:49.949949036 +0000
-+++ b/kernel/power/suspend.c	2026-12-29 22:49:49.972448687 +0000
+diff --git a/kernel/power/suspend.c b/kernel/power/suspend.c
+index 26ee3098e..71f80e099 100644
+--- a/kernel/power/suspend.c
++++ b/kernel/power/suspend.c
 @@ -32,6 +32,8 @@
  #include <linux/compiler.h>
  #include <linux/moduleparam.h>
@@ -9,7 +11,7 @@
  
  #include "power.h"
  
-@@ -555,6 +557,43 @@
+@@ -555,6 +557,48 @@ static void suspend_finish(void)
  	pm_restore_console();
  }
  
@@ -19,7 +21,11 @@
 + * sync runs in a worker; if it takes too long the suspend attempt is given
 + * up, the blocked tasks are logged and the phone stays awake.
 + */
-+#define CUSROM_SYNC_TIMEOUT	(20 * HZ)
++/*
++ * The longest of some 860 logged syncs took 0.9 s. When one got stuck the log
++ * itself stopped reaching storage soon after: report while it can be saved.
++ */
++#define CUSROM_SYNC_TIMEOUT	(4 * HZ)
 +
 +static DECLARE_COMPLETION(cusrom_sync_done);
 +static bool cusrom_sync_stuck;	/* under system_transition_mutex */
@@ -46,6 +52,7 @@
 +	cusrom_sync_stuck = true;
 +	pr_err("CusRom: filesystem sync stuck, suspend aborted\n");
 +	show_state_filter(TASK_UNINTERRUPTIBLE);
++	pr_err("CusRom: filesystem sync stuck, end of blocked tasks\n");
 +	return -EBUSY;
 +}
 +#endif
@@ -53,7 +60,7 @@
  /**
   * enter_state - Do common work needed to enter system sleep state.
   * @state: System sleep state to enter.
-@@ -587,7 +626,9 @@
+@@ -587,7 +631,9 @@ static int enter_state(suspend_state_t state)
  #ifndef CONFIG_SUSPEND_SKIP_SYNC
  	trace_suspend_resume(TPS("sync_filesystems"), 0, true);
  	pr_info("Syncing filesystems ... ");

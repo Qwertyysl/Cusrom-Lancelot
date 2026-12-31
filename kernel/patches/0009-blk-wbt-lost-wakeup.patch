@@ -1,0 +1,71 @@
+diff --git a/block/blk-wbt.c b/block/blk-wbt.c
+index 880a41add..5fc275ac4 100644
+--- a/block/blk-wbt.c
++++ b/block/blk-wbt.c
+@@ -513,9 +513,16 @@ static int wbt_wake_function(struct wait_queue_entry *curr, unsigned int mode,
+ 	if (!rq_wait_inc_below(data->rqw, get_limit(data->rwb, data->rw)))
+ 		return -1;
+ 
++	/*
++	 * CusRom: wake before unhooking. The waiter leaves as soon as it sees
++	 * the entry gone, and data lives on its stack (e972b08b91ef).
++	 */
+ 	data->got_token = true;
+-	list_del_init(&curr->entry);
++	smp_wmb();
+ 	wake_up_process(data->task);
++	__list_del_entry(&curr->entry);
++	curr->entry.prev = &curr->entry;
++	smp_store_release(&curr->entry.next, &curr->entry);
+ 	return 1;
+ }
+ 
+@@ -540,13 +547,28 @@ static void __wbt_wait(struct rq_wb *rwb, enum wbt_flags wb_acct,
+ 		.rw = rw,
+ 	};
+ 	bool has_sleeper;
++	unsigned long irqf;
+ 
+ 	has_sleeper = wq_has_sleeper(&rqw->wait);
+ 	if (!has_sleeper && rq_wait_inc_below(rqw, get_limit(rwb, rw)))
+ 		return;
+ 
+-	prepare_to_wait_exclusive(&rqw->wait, &data.wq, TASK_UNINTERRUPTIBLE);
++	/*
++	 * CusRom: has_sleeper above may be stale: the sleeper and the last IO in
++	 * flight can both be gone before we are queued, and nobody is left to
++	 * wake us. Decide again under the queue lock: whoever is first in line
++	 * tries for itself (545fbd0775ba, 11c7aa0ddea8; open coded so that the
++	 * return type of prepare_to_wait_exclusive() stays as modules know it).
++	 */
++	spin_lock_irqsave(&rqw->wait.lock, irqf);
++	data.wq.flags |= WQ_FLAG_EXCLUSIVE;
++	has_sleeper = waitqueue_active(&rqw->wait);
++	__add_wait_queue_entry_tail(&rqw->wait, &data.wq);
++	set_current_state(TASK_UNINTERRUPTIBLE);
++	spin_unlock_irqrestore(&rqw->wait.lock, irqf);
++
+ 	do {
++		/* paired with the barrier in set_current_state() */
+ 		if (data.got_token)
+ 			break;
+ 
+@@ -559,6 +581,7 @@ static void __wbt_wait(struct rq_wb *rwb, enum wbt_flags wb_acct,
+ 			 * which means we now have two. Put our local token
+ 			 * and wake anyone else potentially waiting for one.
+ 			 */
++			smp_rmb();
+ 			if (data.got_token)
+ 				wbt_rqw_done(rwb, rqw, wb_acct);
+ 			break;
+@@ -571,7 +594,9 @@ static void __wbt_wait(struct rq_wb *rwb, enum wbt_flags wb_acct,
+ 		} else
+ 			io_schedule();
+ 
+-		has_sleeper = false;
++		/* woken without a token: keep waiting for one, and really sleep */
++		has_sleeper = true;
++		set_current_state(TASK_UNINTERRUPTIBLE);
+ 	} while (1);
+ 
+ 	finish_wait(&rqw->wait, &data.wq);

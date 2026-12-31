@@ -57,6 +57,15 @@ final class BlackBoxFile {
         }
     }
 
+    static boolean has(byte[] b, int len, byte[] w) {
+        for (int i = 0; i + w.length <= len; i++) {
+            int j = 0;
+            while (j < w.length && b[i + j] == w[j]) j++;
+            if (j == w.length) return true;
+        }
+        return false;
+    }
+
     void note(String s) {
         byte[] b = ("\n##### " + s + "\n").getBytes(StandardCharsets.UTF_8);
         write(b, 0, b.length);

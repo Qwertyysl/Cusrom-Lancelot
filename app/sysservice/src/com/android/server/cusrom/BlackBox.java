@@ -41,6 +41,9 @@ final class BlackBox {
     static final File DIR = new File("/data/system/cusrom/bb");
     private static final long BEAT_MS = 4000, STALL_MS = 8000, SYNC_ON = 5000, SYNC_OFF = 30000;
 
+    /** Ditulis oleh kernel/patches/0007 di awal dan akhir senarai tugas tersekat. */
+    private static final byte[] SYNC_STUCK = "CusRom: filesystem sync stuck".getBytes();
+
     private final Context ctx;
     private final Handler handler;
     private volatile Session cur;
@@ -105,7 +108,7 @@ final class BlackBox {
         HandlerThread disp;
         volatile boolean stop;
         volatile long mainAt, dispAt, sfAt;
-        volatile boolean sfBusy;
+        volatile boolean sfBusy, saving;
 
         Session(BlackBoxFile f) { file = f; }
 
@@ -147,7 +150,10 @@ final class BlackBox {
                         BlackBoxFile.Lines ls = file.lines();
                         try (InputStream in = p.getInputStream()) {
                             int r;
-                            while (!stop && (r = in.read(b)) > 0) ls.write(b, r);
+                            while (!stop && (r = in.read(b)) > 0) {
+                                ls.write(b, r);
+                                if (BlackBoxFile.has(b, r, SYNC_STUCK)) urgent();
+                            }
                         }
                     } catch (Throwable t) {
                         if (!stop) Slog.w(TAG, n, t);
@@ -158,6 +164,19 @@ final class BlackBox {
                         }
                     }
                     if (!stop) SystemClock.sleep(10000);
+                }
+            });
+        }
+
+        /** Kernel melapor storan tersekat: simpan sekarang, sebelum storan dalaman turut terhenti. */
+        private void urgent() {
+            if (saving) return;
+            saving = true;
+            thread("segera", () -> {
+                try {
+                    for (int i = 0; i < 4; i++) { SystemClock.sleep(250); file.sync(); }
+                } finally {
+                    saving = false;
                 }
             });
         }
