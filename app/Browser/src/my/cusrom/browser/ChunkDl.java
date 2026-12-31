@@ -7,7 +7,6 @@ import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
@@ -35,6 +34,8 @@ final class ChunkDl {
     static final long BASELINE_MS = 1500;
     private static final long STALL_FAIL_MS = 3 * 60_000L;
     private static final int HARD_FAILS = 30;
+    /** Kepingan berturutan dalam satu permintaan (hingga 64 MB): sambungan yang sudah laju tidak dibuang setiap 4 MB. */
+    private static final int SPAN = 16;
     private static final long WINDOW_MS = 5000, SLOW_ABS = 256L << 10;
 
     static final byte W_IDLE = 0, W_CONNECT = 1, W_RECV = 2, W_WAIT = 3, W_DONE = 4;
@@ -73,7 +74,8 @@ final class ChunkDl {
 
     private int n;
     private volatile boolean[] busy = new boolean[0];
-    private final ConcurrentLinkedQueue<Integer> queue = new ConcurrentLinkedQueue<>();
+    /** Kepingan yang belum diambil pekerja dan belum siap. Dikunci dengan `free`. */
+    private final java.util.BitSet free = new java.util.BitSet();
     private final AtomicInteger active = new AtomicInteger(), hardFails = new AtomicInteger();
     private volatile long lastProgressAt;
 
@@ -285,7 +287,7 @@ final class ChunkDl {
         long have = 0;
         for (int i = 0; i < n; i++) {
             have += got.get(i);
-            if (got.get(i) < len(i)) queue.add(i);
+            if (got.get(i) < len(i)) free.set(i);
         }
         done.set(have);
         lastProgressAt = System.currentTimeMillis();
@@ -331,12 +333,43 @@ final class ChunkDl {
         return true;
     }
 
+    /**
+     * Kepingan untuk pekerja yang menganggur: dalam lompang kosong terpanjang. Jika kepingan sebelum lompang itu sedang
+     * dimuat turun, pekerjanya akan sampai ke situ sendiri, jadi mula dari tengah.
+     */
+    private int take() {
+        synchronized (free) {
+            int best = -1, size = 0;
+            for (int a = free.nextSetBit(0); a >= 0; ) {
+                int b = free.nextClearBit(a);
+                boolean after = a > 0 && busy[a - 1];
+                int l = after ? (b - a + 1) / 2 : b - a;
+                if (l > size) { size = l; best = after ? b - l : a; }
+                a = free.nextSetBit(b);
+            }
+            if (best >= 0) { free.clear(best); busy[best] = true; }
+            return best;
+        }
+    }
+
+    /** Sambung terus ke kepingan seterusnya pada sambungan yang sama; false = sudah diambil, siap atau di luar permintaan. */
+    private boolean next(int idx, int last, int w) {
+        synchronized (free) {
+            busy[idx] = false;
+            if (idx >= last || !free.get(idx + 1) || got.get(idx + 1) != 0) return false;
+            free.clear(idx + 1);
+            busy[idx + 1] = true;
+            wChunk[w] = idx + 1;
+            return true;
+        }
+    }
+
     private void work(int w) throws Exception {
         int backoff = 0, fails = 0;
         try {
             while (!cancelled && error == null) {
-                Integer idx = queue.poll();
-                if (idx == null) {
+                int idx = take();
+                if (idx < 0) {
                     if (active.get() == 0) return;
                     wState[w] = W_IDLE;
                     wChunk[w] = -1;
@@ -344,7 +377,6 @@ final class ChunkDl {
                     continue;
                 }
                 active.incrementAndGet();
-                busy[idx] = true;
                 wChunk[w] = idx;
                 wState[w] = W_CONNECT;
                 try {
@@ -354,9 +386,9 @@ final class ChunkDl {
                     hardFails.set(0);
                     wErr[w] = null;
                 } catch (Throwable t) {
-                    busy[idx] = false;
+                    int c = wChunk[w];
                     wChunk[w] = -1;
-                    queue.add(idx);   // kepingan dipulangkan; bait separa kekal
+                    synchronized (free) { busy[c] = false; if (got.get(c) < len(c)) free.set(c); }   // kepingan dipulangkan; bait separa kekal
                     retries.incrementAndGet();
                     wRetries[w]++;
                     int code = t instanceof HttpError ? ((HttpError) t).code : 0;
@@ -377,7 +409,7 @@ final class ChunkDl {
                     if (System.currentTimeMillis() - lastProgressAt > STALL_FAIL_MS) throw t;
                     sleep(Math.min(20000L, 500L << backoff));
                 } finally {
-                    busy[idx] = false;
+                    if (wChunk[w] >= 0) busy[wChunk[w]] = false;
                     active.decrementAndGet();
                 }
             }
@@ -406,10 +438,13 @@ final class ChunkDl {
         }
     }
 
-    /** Satu permintaan Range untuk baki kepingan, dengan sambungan baharu. */
+    /** Satu permintaan Range untuk baki kepingan dan kepingan kosong selepasnya, dengan sambungan baharu. */
     private void fetch(int idx, int w) throws IOException {
-        long p = start(idx) + got.get(idx), end = start(idx) + len(idx) - 1;
-        if (p > end) return;
+        long p = start(idx) + got.get(idx);
+        if (got.get(idx) >= len(idx)) return;
+        int last = idx;
+        synchronized (free) { while (last + 1 < n && last - idx < SPAN - 1 && free.get(last + 1) && got.get(last + 1) == 0) last++; }
+        long end = start(last) + len(last) - 1, stop = start(idx) + len(idx);
         String u = wUrl[w] != null ? wUrl[w] : finalUrl;
         HttpURLConnection h = connect(u, w, "bytes=" + p + "-" + end);
         try {
@@ -426,7 +461,7 @@ final class ChunkDl {
                 ByteBuffer bb = ByteBuffer.wrap(buf);
                 long winAt = System.currentTimeMillis(), winFrom = p, first = -1;
                 int r;
-                while (!cancelled && p <= end && (r = in.read(buf, 0, (int) Math.min(buf.length, end - p + 1))) > 0) {
+                while (!cancelled && p < stop && (r = in.read(buf, 0, (int) Math.min(buf.length, stop - p))) > 0) {
                     bb.clear().limit(r);
                     long at = p;
                     while (bb.hasRemaining()) at += out.write(bb, at);
@@ -443,9 +478,10 @@ final class ChunkDl {
                         winAt = now;
                         winFrom = p;
                     }
+                    if (p == stop && next(idx, last, w)) stop = start(++idx) + len(idx);
                 }
             }
-            if (!cancelled && p <= end) throw new IOException("sambungan tamat awal");
+            if (!cancelled && p < stop) throw new IOException("sambungan tamat awal");
         } finally {
             h.disconnect();
         }

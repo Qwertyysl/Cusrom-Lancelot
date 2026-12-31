@@ -37,7 +37,7 @@ public final class Tugas extends Service {
         long id;
         final long[] st = new long[9];
         boolean jeda;
-        private long t0, b0;
+        private long t0, b0, mula;
         double laju;
 
         Kerja(int op, List<String> dari, String ke, int pilih, String tajuk) {
@@ -119,7 +119,7 @@ public final class Tugas extends Service {
         if (kini == null) return;
         wl.acquire(6 * 3600_000L);
         kini.id = Rs.mula(kini.op, Rs.b(kini.dari), Rs.b(kini.ke == null ? "" : kini.ke), kini.pilih);
-        kini.t0 = SystemClock.elapsedRealtime();
+        kini.t0 = kini.mula = SystemClock.elapsedRealtime();
         Log.i(TAG, "mula " + kini.op + " " + kini.dari.size());
         h.removeCallbacks(detik);
         h.postDelayed(detik, 60);
@@ -153,8 +153,10 @@ public final class Tugas extends Service {
         List<String> imbas = new ArrayList<>();
         for (String p : new String(Rs.teks(k.id, 2), StandardCharsets.UTF_8).split("\0")) if (!p.isEmpty()) imbas.add(p);
         if (k.op == Rs.PINDAH || k.op == Rs.PADAM) imbas.addAll(k.dari);
+        String cara = new String(Rs.teks(k.id, 3), StandardCharsets.UTF_8);
+        long ms = Math.max(1, SystemClock.elapsedRealtime() - k.mula);
         Rs.kawal(k.id, 3);
-        Log.i(TAG, "tamat op=" + k.op + " tahap=" + k.st[0] + " fail=" + k.st[3] + " bait=" + k.st[1] + " gagal=" + k.st[5] + (ralat.isEmpty() ? "" : " " + ralat));
+        Log.i(TAG, "tamat op=" + k.op + " tahap=" + k.st[0] + " fail=" + k.st[3] + " bait=" + k.st[1] + " ms=" + ms + " MBs=" + k.st[1] / ms / 100 / 10f + " cara=" + cara + " gagal=" + k.st[5] + (ralat.isEmpty() ? "" : " " + ralat));
         if (!imbas.isEmpty()) MediaScannerConnection.scanFile(this, imbas.toArray(new String[0]), null, null);
         String m;
         switch ((int) k.st[0]) {

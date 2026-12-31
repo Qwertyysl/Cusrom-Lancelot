@@ -36,7 +36,7 @@ public class VideoActivity extends Tool {
     private TextureView tv;
     private Surface surface;
     private MediaPlayer mp;
-    private boolean ready, mute;
+    private boolean ready, mute, smooth, avc;
     private int turn, side;
     private Trim trim;
     private TextView note;
@@ -77,7 +77,7 @@ public class VideoActivity extends Tool {
                     trim.length(i.dur);
                     if (getIntent().getBooleanExtra("small", false)) {
                         int s = Math.min(i.w, i.h);
-                        side = s > 720 ? 720 : 480;
+                        side = s >= 720 ? 720 : 480;
                     }
                     shape();
                     fillPanel();
@@ -189,6 +189,10 @@ public class VideoActivity extends Tool {
             if (s != 0 && s > own) continue;
             r.addView(u.pill(s == 0 ? getString(R.string.original) : s + "p", side == s, v -> { side = s; fillPanel(); }), gap(this));
         }
+        if (side != 0) {
+            if (info.fps > 33) r.addView(u.pill("30 fps", !smooth, v -> { smooth = !smooth; fillPanel(); }), gap(this));
+            if (Transcode.hevc()) r.addView(u.pill(getString(R.string.compat), avc, v -> { avc = !avc; fillPanel(); }), gap(this));
+        }
         note.setMinHeight(u.dp(24));
         c.addView(note, new LinearLayout.LayoutParams(-1, -2));
         panel.addView(c);
@@ -197,7 +201,7 @@ public class VideoActivity extends Tool {
 
     private void estimate() {
         if (info == null) return;
-        long d = trim.to() - trim.from(), bits = side == 0 ? info.bits : Transcode.rate(info, side) + (mute ? 0 : 160_000);
+        long d = trim.to() - trim.from(), bits = side == 0 ? info.bits : Transcode.rate(info, side, smooth ? 0 : 30, avc) + (mute || !info.audio ? 0 : 160_000);
         note.setText(Media.time(d / 1000) + "  ·  ~" + Formatter.formatShortFileSize(this, bits * d / 8_000_000L)
                 + (side == 0 ? "  ·  " + getString(trim.cut() ? R.string.no_loss_cut : R.string.no_loss) : ""));
     }
@@ -219,6 +223,8 @@ public class VideoActivity extends Tool {
         j.mute = mute;
         j.turn = turn;
         j.side = side;
+        j.fps = smooth ? 0 : 30;
+        j.avc = avc;
         new Thread(() -> {
             Uri o = null;
             boolean cut = false;
@@ -246,6 +252,7 @@ public class VideoActivity extends Tool {
                 o = null;
             }
             final Uri r = o;
+            final long n = o == null || j.side == 0 || it.size <= 0 ? 0 : Store.size(this, o);
             final boolean c = cut;
             ui.post(() -> {
                 running = false;
@@ -253,7 +260,8 @@ public class VideoActivity extends Tool {
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 busy(0, 0);
                 if (r == null) { if (!c) u.toast(R.string.not_saved); return; }
-                u.toast(R.string.saved);
+                if (n > 0) android.widget.Toast.makeText(this, getString(R.string.compressed, Formatter.formatShortFileSize(this, it.size), Formatter.formatShortFileSize(this, n)), android.widget.Toast.LENGTH_LONG).show();
+                else u.toast(R.string.saved);
                 setResult(RESULT_OK, new Intent().setData(r));
                 finish();
             });

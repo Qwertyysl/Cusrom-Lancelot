@@ -55,10 +55,11 @@ for i in range(18):
     im.save(f'pemandangan{i:02d}.jpg', quality=88, exif=e)
 PY
 "$FF" -v error -y -f lavfi -i testsrc2=size=1920x1080:rate=30:duration=6 -f lavfi -i sine=440:duration=6 -c:v libx264 -preset ultrafast -b:v 12M -g 30 -pix_fmt yuv420p -c:a aac klip.mp4 || exit 1
+"$FF" -v error -y -f lavfi -i testsrc2=size=1280x720:rate=60:duration=4 -f lavfi -i sine=440:duration=4 -c:v libx264 -preset ultrafast -b:v 12M -g 60 -pix_fmt yuv420p -c:a aac laju60.mp4 || exit 1
 cd - >/dev/null
 sh mkdir -p /sdcard/DCIM/Camera /sdcard/Pictures/Percutian
 timeout 120 "$ADB" push /tmp/g/pemandangan*.jpg /sdcard/Pictures/Percutian/ | tail -1
-timeout 120 "$ADB" push /tmp/g/orang.jpg /tmp/g/klip.mp4 /sdcard/DCIM/Camera/ | tail -1
+timeout 120 "$ADB" push /tmp/g/orang.jpg /tmp/g/klip.mp4 /tmp/g/laju60.mp4 /sdcard/DCIM/Camera/ | tail -1
 sh content call --uri content://media --method scan_volume --arg external_primary >/dev/null; sleep 4
 
 # id <images|video> <nama fail>
@@ -167,6 +168,22 @@ tarik video _720p /tmp/g/v720.mp4 && { "$FF" -hide_banner -i /tmp/g/v720.mp4 2>&
   grep -q 1280x720 /tmp/g/i && grep -q Audio /tmp/g/i && grep -qE "00:00:0[56]" /tmp/g/i || gagal "video 720p salah"
   "$FF" -v error -y -ss 3 -i /tmp/g/v720.mp4 -frames:v 1 /tmp/g/f.png && python3 -c "
 from PIL import Image,ImageStat; a=Image.open('/tmp/g/f.png').convert('RGB'); s=ImageStat.Stat(a).stddev; print('bingkai',s); assert min(s)>30" || gagal "bingkai video kosong"; }
+L60=$(id video laju60.mp4); LAJU="-d content://media/external/video/media/$L60 -t video/mp4"
+# <nama> <kodek dijangka>: 60 fps -> 30 fps, bunyi kekal, masa penuh
+semak60() {
+  "$FF" -hide_banner -i "$1" 2>&1 | tee /tmp/g/i | grep -E "Duration|Stream"; ls -l "$1"
+  local n; n=$("$FF" -hide_banner -i "$1" -map 0:v -f null - 2>&1 | tr '\r' '\n' | grep -oE "frame= *[0-9]+" | tail -1 | tr -dc 0-9); echo "bingkai $n"
+  grep -q "Video: $2" /tmp/g/i && grep -q Audio /tmp/g/i && grep -qE "00:00:0[34]" /tmp/g/i && [ "${n:-0}" -ge 110 ] && [ "$n" -le 125 ] || gagal "mampatan 60 fps ($2) salah"
+}
+echo "== mampat 60 fps, H.264"
+buka "$G/.VideoActivity $LAJU --ez small true"; sleep 8; gambar video60; tekan Save 1
+tarik video laju60_720p /tmp/g/l264.mp4 && semak60 /tmp/g/l264.mp4 h264
+echo "== mampat 60 fps, HEVC"      # pengekod perisian: hanya membuktikan laluan HEVC, bukan kelajuan cip
+sh content delete --uri content://media/external/video/media --where "\"_display_name like 'laju60_720p%'\"" >/dev/null 2>&1
+sh am force-stop $G; sh setprop log.tag.GalUjiHevc VERBOSE
+buka "$G/.VideoActivity $LAJU --ez small true"; sleep 8; gambar video60_hevc; tekan Save 1
+tarik video laju60_720p /tmp/g/l265.mp4 && semak60 /tmp/g/l265.mp4 hevc
+sh am force-stop $G; sh setprop log.tag.GalUjiHevc INFO
 buka "$G/.VideoActivity $KLIP"; sleep 6; tekan Mute 1; tekan Save 1
 tarik video klip_edit /tmp/g/senyap.mp4 && { "$FF" -hide_banner -i /tmp/g/senyap.mp4 2>&1 | tee /tmp/g/i | grep -E "Duration|Stream"
   grep -q 1920x1080 /tmp/g/i && ! grep -q Audio /tmp/g/i || gagal "salinan senyap salah"; }

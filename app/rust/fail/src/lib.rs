@@ -1,6 +1,7 @@
 //! JNI pengurus fail. Kerja panjang berjalan pada thread Rust; Java meninjau `Rs.status`.
 //! Laluan dihantar sebagai bait mentah (dipisah NUL), bukan UTF-8 ubah suai Java.
 pub mod enjin;
+pub mod zipselari;
 
 use enjin::{Dasar, Kerja, RALAT};
 use jni::objects::{JByteArray, JClass, JLongArray};
@@ -67,12 +68,13 @@ pub extern "system" fn Java_my_cusrom_files_Rs_status(env: JNIEnv, _: JClass, id
     env.set_long_array_region(&o, 0, &v).is_ok().into()
 }
 
-/// apa: 0 fail semasa, 1 ralat pertama, 2 hasil.
+/// apa: 0 fail semasa, 1 ralat pertama, 2 hasil, 3 cara salin.
 #[no_mangle]
 pub extern "system" fn Java_my_cusrom_files_Rs_teks<'a>(env: JNIEnv<'a>, _: JClass, id: jlong, apa: jint) -> JByteArray<'a> {
     let v = ambil(id).and_then(|k| Some(match apa {
         0 => k.kini.lock().ok()?.clone().into_bytes(),
         1 => k.ralat.lock().ok()?.clone().into_bytes(),
+        3 => ["-", "kernel", "baca/tulis"][k.cara.load(Relaxed).min(2) as usize].into(),
         _ => k.hasil.lock().ok()?.clone(),
     })).unwrap_or_default();
     env.byte_array_from_slice(&v).unwrap_or_default()

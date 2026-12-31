@@ -6,7 +6,8 @@
 use std::collections::HashSet;
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufWriter, Read, Write};
+use crate::zipselari;
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -19,6 +20,11 @@ use std::time::Duration;
 const KECIL: u64 = 1 << 20;
 const PEKERJA: usize = 4;
 const POTONG: usize = 4 << 20;
+/// Pindah fail sebesar ini menulis ke storan sambil menyalin, bukan sekali gus di hujung.
+const SIRAM: u64 = 64 << 20;
+
+/// Teras untuk kerja mampat: tinggalkan sekurang-kurangnya dua untuk sistem.
+fn teras() -> usize { std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).clamp(2, 6) }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Dasar { DuaDua, Ganti, Langkau }
@@ -32,7 +38,7 @@ impl From<io::Error> for Gagal {
     }
 }
 
-type Res<T> = Result<T, Gagal>;
+pub type Res<T> = Result<T, Gagal>;
 
 pub const IMBAS: u8 = 0;
 pub const JALAN: u8 = 1;
@@ -61,11 +67,13 @@ pub struct Kerja {
     pub temui: AtomicU64,
     /// Perubahan yang tidak boleh diundur (rename, ganti, padam): "batal" tidak bermaksud "tiada yang berubah".
     pub kekal: AtomicU64,
+    /// Cara bait disalin: 1 = dalam kernel, 2 = baca/tulis (untuk log).
+    pub cara: AtomicU8,
     cipta: Mutex<Vec<(PathBuf, bool)>>,
 }
 
 impl Kerja {
-    fn semak(&self) -> Res<()> {
+    pub(crate) fn semak(&self) -> Res<()> {
         while self.jeda.load(Relaxed) && !self.batal.load(Relaxed) { std::thread::sleep(Duration::from_millis(60)); }
         if self.batal.load(Relaxed) { Err(Gagal::Batal) } else { Ok(()) }
     }
@@ -196,29 +204,39 @@ pub fn salin(k: &Kerja, sumber: &[PathBuf], ke: &Path, dasar: Dasar, pindah: boo
     }
     butir.sort_by_key(|b| b.saiz >= KECIL);
     let had = butir.partition_point(|b| b.saiz < KECIL);
-    let jadi: Vec<AtomicBool> = butir.iter().map(|_| AtomicBool::new(false)).collect();
+    let jadi: Vec<Mutex<Option<PathBuf>>> = butir.iter().map(|_| Mutex::new(None)).collect();
     let satu = |i: usize| -> Res<()> {
         let b = &butir[i];
         k.semak()?;
         k.sebut(&b.dari);
         match salin_satu(k, b, dasar, pindah) {
-            Ok(ok) => { jadi[i].store(ok, Release); k.fail.fetch_add(1, Relaxed); Ok(()) }
+            Ok(t) => { *jadi[i].lock().unwrap() = t; k.fail.fetch_add(1, Relaxed); Ok(()) }
             Err(Gagal::Lain(e)) => { k.catat(&b.dari, &e); Ok(()) }
             Err(e) => Err(e),
         }
     };
-    serentak(had, &satu)?;
+    serentak(PEKERJA, had, &satu)?;
     for i in had..butir.len() { satu(i)?; }
     k.semak()?;
     for (_, t) in &lambat { if !pindah && ada(t) { k.hasilkan(t); } }
     if !pindah { return Ok(()); }
+    // isi setiap salinan mesti sampai ke storan sebelum asalnya dibuang. Dibuat selepas semua disalin: kernel sudah menulis
+    // kebanyakannya di belakang, jadi jauh lebih cepat daripada menunggu selepas setiap fail kecil.
+    serentak(PEKERJA, butir.len(), &|i| {
+        k.semak()?;
+        let mut t = jadi[i].lock().unwrap();
+        if let Some(p) = t.as_ref().filter(|_| !butir[i].pautan) {
+            if let Err(e) = File::open(p).and_then(|f| f.sync_all()) { k.catat(p, &e); *t = None; }
+        }
+        Ok(())
+    })?;
     // semua salinan sudah selamat pada storan tujuan: barulah asal dibuang
     k.tahap.store(KEMAS, SeqCst);
     // nama fail juga mesti berada di cakera, bukan isinya sahaja
     for d in dir.iter().map(|x| x.1.as_path()).chain([tuju.as_path()]) { if let Ok(f) = File::open(d) { let _ = f.sync_all(); } }
     for (_, t) in &lambat { if ada(t) { k.hasilkan(t); } }
-    let _ = serentak(butir.len(), &|i| {
-        if jadi[i].load(Acquire) { if let Err(e) = fs::remove_file(&butir[i].dari) { k.catat(&butir[i].dari, &e); } }
+    let _ = serentak(PEKERJA, butir.len(), &|i| {
+        if jadi[i].lock().unwrap().is_some() { if let Err(e) = fs::remove_file(&butir[i].dari) { k.catat(&butir[i].dari, &e); } }
         Ok(())
     });
     for (s, _) in dir.iter().rev() { let _ = fs::remove_dir(s); }   // kekal jika masih ada isi yang gagal atau dilangkau
@@ -266,9 +284,9 @@ fn senarai(k: &Kerja, s: &Path, t: &Path, dir: &mut Vec<(PathBuf, PathBuf)>, f: 
 }
 
 /// Jalankan `f(0..n)` pada beberapa thread; ralat pertama menghentikan semua.
-fn serentak(n: usize, f: &(dyn Fn(usize) -> Res<()> + Sync)) -> Res<()> {
+fn serentak(teras: usize, n: usize, f: &(dyn Fn(usize) -> Res<()> + Sync)) -> Res<()> {
     let (i, r) = (AtomicUsize::new(0), Mutex::new(Ok(())));
-    std::thread::scope(|s| for _ in 0..PEKERJA.min(n) {
+    std::thread::scope(|s| for _ in 0..teras.min(n) {
         s.spawn(|| loop {
             let j = i.fetch_add(1, Relaxed);
             if j >= n { break; }
@@ -312,14 +330,14 @@ impl Sementara {
 }
 impl Drop for Sementara { fn drop(&mut self) { if !self.siap { self.f = None; let _ = fs::remove_file(&self.p); } } }
 
-/// true = salinan lengkap; false = dilangkau.
-fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<bool> {
+/// Laluan salinan yang lengkap; None = dilangkau.
+fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<Option<PathBuf>> {
     let mut ganti = false;
     if let Ok(m) = fs::symlink_metadata(&b.ke) {
         if dasar == Dasar::Langkau || sama(&m, &fs::symlink_metadata(&b.dari)?) {
             k.langkau.fetch_add(1, Relaxed);
             k.bait.fetch_add(b.saiz, Relaxed);
-            return Ok(false);
+            return Ok(None);
         }
         ganti = dasar == Dasar::Ganti && !m.is_dir();
     }
@@ -327,7 +345,7 @@ fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<bool> {
         let t = if ganti { fs::remove_file(&b.ke)?; k.kekal.fetch_add(1, Relaxed); b.ke.clone() } else { unik(&b.ke) };
         std::os::unix::fs::symlink(fs::read_link(&b.dari)?, &t)?;
         k.dicipta(&t, false);
-        return Ok(true);
+        return Ok(Some(t));
     }
     let a = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(&b.dari)?;
     let m = a.metadata()?;
@@ -335,17 +353,26 @@ fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<bool> {
     let z = s.f.as_ref().unwrap();
     // SAFETY: panggilan nasihat pada fd yang hidup.
     unsafe { libc::posix_fadvise(a.as_raw_fd(), 0, 0, libc::POSIX_FADV_SEQUENTIAL); }
-    let n = alir(k, &a, z)?;
+    let n = if kekal && b.saiz >= SIRAM { siram(k, &a, z)? } else { alir(k, &a, z, &|_| ())? };
     let m2 = a.metadata()?;
     if n != m.len() || z.metadata()?.len() != n || (m2.len(), m2.mtime(), m2.mtime_nsec()) != (m.len(), m.mtime(), m.mtime_nsec()) { return Err(Gagal::Lain("fail berubah semasa disalin".into())); }
     if let Ok(t) = m.modified() { let _ = z.set_modified(t); }
-    if kekal { z.sync_all()?; }
     let t = s.jadi(&b.ke, ganti)?;
     if ganti { k.kekal.fetch_add(1, Relaxed); } else { k.dicipta(&t, false); }
-    Ok(true)
+    Ok(Some(t))
 }
 
-fn alir(k: &Kerja, a: &File, z: &File) -> Res<u64> {
+/// Salin sambil thread kedua memaksa data ke storan: bar kemajuan tidak sampai ke hujung lalu tersekat menunggu kad SD.
+fn siram(k: &Kerja, a: &File, z: &File) -> Res<u64> {
+    std::thread::scope(|s| {
+        let (t, r) = std::sync::mpsc::sync_channel::<()>(1);
+        s.spawn(move || while r.recv().is_ok() { let _ = z.sync_data(); });
+        let lepas = std::cell::Cell::new(0);
+        alir(k, a, z, &|n| if n - lepas.get() >= SIRAM / 2 { lepas.set(n); let _ = t.try_send(()); })
+    })
+}
+
+fn alir(k: &Kerja, a: &File, z: &File, maju: &dyn Fn(u64)) -> Res<u64> {
     let mut n = 0u64;
     // dalam kernel jika sistem fail membenarkannya (reflink atau tanpa menyalin ke ruang app)
     loop {
@@ -358,8 +385,11 @@ fn alir(k: &Kerja, a: &File, z: &File) -> Res<u64> {
         }
         if r == 0 { if n > 0 { return Ok(n); } break; }   // 0 pada bait pertama: fail kosong, atau tidak disokong
         n += r as u64;
+        k.cara.store(1, Relaxed);
         k.bait.fetch_add(r as u64, Relaxed);
+        maju(n);
     }
+    k.cara.store(2, Relaxed);
     let (mut a, mut z) = (a, z);
     let mut p = vec![0u8; if n == 0 && a.metadata()?.len() < KECIL { 128 << 10 } else { POTONG / 4 }];
     loop {
@@ -368,6 +398,7 @@ fn alir(k: &Kerja, a: &File, z: &File) -> Res<u64> {
         z.write_all(&p[..r])?;
         n += r as u64;
         k.bait.fetch_add(r as u64, Relaxed);
+        maju(n);
     }
 }
 
@@ -377,7 +408,7 @@ pub fn padam(k: &Kerja, p: &[PathBuf]) -> Res<()> {
     for x in p { senarai(k, x, x, &mut d, &mut f)?; }
     k.jumlah_fail.store((f.len() + d.len()) as u64, Relaxed);
     k.tahap.store(JALAN, SeqCst);
-    serentak(f.len(), &|i| {
+    serentak(PEKERJA, f.len(), &|i| {
         k.semak()?;
         match fs::remove_file(&f[i].dari) { Ok(()) => { k.fail.fetch_add(1, Relaxed); k.kekal.fetch_add(1, Relaxed); } Err(e) => k.catat(&f[i].dari, &e) }
         Ok(())
@@ -403,33 +434,24 @@ pub fn zip(k: &Kerja, sumber: &[PathBuf], ke: &Path) -> Res<()> {
     k.jumlah_fail.store(f.len() as u64, Relaxed);
     k.tahap.store(JALAN, SeqCst);
     let s = Sementara::baharu(ke.parent().unwrap_or(Path::new("/")))?;
-    let ze = |e: zip::result::ZipError| match e { zip::result::ZipError::Io(e) => Gagal::from(e), e => Gagal::Lain(e.to_string()) };
-    let mut w = zip::ZipWriter::new(BufWriter::with_capacity(1 << 20, s.f.as_ref().unwrap()));
-    let o = zip::write::SimpleFileOptions::default();
-    for (_, t) in &d { w.add_directory(t.to_string_lossy(), o).map_err(ze)?; }
-    let mut p = vec![0u8; 256 << 10];
-    for b in &f {
-        k.semak()?;
-        k.sebut(&b.dari);
-        if b.pautan { k.langkau.fetch_add(1, Relaxed); continue; }
-        // dibuka sebelum entri dimulakan: fail yang tidak boleh dibaca tidak meninggalkan entri kosong
-        let mut a = match File::open(&b.dari) { Ok(a) => a, Err(e) => { k.catat(&b.dari, &e); continue; } };
-        let n = b.ke.to_string_lossy();
-        let mut o = o.compression_method(if mampat_lagi(&n) { zip::CompressionMethod::Deflated } else { zip::CompressionMethod::Stored }).large_file(b.saiz >= 0xF000_0000);
-        if let Some(t) = b.dari.metadata().ok().and_then(|m| masa_zip(m.mtime())) { o = o.last_modified_time(t); }
-        w.start_file(n, o).map_err(ze)?;
-        loop {
-            k.semak()?;
-            let r = a.read(&mut p)?;
-            if r == 0 { break; }
-            w.write_all(&p[..r])?;
-            k.bait.fetch_add(r as u64, Relaxed);
-        }
-        k.fail.fetch_add(1, Relaxed);
+    let mod_ = |p: &Path, asal: u32| fs::metadata(p).map_or((asal, None), |m| (m.mode(), masa_zip(m.mtime())));
+    let masa = |t: Option<zip::DateTime>| t.map_or((0, 0x21), |t| (t.timepart(), t.datepart()));
+    let mut m = Vec::with_capacity(d.len() + f.len());
+    for (s, t) in &d {
+        let (x, w) = mod_(s, 0o40755);
+        m.push(zipselari::Masuk { nama: t.to_string_lossy().into_owned() + "/", saiz: 0, mod_: x, masa: masa(w), padat: false });
     }
-    let mut b = w.finish().map_err(ze)?;
-    b.flush()?;
-    drop(b);
+    let f: Vec<Butir> = f.into_iter().filter(|b| { if b.pautan { k.langkau.fetch_add(1, Relaxed); } !b.pautan }).collect();
+    for b in &f {
+        let n = b.ke.to_string_lossy().into_owned();
+        let (x, w) = mod_(&b.dari, 0o100644);
+        m.push(zipselari::Masuk { saiz: b.saiz, mod_: x, masa: masa(w), padat: mampat_lagi(&n), nama: n });
+    }
+    zipselari::tulis(k, s.f.as_ref().unwrap(), 0, m, teras(), &|i| {
+        let b = &f[i - d.len()];
+        k.sebut(&b.dari);
+        File::open(&b.dari).map_err(|e| k.catat(&b.dari, &e)).ok()
+    })?;
     let t = s.jadi(ke, false)?;
     k.hasilkan(&t);
     Ok(())
@@ -449,7 +471,7 @@ pub fn unzip(k: &Kerja, dari: &Path, ke: &Path) -> Res<()> {
         zip::result::ZipError::UnsupportedArchive(s) if s.contains("assword") => Gagal::Lain("KATA_LALUAN".into()),
         e => Gagal::Lain(e.to_string()),
     };
-    let mut z = zip::ZipArchive::new(io::BufReader::with_capacity(256 << 10, File::open(dari)?)).map_err(ze)?;
+    let mut z = zip::ZipArchive::new(zipselari::Baca::baharu(File::open(dari)?)?).map_err(ze)?;
     let mut n = 0u64;
     for i in 0..z.len() { n = n.saturating_add(z.by_index_raw(i).map_err(ze)?.size()); }
     let ibu = ke.parent().unwrap_or(Path::new("/"));
@@ -460,11 +482,10 @@ pub fn unzip(k: &Kerja, dari: &Path, ke: &Path) -> Res<()> {
     let akar = unik(ke);
     fs::create_dir(&akar)?;
     k.dicipta(&akar, true);
-    let mut buat = HashSet::new();
-    let mut p = vec![0u8; 256 << 10];
+    let (mut buat, mut kerja) = (HashSet::new(), vec![]);
     for i in 0..z.len() {
         k.semak()?;
-        let mut e = z.by_index(i).map_err(ze)?;
+        let e = z.by_index_raw(i).map_err(ze)?;
         // laluan mutlak atau dengan ".." (zip slip) dan pautan simbolik tidak diekstrak
         let Some(rel) = e.enclosed_name().filter(|r| r.components().all(|c| matches!(c, Component::Normal(_)))) else {
             k.catat(Path::new(e.name()), &"laluan tidak selamat"); continue
@@ -478,24 +499,36 @@ pub fn unzip(k: &Kerja, dari: &Path, ke: &Path) -> Res<()> {
                 match fs::create_dir(&d) { Ok(()) => k.dicipta(&d, true), Err(_) if fs::symlink_metadata(&d).is_ok_and(|m| m.is_dir()) => (), Err(x) => return Err(x.into()) }
             }
         }
-        if e.is_dir() { k.fail.fetch_add(1, Relaxed); continue; }
-        k.sebut(&rel);
+        if e.is_dir() { k.fail.fetch_add(1, Relaxed); } else { kerja.push((i, rel, d)); }
+    }
+    // setiap pekerja membuka fail berlainan dengan kedudukan bacanya sendiri
+    let kolam = Mutex::new(Vec::<(zip::ZipArchive<zipselari::Baca>, Vec<u8>)>::new());
+    serentak(teras(), kerja.len(), &|j| {
+        k.semak()?;
+        let (i, rel, d) = &kerja[j];
+        let ambil = kolam.lock().unwrap().pop();
+        let (mut z, mut p) = ambil.unwrap_or_else(|| (z.clone(), vec![0u8; 256 << 10]));
+        let mut e = z.by_index(*i).map_err(ze)?;
+        k.sebut(rel);
         let had = e.size();
-        let s = Sementara::baharu(&d)?;
+        let s = Sementara::baharu(d)?;
         let (mut w, mut tulis) = (s.f.as_ref().unwrap(), 0u64);
         loop {
             k.semak()?;
-            let r = match e.read(&mut p) { Ok(r) => r, Err(x) => return Err(Gagal::Lain(format!("{}: {x}", nama(&rel)))) };   // rosak: undur semuanya
+            let r = match e.read(&mut p) { Ok(r) => r, Err(x) => return Err(Gagal::Lain(format!("{}: {x}", nama(rel)))) };   // rosak: undur semuanya
             if r == 0 { break; }
             tulis += r as u64;
-            if tulis > had { return Err(Gagal::Lain(format!("{}: saiz tidak sepadan", nama(&rel)))); }
+            if tulis > had { return Err(Gagal::Lain(format!("{}: saiz tidak sepadan", nama(rel)))); }
             w.write_all(&p[..r])?;
             k.bait.fetch_add(r as u64, Relaxed);
         }
-        let t = s.jadi(&akar.join(&rel), false)?;
+        drop(e);
+        let t = s.jadi(&akar.join(rel), false)?;
         k.dicipta(&t, false);
         k.fail.fetch_add(1, Relaxed);
-    }
+        kolam.lock().unwrap().push((z, p));
+        Ok(())
+    })?;
     k.hasilkan(&akar);
     Ok(())
 }

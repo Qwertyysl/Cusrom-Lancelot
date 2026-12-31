@@ -1,4 +1,5 @@
 use cusfail::enjin::*;
+use cusfail::zipselari;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -236,4 +237,43 @@ fn storan_penuh() {
     assert_eq!((t(&k), t(&z)), (PENUH, PENUH));
     assert_eq!(baca(&s), asal);
     assert!(isi.is_empty(), "{:?}", isi.iter().map(|x| &x.0).collect::<Vec<_>>());
+}
+
+/// Zip dari enjin selari dibaca semula oleh pembaca bebas (`unzip -t` jika ada) dan oleh enjin sendiri.
+#[test]
+fn zip_selari_banyak_blok() {
+    let b = Bilik::baharu("zips");
+    let s = b.0.join("s");
+    pokok(&s);
+    let teks: Vec<u8> = (0..700_000u32).flat_map(|i| format!("baris {i} \u{fc}\n").into_bytes()).collect();
+    fs::write(s.join("catatan.txt"), &teks).unwrap();                         // banyak blok, boleh dimampat
+    fs::write(s.join("tepat.txt"), &teks[..zipselari::BLOK * 2]).unwrap();     // tepat pada sempadan blok
+    fs::write(s.join("satu.txt"), &teks[..zipselari::BLOK]).unwrap();
+    fs::write(s.join("rawak.dat"), data(3 * zipselari::BLOK + 5, 9)).unwrap();  // tidak boleh dimampat: disimpan
+    let z = b.0.join("k.zip");
+    let k = jalan(|k| zip(k, &[s.clone()], &z));
+    assert_eq!((t(&k), k.gagal.load(Relaxed)), (SIAP, 0));
+    assert_eq!(k.bait.load(Relaxed), k.jumlah.load(Relaxed));
+    if let Ok(o) = std::process::Command::new("unzip").arg("-tq").arg(&z).output() { assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout)); }
+    assert!(fs::metadata(&z).unwrap().len() < 16 << 20);   // 12 MB rawak kekal, 13 MB teks mengecut
+    let k = jalan(|k| unzip(k, &z, &b.0.join("k")));
+    assert_eq!((t(&k), k.gagal.load(Relaxed)), (SIAP, 0));
+    assert_eq!(baca(&s), baca(&b.0.join("k/s")));
+}
+
+/// Entri melepasi kedudukan 4 GB (fail jarang: tiada cakera sebenar dipakai) mesti memakai zip64.
+#[test]
+fn zip64_selepas_4gb() {
+    let b = Bilik::baharu("zip64");
+    let (z, s) = (b.0.join("z.zip"), b.0.join("a.txt"));
+    let isi = b"isi zip64 ".repeat(200_000);
+    fs::write(&s, &isi).unwrap();
+    let f = fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&z).unwrap();
+    let m = |saiz| zipselari::Masuk { nama: format!("a{saiz}.txt"), saiz, mod_: 0o100644, masa: (0, 0x21), padat: true };
+    // saiz jangkaan 4 GB: kepala zip64 walaupun fail sebenar kecil
+    let k = jalan(|k| zipselari::tulis(k, &f, 5 << 30, vec![m(isi.len() as u64), m(1 << 32)], 3, &|_| fs::File::open(&s).ok()));
+    assert_eq!(t(&k), SIAP);
+    let mut a = ::zip::ZipArchive::new(zipselari::Baca::baharu(f).unwrap()).unwrap();
+    assert_eq!(a.len(), 2);
+    for i in 0..2 { let mut v = vec![]; std::io::Read::read_to_end(&mut a.by_index(i).unwrap(), &mut v).unwrap(); assert_eq!(v, isi); }
 }

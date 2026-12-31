@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
@@ -16,6 +17,9 @@ import android.opengl.EGLExt;
 import android.opengl.EGLSurface;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
+import android.system.Os;
+import android.system.OsConstants;
+import android.util.Log;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Surface;
@@ -27,7 +31,7 @@ import java.nio.FloatBuffer;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
-/** Potong dan mampat video: salin terus tanpa hilang kualiti, atau nyahkod -> GPU (kecilkan) -> kod semula H.264. */
+/** Potong dan mampat video: salin terus tanpa hilang kualiti, atau nyahkod -> GPU (kecilkan) -> kod semula dengan pengekod cip (HEVC, H.264 sebagai sandaran). */
 final class Transcode {
     static final class Stopped extends IOException { Stopped() { super("dibatalkan"); } }
 
@@ -41,6 +45,10 @@ final class Transcode {
         int turn;
         /** Sisi pendek baharu; 0 = salin terus. */
         int side;
+        /** Had bingkai sesaat; 0 = ikut asal. */
+        int fps;
+        /** H.264 untuk peranti lama, walaupun failnya lebih besar. */
+        boolean avc;
     }
 
     static final class Info { int w, h, rot, fps; long dur, bits; boolean audio; }
@@ -78,23 +86,98 @@ final class Transcode {
         } finally { x.release(); }
     }
 
-    /** Bitrate H.264 untuk sisi pendek ini; tidak pernah lebih daripada fail asal. */
-    static int rate(Info i, int side) {
-        double base = side >= 1080 ? 8e6 : side >= 720 ? 4e6 : 1.8e6;
-        double r = base * Math.min(2, Math.max(1, i.fps / 30.0));
-        return (int) (i.bits > 0 ? Math.min(r, i.bits * 0.9) : r);
+    private static final String HEVC = MediaFormat.MIMETYPE_VIDEO_HEVC, AVC = MediaFormat.MIMETYPE_VIDEO_AVC;
+    /** Pengekod HEVC pada cip; "" = tiada atau pernah gagal. Pengekod HEVC perisian terlalu perlahan untuk dipakai. */
+    private static volatile String hevc;
+
+    static boolean hevc() {
+        String n = hevc;
+        if (n == null) {
+            n = "";
+            for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                // CI tiada cip MediaTek: `setprop log.tag.GalUjiHevc VERBOSE` membenarkan pengekod perisian supaya laluan ini diuji
+                if (!i.isEncoder() || !i.isHardwareAccelerated() && !Log.isLoggable("GalUjiHevc", Log.VERBOSE)) continue;
+                for (String t : i.getSupportedTypes()) if (t.equalsIgnoreCase(HEVC) && n.isEmpty()) n = i.getName();
+            }
+            hevc = n;
+        }
+        return !n.isEmpty();
+    }
+
+    /** Saiz bingkai hasil. Sisi panjang digenapkan kepada 16: blok pengekod MediaTek. */
+    private static int[] size(Info i, int side) {
+        double k = Math.min(1, (double) side / Math.min(i.w, i.h));
+        if (k == 1) return new int[] {i.w & ~1, i.h & ~1};
+        int a = Math.max(16, (int) Math.round(Math.max(i.w, i.h) * k / 16) * 16);
+        return i.w >= i.h ? new int[] {a, side} : new int[] {side, a};
+    }
+
+    static int fps(Info i, int cap) { return cap > 0 ? Math.min(cap, i.fps) : i.fps; }
+
+    /** Kadar bit: 2.2 Mbps HEVC untuk 720p 30 fps, ikut piksel dan kadar bingkai; sentiasa di bawah fail asal. */
+    static int rate(Info i, int side, int cap, boolean avc) {
+        int[] z = size(i, side);
+        double r = 2.2e6 * Math.pow(z[0] * z[1] / 921600.0, 0.75) * Math.pow(Math.max(1, fps(i, cap) / 30.0), 0.5);
+        if (avc || !hevc()) r *= 1.6;
+        return (int) (i.bits > 0 ? Math.min(r, i.bits * 0.8) : r);
     }
 
     static void run(Context c, Job j, FileDescriptor out, Progress p) throws Exception {
+        if (j.side == 0) { mux(c, j, out, p, null); return; }
+        if (!j.avc && hevc()) {
+            try { mux(c, j, out, p, hevc); return; }
+            catch (Stopped e) { throw e; }
+            catch (Exception e) {
+                Log.w(Media.TAG, "HEVC gagal, guna H.264", e);
+                hevc = "";
+                Os.ftruncate(out, 0);
+                Os.lseek(out, 0, OsConstants.SEEK_SET);
+            }
+        }
+        mux(c, j, out, p, "");
+    }
+
+    /** codec: null = salin terus, "" = H.264, lain = nama pengekod HEVC. */
+    private static void mux(Context c, Job j, FileDescriptor out, Progress p, String codec) throws Exception {
         MediaMuxer m = new MediaMuxer(out, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         boolean ok = false;
         try {
-            if (j.side == 0) copy(c, j, m, p); else encode(c, j, m, p);
+            if (codec == null) copy(c, j, m, p); else encode(c, j, m, p, codec);
             ok = true;
         } finally {
             try { m.stop(); } catch (IllegalStateException e) { if (ok) throw e; }
             m.release();
         }
+    }
+
+    /** Pengekod yang sudah dikonfigurasi. Tetapan pilihan digugurkan satu demi satu jika pemandu menolaknya. */
+    private static MediaCodec encoder(String name, int w, int h, int fps, int rate) throws Exception {
+        Exception last = null;
+        for (int t = 0; t < 3; t++) {
+            MediaFormat o = MediaFormat.createVideoFormat(name.isEmpty() ? AVC : HEVC, w, h);
+            o.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            o.setInteger(MediaFormat.KEY_BIT_RATE, rate);
+            o.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+            o.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5);
+            if (t < 2) {
+                o.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);
+                o.setInteger(MediaFormat.KEY_PRIORITY, 1);   // bukan masa nyata: secepat yang cip mampu
+            }
+            if (t < 1 && name.isEmpty()) {
+                o.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh);
+                o.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel42);
+            }
+            MediaCodec e = name.isEmpty() ? MediaCodec.createEncoderByType(AVC) : MediaCodec.createByCodecName(name);
+            try {
+                e.configure(o, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                return e;
+            } catch (IllegalArgumentException | IllegalStateException x) {
+                e.release();
+                last = x;
+                Log.w(Media.TAG, "tetapan pengekod " + t + " ditolak: " + x);
+            }
+        }
+        throw last;
     }
 
     private static final int BUF = 4 << 20;
@@ -133,7 +216,7 @@ final class Transcode {
         } finally { x.release(); }
     }
 
-    private static void encode(Context c, Job j, MediaMuxer m, Progress p) throws Exception {
+    private static void encode(Context c, Job j, MediaMuxer m, Progress p, String codec) throws Exception {
         MediaExtractor x = new MediaExtractor(), ax = null;
         MediaCodec dec = null, enc = null;
         Gl gl = null;
@@ -142,16 +225,12 @@ final class Transcode {
             int v = track(x, "video/");
             MediaFormat f = x.getTrackFormat(v);
             Info in = info(c, j.uri, Store.size(c, j.uri));
-            double k = Math.min(1, (double) j.side / Math.min(in.w, in.h));
-            int w = (int) Math.round(in.w * k / 2) * 2, h = (int) Math.round(in.h * k / 2) * 2;
-            MediaFormat o = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h);
-            o.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            o.setInteger(MediaFormat.KEY_BIT_RATE, rate(in, j.side));
-            o.setInteger(MediaFormat.KEY_FRAME_RATE, in.fps);
-            o.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-            enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-            enc.configure(o, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            gl = new Gl(enc.createInputSurface(), w, h);
+            int[] z = size(in, j.side);
+            int w = z[0], h = z[1], rate = rate(in, j.side, j.fps, codec.isEmpty());
+            enc = encoder(codec, w, h, fps(in, j.fps), rate);
+            long t0 = System.nanoTime(), step = j.fps > 0 ? 1_000_000L / j.fps : 0, next = 0;
+            int seen = 0, kept = 0;
+            gl = new Gl(enc.createInputSurface(), w, h, w * 10 < in.w * 9);
             enc.start();
             f.setInteger(MediaFormat.KEY_ROTATION, 0);   // putaran kekal sebagai tag pada fail
             f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
@@ -190,17 +269,25 @@ final class Transcode {
                     int i = dec.dequeueOutputBuffer(bi, 0);
                     if (i >= 0) {
                         moved = true;
-                        boolean end = (bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0, show = bi.size > 0 && bi.presentationTimeUs >= j.from && bi.presentationTimeUs <= j.to;
+                        long t = bi.presentationTimeUs - j.from;
+                        boolean end = (bi.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0, show = bi.size > 0 && t >= 0 && bi.presentationTimeUs <= j.to;
+                        if (show) {
+                            seen++;
+                            p.at((float) t / Math.max(1, j.to - j.from));
+                            // ikut cap masa, bukan kadar yang ditulis dalam fail; kelonggaran suku bingkai untuk video yang tidak sekata
+                            if (step > 0) { if (t + step / 4 < next) show = false; else next = Math.max(next + step, t); }
+                        }
                         dec.releaseOutputBuffer(i, show);
-                        if (show) { gl.draw((bi.presentationTimeUs - j.from) * 1000); p.at((float) (bi.presentationTimeUs - j.from) / Math.max(1, j.to - j.from)); }
+                        if (show) { kept++; gl.draw(t * 1000); }
                         if (end) { enc.signalEndOfInputStream(); eos = true; }
                     } else if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) moved = true;
                 }
                 // Kosongkan SEMUA hasil pengekod sebelum bingkai seterusnya: jika penimbal keluarannya penuh, eglSwapBuffers
                 // menunggu selama-lamanya kerana thread ini juga yang perlu mengosongkannya.
                 while (!done) {
-                    int i = enc.dequeueOutputBuffer(bi, moved ? 0 : 5000);
+                    int i = enc.dequeueOutputBuffer(bi, moved ? 0 : 2000);
                     if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        Log.i(Media.TAG, "pengekod " + enc.getName() + " " + enc.getOutputFormat());
                         mv = m.addTrack(enc.getOutputFormat());
                         if (af != null) ma = m.addTrack(af);
                         m.start();
@@ -219,6 +306,9 @@ final class Transcode {
                 if (moved) idle = System.nanoTime(); else if (System.nanoTime() - idle > 10_000_000_000L) throw new IOException("kodek tergantung");
             }
             if (ma >= 0) audio(ax, ab, ai, m, ma, j, Long.MAX_VALUE);
+            long ms = Math.max(1, (System.nanoTime() - t0) / 1_000_000);
+            Log.i(Media.TAG, "mampat " + in.w + "x" + in.h + " -> " + w + "x" + h + " " + rate / 1000 + " kbps, bingkai " + kept + "/" + seen + ", " + ms + " ms, "
+                    + seen * 1000L / ms + " fps, " + (j.to - j.from) / 100 / ms / 10f + "x masa sebenar");
         } finally {
             if (dec != null) try { dec.stop(); } catch (IllegalStateException ignored) { } finally { dec.release(); }
             if (enc != null) try { enc.stop(); } catch (IllegalStateException ignored) { } finally { enc.release(); }
@@ -251,10 +341,11 @@ final class Transcode {
         final Surface input;
         private final HandlerThread th = new HandlerThread("gal-gl");
         private final Semaphore ready = new Semaphore(0);
-        private final int prog, uM;
+        private final int prog, uM, uD;
+        private final float dx, dy;
         private final float[] mtx = new float[16];
 
-        Gl(Surface target, int w, int h) throws IOException {
+        Gl(Surface target, int w, int h, boolean shrink) throws IOException {
             this.target = target;
             d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
             int[] v = new int[2];
@@ -269,13 +360,18 @@ final class Transcode {
             if (!EGL14.eglMakeCurrent(d, s, s, c)) throw new IOException("egl current");
             prog = GLES20.glCreateProgram();
             shader(GLES20.GL_VERTEX_SHADER, "attribute vec2 p;uniform mat4 m;varying vec2 t;void main(){gl_Position=vec4(p*2.0-1.0,0.0,1.0);t=(m*vec4(p,0.0,1.0)).xy;}");
-            shader(GLES20.GL_FRAGMENT_SHADER, "#extension GL_OES_EGL_image_external:require\nprecision mediump float;varying vec2 t;uniform samplerExternalOES s;void main(){gl_FragColor=texture2D(s,t);}");
+            shader(GLES20.GL_FRAGMENT_SHADER, "#extension GL_OES_EGL_image_external:require\nprecision highp float;varying vec2 t;uniform samplerExternalOES s;uniform vec4 d;void main(){gl_FragColor="
+                    // purata empat titik bila mengecil: tepi tidak bergerigi, jadi pengekod tidak membazir bit
+                    + (shrink ? "(texture2D(s,t+d.xy+d.zw)+texture2D(s,t+d.xy-d.zw)+texture2D(s,t-d.xy+d.zw)+texture2D(s,t-d.xy-d.zw))*0.25;}" : "texture2D(s,t);}"));
             GLES20.glBindAttribLocation(prog, 0, "p");
             GLES20.glLinkProgram(prog);
             int[] k = new int[1];
             GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, k, 0);
             if (k[0] == 0) throw new IOException("gl " + GLES20.glGetProgramInfoLog(prog));
             uM = GLES20.glGetUniformLocation(prog, "m");
+            uD = GLES20.glGetUniformLocation(prog, "d");
+            dx = 0.25f / w;
+            dy = 0.25f / h;
             GLES20.glUseProgram(prog);
             GLES20.glViewport(0, 0, w, h);
             GLES20.glGenTextures(1, k, 0);
@@ -311,6 +407,7 @@ final class Transcode {
             st.updateTexImage();
             st.getTransformMatrix(mtx);
             GLES20.glUniformMatrix4fv(uM, 1, false, mtx, 0);
+            GLES20.glUniform4f(uD, mtx[0] * dx, mtx[1] * dx, mtx[4] * dy, mtx[5] * dy);
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
             EGLExt.eglPresentationTimeANDROID(d, s, ns);
             if (!EGL14.eglSwapBuffers(d, s)) throw new IOException("egl swap");
