@@ -138,7 +138,7 @@ index 7c6af5edf..ec634f13e 100644
  	LCM_LOGI("[ft8719] %s exit\n", __func__);
  }
 diff --git a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
-index 82fcd01fa..6d7073a8d 100644
+index 82fcd01fa..73bb6e4aa 100644
 --- a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
 +++ b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
 @@ -46,6 +46,7 @@
@@ -157,26 +157,7 @@ index 82fcd01fa..6d7073a8d 100644
  		DDPERR("%s:buffer underrun\n", ddp_get_module_name(module));
  		primary_display_diagnose();
  	}
-@@ -2491,6 +2493,9 @@ enum DSI_STATUS DSI_EnableVM_CMD(enum DISP_MODULE_ENUM module,
- }
- 
- /* return value: the data length we got */
-+/* CusRom: read manufacturer registers with a DCS read instead of a generic one */
-+static bool cusrom_read_dcs;
-+
- UINT32 DSI_dcs_read_lcm_reg_v2(enum DISP_MODULE_ENUM module,
- 	struct cmdqRecStruct *cmdq, UINT8 cmd, UINT8 *buffer,
- 	UINT8 buffer_size)
-@@ -2592,7 +2597,7 @@ UINT32 DSI_dcs_read_lcm_reg_v2(enum DISP_MODULE_ENUM module,
- 
- 		/* 3. Send cmd */
- 		t0.CONFG = 0x04; /* BTA */
--		t0.Data_ID = (cmd < 0xB0) ?
-+		t0.Data_ID = (cmd < 0xB0 || cusrom_read_dcs) ?
- 			DSI_DCS_READ_PACKET_ID :
- 			DSI_GERNERIC_READ_LONG_PACKET_ID;
- 		t0.Data0 = cmd;
-@@ -6351,6 +6356,33 @@ unsigned int _is_power_on_status(enum DISP_MODULE_ENUM module)
+@@ -6351,6 +6353,116 @@ unsigned int _is_power_on_status(enum DISP_MODULE_ENUM module)
   *
   * important: mipi init -> dsi init
   */
@@ -184,17 +165,100 @@ index 82fcd01fa..6d7073a8d 100644
 + * CusRom: the DSI driver's own copy of the panel timing. The clock is only
 + * changed while DSI is powered off; the next power on starts at it.
 + */
-+/* CusRom: one read while no video is sent, at most 8 bytes. 0 = no answer */
++/* CusRom: wait up to 5 ms for bits of the status register */
++static bool cusrom_dsi_wait(u32 mask, u32 want)
++{
++	int i;
++
++	for (i = 0; i < 500; i++) {
++		if ((INREG32(&DSI_REG[0]->DSI_INTSTA) & mask) == want)
++			return true;
++		udelay(10);
++	}
++	return false;
++}
++
++/*
++ * CusRom: one register read while no video is sent, at most 8 bytes. Returns
++ * the number of bytes the panel sent, 0 = no answer.
++ *
++ * Polled, with the DSI interrupt line held off. RD_RDY stays enabled in the
++ * controller, as every other reader here does. DSI_dcs_read_lcm_reg_v2 cannot be
++ * used twice in a row here: the interrupt handler leaves RD_RDY set for the
++ * GCE status check, so a leftover from the previous read ends the wait early,
++ * the answer is acknowledged before it arrives, and the bus then stays busy
++ * until the next power cycle.
++ */
 +int cusrom_dsi_read(u8 cmd, u8 *buf, u8 len, bool dcs)
 +{
-+	int ret;
++	const u32 rd_rdy = 1, cmd_done = 2, busy = 1U << 31;
++	int irq = ddp_get_module_irq(DISP_MODULE_DSI0);
++	u32 inten, sta, rx[4] = { 0 }, n = 0;
++	int tries;
 +
-+	/* the status check reads through GCE and leaves this flag set */
-+	atomic_set(&_dsi_context[0].read_wq.condition, 0);
-+	cusrom_read_dcs = dcs;
-+	ret = DSI_dcs_read_lcm_reg_v2(DISP_MODULE_DSI0, NULL, cmd, buf, len);
-+	cusrom_read_dcs = false;
-+	return ret;
++	if (!len || len > 8 || DSI_REG[0]->DSI_MODE_CTRL.MODE ||
++	    !cusrom_dsi_wait(busy, 0))
++		return 0;
++	disable_irq(irq);
++	inten = INREG32(&DSI_REG[0]->DSI_INTEN);
++	DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_INTEN, inten | rd_rdy | cmd_done);
++	for (tries = 0; tries < 3 && !n; tries++) {
++		/* status bits are cleared by writing 0 */
++		DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_INTSTA,
++			~(rd_rdy | cmd_done));
++		/* maximum return size, then the read with bus turnaround */
++		DSI_OUTREG32(NULL, &DSI_CMDQ_REG[0]->data[0],
++			0x3700 | len << 16);
++		DSI_OUTREG32(NULL, &DSI_CMDQ_REG[0]->data[1],
++			0x04 | (dcs ? 0x06 : 0x14) << 8 | cmd << 16);
++		DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_CMDQ_SIZE, 2);
++		DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_START, 0);
++		DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_START, 1);
++		n = cusrom_dsi_wait(rd_rdy, rd_rdy);
++		sta = INREG32(&DSI_REG[0]->DSI_INTSTA);
++		if (n) {
++			n = 0;
++			rx[0] = INREG32(&DSI_REG[0]->DSI_RX_DATA0);
++			rx[1] = INREG32(&DSI_REG[0]->DSI_RX_DATA1);
++			rx[2] = INREG32(&DSI_REG[0]->DSI_RX_DATA2);
++			switch (rx[0] & 0xff) {
++			case 0x11:	/* generic / DCS, 1 or 2 bytes */
++			case 0x21:
++				n = 1;
++				break;
++			case 0x12:
++			case 0x22:
++				n = 2;
++				break;
++			case 0x1A:	/* generic / DCS, long */
++			case 0x1C:
++				n = rx[0] >> 8 & 0xffff;
++				break;
++			}
++			if (n > len)
++				n = len;
++			if ((rx[0] & 0xff) == 0x1A || (rx[0] & 0xff) == 0x1C)
++				memcpy(buf, &rx[1], n);
++			else
++				memcpy(buf, (u8 *)rx + 1, n);
++		}
++		if (n != len)
++			pr_info("[CusRomHz] read %02x: %u of %u, rx %08x sta %08x\n",
++				cmd, n, len, rx[0], sta);
++		DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_INTSTA, ~rd_rdy);
++		DSI_OUTREGBIT(NULL, struct DSI_RACK_REG, DSI_REG[0]->DSI_RACK,
++			DSI_RACK, 1);
++		if (!cusrom_dsi_wait(busy, 0)) {
++			/* the caller power cycles the link after this */
++			DSI_Reset(DISP_MODULE_DSI0, NULL);
++			n = 0;
++			break;
++		}
++	}
++	DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_INTSTA, ~(rd_rdy | cmd_done));
++	DSI_OUTREG32(NULL, &DSI_REG[0]->DSI_INTEN, inten);
++	enable_irq(irq);
++	return n;
 +}
 +
 +void cusrom_dsi_set_timing(unsigned int pll, unsigned int vfp)
@@ -268,10 +332,10 @@ index f2014d2f3..54b7740f6 100644
  #obj-y += mtkfb_dummy.o
 diff --git a/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c
 new file mode 100644
-index 000000000..1b51738e1
+index 000000000..5ce92f7a3
 --- /dev/null
 +++ b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,614 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * CusRom: panel refresh rate, 60 (stock), 60 <-> 75 or 60 <-> 90 Hz.
@@ -293,6 +357,8 @@ index 000000000..1b51738e1
 + *
 + *   write "pulse 19 4"  panel pulse width and gap for the next switch,
 + *                       "pulse 0 0" goes back to the computed ones
++ *   write "reg c2 80 82012056"  further timing registers (C0, C2, C3, CE) for raised
++ *                       rates, from the next switch; "reg 0 0 0" forgets them
 + *
 + * The boot always starts on stock timing. A failed panel status check (every
 + * 2 s) drops to the stock link. Only the FT8719 panel is supported.
@@ -384,12 +450,17 @@ index 000000000..1b51738e1
 +};
 +enum { PT_NONE, PT_READ, PT_OK, PT_NO_ANSWER, PT_ODD, PT_UNFIT, PT_REFUSED };
 +static u8 pt_raw[ARRAY_SIZE(pt_map)][128];
-+static bool pt_done;			/* registers were read, or cannot be */
++static int pt_missed;			/* blocks the panel did not return */
++static bool pt_done;			/* registers were read */
 +static int pt_state;
 +static bool pt_dcs;
 +static int pt_ok_link;			/* link whose values were read back */
 +static u8 pt_w, pt_g;			/* in use */
 +static u8 pt_set_w, pt_set_g;		/* chosen by hand, 0 = computed */
++static struct {
++	u8 cmd, off, n, val[PT_LEN];
++} pt_reg[16];				/* set by hand on top of the above */
++static int pt_regs;
 +unsigned int cusrom_hz_underrun[2];
 +
 +static void pt_write(u8 cmd, u8 off, const u8 *val, u8 n)
@@ -413,6 +484,7 @@ index 000000000..1b51738e1
 +	u8 v[PT_LEN];
 +	int i, o;
 +
++	pt_missed = 0;
 +	/* F5 89 was set to 0D a moment ago by the panel driver */
 +	for (i = 0; i < 2; i++) {
 +		pt_dcs = i;
@@ -424,10 +496,13 @@ index 000000000..1b51738e1
 +		return PT_NO_ANSWER;
 +	for (i = 0; i < ARRAY_SIZE(pt_map); i++)
 +		for (o = pt_map[i].from; o <= pt_map[i].to; o += PT_LEN)
-+			if (!pt_read(pt_map[i].cmd, o, v, PT_LEN))
-+				return PT_NO_ANSWER;
-+			else
++			if (pt_read(pt_map[i].cmd, o, v, PT_LEN))
 +				memcpy(&pt_raw[i][o - 0x80], v, PT_LEN);
++			else if (!i && o < 0xA0)
++				return PT_NO_ANSWER;	/* needed below */
++			else if (++pt_missed == 8)
++				goto check;	/* the rest is for the log only */
++check:
 +	/* a second look through a shifted window has to agree */
 +	if (!pt_read(0xC0, 0x86, v, PT_LEN) || memcmp(v, c + 6, PT_LEN))
 +		return PT_ODD;
@@ -440,7 +515,7 @@ index 000000000..1b51738e1
 +	int len = c[0] << 8 | c[1], lead = c[7], wid = c[10], gap = c[11];
 +	int used = lead + 3 * (wid + gap), line, slot;
 +
-+	if (len < 118 || len > 126 || lead > 16 || wid < 22 || wid > 34 ||
++	if (len < 118 || len > 126 || lead > 30 || wid < 22 || wid > 34 ||
 +	    gap < 2 || gap > 12 || used > len || used * 4 < len * 3)
 +		return false;
 +	line = len * 60 / hz;
@@ -455,23 +530,24 @@ index 000000000..1b51738e1
 +	const u8 *c = pt_raw[0];
 +	u8 val[2], v[2];
 +	bool twin;
++	int i;
 +
 +	if (!cusrom_hz_high())
 +		return;
++	pt_w = pt_g = 0;
++	/* without an answer, ask again at the next switch */
 +	if (!pt_done) {
 +		pt_state = pt_fetch();
++		if (pt_state != PT_READ)
++			goto out;
 +		pt_done = true;
-+	}
-+	if (pt_state == PT_NO_ANSWER || pt_state == PT_ODD)
-+		goto out;
-+	pt_w = pt_g = 0;
-+	if (!pt_fit(c, cusrom_hz_link, &val[0], &val[1])) {
-+		pt_state = PT_UNFIT;
-+		goto out;
 +	}
 +	if (pt_set_w) {
 +		val[0] = pt_set_w;
 +		val[1] = pt_set_g;
++	} else if (!pt_fit(c, cusrom_hz_link, &val[0], &val[1])) {
++		pt_state = PT_UNFIT;
++		goto out;
 +	}
 +	twin = !memcmp(c, c + 0x10, 12);
 +	pt_write(0xC0, 0x8A, val, 2);
@@ -487,6 +563,9 @@ index 000000000..1b51738e1
 +		}
 +		pt_ok_link = cusrom_hz_link;
 +	}
++	for (i = 0; i < pt_regs; i++)
++		pt_write(pt_reg[i].cmd, pt_reg[i].off, pt_reg[i].val,
++			pt_reg[i].n);
 +	pt_w = val[0];
 +	pt_g = val[1];
 +	pt_state = PT_OK;
@@ -503,9 +582,10 @@ index 000000000..1b51738e1
 +	int i, o;
 +
 +	n += scnprintf(buf + n, PAGE_SIZE - n,
-+		" panel=%d denyut=%u jarak=%u kurang=%u/%u", pt_state, pt_w,
-+		pt_g, cusrom_hz_underrun[0], cusrom_hz_underrun[1]);
-+	if (pt_state == PT_NONE || pt_state == PT_NO_ANSWER)
++		" panel=%d denyut=%u jarak=%u tambah=%d hilang=%d kurang=%u/%u",
++		pt_state, pt_w, pt_g, pt_regs, pt_missed,
++		cusrom_hz_underrun[0], cusrom_hz_underrun[1]);
++	if (pt_state == PT_NONE)
 +		return n;
 +	for (i = 0; i < ARRAY_SIZE(pt_map); i++) {
 +		n += scnprintf(buf + n, PAGE_SIZE - n, " %02X:", pt_map[i].cmd);
@@ -771,6 +851,11 @@ index 000000000..1b51738e1
 +		mod_delayed_work(system_wq, &hz_test_work,
 +			msecs_to_jiffies(6000));
 +	ret = hz_relink(hz);
++	/* a panel left on its 60 Hz line timing only shows stripes */
++	if (!ret && hz != 60 && pt_state != PT_OK) {
++		hz_relink(60);
++		ret = -EIO;
++	}
 +	hz_last_ret = ret;
 +	if (test) {
 +		if (ret)
@@ -785,6 +870,39 @@ index 000000000..1b51738e1
 +	mutex_unlock(&hz_lock);
 +}
 +
++/* "cmd offset bytes", all hex, only in the blocks that are read above */
++static int pt_store_reg(const char *buf)
++{
++	u8 v[PT_LEN];
++	char hex[2 * PT_LEN + 1];
++	unsigned int cmd, off;
++	int i, n, ret = 0;
++
++	if (sscanf(buf, "%x %x %16s", &cmd, &off, hex) != 3)
++		return -EINVAL;
++	n = strlen(hex) / 2;
++	for (i = 0; i < ARRAY_SIZE(pt_map); i++)
++		if (pt_map[i].cmd == cmd)
++			break;
++	mutex_lock(&hz_lock);
++	if (!cmd)
++		pt_regs = 0;
++	else if (i == ARRAY_SIZE(pt_map) || off < 0x80 || !n ||
++		 strlen(hex) & 1 || off + n > 0x100 || hex2bin(v, hex, n))
++		ret = -EINVAL;
++	else if (pt_regs == ARRAY_SIZE(pt_reg))
++		ret = -ENOSPC;
++	else {
++		pt_reg[pt_regs].cmd = cmd;
++		pt_reg[pt_regs].off = off;
++		pt_reg[pt_regs].n = n;
++		memcpy(pt_reg[pt_regs].val, v, n);
++		pt_regs++;
++	}
++	mutex_unlock(&hz_lock);
++	return ret;
++}
++
 +static ssize_t state_cusrom_hz_store(struct kobject *kobj,
 +		struct kobj_attribute *attr, const char *buf, size_t count)
 +{
@@ -792,6 +910,10 @@ index 000000000..1b51738e1
 +	unsigned int w, g;
 +	int hz, ret;
 +
++	/* init passes on a property; tuning is for a root shell */
++	if ((!strncmp(buf, "pulse", 5) || !strncmp(buf, "reg", 3)) &&
++	    current->tgid == 1)
++		return -EPERM;
 +	if (sscanf(buf, "pulse %u %u", &w, &g) == 2) {
 +		if ((w || g) && (w < 12 || w > 34 || g < 2 || g > 12))
 +			return -EINVAL;
@@ -801,6 +923,10 @@ index 000000000..1b51738e1
 +		pt_ok_link = 0;
 +		mutex_unlock(&hz_lock);
 +		return count;
++	}
++	if (!strncmp(buf, "reg ", 4)) {
++		ret = pt_store_reg(buf + 4);
++		return ret ? ret : count;
 +	}
 +	ret = kstrtoint(test ? buf + 5 : buf, 10, &hz);
 +	if (ret)

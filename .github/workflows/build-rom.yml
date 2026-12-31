@@ -441,6 +441,7 @@ jobs:
           CUSROM_DL_CACHE: ${{ github.workspace }}/dl-cache
           CUSROM_RECENTS: ${{ github.event.inputs.recents_styles == 'true' && '1' || '' }}
           CUSROM_LOCK_CLOCK: ${{ github.event.inputs.lock_clock == 'true' && '1' || '' }}
+          CUSROM_ALPHA: ${{ (github.event.inputs.ujian == 'true' || github.event.inputs.powerhal_rust == 'true' || github.event.inputs.lock_clock == 'true' || github.event.inputs.recents_styles == 'true') && '1' || '' }}
           CUSROM_POWERHAL_RUST: ${{ github.event.inputs.powerhal_rust == 'true' && '1' || '' }}
         run: |
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
@@ -513,7 +514,7 @@ jobs:
               notes[i + 1:i + 3] = ["Muat turun fail zip dan pasang dari recovery. lancelot-tool dan Updater tidak menawarkan ROM ujian."]
           open('out/NOTES.md', 'w').write("\n".join(notes))
           open('out/TAG', 'w').write(("ujian" if ujian else "rom") + f"-{m['version']}-{os.environ['GITHUB_RUN_NUMBER']}")
-          open('out/TITLE', 'w').write(('UJIAN: ' if ujian else '') + m.get('build_name', 'CusROM'))
+          open('out/TITLE', 'w').write(m.get('build_name', 'CusROM'))
           EOF
 
       - name: Terbitkan GitHub Release

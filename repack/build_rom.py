@@ -184,6 +184,9 @@ def prune_dl_cache():
             f.unlink(missing_ok=True)
 
 
+ALPHA = os.environ.get("CUSROM_ALPHA") == "1"
+
+
 def build_rev(stamp):
     """Nombor build hari ini (R1, R2, ...): bilangan release rom-<tarikh>-* sedia ada + 1.
     Tag dibaca dari checkout (fetch-depth 0); tiada git = R1."""
@@ -195,9 +198,17 @@ def build_rev(stamp):
     return len(tags) + 1
 
 
+def alpha_no(tags):
+    """Nombor ROM ujian (Alpha 1, 2, ...): keluaran ujian-* sejak ROM rasmi terakhir + 1.
+    Tag berakhir dengan nombor larian CI, jadi susunannya tidak bergantung pada tarikh."""
+    runs = lambda p: [int(m[1]) for t in tags if (m := re.fullmatch(p + r"-\d{8}-(\d+)", t))]
+    last = max(runs("rom"), default=0)
+    return sum(r > last for r in runs("ujian")) + 1
+
+
 def release_tag(stamp):
     run_no = os.environ.get("GITHUB_RUN_NUMBER", "0")
-    return f"rom-{stamp}-{run_no}"
+    return f"{'ujian' if ALPHA else 'rom'}-{stamp}-{run_no}"
 
 
 def ota_keys(work):
@@ -375,9 +386,13 @@ def main():
     stamp = now.strftime("%Y%m%d")
     build_ts = int(now.timestamp())
     br = cfg["branding"]
-    rev = build_rev(stamp)
-    build = f"{stamp} R{rev}"
-    # Nama build: jenama + tarikh + nombor build hari itu (CusRom 20261211 R1)
+    # Nama build: jenama + tarikh + nombor build hari itu (CusRom 20261211 R1); ROM ujian: Alpha 1, 2, ...
+    if ALPHA:
+        tags = subprocess.run(["git", "tag", "-l"], capture_output=True, text=True, cwd=HERE, check=True).stdout.split()
+        rev = f"Alpha {alpha_no(tags)}"
+    else:
+        rev = f"R{build_rev(stamp)}"
+    build = f"{stamp} {rev}"
     disp = f'{br["name"]} {build}'
     log(f"Build: {disp}")
     hz_ok = "vendor" in imgs and cfg["kernel"]["custom"] and bool(a.kernel) and hwc_rust(a.hwc, imgs["vendor"], work)
@@ -959,7 +974,7 @@ def main():
 
     log("Bina zip ROM")
     # nama unik setiap build (dulu dua build sehari berkongsi nama fail yang sama)
-    zname = f"{name}-{dev}-{stamp}-R{rev}.zip"
+    zname = f"{name}-{dev}-{stamp}-{rev.replace(" ", "")}.zip"
     replaced = {f"{p}.new.dat.br": work / f"{p}.new.dat.br" for p in EDIT_PARTS}
     replaced |= {f"{p}.transfer.list": work / f"{p}.transfer.list" for p in EDIT_PARTS}
     replaced |= {"boot.img": work / "boot.img", "vbmeta.img": work / "vbmeta.img"}
