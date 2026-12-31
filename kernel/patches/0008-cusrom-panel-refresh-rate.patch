@@ -108,11 +108,75 @@ index 6aa8125fb..364fe3980 100644
  static void tpd_suspend(struct device *dev)
  {
      int ret = 0;
+diff --git a/drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_huaxing_j19/ft8719_fhdp_dsi_vdo_huaxing_j19.c b/drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_huaxing_j19/ft8719_fhdp_dsi_vdo_huaxing_j19.c
+index 7c6af5edf..ec634f13e 100644
+--- a/drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_huaxing_j19/ft8719_fhdp_dsi_vdo_huaxing_j19.c
++++ b/drivers/misc/mediatek/lcm/ft8719_fhdp_dsi_vdo_huaxing_j19/ft8719_fhdp_dsi_vdo_huaxing_j19.c
+@@ -164,6 +164,10 @@ static struct LCM_setting_table init_setting[] = {
+ 	{REGFLAG_DELAY, 20, {} }
+ };
+ 
++/* first entry of init_setting that locks the registers again */
++#define INIT_LOCK	8
++extern void cusrom_panel_tune(void);
++
+ static struct LCM_setting_table bl_level[] = {
+ 	{0x51, 1, {0xFF} },
+ 	{REGFLAG_END_OF_TABLE, 0x00, {} }
+@@ -370,8 +374,11 @@ static void lcm_init(void)
+ {
+ 	LCM_LOGI("[ft8719] %s enter\n", __func__);
+ 
+-	push_table(NULL, init_setting,
+-	sizeof(init_setting) / sizeof(struct LCM_setting_table), 1);
++	push_table(NULL, init_setting, INIT_LOCK, 1);
++	/* CusRom: line timing for a raised refresh rate; nothing at 60 Hz */
++	cusrom_panel_tune();
++	push_table(NULL, init_setting + INIT_LOCK,
++	sizeof(init_setting) / sizeof(struct LCM_setting_table) - INIT_LOCK, 1);
+ 
+ 	LCM_LOGI("[ft8719] %s exit\n", __func__);
+ }
 diff --git a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
-index 82fcd01fa..c970f5052 100644
+index 82fcd01fa..6d7073a8d 100644
 --- a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
 +++ b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_dsi.c
-@@ -6351,6 +6351,20 @@ unsigned int _is_power_on_status(enum DISP_MODULE_ENUM module)
+@@ -46,6 +46,7 @@
+ #include <asm/arch_timer.h>
+ #include "ddp_disp_bdg.h"
+ #include "ddp_reg_disp_bdg.h"
++#include "cusrom_hz.h"
+ 
+ /*****************************************************************************/
+ enum MIPITX_PAD_VALUE {
+@@ -480,6 +481,7 @@ static void _DSI_INTERNAL_IRQ_Handler(enum DISP_MODULE_ENUM module,
+ 			}
+ 		}
+ 
++		cusrom_hz_underrun[0]++;
+ 		DDPERR("%s:buffer underrun\n", ddp_get_module_name(module));
+ 		primary_display_diagnose();
+ 	}
+@@ -2491,6 +2493,9 @@ enum DSI_STATUS DSI_EnableVM_CMD(enum DISP_MODULE_ENUM module,
+ }
+ 
+ /* return value: the data length we got */
++/* CusRom: read manufacturer registers with a DCS read instead of a generic one */
++static bool cusrom_read_dcs;
++
+ UINT32 DSI_dcs_read_lcm_reg_v2(enum DISP_MODULE_ENUM module,
+ 	struct cmdqRecStruct *cmdq, UINT8 cmd, UINT8 *buffer,
+ 	UINT8 buffer_size)
+@@ -2592,7 +2597,7 @@ UINT32 DSI_dcs_read_lcm_reg_v2(enum DISP_MODULE_ENUM module,
+ 
+ 		/* 3. Send cmd */
+ 		t0.CONFG = 0x04; /* BTA */
+-		t0.Data_ID = (cmd < 0xB0) ?
++		t0.Data_ID = (cmd < 0xB0 || cusrom_read_dcs) ?
+ 			DSI_DCS_READ_PACKET_ID :
+ 			DSI_GERNERIC_READ_LONG_PACKET_ID;
+ 		t0.Data0 = cmd;
+@@ -6351,6 +6356,33 @@ unsigned int _is_power_on_status(enum DISP_MODULE_ENUM module)
   *
   * important: mipi init -> dsi init
   */
@@ -120,6 +184,19 @@ index 82fcd01fa..c970f5052 100644
 + * CusRom: the DSI driver's own copy of the panel timing. The clock is only
 + * changed while DSI is powered off; the next power on starts at it.
 + */
++/* CusRom: one read while no video is sent, at most 8 bytes. 0 = no answer */
++int cusrom_dsi_read(u8 cmd, u8 *buf, u8 len, bool dcs)
++{
++	int ret;
++
++	/* the status check reads through GCE and leaves this flag set */
++	atomic_set(&_dsi_context[0].read_wq.condition, 0);
++	cusrom_read_dcs = dcs;
++	ret = DSI_dcs_read_lcm_reg_v2(DISP_MODULE_DSI0, NULL, cmd, buf, len);
++	cusrom_read_dcs = false;
++	return ret;
++}
++
 +void cusrom_dsi_set_timing(unsigned int pll, unsigned int vfp)
 +{
 +	int i;
@@ -133,6 +210,26 @@ index 82fcd01fa..c970f5052 100644
  int ddp_dsi_power_on(enum DISP_MODULE_ENUM module, void *cmdq_handle)
  {
  	DISPFUNC();
+diff --git a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_irq.c b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_irq.c
+index 89d0442e9..4cb7312fd 100644
+--- a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_irq.c
++++ b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_irq.c
+@@ -32,6 +32,7 @@
+ //#include "smi_debug.h"
+ #include "disp_lowpower.h"
+ #include "layering_rule.h"
++#include "cusrom_hz.h"
+ 
+ #include <asm/arch_timer.h>
+ 
+@@ -386,6 +387,7 @@ irqreturn_t disp_irq_handler(int irq, void *dev_id)
+ 				MMPROFILE_FLAG_PULSE, reg_val, 1);
+ 
+ 			cnt_rdma_underflow[index]++;
++			cusrom_hz_underrun[1]++;
+ 			DDPERR(
+ 				"IRQ: RDMA%d underflow! cnt=%d pix(%d,%d,%d,%d)\n",
+ 					index, cnt_rdma_underflow[index],
 diff --git a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c b/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c
 index 57c5e2d50..344020ab3 100644
 --- a/drivers/misc/mediatek/video/mt6768/dispsys/ddp_rdma_ex.c
@@ -171,10 +268,10 @@ index f2014d2f3..54b7740f6 100644
  #obj-y += mtkfb_dummy.o
 diff --git a/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c
 new file mode 100644
-index 000000000..b87d1028e
+index 000000000..1b51738e1
 --- /dev/null
 +++ b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.c
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,552 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * CusRom: panel refresh rate, 60 (stock), 60 <-> 75 or 60 <-> 90 Hz.
@@ -193,6 +290,9 @@ index 000000000..b87d1028e
 + *   write "test 75"     15 s trial, including the live switch to 60 and back,
 + *                       then the previous link returns on its own
 + *   read                state and the vsync rate measured on the hardware
++ *
++ *   write "pulse 19 4"  panel pulse width and gap for the next switch,
++ *                       "pulse 0 0" goes back to the computed ones
 + *
 + * The boot always starts on stock timing. A failed panel status check (every
 + * 2 s) drops to the stock link. Only the FT8719 panel is supported.
@@ -258,6 +358,164 @@ index 000000000..b87d1028e
 +static DECLARE_WORK(hz_esd_work, hz_esd_drop);
 +static void hz_request(struct work_struct *w);
 +static DECLARE_WORK(hz_req_work, hz_request);
++
++/*
++ * Panel line timing.
++ *
++ * The FT8719 feeds the three subpixels of a line one after another through
++ * switches on the glass. Pulse widths are fixed counts of its own ~55 ns
++ * clock, programmed at the factory for the 60 Hz line. A line is 122 counts at
++ * 60 Hz but 97 at 75 and 81 at 90, so the last pulse is cut short or lost and
++ * the picture shows stripes. Register C0 of every published FT8719 table:
++ *
++ *   80-81 line length   87 lead-in   8A pulse width   8B gap
++ *   90-9B the same for a second mode
++ *
++ * e.g. 122: 7 + 3 * (29 + 6) = 112. The values of this panel are read first
++ * and scaled only if they add up in the same way. Writes last until the panel
++ * reset at every screen on; nothing is stored.
++ */
++#define PT_LEN		8
++static const struct {
++	u8 cmd, from, to;
++} pt_map[] = {
++	{ 0xC0, 0x80, 0xE8 }, { 0xC2, 0x80, 0xF8 }, { 0xC3, 0x80, 0xE8 },
++	{ 0xCE, 0x80, 0xF8 },
++};
++enum { PT_NONE, PT_READ, PT_OK, PT_NO_ANSWER, PT_ODD, PT_UNFIT, PT_REFUSED };
++static u8 pt_raw[ARRAY_SIZE(pt_map)][128];
++static bool pt_done;			/* registers were read, or cannot be */
++static int pt_state;
++static bool pt_dcs;
++static int pt_ok_link;			/* link whose values were read back */
++static u8 pt_w, pt_g;			/* in use */
++static u8 pt_set_w, pt_set_g;		/* chosen by hand, 0 = computed */
++unsigned int cusrom_hz_underrun[2];
++
++static void pt_write(u8 cmd, u8 off, const u8 *val, u8 n)
++{
++	u8 p[PT_LEN];
++
++	memcpy(p, val, n);
++	DSI_set_cmdq_V2(DISP_MODULE_DSI0, NULL, 0x00, 1, &off, 1);
++	DSI_set_cmdq_V2(DISP_MODULE_DSI0, NULL, cmd, n, p, 1);
++}
++
++static bool pt_read(u8 cmd, u8 off, u8 *val, u8 n)
++{
++	DSI_set_cmdq_V2(DISP_MODULE_DSI0, NULL, 0x00, 1, &off, 1);
++	return cusrom_dsi_read(cmd, val, n, pt_dcs) == n;
++}
++
++static int pt_fetch(void)
++{
++	const u8 *c = pt_raw[0];
++	u8 v[PT_LEN];
++	int i, o;
++
++	/* F5 89 was set to 0D a moment ago by the panel driver */
++	for (i = 0; i < 2; i++) {
++		pt_dcs = i;
++		if (pt_read(0xF5, 0x88, v, 2) && v[1] == 0x0D &&
++		    pt_read(0xF5, 0x89, v, 1) && v[0] == 0x0D)
++			break;
++	}
++	if (i == 2)
++		return PT_NO_ANSWER;
++	for (i = 0; i < ARRAY_SIZE(pt_map); i++)
++		for (o = pt_map[i].from; o <= pt_map[i].to; o += PT_LEN)
++			if (!pt_read(pt_map[i].cmd, o, v, PT_LEN))
++				return PT_NO_ANSWER;
++			else
++				memcpy(&pt_raw[i][o - 0x80], v, PT_LEN);
++	/* a second look through a shifted window has to agree */
++	if (!pt_read(0xC0, 0x86, v, PT_LEN) || memcmp(v, c + 6, PT_LEN))
++		return PT_ODD;
++	return PT_READ;
++}
++
++/* counts for one line at hz; false when the factory values make no sense */
++static bool pt_fit(const u8 *c, int hz, u8 *w, u8 *g)
++{
++	int len = c[0] << 8 | c[1], lead = c[7], wid = c[10], gap = c[11];
++	int used = lead + 3 * (wid + gap), line, slot;
++
++	if (len < 118 || len > 126 || lead > 16 || wid < 22 || wid > 34 ||
++	    gap < 2 || gap > 12 || used > len || used * 4 < len * 3)
++		return false;
++	line = len * 60 / hz;
++	slot = (line - lead - max((len - used) * 60 / hz, 4)) / 3;
++	*g = max(gap * 60 / hz, 3);
++	*w = min(slot - *g, wid);
++	return *w >= 12;
++}
++
++void cusrom_panel_tune(void)
++{
++	const u8 *c = pt_raw[0];
++	u8 val[2], v[2];
++	bool twin;
++
++	if (!cusrom_hz_high())
++		return;
++	if (!pt_done) {
++		pt_state = pt_fetch();
++		pt_done = true;
++	}
++	if (pt_state == PT_NO_ANSWER || pt_state == PT_ODD)
++		goto out;
++	pt_w = pt_g = 0;
++	if (!pt_fit(c, cusrom_hz_link, &val[0], &val[1])) {
++		pt_state = PT_UNFIT;
++		goto out;
++	}
++	if (pt_set_w) {
++		val[0] = pt_set_w;
++		val[1] = pt_set_g;
++	}
++	twin = !memcmp(c, c + 0x10, 12);
++	pt_write(0xC0, 0x8A, val, 2);
++	if (twin)
++		pt_write(0xC0, 0x9A, val, 2);
++	if (pt_ok_link != cusrom_hz_link) {
++		if (!pt_read(0xC0, 0x8A, v, 2) || memcmp(v, val, 2)) {
++			pt_write(0xC0, 0x8A, c + 0x0A, 2);
++			if (twin)
++				pt_write(0xC0, 0x9A, c + 0x1A, 2);
++			pt_state = PT_REFUSED;
++			goto out;
++		}
++		pt_ok_link = cusrom_hz_link;
++	}
++	pt_w = val[0];
++	pt_g = val[1];
++	pt_state = PT_OK;
++out:
++	/* leave the address shift at 0, as the panel driver expects */
++	val[0] = 0;
++	DSI_set_cmdq_V2(DISP_MODULE_DSI0, NULL, 0x00, 1, val, 1);
++	pr_info("[CusRomHz] panel state %d, link %d, pulse %u gap %u\n",
++		pt_state, cusrom_hz_link, pt_w, pt_g);
++}
++
++static int pt_show(char *buf, int n)
++{
++	int i, o;
++
++	n += scnprintf(buf + n, PAGE_SIZE - n,
++		" panel=%d denyut=%u jarak=%u kurang=%u/%u", pt_state, pt_w,
++		pt_g, cusrom_hz_underrun[0], cusrom_hz_underrun[1]);
++	if (pt_state == PT_NONE || pt_state == PT_NO_ANSWER)
++		return n;
++	for (i = 0; i < ARRAY_SIZE(pt_map); i++) {
++		n += scnprintf(buf + n, PAGE_SIZE - n, " %02X:", pt_map[i].cmd);
++		for (o = pt_map[i].from; o <= pt_map[i].to; o += PT_LEN)
++			n += scnprintf(buf + n, PAGE_SIZE - n, "%*phN%s",
++				PT_LEN, &pt_raw[i][o - 0x80],
++				o < pt_map[i].to ? "," : "");
++	}
++	return n;
++}
 +
 +bool __weak cusrom_fts_busy(void)
 +{
@@ -482,13 +740,15 @@ index 000000000..b87d1028e
 +static ssize_t state_cusrom_hz_show(struct kobject *kobj,
 +		struct kobj_attribute *attr, char *buf)
 +{
-+	int m = hz_measure();
++	int m = hz_measure(), n;
 +
-+	return scnprintf(buf, PAGE_SIZE,
-+		"support=%d busy=%d max=%d link=%d hz=%d test=%d fallback=%d ret=%d measured=%d.%02d\n",
++	n = scnprintf(buf, PAGE_SIZE,
++		"support=%d busy=%d max=%d link=%d hz=%d test=%d fallback=%d ret=%d measured=%d.%02d",
 +		hz_supported(), READ_ONCE(hz_busy), hz_max, cusrom_hz_link,
 +		cusrom_hz_now, hz_testing, hz_fallback, hz_last_ret,
 +		m / 100, m % 100);
++	n = pt_show(buf, n);
++	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
 +}
 +
 +/* the writer is init: it must not wait for the panel */
@@ -503,6 +763,7 @@ index 000000000..b87d1028e
 +	test = hz_req_test;
 +	spin_unlock(&hz_req_lock);
 +	hz_fallback = 0;
++	cusrom_hz_underrun[0] = cusrom_hz_underrun[1] = 0;
 +	hz_testing = test;
 +	hz_phase = 0;
 +	/* armed first, so a trial ends even if the switch goes wrong */
@@ -528,8 +789,19 @@ index 000000000..b87d1028e
 +		struct kobj_attribute *attr, const char *buf, size_t count)
 +{
 +	bool test = !strncmp(buf, "test ", 5);
++	unsigned int w, g;
 +	int hz, ret;
 +
++	if (sscanf(buf, "pulse %u %u", &w, &g) == 2) {
++		if ((w || g) && (w < 12 || w > 34 || g < 2 || g > 12))
++			return -EINVAL;
++		mutex_lock(&hz_lock);
++		pt_set_w = w;
++		pt_set_g = g;
++		pt_ok_link = 0;
++		mutex_unlock(&hz_lock);
++		return count;
++	}
 +	ret = kstrtoint(test ? buf + 5 : buf, 10, &hz);
 +	if (ret)
 +		return ret;
@@ -554,10 +826,10 @@ index 000000000..b87d1028e
 +late_initcall(cusrom_hz_init);
 diff --git a/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.h b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.h
 new file mode 100644
-index 000000000..6fbc05c85
+index 000000000..1efd3c1bf
 --- /dev/null
 +++ b/drivers/misc/mediatek/video/mt6768/videox/cusrom_hz.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,58 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +#ifndef __CUSROM_HZ_H__
 +#define __CUSROM_HZ_H__
@@ -607,6 +879,11 @@ index 000000000..6fbc05c85
 +void cusrom_golden_fps(unsigned int fps);
 +/* ddp_dsi.c */
 +void cusrom_dsi_set_timing(unsigned int pll, unsigned int vfp);
++int cusrom_dsi_read(u8 cmd, u8 *buf, u8 len, bool dcs);
++/* panel driver: registers unlocked, panel still asleep */
++void cusrom_panel_tune(void);
++/* DSI buffer underruns, RDMA underflows since the last rate request */
++extern unsigned int cusrom_hz_underrun[2];
 +/* touch driver: firmware is being written to the controller */
 +bool cusrom_fts_busy(void);
 +
