@@ -71,7 +71,7 @@
     <string name="j_del">Deleting %d items</string>
     <string name="j_zip">Compressing %d items</string>
     <string name="j_unzip">Extracting %s</string>
-    <string name="j_clean">Removing the originals</string>
+    <string name="j_clean">Finishing the move</string>
     <string name="j_line">%1$s of %2$s</string>
     <string name="j_rate">%s/s</string>
     <string name="j_left_s">%d s left</string>

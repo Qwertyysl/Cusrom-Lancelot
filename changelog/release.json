@@ -197,7 +197,7 @@
     "Refresh rate protection: a 15 second test that ends by itself before anything is saved, a panel check every 2 seconds that returns to 60 Hz, every start begins at 60 Hz, and a start that never reached unlock cancels the choice",
     "Files opens much sooner: the home page shows straight away from the last visit and refreshes behind it, opening a folder no longer waits for the storage scan, thumbnails are kept between visits, and folder item counts appear before their sizes",
     "Gallery video compression makes much smaller files: it now uses the chip's HEVC encoder, limits 60 fps video to 30 fps (can be turned off) and sets the size from the picture. 720p at 30 fps uses about 2.2 Mbps instead of 4, or 8 for 60 fps video. A 'Plays anywhere (H.264)' choice is there for older devices, and it switches to H.264 by itself if the HEVC encoder fails",
-    "Files: making and extracting zips uses several cores at once, content that is already compressed is stored as it is, and moving to an SD card writes to the card while copying instead of all at the end",
+    "Files: making a zip and extracting one with many files use several cores at once, content that is already compressed is stored as it is, and moving a very large file to an SD card writes to the card during the copy so the progress bar no longer waits at the end",
     "Browser downloads keep a connection open across many pieces instead of opening a new one every 4 MB"
   ],
   "ms": [
@@ -397,7 +397,7 @@
     "Perlindungan kadar segar semula: ujian 15 saat yang tamat sendiri sebelum apa-apa disimpan, semakan panel setiap 2 saat yang kembali ke 60 Hz, telefon sentiasa bermula pada 60 Hz, dan permulaan yang tidak sampai ke buka kunci membatalkan pilihan itu",
     "Pengurus fail lebih cepat dibuka: laman utama terus keluar dari bukaan lepas dan disegarkan di latar, membuka folder tidak lagi menunggu imbasan storan, gambar kecil disimpan antara bukaan, dan bilangan item folder keluar sebelum saiznya",
     "Mampatan video Galeri menghasilkan fail yang jauh lebih kecil: ia kini memakai pengekod HEVC pada cip, mengehadkan video 60 fps kepada 30 fps (boleh ditutup) dan menetapkan saiz mengikut gambar. 720p pada 30 fps memakai kira-kira 2.2 Mbps berbanding 4, atau 8 untuk video 60 fps. Pilihan 'Semua peranti (H.264)' disediakan untuk peranti lama, dan ia bertukar sendiri ke H.264 jika pengekod HEVC gagal",
-    "Pengurus fail: membuat dan mengekstrak zip memakai beberapa teras serentak, kandungan yang sudah mampat disimpan terus, dan pindah ke kad SD menulis ke kad sambil menyalin, bukan sekali gus di hujung",
+    "Pengurus fail: membuat zip dan mengekstrak zip yang mengandungi banyak fail memakai beberapa teras serentak, kandungan yang sudah mampat disimpan terus, dan pindah fail yang sangat besar ke kad SD menulis ke kad semasa menyalin supaya bar kemajuan tidak lagi menunggu di hujung",
     "Muat turun Browser mengekalkan sambungan merentas banyak kepingan, bukan membuka sambungan baharu setiap 4 MB"
   ]
 }

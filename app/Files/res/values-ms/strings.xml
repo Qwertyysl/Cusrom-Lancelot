@@ -71,7 +71,7 @@
     <string name="j_del">Memadam %d item</string>
     <string name="j_zip">Memampat %d item</string>
     <string name="j_unzip">Mengekstrak %s</string>
-    <string name="j_clean">Membuang yang asal</string>
+    <string name="j_clean">Menyiapkan pemindahan</string>
     <string name="j_line">%1$s daripada %2$s</string>
     <string name="j_rate">%s/s</string>
     <string name="j_left_s">%d s lagi</string>

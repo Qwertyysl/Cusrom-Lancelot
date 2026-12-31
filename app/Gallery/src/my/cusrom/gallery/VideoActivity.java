@@ -189,9 +189,10 @@ public class VideoActivity extends Tool {
             if (s != 0 && s > own) continue;
             r.addView(u.pill(s == 0 ? getString(R.string.original) : s + "p", side == s, v -> { side = s; fillPanel(); }), gap(this));
         }
-        if (side != 0) {
-            if (info.fps > 33) r.addView(u.pill("30 fps", !smooth, v -> { smooth = !smooth; fillPanel(); }), gap(this));
-            if (Transcode.hevc()) r.addView(u.pill(getString(R.string.compat), avc, v -> { avc = !avc; fillPanel(); }), gap(this));
+        if (side != 0 && (info.fps > 33 || Transcode.hevc())) {
+            LinearLayout q = strip(c);
+            if (info.fps > 33) q.addView(u.pill("30 fps", !smooth, v -> { smooth = !smooth; fillPanel(); }), gap(this));
+            if (Transcode.hevc()) q.addView(u.pill(getString(R.string.compat), avc, v -> { avc = !avc; fillPanel(); }), gap(this));
         }
         note.setMinHeight(u.dp(24));
         c.addView(note, new LinearLayout.LayoutParams(-1, -2));

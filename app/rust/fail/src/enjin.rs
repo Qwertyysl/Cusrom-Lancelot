@@ -42,7 +42,7 @@ pub type Res<T> = Result<T, Gagal>;
 
 pub const IMBAS: u8 = 0;
 pub const JALAN: u8 = 1;
-/// Memadam asal selepas pindah: tidak boleh dibatalkan lagi.
+/// Pindah: fail kecil disahkan sampai ke storan, kemudian asal dipadam (tidak boleh dibatalkan lagi).
 pub const KEMAS: u8 = 2;
 pub const SIAP: u8 = 3;
 pub const BATAL: u8 = 4;
@@ -220,9 +220,10 @@ pub fn salin(k: &Kerja, sumber: &[PathBuf], ke: &Path, dasar: Dasar, pindah: boo
     k.semak()?;
     for (_, t) in &lambat { if !pindah && ada(t) { k.hasilkan(t); } }
     if !pindah { return Ok(()); }
-    // isi setiap salinan mesti sampai ke storan sebelum asalnya dibuang. Dibuat selepas semua disalin: kernel sudah menulis
-    // kebanyakannya di belakang, jadi jauh lebih cepat daripada menunggu selepas setiap fail kecil.
-    serentak(PEKERJA, butir.len(), &|i| {
+    // isi setiap salinan mesti sampai ke storan sebelum asalnya dibuang. Yang besar sudah (salin_satu); fail kecil disahkan di sini
+    // satu demi satu selepas semua disalin, kerana kernel sudah menulis kebanyakannya di belakang.
+    k.tahap.store(KEMAS, SeqCst);
+    serentak(1, had, &|i| {
         k.semak()?;
         let mut t = jadi[i].lock().unwrap();
         if let Some(p) = t.as_ref().filter(|_| !butir[i].pautan) {
@@ -231,7 +232,6 @@ pub fn salin(k: &Kerja, sumber: &[PathBuf], ke: &Path, dasar: Dasar, pindah: boo
         Ok(())
     })?;
     // semua salinan sudah selamat pada storan tujuan: barulah asal dibuang
-    k.tahap.store(KEMAS, SeqCst);
     // nama fail juga mesti berada di cakera, bukan isinya sahaja
     for d in dir.iter().map(|x| x.1.as_path()).chain([tuju.as_path()]) { if let Ok(f) = File::open(d) { let _ = f.sync_all(); } }
     for (_, t) in &lambat { if ada(t) { k.hasilkan(t); } }
@@ -357,6 +357,7 @@ fn salin_satu(k: &Kerja, b: &Butir, dasar: Dasar, kekal: bool) -> Res<Option<Pat
     let m2 = a.metadata()?;
     if n != m.len() || z.metadata()?.len() != n || (m2.len(), m2.mtime(), m2.mtime_nsec()) != (m.len(), m.mtime(), m.mtime_nsec()) { return Err(Gagal::Lain("fail berubah semasa disalin".into())); }
     if let Ok(t) = m.modified() { let _ = z.set_modified(t); }
+    if kekal && b.saiz >= KECIL { z.sync_all()?; }
     let t = s.jadi(&b.ke, ganti)?;
     if ganti { k.kekal.fetch_add(1, Relaxed); } else { k.dicipta(&t, false); }
     Ok(Some(t))

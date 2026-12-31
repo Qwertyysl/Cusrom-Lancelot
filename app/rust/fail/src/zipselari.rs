@@ -216,7 +216,7 @@ impl Clone for Baca { fn clone(&self) -> Self { Baca { f: self.f.clone(), di: se
 impl Read for Baca {
     fn read(&mut self, o: &mut [u8]) -> io::Result<usize> {
         if self.a == self.b.len() {
-            if o.len() >= 8 << 10 { let n = self.f.read_at(o, self.di)?; self.di += n as u64; return Ok(n); }
+            if o.len() >= 8 << 10 { self.b.clear(); self.a = 0; let n = self.f.read_at(o, self.di)?; self.di += n as u64; return Ok(n); }
             self.b.resize(8 << 10, 0);
             let n = self.f.read_at(&mut self.b, self.di)?;
             self.b.truncate(n);

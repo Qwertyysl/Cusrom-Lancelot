@@ -181,7 +181,8 @@ tarik video laju60_720p /tmp/g/l264.mp4 && semak60 /tmp/g/l264.mp4 h264
 echo "== mampat 60 fps, HEVC"      # pengekod perisian: hanya membuktikan laluan HEVC, bukan kelajuan cip
 sh content delete --uri content://media/external/video/media --where "\"_display_name like 'laju60_720p%'\"" >/dev/null 2>&1
 sh am force-stop $G; sh setprop log.tag.GalUjiHevc VERBOSE
-buka "$G/.VideoActivity $LAJU --ez small true"; sleep 8; gambar video60_hevc; tekan Save 1
+buka "$G/.VideoActivity $LAJU --ez small true"; sleep 8; gambar video60_hevc
+sh settings put system user_rotation 1; sleep 4; gambar video60_landskap; sh settings put system user_rotation 0; sleep 4; tekan Save 1
 tarik video laju60_720p /tmp/g/l265.mp4 && semak60 /tmp/g/l265.mp4 hevc
 sh am force-stop $G; sh setprop log.tag.GalUjiHevc INFO
 buka "$G/.VideoActivity $KLIP"; sleep 6; tekan Mute 1; tekan Save 1
