@@ -1,5 +1,0 @@
-# CusRom - kadar segar semula skrin (kernel CusRom, videox/cusrom_hz.c).
-# Nilai: 60 / 75 / 90, atau "test 75" / "test 90" (15 saat, kernel sendiri kembali).
-# Hanya servis sistem CusRom menetapkan prop ini. Tiada apa-apa ditulis semasa but: skrin sentiasa bermula pada masa asal.
-on property:sys.cusrom.hz=*
-    write /sys/power/state_cusrom_hz ${sys.cusrom.hz}

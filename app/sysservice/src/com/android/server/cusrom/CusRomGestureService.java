@@ -60,7 +60,6 @@ public final class CusRomGestureService extends SystemService {
 
     private Handler handler;
     private volatile GameScaler gameScaler;
-    private volatile RefreshRate hz;
     /** Untuk mencuri sentuhan 3 jari daripada app (supaya skrin tidak meleret). */
     private volatile GestureMonitor gmon;
     /** Pusat Kawalan CusRom (leret dari kanan atas). */
@@ -185,7 +184,6 @@ public final class CusRomGestureService extends SystemService {
             if (gs != null) handler.post(gs::apply);
             // Optimumkan app (thread sendiri, 90 s selepas boot) dengan pemberitahuan kemajuan
             handler.post(() -> failLalai(getContext()));
-            if (hz != null) hz.boot();
             try { new BootDexopt(getContext()).start(); } catch (Throwable t) { Slog.e(TAG, "dexopt", t); }
             return;
         }
@@ -243,7 +241,6 @@ public final class CusRomGestureService extends SystemService {
             try { new BlackBox(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "blackbox", t); }
             try { new DnsStats(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "dns", t); }
             try { new TorchLevel(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "torch", t); }
-            try { hz = new RefreshRate(c); hz.start(); } catch (Throwable t) { Slog.e(TAG, "hz", t); }
             try { new RecentsFlag(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "recents", t); }
             try { new RumahLalai(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "rumah", t); }
             try { new IslandPromote(c, handler).start(); } catch (Throwable t) { Slog.e(TAG, "island", t); }

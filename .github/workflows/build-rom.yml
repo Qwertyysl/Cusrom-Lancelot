@@ -36,7 +36,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ["repack/**", "powerhal/**", "hwc/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
+    paths: ["repack/**", "powerhal/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
   schedule:
     - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
@@ -229,10 +229,10 @@ jobs:
           grep -qx 'CONFIG_DPM_WATCHDOG=y' kout/.config && grep -qx '0007-suspend-sync-timeout.patch' kout/cusrom-patches.txt ||
             { echo "::error::kernel tanpa perlindungan tidur"; grep DPM_WATCHDOG kout/.config; cat kout/cusrom-patches.txt; exit 1; }
 
-      - name: Pastikan kadar segar semula skrin benar-benar masuk
+      - name: Pastikan pembaikan laporan isyarat Wi-Fi benar-benar masuk
         run: |
-          grep -qx '0008-cusrom-panel-refresh-rate.patch' kout/cusrom-patches.txt ||
-            { echo "::error::kernel tanpa pilihan 75/90 Hz"; cat kout/cusrom-patches.txt; exit 1; }
+          grep -qx '0008-wlan-rssi-event-payload.patch' kout/cusrom-patches.txt ||
+            { echo "::error::kernel tanpa pembaikan laporan isyarat Wi-Fi (phone dikejutkan setiap 3 saat)"; cat kout/cusrom-patches.txt; exit 1; }
 
       - name: Pastikan driver r49p1 benar-benar masuk
         if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
@@ -447,7 +447,7 @@ jobs:
           K=""; [ -f kernel-out/arch/arm64/boot/Image.gz ] && K="--kernel kernel-out/arch/arm64/boot/Image.gz"
           G=""; [ -f gpu-out/CusRomGpuDriver.apk ] && G="--gpudriver gpu-out/CusRomGpuDriver.apk"
           [ -z "$G" ] && echo "::warning::Pemacu PanVK gagal dibina — ROM tanpa pilihan PanVK"
-          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --gallery app-out/Gallery.apk --files app-out/Files.apk --launcher app-out/Launcher.apk --powerhal app-out/powerhal/cusrom-power-service --hwc app-out/hwc/libcushwc.so --uidex app-out/cusrom-sysui.dex --l3dex app-out/cusrom-recents.dex --sysdex app-out/cusrom-services.dex --muat app-out/muat/arm64-v8a/libcusmuat.so --overlays app-out/themes $K $G
+          python3 repack/build_rom.py --work work --out out --gapps gapps --apk app-out/Assistant.apk --camera app-out/Camera.apk --browser app-out/Browser.apk --gallery app-out/Gallery.apk --files app-out/Files.apk --launcher app-out/Launcher.apk --powerhal app-out/powerhal/cusrom-power-service --uidex app-out/cusrom-sysui.dex --l3dex app-out/cusrom-recents.dex --sysdex app-out/cusrom-services.dex --muat app-out/muat/arm64-v8a/libcusmuat.so --overlays app-out/themes $K $G
           rm -rf work
 
       - name: Changelog (commit sejak release sebelumnya)
@@ -508,7 +508,6 @@ jobs:
           if ujian:
               hal = m.get('powerhal_rust', 'tidak')
               notes[1:1] = ["", "**ROM UJIAN.** Bahagian di bawah belum pernah berjalan pada telefon. Simpan ROM biasa dalam SD card sebelum pasang.", "",
-                            "- Kadar skrin 75/90 Hz (Assistant > Skrin). Telefon bermula pada 60 Hz; tiada apa berubah sehingga ditukar",
                             f"- Power HAL Rust: **{hal}**", f"- Jam skrin kunci CusRom: **{m['lock_clock']}**", f"- Gaya Recents CusRom: **{m['recents_styles']}**", ""]
               i = notes.index("### Cara pasang")
               notes[i + 1:i + 3] = ["Muat turun fail zip dan pasang dari recovery. lancelot-tool dan Updater tidak menawarkan ROM ujian."]

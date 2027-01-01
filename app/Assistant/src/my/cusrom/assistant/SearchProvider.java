@@ -51,8 +51,6 @@ public class SearchProvider extends SearchIndexablesProvider {
             "fon font tulisan typeface ikon icon bentuk shape tema theme", ".theme.ThemeActivity"},
         {"cusrom_optimize", R.string.opt_title, R.string.opt_apps_sub,
             "optimumkan optimize cache bersih clean ram memori memory app latar background boost pembersih cleaner", ".opt.OptimizeActivity"},
-        {"cusrom_screen", R.string.screen_title, R.string.screen_sub,
-            "skrin screen display paparan hz 60 75 90 refresh rate kadar segar semula smooth lancar panel", ".screen.ScreenActivity"},
         {"cusrom_iconpack", R.string.iconpack_title, R.string.iconpack_nav_sub,
             "pek ikon icon pack lawnicons arcticons bertema themed monochrome import", ".theme.IconPackActivity"},
         {"cusrom_applock", R.string.applock_title, R.string.applock_sum,

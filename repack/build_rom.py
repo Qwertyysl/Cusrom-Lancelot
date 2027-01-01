@@ -265,35 +265,6 @@ def kuasa_rust(binari, vendor: Path, work: Path):
     return True
 
 
-def hwc_rust(binari, vendor: Path, work: Path):
-    """Modul HWC CusRom (senarai kadar 60/75/90) di hadapan HWC MediaTek, yang kekal tidak disentuh.
-
-    Vendor menetapkan ro.hardware.hwcomposer=mtk_common tetapi tiada fail itu, jadi libhardware jatuh ke
-    hwcomposer.mt6768.so. Kita mengisi nama yang kosong itu. Apa-apa yang tidak dikenali -> tidak dipasang."""
-    asal, baharu = "hwcomposer.mt6768.so", "hwcomposer.mtk_common.so"
-    if not kpatch("0008-cusrom-panel-refresh-rate.patch"):
-        return False
-    if not binari or not Path(binari).is_file():
-        sys.exit("kernel menyokong 75/90 Hz tapi --hwc tiada")
-    from kuasa import semak_hwc
-    semak_hwc(Path(binari).read_bytes())
-    baca = lambda c: subprocess.run(["debugfs", "-R", c, vendor], capture_output=True, text=True).stdout
-    isi = baca("ls -p /lib64/hw")
-    label = re.search(r"u:object_r:\w+:s0", baca(f"ea_get /lib64/hw/{asal} security.selinux"))
-    if (f"/{asal}/" not in isi or f"/{baharu}/" in isi or not label
-            or "ro.hardware.hwcomposer=mtk_common" not in baca("cat /build.prop").splitlines()):
-        print("::warning::Susunan HWC vendor berubah: 75/90 Hz dilangkau", flush=True)
-        return False
-    f = work / "hwctree" / "lib64" / "hw" / baharu
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_bytes(Path(binari).read_bytes())
-    run(*tool("ext4inject"), vendor, "--add", work / "hwctree", "--label", label[0])
-    if f"/{baharu}/" not in baca("ls -p /lib64/hw"):
-        sys.exit("modul HWC tidak masuk ke vendor")
-    print(f"   HWC: modul CusRom dipasang ({label[0]})")
-    return True
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=HERE / "rom.toml")
@@ -304,7 +275,6 @@ def main():
     ap.add_argument("--apk", help="Assistant.apk (app paparan cas + animasi 0.75x)")
     ap.add_argument("--camera", help="Camera.apk (Kamera CusRom, /product/app/CusCamera)")
     ap.add_argument("--browser", help="Browser.apk (CusRom Browser, /product/app/CusBrowser)")
-    ap.add_argument("--hwc", help="libcushwc.so arm64 (hwc/): senarai kadar segar semula 60/75/90 Hz")
     ap.add_argument("--powerhal", help="cusrom-power-service arm64 (power HAL Rust, /vendor/bin/hw)")
     ap.add_argument("--uidex", help="cusrom-sysui.dex (jam skrin kunci CusRom dalam SystemUI)")
     ap.add_argument("--l3dex", help="cusrom-recents.dex (gaya Recents CusRom dalam Launcher3)")
@@ -395,7 +365,6 @@ def main():
     build = f"{stamp} {rev}"
     disp = f'{br["name"]} {build}'
     log(f"Build: {disp}")
-    hz_ok = "vendor" in imgs and cfg["kernel"]["custom"] and bool(a.kernel) and hwc_rust(a.hwc, imgs["vendor"], work)
     extra = {**cfg.get("props", {}), "ro.cusrom.version": stamp, "ro.cusrom.base": zmeta["filename"],
              # Jenama: dipapar di Settings > Tentang phone (mengatasi nilai asal dalam /system)
              "ro.lineage.version": disp,
@@ -411,8 +380,6 @@ def main():
              "ro.cusrom.kernel_compaction": "1" if kpatch("0001-mm-madv-cold-pageout-process-madvise.patch") else "0",
              # kecerahan lampu suluh (PWM pada pin EN LED191): Assistant papar pilihan tahap
              "ro.cusrom.torch_pwm": "1" if kpatch("0001-cusrom-led191-torch-pwm.patch") else "0",
-             # kadar segar semula 75/90 Hz: kernel + modul HWC (hwc/)
-             "ro.cusrom.hz": "1" if hz_ok else "0",
              # identiti release GitHub (sama seperti tag): pengemas kini dalam ROM membandingkan ini
              "ro.cusrom.release": release_tag(stamp),
              # masa binaan CusRom (bukan masa binaan asas) -> Updater kenal build lebih baharu

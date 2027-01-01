@@ -26,7 +26,7 @@ import my.cusrom.assistant.ui.Ui;
 
 /** Assistant — pintu masuk semua ciri CusRom (gaya Material 3 Expressive). */
 public class HubActivity extends Activity {
-    private TextView soundSub, gameSub, batSub, faceSub, lockSub, dnsSub, themeSub, gestSub, chgSub, pcSub, kbSub, hzSub;
+    private TextView soundSub, gameSub, batSub, faceSub, lockSub, dnsSub, themeSub, gestSub, chgSub, pcSub, kbSub;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -39,7 +39,6 @@ public class HubActivity extends Activity {
         batSub = Ui.tile(g, R.drawable.ic_m_battery, getString(R.string.battery_title), null, Ui.TONE_TERTIARY, () -> go(BatteryHealthActivity.class));
         chgSub = Ui.tile(g, R.drawable.ic_bolt, getString(R.string.charging_title), null, Ui.TONE_PRIMARY, () -> go(my.cusrom.assistant.charge.ChargingActivity.class));
         pcSub = Ui.tile(g, R.drawable.ic_m_desktop, getString(R.string.pc_title), null, Ui.TONE_SECONDARY, () -> go(my.cusrom.assistant.pc.PcModeActivity.class));
-        hzSub = Ui.tile(g, R.drawable.ic_m_sun, getString(R.string.screen_title), null, Ui.TONE_TERTIARY, () -> go(my.cusrom.assistant.screen.ScreenActivity.class));
         kbSub = Ui.tile(g, R.drawable.ic_m_keyboard, getString(R.string.keyboard_title), null, Ui.TONE_SURFACE, () -> go(my.cusrom.assistant.keyboard.KeyboardActivity.class));
         faceSub = Ui.tile(g, R.drawable.ic_m_face, getString(R.string.face_name), null, Ui.TONE_SURFACE, () -> go(FaceActivity.class));
         gestSub = Ui.tile(g, R.drawable.ic_m_gesture, getString(R.string.gesture_title), null, Ui.TONE_SURFACE, () -> go(GestureActivity.class));
@@ -92,7 +91,6 @@ public class HubActivity extends Activity {
         chgSub.setText(getString(rs == 1 ? R.string.hub_chg_hot : rs == 2 ? R.string.hub_chg_paused
                 : bp ? R.string.hub_chg_ready : R.string.hub_chg_default));
         pcSub.setText(getString((my.cusrom.assistant.pc.PcMode.on(this) || my.cusrom.assistant.pc.PcMode.tabletOn(this)) ? R.string.state_on : R.string.state_off));
-        hzSub.setText(getString(R.string.hz_n, my.cusrom.assistant.screen.Hz.chosen(this)));
         String kb = my.cusrom.assistant.keyboard.Keyboards.current(this);
         kbSub.setText(kb.equals(my.cusrom.assistant.keyboard.Keyboards.HELI) ? "HeliBoard"
                 : kb.equals(my.cusrom.assistant.keyboard.Keyboards.GBOARD) ? "Gboard" : getString(R.string.kb_choose));

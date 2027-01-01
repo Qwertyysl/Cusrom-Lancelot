@@ -1,0 +1,22 @@
+diff --git a/drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_vendor.c b/drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_vendor.c
+index 813b62872..bdb064832 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_vendor.c
++++ b/drivers/misc/mediatek/connectivity/wlan/core/gen4m/os/linux/gl_vendor.c
+@@ -2079,9 +2079,14 @@ int mtk_cfg80211_vendor_event_rssi_beyond_range(
+ 
+ 	/*NLA_PUT_U32(skb, GOOGLE_RSSI_MONITOR_EVENT, rssi);*/
+ 	{
+-		/* unsigned int __tmp = rssi; */
+-
+-		if (unlikely(nla_put(skb, WIFI_EVENT_RSSI_MONITOR,
++		/*
++		 * CusRom: the Wi-Fi HAL reads the event struct right at the
++		 * start of the vendor data. Behind a nested attribute header
++		 * it sees "version 12", drops the event, and the framework
++		 * never moves the RSSI range: the firmware then reports, and
++		 * wakes the phone, every 3 seconds.
++		 */
++		if (unlikely(nla_put_nohdr(skb,
+ 				     sizeof(struct PARAM_RSSI_MONITOR_EVENT),
+ 				     &rRSSIEvt) < 0))
+ 			goto nla_put_failure;

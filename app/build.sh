@@ -51,11 +51,6 @@ P="$HERE/../powerhal"
 rustup target add aarch64-linux-android
 (cd "$P" && CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NBIN/aarch64-linux-android35-clang" cargo build --release --locked --target aarch64-linux-android)
 install -D -m 755 "${CARGO_TARGET_DIR:-$P/target}/aarch64-linux-android/release/cusrom-power-service" "$OUT/powerhal/cusrom-power-service"
-# Modul HWC (75/90 Hz); nama mtk_common diberi oleh repack
-P="$HERE/../hwc"
-(cd "$P" && CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NBIN/aarch64-linux-android35-clang" cargo build --release --locked --target aarch64-linux-android)
-install -D -m 644 "${CARGO_TARGET_DIR:-$P/target}/aarch64-linux-android/release/libcushwc.so" "$OUT/hwc/libcushwc.so"
-python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from kuasa import semak_hwc; semak_hwc(open(sys.argv[2], "rb").read())' "$HERE/../repack" "$OUT/hwc/libcushwc.so"
 
 # build_apk <folder app> <nama apk> [folder stub compile-sahaja] [pustaka Rust] [folder aset] [source tambahan]
 build_apk() {
