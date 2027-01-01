@@ -37,8 +37,6 @@ on:
   push:
     branches: [main]
     paths: ["repack/**", "powerhal/**", "kernel/**", "app/**", "gpu/**", "overlays/**", "wallpapers/**", ".github/workflows/build-rom.yml"]
-  schedule:
-    - cron: "0 20 * * 6"   # setiap Ahad 4 pagi waktu Malaysia (selepas build asas mingguan keluar)
 
 permissions:
   contents: write
