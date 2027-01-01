@@ -1,0 +1,161 @@
+diff --git a/drivers/input/fingerprint/fpc/fpc1022_tee.c b/drivers/input/fingerprint/fpc/fpc1022_tee.c
+index dff450082..68f4bbb92 100644
+--- a/drivers/input/fingerprint/fpc/fpc1022_tee.c
++++ b/drivers/input/fingerprint/fpc/fpc1022_tee.c
+@@ -33,6 +33,7 @@
+ 
+ #include <linux/clk.h>
+ #include <linux/delay.h>
++#include <linux/fb.h>
+ #include <linux/gpio.h>
+ #include <linux/input.h>
+ #include <linux/interrupt.h>
+@@ -113,6 +114,17 @@ struct fpc1022_data {
+ 	bool prepared;
+ 	bool wakeup_enabled;
+ 	struct wakeup_source *ttw_wl;
++
++	/*
++	 * CusRom: the sensor works on request only. The HAL writes
++	 * "enable"/"disable" to wakeup_enable around every capture it makes
++	 * for an authentication or an enrolment; its navigation loop, which
++	 * runs whenever nobody asked for a fingerprint, never does.
++	 */
++	bool flag_used;		/* HAL has written wakeup_enable once */
++	bool screen_on;
++	bool live;		/* interrupt is on, protected by lock */
++	struct notifier_block fb_notif;
+ };
+ int fp_idx_ic_exist;
+ 
+@@ -184,6 +196,8 @@ static int hw_reset(struct fpc1022_data *fpc1022)
+ 	return 0;
+ }
+ 
++static struct device_attribute dev_attr_irq;
++
+ static ssize_t hw_reset_set(struct device *dev,
+ 			    struct device_attribute *attr, const char *buf,
+ 			    size_t count)
+@@ -200,6 +214,56 @@ static ssize_t hw_reset_set(struct device *dev,
+ 
+ static DEVICE_ATTR(hw_reset, 0200, NULL, hw_reset_set);
+ 
++static void fpc1022_update(struct fpc1022_data *fpc1022)
++{
++	bool live;
++
++	mutex_lock(&fpc1022->lock);
++	live = fpc1022->screen_on &&
++	       (fpc1022->wakeup_enabled || !fpc1022->flag_used);
++	if (live != fpc1022->live) {
++		if (live) {
++			WRITE_ONCE(fpc1022->live, true);
++			enable_irq(fpc1022->irq_num);
++			enable_irq_wake(fpc1022->irq_num);
++		} else {
++			disable_irq_wake(fpc1022->irq_num);
++			disable_irq(fpc1022->irq_num);
++			WRITE_ONCE(fpc1022->live, false);
++		}
++	}
++	mutex_unlock(&fpc1022->lock);
++
++	/* the line may have gone high meanwhile: let the HAL read it again */
++	if (live)
++		sysfs_notify(&fpc1022->dev->kobj, NULL, dev_attr_irq.attr.name);
++}
++
++static int fpc1022_fb_event(struct notifier_block *nb, unsigned long event,
++			    void *data)
++{
++	struct fpc1022_data *fpc1022 =
++		container_of(nb, struct fpc1022_data, fb_notif);
++	struct fb_event *ev = data;
++	int blank;
++
++	if (event != FB_EARLY_EVENT_BLANK && event != FB_R_EARLY_EVENT_BLANK)
++		return NOTIFY_DONE;
++	if (!ev || !ev->data)
++		return NOTIFY_DONE;
++
++	blank = *(int *)ev->data;
++	if (blank == FB_BLANK_UNBLANK || event == FB_R_EARLY_EVENT_BLANK)
++		fpc1022->screen_on = true;
++	else if (blank == FB_BLANK_POWERDOWN)
++		fpc1022->screen_on = false;
++	else
++		return NOTIFY_DONE;
++	fpc1022_update(fpc1022);
++
++	return NOTIFY_DONE;
++}
++
+ /**
+ * sysfs node for controlling whether the driver is allowed
+ * to wake up the platform on interrupt.
+@@ -211,13 +275,14 @@ static ssize_t wakeup_enable_set(struct device *dev,
+ 	struct fpc1022_data *fpc1022 = dev_get_drvdata(dev);
+ 
+ 	if (!strncmp(buf, "enable", strlen("enable"))) {
++		fpc1022->flag_used = true;
+ 		fpc1022->wakeup_enabled = true;
+-		smp_wmb();
+ 	} else if (!strncmp(buf, "disable", strlen("disable"))) {
++		fpc1022->flag_used = true;
+ 		fpc1022->wakeup_enabled = false;
+-		smp_wmb();
+ 	} else
+ 		return -EINVAL;
++	fpc1022_update(fpc1022);
+ 
+ 	return count;
+ }
+@@ -278,7 +343,9 @@ static ssize_t irq_get(struct device *device,
+ 		       struct device_attribute *attribute, char *buffer)
+ {
+ 	struct fpc1022_data *fpc1022 = dev_get_drvdata(device);
+-	int irq = __gpio_get_value(fpc1022->irq_gpio);
++	int irq = READ_ONCE(fpc1022->live) ?
++		  __gpio_get_value(fpc1022->irq_gpio) : 0;
++
+ 	return scnprintf(buffer, PAGE_SIZE, "%i\n", irq);
+ }
+ 
+@@ -329,14 +396,7 @@ static irqreturn_t fpc1022_irq_handler(int irq, void *handle)
+ {
+ 	struct fpc1022_data *fpc1022 = handle;
+ 
+-	/* Make sure 'wakeup_enabled' is updated before using it
+-	 ** since this is interrupt context (other thread...) */
+-	printk("fpc1022_irq_handler");
+-	smp_rmb();
+-
+-	/* if (fpc1022->wakeup_enabled) { */
+ 	__pm_wakeup_event(fpc1022->ttw_wl, msecs_to_jiffies(FPC_TTW_HOLD_TIME));
+-	/* } */
+ 
+ 	sysfs_notify(&fpc1022->dev->kobj, NULL, dev_attr_irq.attr.name);
+ 
+@@ -478,6 +538,13 @@ static int fpc1022_platform_probe(struct platform_device *pldev)
+ #endif
+ 	hw_reset(fpc1022);
+ 
++	/* the interrupt and its wake are both on since the lines above */
++	fpc1022->screen_on = true;
++	fpc1022->live = true;
++	fpc1022->fb_notif.notifier_call = fpc1022_fb_event;
++	if (fb_register_client(&fpc1022->fb_notif))
++		dev_err(dev, "no screen events, fingerprint stays on\n");
++
+ 	return ret;
+ 
+ err_create_sysfs:
+@@ -507,6 +574,7 @@ static int fpc1022_platform_remove(struct platform_device *pldev)
+ 
+ 	dev_info(dev, "%s\n", __func__);
+ 
++	fb_unregister_client(&fpc1022->fb_notif);
+ 	sysfs_remove_group(&dev->kobj, &attribute_group);
+ 
+ 	mutex_destroy(&fpc1022->lock);

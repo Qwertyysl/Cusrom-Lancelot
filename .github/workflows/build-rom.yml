@@ -234,6 +234,11 @@ jobs:
           grep -qx '0008-wlan-rssi-event-payload.patch' kout/cusrom-patches.txt ||
             { echo "::error::kernel tanpa pembaikan laporan isyarat Wi-Fi (phone dikejutkan setiap 3 saat)"; cat kout/cusrom-patches.txt; exit 1; }
 
+      - name: Pastikan cap jari ikut permintaan benar-benar masuk
+        run: |
+          grep -qx '0010-fingerprint-on-request.patch' kout/cusrom-patches.txt ||
+            { echo "::error::kernel tanpa cap jari ikut permintaan"; cat kout/cusrom-patches.txt; exit 1; }
+
       - name: Pastikan driver r49p1 benar-benar masuk
         if: ${{ github.event.inputs.gpu_r49p1 == 'true' }}
         run: |
@@ -508,6 +513,8 @@ jobs:
           if ujian:
               hal = m.get('powerhal_rust', 'tidak')
               notes[1:1] = ["", "**ROM UJIAN.** Bahagian di bawah belum pernah berjalan pada telefon. Simpan ROM biasa dalam SD card sebelum pasang.", "",
+                            "- Cap jari hanya dibaca semasa skrin menyala dan diminta: hidupkan skrin dahulu, kemudian sentuh sensor",
+                            "- Wi-Fi: laporan isyarat dibetulkan supaya telefon tidak dikejutkan setiap 3 saat semasa skrin padam",
                             f"- Power HAL Rust: **{hal}**", f"- Jam skrin kunci CusRom: **{m['lock_clock']}**", f"- Gaya Recents CusRom: **{m['recents_styles']}**", ""]
               i = notes.index("### Cara pasang")
               notes[i + 1:i + 3] = ["Muat turun fail zip dan pasang dari recovery. lancelot-tool dan Updater tidak menawarkan ROM ujian."]

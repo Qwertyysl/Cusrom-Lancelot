@@ -197,7 +197,8 @@
     "Gallery video compression makes much smaller files: it now uses the chip's HEVC encoder, limits 60 fps video to 30 fps (can be turned off) and sets the size from the picture. 720p at 30 fps uses about 2.2 Mbps instead of 4, or 8 for 60 fps video. A 'Plays anywhere (H.264)' choice is there for older devices, and it switches to H.264 by itself if the HEVC encoder fails",
     "Files: making a zip and extracting one with many files use several cores at once, content that is already compressed is stored as it is, and moving a very large file to an SD card writes to the card during the copy so the progress bar no longer waits at the end",
     "Browser downloads keep a connection open across many pieces instead of opening a new one every 4 MB",
-    "Wi-Fi with the screen off: a fault in the Wi-Fi driver made the chip report signal strength every 3 seconds without end, waking the whole phone each time. The report now reaches Android in the form it expects. This should lower battery use and warmth in standby; not yet confirmed on a phone"
+    "Wi-Fi with the screen off: a fault in the Wi-Fi driver made the chip report signal strength every 3 seconds without end, waking the whole phone each time. The report now reaches Android in the form it expects. This should lower battery use and warmth in standby; not yet confirmed on a phone",
+    "Fingerprint works on request only (FPC sensor): the sensor is read only while the lit lock screen or an app asks for a fingerprint. With the screen off or the phone unlocked, touches no longer wake or load the phone. To unlock, turn the screen on first, then touch the sensor. Expected to run cooler in a pocket; not yet confirmed on a phone"
   ],
   "ms": [
     "Game Space merekod setiap sesi: masa main, purata FPS dan 1% terendah, masa setiap mod (BOOST, Prestasi, Standard, Jimat), tetapan digunakan, suhu maks dan bateri",
@@ -396,6 +397,7 @@
     "Mampatan video Galeri menghasilkan fail yang jauh lebih kecil: ia kini memakai pengekod HEVC pada cip, mengehadkan video 60 fps kepada 30 fps (boleh ditutup) dan menetapkan saiz mengikut gambar. 720p pada 30 fps memakai kira-kira 2.2 Mbps berbanding 4, atau 8 untuk video 60 fps. Pilihan 'Semua peranti (H.264)' disediakan untuk peranti lama, dan ia bertukar sendiri ke H.264 jika pengekod HEVC gagal",
     "Pengurus fail: membuat zip dan mengekstrak zip yang mengandungi banyak fail memakai beberapa teras serentak, kandungan yang sudah mampat disimpan terus, dan pindah fail yang sangat besar ke kad SD menulis ke kad semasa menyalin supaya bar kemajuan tidak lagi menunggu di hujung",
     "Muat turun Browser mengekalkan sambungan merentas banyak kepingan, bukan membuka sambungan baharu setiap 4 MB",
-    "Wi-Fi semasa skrin padam: kesilapan dalam pemandu Wi-Fi membuat cip melaporkan kekuatan isyarat setiap 3 saat tanpa henti dan mengejutkan seluruh telefon setiap kali. Laporan itu kini sampai kepada Android dalam bentuk yang betul. Ini sepatutnya mengurangkan guna bateri dan hangat semasa siap sedia; belum disahkan pada telefon"
+    "Wi-Fi semasa skrin padam: kesilapan dalam pemandu Wi-Fi membuat cip melaporkan kekuatan isyarat setiap 3 saat tanpa henti dan mengejutkan seluruh telefon setiap kali. Laporan itu kini sampai kepada Android dalam bentuk yang betul. Ini sepatutnya mengurangkan guna bateri dan hangat semasa siap sedia; belum disahkan pada telefon",
+    "Cap jari hanya bila diminta (sensor FPC): sensor dibaca hanya semasa skrin kunci menyala atau app meminta cap jari. Semasa skrin padam atau telefon sudah dibuka kunci, sentuhan tidak lagi mengejutkan atau membebankan telefon. Untuk buka kunci, hidupkan skrin dahulu, kemudian sentuh sensor. Dijangka lebih sejuk dalam poket; belum disahkan pada telefon"
   ]
 }
